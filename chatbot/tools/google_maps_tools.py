@@ -5,7 +5,7 @@ from typing import Any, Callable, Optional, Sequence
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
-from ..domain.models import LatLng, TravelMode, TravelTime, TravelTimeMatrix, PlaceCandidate
+from ..domain.models import LatLng, TravelMode
 from ..services.google_maps.service import GoogleMapsService
 
 
