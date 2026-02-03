@@ -105,41 +105,40 @@ class GoogleMapsService:
         Places API를 사용해 장소 검색
           1. find_place로 사용자가 준 장소의 place_id 추출
           2. place로 해당 장소의 formatted_address, name, geometry, place_id 추출
-
         """
         if not query or not query.strip():
-            raise ValueError("name is required for place search.")
+            raise ValueError("query is required for place search.")
 
-        find_fields = list(fields) if fields is not None else ["place_id"]
+        find_place_fields = list(fields) if fields is not None else ["place_id"]
 
-        find_params = {
+        find_place_params = {
             "input": query,
             "input_type": "textquery",
             "language": language or self._default_language,
-            "fields": find_fields
+            "fields": find_place_fields
         }
 
-        find_response = self._call_find_place(**find_params)
-        candidates = find_response.get("candidates") or []
+        find_place_response = self._call_find_place(**find_place_params)
+        candidates = find_place_response.get("candidates") or []
 
         if not candidates:
-            raise GoogleMapsError(f"No candidates found for input='{query}'.")
+            raise GoogleMapsError(f"No candidates found for query='{query}'.")
         place_id = candidates[0].get("place_id")
 
-        detail_params = {
+        place_detail_params = {
             "place_id": place_id,
             "language": language or self._default_language,
             "fields": ["formatted_address", "name", "geometry", "place_id"],
         }
 
-        detail_response = self._call_place(**detail_params)
+        place_detail_response = self._call_place(**place_detail_params)
 
-        result = detail_response.get("result") or []
-        place = map_place_result(result)
+        place_result = place_detail_response.get("result") or {}
+        place = map_place_result(place_result)
 
-        # 정상적으로 검색됐거나 필수 파라미터에 데이터가 존재하는지 확인
+        # 필수 필드 검증: place_id, name, location이 모두 존재해야 함
         if not place or not (place.place_id and place.name and place.location):
-            raise GoogleMapsError(f"Place results missing required fields for input='{query}'.")
+            raise GoogleMapsError(f"Place result missing required fields for query='{query}'.")
 
         return [place]
 
@@ -153,12 +152,12 @@ class GoogleMapsService:
         """
         Directions API로 도보/차량 이동 시간을 계산
         """
-        origin_arg = stringify_location(origin)
-        dest_arg = stringify_location(destination)
+        origin_str = stringify_location(origin)
+        destination_str = stringify_location(destination)
 
-        directions = self._call_directions(
-            origin=origin_arg,
-            destination=dest_arg,
+        directions_response = self._call_directions(
+            origin=origin_str,
+            destination=destination_str,
             mode=mode.value,
             departure_time=departure_time,
             language=self._default_language,
@@ -167,7 +166,7 @@ class GoogleMapsService:
 
         try:
             return map_directions_to_travel_time(
-                directions=directions,
+                directions_response=directions_response,
                 mode=mode,
                 origin=origin,
                 destination=destination,
@@ -188,12 +187,12 @@ class GoogleMapsService:
         if not origins or not destinations:
             raise ValueError("origins and destinations are required.")
 
-        origin_strs = [stringify_location(o) for o in origins]
-        dest_strs = [stringify_location(d) for d in destinations]
+        origin_strings = [stringify_location(origin) for origin in origins]
+        destination_strings = [stringify_location(destination) for destination in destinations]
 
-        matrix = self._call_distance_matrix(
-            origins=origin_strs,
-            destinations=dest_strs,
+        matrix_response = self._call_distance_matrix(
+            origins=origin_strings,
+            destinations=destination_strings,
             mode=mode.value,
             departure_time=departure_time,
             language=self._default_language,
@@ -202,10 +201,10 @@ class GoogleMapsService:
 
         try:
             return map_distance_matrix_to_matrix(
-                matrix=matrix,
+                matrix_response=matrix_response,
                 mode=mode,
-                origins=origin_strs,
-                destinations=dest_strs,
+                origins=origin_strings,
+                destinations=destination_strings,
             )
         except Exception as e:
             raise GoogleMapsError(f"Failed to compute matrix via Distance Matrix: {e}") from e

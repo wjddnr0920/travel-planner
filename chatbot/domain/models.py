@@ -72,11 +72,11 @@ class GoogleMapsError(RuntimeError):
     pass
 
 
-def stringify_location(loc: OriginLike) -> str:
+def stringify_location(location: OriginLike) -> str:
     """
-    Convert LatLng to "lat,lng" string (Distance Matrix / Directions friendly),
-    pass through strings as-is.
+    LatLng를 "lat,lng" 문자열로 변환 (Distance Matrix / Directions API용).
+    문자열(place_id)은 "place_id:..." 형식으로 반환.
     """
-    if isinstance(loc, LatLng):
-        return f"{loc.lat},{loc.lng}"
-    return f"place_id:{loc}"
+    if isinstance(location, LatLng):
+        return f"{location.lat},{location.lng}"
+    return f"place_id:{location}"
