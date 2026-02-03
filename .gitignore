@@ -12,6 +12,7 @@ wheels/
 .gemini
 .taskmaster
 test/
+notebook/
 
 # Logs
 logs
