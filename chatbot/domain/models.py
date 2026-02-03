@@ -13,17 +13,19 @@ class LatLng(BaseModel):
 
 class PlaceCandidate(BaseModel):
     '''
-    필수:
+    파라미터 (검증은 service 레이어에서):
       - name -> 구글맵에서의 실제 장소명
       - place_id -> 장소의 디테일한 정보 검색 시 사용
       - location -> 장소의 위도와 경도
-    선택:
       - formatted_address (default: None) -> 장소의 주소
+
+    Note: API 응답이 불완전할 수 있어 모든 필드를 Optional로 처리하고,
+          실제 필수 여부 검증은 service 레이어에서 수행
     '''
-    name: str
-    place_id: str
-    formatted_address: Optional[str] = None  # 주소는 str로 들어오는데, 없다면 기본값인 None으로 설정
-    location: LatLng  # 위도와 경도
+    name: str = ""
+    place_id: str = ""
+    formatted_address: Optional[str] = None
+    location: Optional[LatLng] = None  # API 응답에 geometry가 없을 수 있음
 
 
 class TravelMode(str, Enum):
