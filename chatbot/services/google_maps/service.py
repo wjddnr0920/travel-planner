@@ -24,10 +24,10 @@ from .mappers import (
 
 class GoogleMapsService:
     """
-    Encapsulates Google Maps API operations:
-      - Places search
-      - Directions travel time (walking / driving)
-      - Distance Matrix travel time matrix
+    Google Maps API 클래스
+      - 장소 검색
+      - 정확한 이동 시간 및 거리 (walking / driving)
+      - 여러 장소별 이동 시간 및 거리 (walking / driving)
     """
 
     def __init__(
