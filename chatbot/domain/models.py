@@ -13,17 +13,19 @@ class LatLng(BaseModel):
 
 class PlaceCandidate(BaseModel):
     '''
-    필수:
+    파라미터 (검증은 service 레이어에서):
       - name -> 구글맵에서의 실제 장소명
       - place_id -> 장소의 디테일한 정보 검색 시 사용
       - location -> 장소의 위도와 경도
-    선택:
       - formatted_address (default: None) -> 장소의 주소
+
+    Note: API 응답이 불완전할 수 있어 모든 필드를 Optional로 처리하고,
+          실제 필수 여부 검증은 service 레이어에서 수행
     '''
-    name: str
-    place_id: str
-    formatted_address: Optional[str] = None  # 주소는 str로 들어오는데, 없다면 기본값인 None으로 설정
-    location: LatLng  # 위도와 경도
+    name: str = ""
+    place_id: str = ""
+    formatted_address: Optional[str] = None
+    location: Optional[LatLng] = None  # API 응답에 geometry가 없을 수 있음
 
 
 class TravelMode(str, Enum):
@@ -70,11 +72,11 @@ class GoogleMapsError(RuntimeError):
     pass
 
 
-def stringify_location(loc: OriginLike) -> str:
+def stringify_location(location: OriginLike) -> str:
     """
-    Convert LatLng to "lat,lng" string (Distance Matrix / Directions friendly),
-    pass through strings as-is.
+    LatLng를 "lat,lng" 문자열로 변환 (Distance Matrix / Directions API용).
+    문자열(place_id)은 "place_id:..." 형식으로 반환.
     """
-    if isinstance(loc, LatLng):
-        return f"{loc.lat},{loc.lng}"
-    return f"place_id:{loc}"
+    if isinstance(location, LatLng):
+        return f"{location.lat},{location.lng}"
+    return f"place_id:{location}"

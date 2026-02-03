@@ -6,11 +6,15 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "fastapi>=0.128.0",
+    "googlemaps>=4.10.0",
+    "ipykernel>=7.1.0",
     "langchain>=1.2.7",
     "langchain-openai>=1.1.7",
     "langgraph>=1.0.7",
+    "pydantic-settings>=2.7.1",
     "pytest>=9.0.2",
     "python-dotenv>=1.2.1",
+    "tenacity>=9.0.0",
 ]
 
 [tool.pytest.ini_options]
