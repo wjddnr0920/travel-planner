@@ -13,6 +13,7 @@ wheels/
 .taskmaster
 test/
 notebook/
+docs/
 
 # Logs
 logs
