@@ -55,13 +55,13 @@ def build_google_maps_tools(service: GoogleMapsService) -> dict[str, Callable[..
             geometry: 사용자가 입력한 장소의 위도 및 경도(구글맵 기준)
             place_id: 사용자가 입력한 장소의 place_id(구글맵 기준)
         """
-        place = service.search_place(
+        places = service.search_place(
             query=query,
             language=language,
             fields=fields
         )
-        # Pydantic 직렬화
-        return place.model_dump()
+        # Pydantic 리스트 직렬화
+        return [p.model_dump() for p in places]
 
     @tool("google_get_travel_time", args_schema=TravelTimeInput)
     def google_get_travel_time(origin: str, destination: str, mode: TravelMode):
@@ -82,7 +82,7 @@ def build_google_maps_tools(service: GoogleMapsService) -> dict[str, Callable[..
         return matrix.model_dump()
 
     return {
-        "google_search_places": google_search_place,
+        "google_search_place": google_search_place,
         "google_get_travel_time": google_get_travel_time,
         "google_get_travel_time_matrix": google_get_travel_time_matrix,
     }
