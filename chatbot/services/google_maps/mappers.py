@@ -8,15 +8,23 @@ from ...domain.models import LatLng, PlaceCandidate, TravelMode, TravelTime, Tra
 def map_place_result(place: dict) -> PlaceCandidate:
     """
     places API 중 place 함수의 딕셔너리 결과를 PlaceCandidate 모델로 변환하는 함수
+
+    Note: API 응답이 불완전할 수 있어 방어적으로 처리.
+          필수 필드 검증은 service 레이어에서 수행.
     """
     geometry = place.get("geometry", {}) or {}
     loc = geometry.get("location", {}) or {}
+
+    # lat/lng가 None이면 location을 None으로 설정
+    lat = loc.get("lat")
+    lng = loc.get("lng")
+    location = LatLng(lat=float(lat), lng=float(lng)) if lat is not None and lng is not None else None
 
     return PlaceCandidate(
         name=place.get("name", ""),
         place_id=place.get("place_id", ""),
         formatted_address=place.get("formatted_address"),
-        location=LatLng(lat=float(loc.get("lat")), lng=float(loc.get("lng"))),
+        location=location,
     )
 
 
