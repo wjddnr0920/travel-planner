@@ -47,7 +47,7 @@ class GoogleMapsService:
         query: str,
         language: Optional[str] = None,
         fields: Optional[Sequence[str]] = None
-    ) -> PlaceCandidate:
+    ) -> list[PlaceCandidate]:
         """
         Places API를 사용해 장소 검색
           1. find_place로 사용자가 준 장소의 place_id 추출
@@ -88,7 +88,7 @@ class GoogleMapsService:
         if not place or not (place.place_id and place.name and place.location):
             raise GoogleMapsError(f"Place results missing required fields for input='{query}'.")
 
-        return place
+        return [place]
 
     def get_travel_time(
         self,
