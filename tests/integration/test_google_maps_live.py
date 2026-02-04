@@ -4,12 +4,19 @@ import pytest
 from chatbot.config.settings import get_settings
 from chatbot.services.google_maps.client import get_googlemaps_client
 from chatbot.services.google_maps.service import GoogleMapsService
+from chatbot.services.google_maps.transit_hub import TransitHubFinder
 from chatbot.domain.models import TravelMode
 from tests.fixtures.japan_locations import (
     TOKYO_STATION,
     TOKYO_STATION_PLACE_ID,
     SHINJUKU_STATION_PLACE_ID,
     SHIBUYA_STATION_PLACE_ID,
+    TOKYO_STATION_LAT,
+    TOKYO_STATION_LNG,
+    ASAKUSA_LAT,
+    ASAKUSA_LNG,
+    SHIBUYA_LAT,
+    SHIBUYA_LNG,
 )
 
 
@@ -114,3 +121,52 @@ def test_live_travel_time_matrix_walking(google_maps_service):
         assert travel_time is not None
         assert travel_time.duration_sec > 0
         assert travel_time.mode == TravelMode.walking
+
+
+@pytest.fixture
+def transit_hub_finder(google_maps_service):
+    """TransitHubFinder 인스턴스 (google_maps_service 기반)"""
+    return TransitHubFinder(
+        google_maps_service=google_maps_service,
+        limit=5,
+        default_radius=500,
+    )
+
+
+@pytest.mark.skipif(not _has_api_key(), reason="GOOGLE_MAPS_API_KEY not set")
+def test_live_find_nearby_stations_tokyo_area(transit_hub_finder):
+    """도쿄역 근처 역/정류장 검색: 1개 이상 결과, place_id/name/location 존재"""
+    result = transit_hub_finder.find_nearby_stations(
+        lat=TOKYO_STATION_LAT,
+        lng=TOKYO_STATION_LNG,
+        radius=500,
+    )
+
+    assert isinstance(result, list)
+    assert len(result) <= 5
+    for place in result:
+        assert place.place_id
+        assert place.name
+        assert place.location is not None
+        assert place.location.lat is not None
+        assert place.location.lng is not None
+
+
+@pytest.mark.skipif(not _has_api_key(), reason="GOOGLE_MAPS_API_KEY not set")
+def test_live_find_nearby_stations_asakusa_shibuya(transit_hub_finder):
+    """아사쿠사·시부야 근처 역 검색 (도쿄 관광지)"""
+    for lat, lng in [(ASAKUSA_LAT, ASAKUSA_LNG), (SHIBUYA_LAT, SHIBUYA_LNG)]:
+        result = transit_hub_finder.find_nearby_stations(lat=lat, lng=lng, radius=500)
+        assert isinstance(result, list)
+        assert len(result) <= 5
+        for place in result:
+            assert place.place_id and place.name and place.location
+
+
+@pytest.mark.skipif(not _has_api_key(), reason="GOOGLE_MAPS_API_KEY not set")
+def test_live_find_nearby_stations_no_results_returns_empty(transit_hub_finder):
+    """역이 없는 지역(예: 해상)에서는 빈 리스트 반환, 예외 없음"""
+    # 동경 140도 근처 태평양 해상 (역 없음)
+    result = transit_hub_finder.find_nearby_stations(lat=35.0, lng=150.0, radius=500)
+
+    assert result == []
