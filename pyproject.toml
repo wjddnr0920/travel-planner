@@ -9,6 +9,7 @@ dependencies = [
     "googlemaps>=4.10.0",
     "ipykernel>=7.1.0",
     "langchain>=1.2.7",
+    "langchain-mcp-adapters>=0.2.1",
     "langchain-openai>=1.1.7",
     "langgraph>=1.0.7",
     "pydantic-settings>=2.7.1",
