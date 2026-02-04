@@ -80,3 +80,76 @@ def stringify_location(location: OriginLike) -> str:
     if isinstance(location, LatLng):
         return f"{location.lat},{location.lng}"
     return f"place_id:{location}"
+
+
+class TransitLeg(BaseModel):
+    """
+    Jorudan MCP를 통해 조회한 대중교통 경로의 한 구간(leg)을 표현하는 모델.
+
+    Note:
+      - 현재 MCP 도구는 마크다운 텍스트 형태로 결과를 반환하므로,
+        이 모델은 추후 텍스트 파서를 통해 구조화된 정보를 만들 때 사용한다.
+      - Jorudan 응답 구조는 변경될 수 있으므로, 필드는 방어적으로 Optional을 넉넉하게 두고
+        실제 필수 여부 검증은 service 레이어에서 수행한다.
+    """
+
+    from_station: str = ""  # 출발역 이름
+    to_station: str = ""  # 도착역 이름
+
+    departure_time: Optional[str] = None  # 예: "09:00"
+    arrival_time: Optional[str] = None  # 예: "09:25"
+
+    line_name: Optional[str] = None  # 이용 노선명 (예: "JR山手線")
+    train_type: Optional[str] = None  # 열차 종류 (예: "快速", "各停")
+
+    fare_yen: Optional[int] = None  # 해당 구간 요금(엔화), 전체 요금만 제공될 경우 None
+
+
+class TransitRoute(BaseModel):
+    """
+    Jorudan MCP를 통해 조회한 하나의 전체 경로를 표현하는 모델.
+
+    - 여러 개의 leg(구간)으로 구성
+    - 총 소요 시간 / 요금 / 환승 횟수 등의 요약 정보를 포함
+    """
+
+    total_duration_min: int = 0  # 총 소요 시간 (분 단위)
+    total_fare_yen: Optional[int] = None  # 총 요금(엔화)
+
+    transfers: int = 0  # 환승 횟수
+
+    legs: list[TransitLeg] = Field(default_factory=list)
+
+    provider: str = "jorudan"
+
+
+class TransitSearchResult(BaseModel):
+    """
+    Jorudan MCP의 search_route_by_station_name 도구가 반환하는
+    마크다운 텍스트 결과를 래핑하는 상위 도메인 모델.
+
+    MCP는 하나의 텍스트 블록만 제공하므로, 이 레이어에서는 raw_text와 쿼리 인자만
+    채운다. 검색 URL·실행 시각·경로 개수·요금·경로별 구간 등은 규칙 기반 파싱하지 않고
+    LLM 에이전트가 raw_text를 해석해 필요 시 추출한다(지하철·비행기·버스 등
+    수단이 섞이면 형식이 달라 규칙 기반 한계가 있음).
+    """
+
+    from_station: str
+    to_station: str
+
+    query_datetime: str  # 예: "2026-01-30 09:00:00"
+
+    raw_text: str  # MCP가 반환한 전체 마크다운 텍스트 (에이전트가 여기서 메타/구조 추출)
+
+    # 아래는 규칙 기반으로 채우지 않음. 에이전트 등이 필요 시 raw_text에서 추출해 사용.
+    search_url: Optional[str] = None
+    route_count: Optional[int] = None
+    executed_at: Optional[str] = None
+
+    provider: str = "jorudan"
+
+
+class JorudanError(RuntimeError):
+    """Raised when Jorudan MCP returns unexpected/empty results."""
+
+    pass
