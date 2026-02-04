@@ -28,6 +28,29 @@ def map_place_result(place: dict) -> PlaceCandidate:
     )
 
 
+def map_nearby_place_result(place: dict) -> PlaceCandidate:
+    """
+    places_nearby API의 results[] 항목을 PlaceCandidate로 변환.
+
+    nearby 응답에는 formatted_address 대신 vicinity가 올 수 있으므로
+    formatted_address가 없으면 vicinity를 사용한다.
+    """
+    geometry = place.get("geometry", {}) or {}
+    location_data = geometry.get("location", {}) or {}
+    lat = location_data.get("lat")
+    lng = location_data.get("lng")
+    location = LatLng(lat=float(lat), lng=float(lng)) if lat is not None and lng is not None else None
+
+    formatted_address = place.get("formatted_address") or place.get("vicinity")
+
+    return PlaceCandidate(
+        name=place.get("name", ""),
+        place_id=place.get("place_id", ""),
+        formatted_address=formatted_address,
+        location=location,
+    )
+
+
 def map_directions_to_travel_time(
     directions_response: list[dict],
     mode: TravelMode,
