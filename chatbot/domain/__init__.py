@@ -5,7 +5,7 @@ from .models import (LatLng, PlaceCandidate,
                     TravelMode, TravelTime, 
                     TravelTimeMatrix, GoogleMapsError, 
                     stringify_location, TransitLeg,
-                    TransitRoute, TransitSearchResult)
+                    TransitRoute, TransitSearchResult, JorudanError)
 
 __all__ = [
     "LatLng",
@@ -17,5 +17,6 @@ __all__ = [
     "stringify_location",
     "TransitLeg",
     "TransitRoute",
-    "TransitSearchResult"
+    "TransitSearchResult",
+    "JorudanError"
 ]
