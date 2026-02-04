@@ -6,7 +6,7 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from ..domain.models import LatLng, TravelMode
-from ..services.google_maps.service import GoogleMapsService
+from ..services.google_maps import GoogleMapsService, TransitHubFinder
 
 
 class PlaceSearchInput(BaseModel):
@@ -25,6 +25,12 @@ class MatrixInput(BaseModel):
     origins: list[str] = Field(..., description="List of origins (place_id or 'lat,lng')")
     destinations: list[str] = Field(..., description="List of destinations (place_id or 'lat,lng')")
     mode: TravelMode = Field(..., description="walking or driving")
+
+
+class NearbyStationsInput(BaseModel):
+    lat: float = Field(..., description="Latitude of the location (e.g. 35.6812)")
+    lng: float = Field(..., description="Longitude of the location (e.g. 139.7671)")
+    radius: Optional[int] = Field(500, description="Search radius in meters (default 500)")
 
 
 def _to_location(near_lat: Optional[float], near_lng: Optional[float]) -> Optional[LatLng]:
@@ -81,8 +87,21 @@ def build_google_maps_tools(service: GoogleMapsService) -> dict[str, Callable[..
         matrix = service.get_travel_time_matrix(origins=origins, destinations=destinations, mode=mode)
         return matrix.model_dump()
 
+    transit_hub_finder = TransitHubFinder(service)
+
+    @tool("google_find_nearby_stations", args_schema=NearbyStationsInput)
+    def google_find_nearby_stations(lat: float, lng: float, radius: Optional[int] = 500):
+        """
+        주어진 좌표(lat, lng) 반경 내 지하철역·기차역·버스 정류장을 검색한다.
+        Jorudan 경로 검색 시 출발/도착 역·정류장 후보로 사용한다.
+        반환: name, place_id, formatted_address, location(위도·경도) 리스트 (최대 5개).
+        """
+        stations = transit_hub_finder.find_nearby_stations(lat=lat, lng=lng, radius=radius)
+        return [p.model_dump() for p in stations]
+
     return {
         "google_search_place": google_search_place,
         "google_get_travel_time": google_get_travel_time,
         "google_get_travel_time_matrix": google_get_travel_time_matrix,
+        "google_find_nearby_stations": google_find_nearby_stations,
     }
