@@ -17,6 +17,7 @@ from tenacity import (
 from ...domain.models import (
     DestinationLike,
     GoogleMapsError,
+    LatLng,
     OriginLike,
     PlaceCandidate,
     TravelMode,
@@ -27,6 +28,7 @@ from ...domain.models import (
 from .mappers import (
     map_directions_to_travel_time,
     map_distance_matrix_to_matrix,
+    map_nearby_place_result,
     map_place_result,
 )
 
@@ -91,6 +93,11 @@ class GoogleMapsService:
         """distance_matrix API 호출 (재시도 적용)"""
         return self._client.distance_matrix(**kwargs)
 
+    @DEFAULT_RETRY
+    def _call_places_nearby(self, **kwargs) -> dict:
+        """places_nearby API 호출 (재시도 적용)"""
+        return self._client.places_nearby(**kwargs)
+
     # ─────────────────────────────────────────────────────────────────────────
     # 공개 메서드
     # ─────────────────────────────────────────────────────────────────────────
@@ -141,6 +148,37 @@ class GoogleMapsService:
             raise GoogleMapsError(f"Place result missing required fields for query='{query}'.")
 
         return [place]
+
+    def search_nearby_places(
+        self,
+        location: LatLng,
+        place_type: str,
+        radius: int,
+        limit: int,
+        language: Optional[str] = None,
+    ) -> list[PlaceCandidate]:
+        """
+        Places API places_nearby로 좌표 기준 반경 내 특정 타입 장소 검색.
+        결과 없으면 빈 리스트 반환 (예외 없음).
+        """
+        location_str = f"{location.lat},{location.lng}"
+        params: dict = {
+            "location": location_str,
+            "radius": radius,
+            "type": place_type,
+            "language": language or self._default_language,
+        }
+        response = self._call_places_nearby(**params)
+        results = response.get("results") or []
+        candidates: list[PlaceCandidate] = []
+        for item in results:
+            try:
+                candidate = map_nearby_place_result(item)
+                if candidate.place_id and candidate.name and candidate.location:
+                    candidates.append(candidate)
+            except (TypeError, ValueError, KeyError):
+                continue
+        return candidates[:limit]
 
     def get_travel_time(
         self,

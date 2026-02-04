@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from chatbot.domain.models import GoogleMapsError, TravelMode
+from chatbot.domain.models import GoogleMapsError, LatLng, TravelMode
 from chatbot.services.google_maps.service import GoogleMapsService
 
 
@@ -157,3 +157,71 @@ class TestGetTravelTimeMatrix:
         assert travel_time_matrix.items[0][0] is not None
         assert travel_time_matrix.items[0][0].duration_sec == 600
         assert travel_time_matrix.items[0][1] is None  # 실패한 경로는 None
+
+
+class TestSearchNearbyPlaces:
+    """search_nearby_places 메서드 테스트"""
+
+    def test_empty_results_returns_empty_list(self, google_maps_service, mock_googlemaps_client):
+        """검색 결과 없음 → 빈 리스트 반환 (예외 없음)"""
+        mock_googlemaps_client.places_nearby.return_value = {"results": []}
+
+        location = LatLng(lat=35.6812, lng=139.7671)
+        result = google_maps_service.search_nearby_places(
+            location=location,
+            place_type="train_station",
+            radius=500,
+            limit=5,
+        )
+
+        assert result == []
+        mock_googlemaps_client.places_nearby.assert_called_once()
+
+    def test_returns_up_to_limit(self, google_maps_service, mock_googlemaps_client):
+        """결과가 limit개까지 반환됨"""
+        mock_googlemaps_client.places_nearby.return_value = {
+            "results": [
+                {
+                    "name": f"Station {i}",
+                    "place_id": f"place_id_{i}",
+                    "geometry": {"location": {"lat": 35.68 + i * 0.001, "lng": 139.76}},
+                    "vicinity": "Tokyo",
+                }
+                for i in range(7)
+            ]
+        }
+
+        location = LatLng(lat=35.6812, lng=139.7671)
+        result = google_maps_service.search_nearby_places(
+            location=location,
+            place_type="subway_station",
+            radius=500,
+            limit=5,
+        )
+
+        assert len(result) == 5
+        assert result[0].name == "Station 0"
+        assert result[0].place_id == "place_id_0"
+        assert result[4].name == "Station 4"
+
+    def test_invalid_items_skipped(self, google_maps_service, mock_googlemaps_client):
+        """geometry/location 누락 등 유효하지 않은 항목은 건너뛰고 유효한 것만 반환"""
+        mock_googlemaps_client.places_nearby.return_value = {
+            "results": [
+                {"name": "Valid", "place_id": "id1", "geometry": {"location": {"lat": 35.68, "lng": 139.76}}, "vicinity": "A"},
+                {"name": "No geometry", "place_id": "id2"},  # geometry 없음 → 스킵
+                {"name": "Valid2", "place_id": "id3", "geometry": {"location": {"lat": 35.681, "lng": 139.761}}, "vicinity": "B"},
+            ]
+        }
+
+        location = LatLng(lat=35.6812, lng=139.7671)
+        result = google_maps_service.search_nearby_places(
+            location=location,
+            place_type="bus_station",
+            radius=500,
+            limit=5,
+        )
+
+        assert len(result) == 2
+        assert result[0].place_id == "id1"
+        assert result[1].place_id == "id3"
