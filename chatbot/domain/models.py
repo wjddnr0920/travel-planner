@@ -153,3 +153,56 @@ class JorudanError(RuntimeError):
     """Raised when Jorudan MCP returns unexpected/empty results."""
 
     pass
+
+
+class NavitimeCoord(BaseModel):
+    lat: float
+    lon: float
+
+
+class NavitimeSection(BaseModel):
+    type: str
+    name: Optional[str] = None
+    move: Optional[str] = None
+    line_name: Optional[str] = None
+    from_time: Optional[str] = None
+    to_time: Optional[str] = None
+    time_min: Optional[int] = None
+    distance_m: Optional[int] = None
+    node_id: Optional[str] = None
+    gateway: Optional[str] = None
+    coord: Optional[NavitimeCoord] = None
+    transport_name: Optional[str] = None
+    transport_company: Optional[str] = None
+
+
+class NavitimeRoute(BaseModel):
+    no: Optional[str] = None
+    total_time_min: int = 0
+    total_distance_m: int = 0
+    walk_distance_m: int = 0
+    transit_count: Optional[int] = None
+    fare_yen: Optional[int] = None
+    from_time: Optional[str] = None
+    to_time: Optional[str] = None
+    has_train_or_subway: bool = False
+    sections: list[NavitimeSection] = Field(default_factory=list)
+
+
+class NavitimeSearchResult(BaseModel):
+    provider: str = "navitime"
+    start: str
+    goal: str
+    query_start_time: Optional[str] = None
+    currency: str = "JPY"
+    unit_time: str = "minute"
+    unit_distance: str = "metre"
+    routes: list[NavitimeRoute] = Field(default_factory=list)
+
+
+class NavitimeError(RuntimeError):
+    """Raised when NAVITIME returns invalid/empty/unusable response."""
+
+
+class NavitimeRetryableError(NavitimeError):
+    """Raised for retryable NAVITIME failures such as 429/5xx."""
