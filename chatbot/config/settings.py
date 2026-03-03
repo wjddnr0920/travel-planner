@@ -1,36 +1,32 @@
-from __future__ import annotations
-
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     """
-    .env 파일로 환경변수 설정
+    프로젝트 전역 설정을 한 곳에서 관리하기 위한 클래스
 
-    필수:
-      - GOOGLE_MAPS_API_KEY
-    선택:
-      - GOOGLE_DEFAULT_LANGUAGE (default: 'ja')  -> API return의 언어
-      - GOOGLE_DEFAULT_REGION (default: 'jp')
-      - GOOGLE_PLACES_LIMIT (default: 5)  -> API return의 장소 후보 개수
-      - RAPIDAPI_KEY (default: '') -> NAVITIME Route API 키
-      - NAVITIME_API_HOST (default: navitime-route-totalnavi.p.rapidapi.com)
-      - NAVITIME_TIMEOUT_SEC (default: 10)
+    - BaseSettings: 환경변수(.env 포함)에서 값을 읽음
     """
-    model_config = SettingsConfigDict(env_file=".env", 
-                                      env_file_encoding="utf-8",
-                                      extra="ignore"  # .env에 다른 키 있어도 무시
-                                      )
 
+    # .env 파일을 읽을 수 있도록 설정
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+
+    # 필수: Google Maps Platform API 키
     GOOGLE_MAPS_API_KEY: str
 
-    GOOGLE_DEFAULT_LANGUAGE: str = "ja"
-    GOOGLE_DEFAULT_REGION: str = "jp"
-    GOOGLE_PLACES_LIMIT: int = 5
+    # 기본 timeout (requests.post timeout)
+    GOOGLE_TIMEOUT_SEC: int = 20
 
-    RAPIDAPI_KEY: str = ""
-    NAVITIME_API_HOST: str = "navitime-route-totalnavi.p.rapidapi.com"
-    NAVITIME_TIMEOUT_SEC: int = 10
+    # Places Text Search 기본 FieldMask
+    # FieldMask: "응답에서 어떤 필드만 받을지"를 지정
+    GOOGLE_PLACES_TEXT_FIELD_MASK: str = "places.id,places.displayName,places.formattedAddress"
 
+    # Route Matrix 기본 FieldMask
+    GOOGLE_ROUTE_MATRIX_FIELD_MASK: str = (
+        "originIndex,destinationIndex,status,condition,distanceMeters,duration"
+    )
 
 def get_settings() -> Settings:
+    """
+    Settings 인스턴스를 생성해서 반환
+    """
     return Settings()
