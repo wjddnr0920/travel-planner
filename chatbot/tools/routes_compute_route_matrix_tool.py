@@ -5,7 +5,7 @@ from chatbot.config.settings import get_settings
 from chatbot.clients.http import HttpClient
 from chatbot.clients.google_routes_client import GoogleRoutesClient
 from chatbot.domain.routes import ComputeRouteMatrixInput, ComputeRouteMatrixOutput, RouteMatrixElement
-
+from chatbot.utils.routes_matrix import to_placeid_matrix
 
 @tool(
     name="google_routes_compute_route_matrix",
@@ -59,10 +59,16 @@ def google_routes_compute_route_matrix(
         timeout_sec=timeout_sec,
     )
 
-    # 5) raw → Pydantic 모델로 파싱해서 타입/필드 일관성 확보
-    out = ComputeRouteMatrixOutput(
-        elements=[RouteMatrixElement(**e) for e in raw],
-        raw=raw,
+    # 5) raw → placeId 기반 2중 dict 행렬 변환
+    matrix = to_placeid_matrix(
+        origins=origins,
+        destinations=destinations,
+        elements=raw,
+        include_raw=False,  # raw까지 넣으면 출력이 커짐(필요하면 True)
     )
 
+    # 6) Pydantic 모델로 일관된 출력 유지
+    out = ComputeRouteMatrixOutput(matrix=matrix, raw=raw)
+
+    # 7) tool 출력
     return out.model_dump()

@@ -27,18 +27,17 @@ class RouteMatrixElement(BaseModel):
     """
     Route Matrix element(원소) 정규화 모델.
     """
-    originIndex: int
-    destinationIndex: int
-    distanceMeters: Optional[int] = None
-    duration: Optional[str] = None
+    distance_m: Optional[int] = None
+    duration_s: Optional[int] = None
     condition: Optional[str] = None
     status: Dict[str, Any] = Field(default_factory=dict)
 
 class ComputeRouteMatrixOutput(BaseModel):
     """
     Tool 출력 스키마.
-    - elements: element를 모델로 파싱한 결과
-    - raw: 원본 리스트
+    matrix[origin_placeId][destination_placeId] = RouteCell
+    raw: 원본 리스트
     """
-    elements: List[RouteMatrixElement]
-    raw: List[Dict[str, Any]]
+    matrix: Dict[str, Dict[str, RouteMatrixElement]]
+    # 필요하면 raw도 옵션으로
+    raw: Optional[list[dict]] = None
