@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     """
 
     # .env 파일을 읽을 수 있도록 설정
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     # 필수: Google Maps Platform API 키
     GOOGLE_MAPS_API_KEY: str
