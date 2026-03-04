@@ -6,6 +6,7 @@ class RouteMatrixPlace(BaseModel):
     origin/destination 입력용.
     placeId 사용
     """
+    # placeId='...'
     placeId: str = Field(..., description="Google Places placeId")
 
 class ComputeRouteMatrixInput(BaseModel):
