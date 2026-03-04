@@ -1,10 +1,11 @@
 from typing import Any, Dict, List, Optional
+from pydantic import BaseModel
 from .http import HttpClient
 
 # Google Routes API Compute Route Matrix 엔드포인트
 ROUTE_MATRIX_URL = "https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix"
 
-def _to_waypoint(p: Dict[str, Any]) -> Dict[str, Any]:
+def _to_waypoint(p: Any) -> Dict[str, Any]:
     """
     Google Routes API의 waypoint 형식을 만들기 위한 헬퍼 함수.
 
@@ -14,6 +15,10 @@ def _to_waypoint(p: Dict[str, Any]) -> Dict[str, Any]:
     Routes API 문서에서도 origin/destination을 placeId로 지정하는 것을 권장한다.
     (좌표보다 placeId가 더 안정적이고 표현이 명확함)
     """
+    # Pydantic 모델이면, dict로 변환
+    if isinstance(p, BaseModel):
+        p = p.model_dump()
+
     return {"placeId": p["placeId"]}
 
 class GoogleRoutesClient:
