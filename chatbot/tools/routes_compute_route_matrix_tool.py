@@ -1,5 +1,5 @@
 from typing import Any, Dict, List
-from langchain_core.tools import tool
+from langchain.tools import tool
 
 from chatbot.config.settings import get_settings
 from chatbot.clients.http import HttpClient
@@ -8,7 +8,7 @@ from chatbot.domain.routes import ComputeRouteMatrixInput, ComputeRouteMatrixOut
 from chatbot.utils.routes_matrix import to_placeid_matrix
 
 @tool(
-    name="google_routes_compute_route_matrix",
+    "google_routes_compute_route_matrix",
     args_schema=ComputeRouteMatrixInput,
 )
 def google_routes_compute_route_matrix(

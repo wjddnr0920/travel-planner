@@ -1,5 +1,5 @@
 from typing import Any, Dict, List
-from langchain_core.tools import tool
+from langchain.tools import tool
 
 from chatbot.config.settings import get_settings
 from chatbot.clients.http import HttpClient
@@ -8,7 +8,7 @@ from chatbot.domain.places import PlacesTextSearchInput, PlacesTextSearchOutput,
 
 
 @tool(
-    name="google_places_text_search",
+    "google_places_text_search",
     args_schema=PlacesTextSearchInput,
 )
 def google_places_text_search(
