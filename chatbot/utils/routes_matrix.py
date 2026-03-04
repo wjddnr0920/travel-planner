@@ -1,4 +1,5 @@
 from typing import Any, Dict, List, Optional
+from pydantic import BaseModel
 
 def parse_duration_seconds(duration: Optional[str]) -> Optional[int]:
     """
@@ -34,8 +35,9 @@ def to_placeid_matrix(
     """
 
     # 1) index -> placeId 변환을 위해 요청에 넣었던 origin/destination 리스트에서 placeId 목록을 뽑는다.
-    origin_ids = [o["placeId"] for o in origins]
-    dest_ids = [d["placeId"] for d in destinations]
+
+    origin_ids = [o.placeId for o in origins]
+    dest_ids = [d.placeId for d in destinations]
 
     # 2) 결과 dict 초기화 (origin 키는 미리 만들어둔다)
     matrix: Dict[str, Dict[str, Dict[str, Any]]] = {oid: {} for oid in origin_ids}
