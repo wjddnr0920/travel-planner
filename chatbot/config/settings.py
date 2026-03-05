@@ -18,7 +18,7 @@ class Settings(BaseSettings):
 
     # Places Text Search 기본 FieldMask
     # FieldMask: "응답에서 어떤 필드만 받을지"를 지정
-    GOOGLE_PLACES_TEXT_FIELD_MASK: str = "places.id,places.displayName,places.formattedAddress"
+    GOOGLE_PLACES_TEXT_FIELD_MASK: str = "places.id,places.displayName,places.formattedAddress,places.location"
 
     # Route Matrix 기본 FieldMask
     GOOGLE_ROUTE_MATRIX_FIELD_MASK: str = (

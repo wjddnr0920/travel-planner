@@ -17,6 +17,8 @@ class PlaceBrief(BaseModel):
     에이전트가 다루기 쉬운 형태로 Places 결과를 최소 필드로 정리한 모델.
     """
     id: str
+    latitude: float
+    longitude: float
     display_name: Optional[str] = None
     formatted_address: Optional[str] = None
 

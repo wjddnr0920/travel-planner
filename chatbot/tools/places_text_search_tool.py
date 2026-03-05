@@ -61,6 +61,8 @@ def google_places_text_search(
         normalized.append(
             {
                 "id": p.get("id"),
+                "latitude": p.get("location").get("latitude"),
+                "longitude": p.get("location").get("longitude"),
                 "display_name": (p.get("displayName") or {}).get("text"),
                 "formatted_address": p.get("formattedAddress"),
             }
