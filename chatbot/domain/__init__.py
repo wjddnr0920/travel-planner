@@ -14,6 +14,14 @@ from .routes import (
     ComputeRouteMatrixOutput
 )
 
+from .navitime import (
+    NavitimeRouteTransitInput,
+    NavitimeStep,
+    NavitimeRouteSummary,
+    NavitimeRoute,
+    NavitimeRouteTransitOutput,
+)
+
 __all__ = [
     "PlacesTextSearchInput",
     "PlaceBrief",
@@ -22,4 +30,9 @@ __all__ = [
     "ComputeRouteMatrixInput",
     "RouteMatrixElement",
     "ComputeRouteMatrixOutput",
+    "NavitimeRouteTransitInput",
+    "NavitimeStep",
+    "NavitimeRouteSummary",
+    "NavitimeRoute",
+    "NavitimeRouteTransitOutput",
 ]

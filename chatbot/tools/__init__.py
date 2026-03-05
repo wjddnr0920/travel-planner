@@ -9,7 +9,12 @@ from .routes_compute_route_matrix_tool import (
     google_routes_compute_route_matrix
 )
 
+from .navitime_route_transit_tool import (
+    navitime_route_transit
+)
+
 __all__ = [
     "google_places_text_search",
     "google_routes_compute_route_matrix",
+    "navitime_route_transit",
 ]
