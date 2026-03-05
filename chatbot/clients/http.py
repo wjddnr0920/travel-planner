@@ -31,3 +31,21 @@ class HttpClient:
         resp.raise_for_status()
 
         return resp.json()
+    
+    def get_json(
+        self,
+        url: str,
+        headers: Dict[str, str],
+        params: Optional[Dict[str, Any]] = None,
+        timeout_sec: Optional[int] = None,
+    ) -> Any:
+        """
+        query params로 GET 요청을 보내고,
+        성공하면 resp.json()을 반환하는 헬퍼 함수.
+        """
+        t = timeout_sec if timeout_sec is not None else self.timeout_sec
+
+        resp = requests.get(url, headers=headers, params=params, timeout=t)
+        resp.raise_for_status()
+
+        return resp.json()
