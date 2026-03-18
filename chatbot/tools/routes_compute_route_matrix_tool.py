@@ -68,7 +68,7 @@ def google_routes_compute_route_matrix(
     )
 
     # 6) Pydantic 모델로 일관된 출력 유지
-    out = ComputeRouteMatrixOutput(matrix=matrix, raw=raw)
+    out = ComputeRouteMatrixOutput(matrix=matrix)
 
     # 7) tool 출력
     return out.model_dump()
