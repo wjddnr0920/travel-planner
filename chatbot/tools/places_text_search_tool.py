@@ -71,7 +71,6 @@ def google_places_text_search(
     # 6) 출력 모델로 감싸서 반환(일관된 출력 형태 유지)
     out = PlacesTextSearchOutput(
         places=[PlaceBrief(**p) for p in normalized if p.get("id")],
-        raw=raw,
     )
 
     # dict 반환

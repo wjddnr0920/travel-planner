@@ -29,4 +29,4 @@ class PlacesTextSearchOutput(BaseModel):
     - raw: 원본 응답(디버깅/추적용)
     """
     places: List[PlaceBrief]
-    raw: Dict[str, Any]
+    raw: Dict[str, Any] = None
