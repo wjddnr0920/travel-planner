@@ -7,17 +7,20 @@ from typing import Any
 from langchain_openai import ChatOpenAI
 from dotenv import load_dotenv
 
-def build_default_llm() -> ChatOpenAI:
+DEFAULT_OPENAI_MODEL = "gpt-4o"
+
+
+def build_default_llm(*, model_name: str = DEFAULT_OPENAI_MODEL) -> ChatOpenAI:
     """
     그래프 노드에서 공통으로 사용할 ChatOpenAI 인스턴스를 만든다.
 
     환경변수 정책:
-    - OPENAI_MODEL이 있으면 해당 값을 사용
-    - 없으면 사용자 요청에 맞춰 gpt-4o를 기본값으로 사용
+    - model_name 파라미터로 모델명을 직접 지정한다.
+    - 미지정 시 기본값은 gpt-4o를 사용한다.
     - OPENAI_TEMPERATURE가 있으면 float로 파싱해서 사용
     """
     _ = load_dotenv()
-    model_name = os.getenv("OPENAI_MODEL", "gpt-4o")
+    resolved_model_name = (model_name or "").strip() or DEFAULT_OPENAI_MODEL
 
     raw_temperature = os.getenv("OPENAI_TEMPERATURE", "0")
     try:
@@ -25,7 +28,7 @@ def build_default_llm() -> ChatOpenAI:
     except ValueError:
         temperature = 0.0
 
-    return ChatOpenAI(model=model_name, temperature=temperature)
+    return ChatOpenAI(model=resolved_model_name, temperature=temperature)
 
 
 def parse_json_text(raw_text: str) -> tuple[dict[str, Any], str | None]:
