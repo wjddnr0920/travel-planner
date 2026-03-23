@@ -37,10 +37,10 @@ DRAFT_TRAVEL_OUTLINE_SYSTEM_PROMPT = """
   (관광지 부족을 숨기기 위해 0블록 항목을 1블록처럼 취급하지 말 것)
 
 [배치 규칙]
-1) 같은 관광지는 하루에 중복 배치하지 않는다.
+1) 같은 관광지는 중복 배치하지 않는다.
 2) block_cost=2인 항목은 연속 블록 2개를 차지해야 한다. (예: B2+B3 또는 B1+B2)
 3) 우선순위(priority)가 높은 항목을 먼저 배치한다. (must > high > normal > optional)
-4) 가능한 경우 area가 같은 항목끼리 같은 날에 배치해 동선을 단순화한다(정밀 거리 계산은 하지 않음).
+4) google_routes_compute_route_matrix 결과(distance_m)를 사용해 가까운 항목끼리 같은 날에 우선 배치해 동선을 단순화한다(정밀 최적화는 하지 않음).
 5) normal day는 가능한 한 B1~B4를 채우되, 관광지가 부족하면 빈 블록은 free_time(block_cost=0)으로 둔다.
 6) travel day는 비워도 되며, 넣더라도 가벼운 1블록 정도를 권장한다(단, 확정 스케줄로 넣기 어렵다면 optional_suggestions로 분리).
 
@@ -77,30 +77,36 @@ def build_draft_travel_outline_node() -> Callable[[TravelPlanState], dict[str, A
 
         route_matrix = _collect_route_matrix(place_lookup=place_lookup, tool_logs=tool_logs, errors=errors)
 
+        accommodations_for_outline = [
+            {
+                "name": name,
+                "place_id": (place_lookup.get(name) or {}).get("id"),
+            }
+            for name in accommodation_candidates
+        ]
+        attractions_for_outline = [
+            {
+                "name": item.get("name"),
+                "category": item.get("category", "landmark"),
+                "priority": item.get("priority", "normal"),
+                "block_cost": int(item.get("block_cost", 1)),
+                "place_id": (place_lookup.get(item.get("name", "")) or {}).get("id"),
+            }
+            for item in attraction_candidates
+        ]
+
         outline_input = {
             "day_calendar": day_calendar,
-            "accommodations": [
-                {
-                    "name": name,
-                    "place_id": (place_lookup.get(name) or {}).get("id"),
-                    "area": _guess_area_from_name(name),
-                }
-                for name in accommodation_candidates
-            ],
-            "attractions": [
-                {
-                    "name": item.get("name"),
-                    "category": item.get("category", "landmark"),
-                    "priority": item.get("priority", "normal"),
-                    "block_cost": int(item.get("block_cost", 1)),
-                    "area": item.get("area"),
-                    "place_id": (place_lookup.get(item.get("name", "")) or {}).get("id"),
-                }
-                for item in attraction_candidates
-            ],
+            "accommodations": accommodations_for_outline,
+            "attractions": attractions_for_outline,
             # 전체 NxN matrix는 매우 길어질 수 있으므로,
             # 프롬프트에는 필요한 요약만 넣어 토큰 비용을 줄인다.
-            "route_matrix_summary": _summarize_route_matrix(route_matrix, max_edges=30),
+            "route_matrix_summary": _summarize_route_matrix(
+                matrix=route_matrix,
+                accommodations=accommodations_for_outline,
+                attractions=attractions_for_outline,
+                max_edges=30,
+            ),
         }
 
         outline_draft, llm_error = _invoke_outline_llm(outline_input)
@@ -180,7 +186,6 @@ def _ensure_attraction_candidates(state: TravelPlanState) -> list[dict[str, Any]
             "category": "landmark",
             "priority": "normal",
             "block_cost": 1,
-            "area": _guess_area_from_name(place_name),
         }
         for place_name in places
     ]
@@ -315,7 +320,7 @@ def _collect_route_matrix(
 
 
 def _invoke_outline_llm(outline_input: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
-    llm = build_default_llm()
+    llm = build_default_llm(model_name="gpt-5.4")
 
     output_schema_hint = {
         "days": [
@@ -525,29 +530,152 @@ def _block_name(slot_number: int) -> str:
     return f"extra_{slot_number - 4}"
 
 
-def _summarize_route_matrix(matrix: dict[str, dict[str, dict[str, Any]]], max_edges: int = 30) -> list[dict[str, Any]]:
-    summary: list[dict[str, Any]] = []
-    for origin_id, destinations in matrix.items():
-        for destination_id, cell in destinations.items():
-            summary.append(
+def _summarize_route_matrix(
+    *,
+    matrix: dict[str, dict[str, dict[str, Any]]],
+    accommodations: list[dict[str, Any]],
+    attractions: list[dict[str, Any]],
+    max_edges: int = 30,
+) -> dict[str, list[dict[str, Any]]]:
+    """
+    LLM이 읽기 쉬운 그룹형 요약을 만든다.
+
+    구성:
+    1) 숙소-관광지 거리
+    2) 가까운 관광지 쌍
+    3) 먼 관광지 쌍
+    """
+    if max_edges <= 0:
+        return {
+            "accommodation_to_attraction": [],
+            "nearby_attraction_pairs": [],
+            "far_attraction_pairs": [],
+        }
+
+    def _as_int(value: Any) -> int | None:
+        try:
+            if value is None:
+                return None
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+
+    def _metric_key(cell: dict[str, Any]) -> tuple[float, float]:
+        distance = _as_int(cell.get("distance_m"))
+        duration = _as_int(cell.get("duration_s"))
+        distance_key = float(distance) if distance is not None else float("inf")
+        duration_key = float(duration) if duration is not None else float("inf")
+        return (distance_key, duration_key)
+
+    def _pick_better_cell(first: dict[str, Any] | None, second: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not first:
+            return second
+        if not second:
+            return first
+        return first if _metric_key(first) <= _metric_key(second) else second
+
+    id_to_name: dict[str, str] = {}
+    accommodation_ids: list[str] = []
+    attraction_ids: list[str] = []
+
+    for item in accommodations:
+        place_id = str(item.get("place_id", "") or "").strip()
+        name = str(item.get("name", "") or "").strip()
+        if not place_id:
+            continue
+        accommodation_ids.append(place_id)
+        if name:
+            id_to_name[place_id] = name
+
+    for item in attractions:
+        place_id = str(item.get("place_id", "") or "").strip()
+        name = str(item.get("name", "") or "").strip()
+        if not place_id:
+            continue
+        attraction_ids.append(place_id)
+        if name:
+            id_to_name[place_id] = name
+
+    accommodation_ids = list(dict.fromkeys(accommodation_ids))
+    attraction_ids = list(dict.fromkeys(attraction_ids))
+
+    accommodation_edges: list[dict[str, Any]] = []
+    for accommodation_id in accommodation_ids:
+        for attraction_id in attraction_ids:
+            if accommodation_id == attraction_id:
+                continue
+            forward = (matrix.get(accommodation_id) or {}).get(attraction_id)
+            reverse = (matrix.get(attraction_id) or {}).get(accommodation_id)
+            cell = _pick_better_cell(forward, reverse)
+            if not cell:
+                continue
+            accommodation_edges.append(
                 {
-                    "origin_place_id": origin_id,
-                    "destination_place_id": destination_id,
-                    "duration_s": cell.get("duration_s"),
-                    "distance_m": cell.get("distance_m"),
+                    "accommodation_name": id_to_name.get(accommodation_id, accommodation_id),
+                    "accommodation_place_id": accommodation_id,
+                    "attraction_name": id_to_name.get(attraction_id, attraction_id),
+                    "attraction_place_id": attraction_id,
+                    "distance_m": _as_int(cell.get("distance_m")),
+                    "duration_s": _as_int(cell.get("duration_s")),
                     "condition": cell.get("condition"),
                 }
             )
-            if len(summary) >= max_edges:
-                return summary
-    return summary
 
+    # 관광지 쌍은 양방향 중 더 짧은 값을 대표값으로 사용한다.
+    attraction_pair_edges: list[dict[str, Any]] = []
+    for index, origin_id in enumerate(attraction_ids):
+        for destination_id in attraction_ids[index + 1 :]:
+            if origin_id == destination_id:
+                continue
+            forward = (matrix.get(origin_id) or {}).get(destination_id)
+            reverse = (matrix.get(destination_id) or {}).get(origin_id)
+            cell = _pick_better_cell(forward, reverse)
+            if not cell:
+                continue
+            attraction_pair_edges.append(
+                {
+                    "origin_name": id_to_name.get(origin_id, origin_id),
+                    "origin_place_id": origin_id,
+                    "destination_name": id_to_name.get(destination_id, destination_id),
+                    "destination_place_id": destination_id,
+                    "distance_m": _as_int(cell.get("distance_m")),
+                    "duration_s": _as_int(cell.get("duration_s")),
+                    "condition": cell.get("condition"),
+                }
+            )
 
-def _guess_area_from_name(name: str) -> str | None:
-    tokens = [token for token in name.replace("/", " ").replace("-", " ").split() if token]
-    if not tokens:
-        return None
-    return tokens[0]
+    accommodation_edges.sort(
+        key=lambda edge: (
+            float(edge["distance_m"]) if edge["distance_m"] is not None else float("inf"),
+            float(edge["duration_s"]) if edge["duration_s"] is not None else float("inf"),
+        )
+    )
+    attraction_pair_edges.sort(
+        key=lambda edge: (
+            float(edge["distance_m"]) if edge["distance_m"] is not None else float("inf"),
+            float(edge["duration_s"]) if edge["duration_s"] is not None else float("inf"),
+        )
+    )
+
+    total_budget = max_edges
+    accommodation_budget = min(len(accommodation_edges), total_budget // 3)
+    if accommodation_budget == 0 and accommodation_edges and total_budget > 0:
+        accommodation_budget = 1
+
+    remaining_budget = max(0, total_budget - accommodation_budget)
+    near_budget = remaining_budget // 2
+    far_budget = remaining_budget - near_budget
+
+    accommodation_slice = accommodation_edges[:accommodation_budget]
+    nearby_slice = attraction_pair_edges[:near_budget]
+    remaining_pairs = attraction_pair_edges[near_budget:]
+    far_slice = list(reversed(remaining_pairs))[:far_budget]
+
+    return {
+        "accommodation_to_attraction": accommodation_slice,
+        "nearby_attraction_pairs": nearby_slice,
+        "far_attraction_pairs": far_slice,
+    }
 
 
 def _calculate_block_usage_rate(outline_draft: dict[str, Any]) -> float:

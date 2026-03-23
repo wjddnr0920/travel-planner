@@ -33,7 +33,6 @@ class PlaceCandidate(TypedDict, total=False):
     category: str
     priority: Priority
     block_cost: int
-    area: str | None
 
 
 class PlaceLookup(TypedDict, total=False):

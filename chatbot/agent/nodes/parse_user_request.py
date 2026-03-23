@@ -159,7 +159,6 @@ def _to_attraction_candidate(name: str) -> dict[str, Any]:
         "category": category,
         "priority": _infer_priority(name),
         "block_cost": block_cost,
-        "area": _infer_area(name),
     }
 
 
@@ -193,14 +192,3 @@ def _infer_priority(name: str) -> str:
         return "optional"
     return "normal"
 
-
-def _infer_area(name: str) -> str | None:
-    """
-    area는 정밀 지오코딩이 아닌 단순 그룹화 힌트 용도다.
-    이름 앞부분 토큰을 사용해 동선 단순화를 위한 약한 힌트만 제공한다.
-    """
-    tokens = re.split(r"\s+|-|,|\(|\)|/|·", name.strip())
-    tokens = [token for token in tokens if token]
-    if not tokens:
-        return None
-    return tokens[0]
