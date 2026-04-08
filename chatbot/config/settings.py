@@ -26,7 +26,8 @@ class Settings(BaseSettings):
     )
 
     # RapidAPI의 NAVITIME Route
-    RAPIDAPI_KEY: str
+    # Draft Subgraph만 먼저 개발/실행할 때는 RAPIDAPI_KEY가 없어도 동작할 수 있도록 기본값을 둔다.
+    RAPIDAPI_KEY: str = ""
     NAVITIME_RAPIDAPI_HOST: str = "navitime-route-totalnavi.p.rapidapi.com"
     NAVITIME_TIMEOUT_SEC: int = 20
 
