@@ -1,5 +1,5 @@
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel
+
 
 def parse_duration_seconds(duration: Optional[str]) -> Optional[int]:
     """
@@ -11,6 +11,34 @@ def parse_duration_seconds(duration: Optional[str]) -> Optional[int]:
     if duration.endswith("s"):
         return int(duration[:-1])
     return int(duration)
+
+
+def _extract_place_id(item: Any) -> Optional[str]:
+    """
+    origin/destination 원소에서 placeId를 안전하게 읽는다.
+
+    입력 원소가 dict일 수도 있고(Python 일반 객체),
+    Pydantic 모델일 수도 있어서 두 케이스를 모두 지원한다.
+    """
+
+    if isinstance(item, dict):
+        place_id = item.get("placeId") or item.get("place_id")
+        return str(place_id) if place_id else None
+
+    # pydantic/일반 객체에서 속성 접근
+    place_id = getattr(item, "placeId", None)
+    if place_id:
+        return str(place_id)
+
+    # pydantic v2 model_dump 지원
+    model_dump = getattr(item, "model_dump", None)
+    if callable(model_dump):
+        dumped = model_dump()
+        place_id = dumped.get("placeId") or dumped.get("place_id")
+        return str(place_id) if place_id else None
+
+    return None
+
 
 def to_placeid_matrix(
     origins: List[Dict[str, Any]],
@@ -35,9 +63,13 @@ def to_placeid_matrix(
     """
 
     # 1) index -> placeId 변환을 위해 요청에 넣었던 origin/destination 리스트에서 placeId 목록을 뽑는다.
+    origin_ids = [place_id for item in origins if (place_id := _extract_place_id(item))]
+    dest_ids = [place_id for item in destinations if (place_id := _extract_place_id(item))]
 
-    origin_ids = [o.placeId for o in origins]
-    dest_ids = [d.placeId for d in destinations]
+    # Route Matrix element의 originIndex/destinationIndex가 정상 매핑되려면
+    # origin/destination placeId 목록 길이가 요청 길이와 동일해야 한다.
+    if len(origin_ids) != len(origins) or len(dest_ids) != len(destinations):
+        raise ValueError("origins/destinations에 placeId가 없는 항목이 포함되어 있습니다.")
 
     # 2) 결과 dict 초기화 (origin 키는 미리 만들어둔다)
     matrix: Dict[str, Dict[str, Dict[str, Any]]] = {oid: {} for oid in origin_ids}
