@@ -259,7 +259,7 @@ a {
   border: 0;
   background: transparent;
   color: #172131;
-  font-size: 30px;
+  font-size: 22px;
   font-weight: 800;
   padding: 0;
 }
@@ -271,14 +271,14 @@ a {
 .stop-memo {
   margin: 16px 0 0;
   color: #607185;
-  font-size: 16px;
+  font-size: 13px;
   line-height: 1.35;
 }
 
 .stop-meta {
   margin-top: 14px;
   color: #68758b;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -313,28 +313,64 @@ a {
 .add-stop-row {
   margin-top: 12px;
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
+  grid-template-columns: 1fr;
+  gap: 6px;
 }
 
-.add-stop-row input {
+.place-autocomplete-shell {
   border: 1px solid #cfd9ea;
-  border-radius: 18px;
-  background: #e8eaee;
-  color: #1e293d;
-  font: inherit;
-  font-size: 22px;
-  padding: 12px 14px;
+  border-radius: 14px;
+  background: #ffffff;
+  padding: 6px 8px;
 }
 
-.add-stop-row button {
-  border: 1px solid #cad6eb;
-  border-radius: 10px;
+.place-autocomplete-shell > div {
+  width: 100%;
+}
+
+.place-autocomplete-element {
+  display: block;
+  width: 100%;
+}
+
+.place-autocomplete-error {
+  margin: 6px 2px 2px;
+  color: #8e3636;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.map-poi-info {
+  width: min(360px, calc(100vw - 80px));
+  font-family: var(--font-main);
+}
+
+.map-poi-ui-kit {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  max-height: min(68vh, 700px);
+  overflow: auto;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.map-poi-add-button {
+  margin-top: 8px;
+  width: 100%;
+  border: 1px solid #c7d3e8;
+  border-radius: 9px;
   background: #edf4ff;
-  color: #233a63;
+  color: #1f3560;
+  font-size: 12px;
   font-weight: 700;
-  padding: 0 12px;
+  padding: 8px 10px;
   cursor: pointer;
+}
+
+.map-poi-add-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .empty-sidebar {
@@ -944,15 +980,15 @@ a {
   }
 
   .stop-title-input {
-    font-size: 22px;
+    font-size: 18px;
   }
 
   .stop-memo {
-    font-size: 14px;
+    font-size: 12px;
   }
 
   .stop-meta {
-    font-size: 13px;
+    font-size: 11px;
   }
 
   .itinerary-subtitle {
@@ -965,11 +1001,6 @@ a {
 
   .day-select-button strong {
     font-size: 28px;
-  }
-
-  .add-stop-row input {
-    font-size: 16px;
-    padding: 10px 12px;
   }
 
   .page--plan .map-overlay-card {
