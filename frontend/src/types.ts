@@ -1,0 +1,58 @@
+export interface TripFormRequest {
+  destination: string;
+  duration: string;
+  styles: string[];
+  pace: string;
+  desired_places: string[];
+  hotel?: string | null;
+}
+
+export interface DraftDayGroup {
+  day_index: number;
+  place_queries: string[];
+  reason: string;
+}
+
+export interface DraftPlan {
+  all_place_queries: string[];
+  hotel_query: string;
+  arrival_airport_query: string;
+  departure_airport_query: string;
+  day_groups: DraftDayGroup[];
+  rationale: string;
+}
+
+export interface OptimizedDayRoute {
+  day_index: number;
+  ordered_place_ids: string[];
+  ordered_place_queries: string[];
+  reason: string;
+}
+
+export interface DraftPlanResponse {
+  status: "in_progress" | "failed" | "completed" | string;
+  failed_node: string | null;
+  errors: string[];
+  trip_spec: Record<string, unknown> | null;
+  draft_plan: DraftPlan | null;
+  day_routes: Array<Record<string, unknown>>;
+  optimized_day_routes: OptimizedDayRoute[];
+  place_registry: Record<string, PlaceRegistryItem>;
+  matrix_minutes_by_day: Record<string, unknown>;
+}
+
+export interface PlaceRegistryItem {
+  query?: string;
+  place_id?: string;
+  display_name?: string;
+  lat?: number;
+  lng?: number;
+  place_type?: "hotel" | "attraction" | string;
+}
+
+export interface EditableDay {
+  dayIndex: number;
+  reason: string;
+  places: string[];
+  routePreview: string[];
+}
