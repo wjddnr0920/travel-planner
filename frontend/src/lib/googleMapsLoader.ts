@@ -8,7 +8,7 @@ export function getGoogleMapsLoader(apiKey: string): Loader {
     cachedApiKey = apiKey;
     cachedLoader = new Loader({
       apiKey,
-      version: "weekly",
+      version: "alpha",
       libraries: ["places"]
     });
   }
