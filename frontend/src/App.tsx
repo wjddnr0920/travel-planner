@@ -1,0 +1,637 @@
+import { Dispatch, FormEvent, SetStateAction, useEffect, useMemo, useState } from "react";
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+
+import { createDraftPlan } from "./api";
+import GooglePlanMap from "./components/GooglePlanMap";
+import { usePlaceVisuals } from "./hooks/usePlaceVisuals";
+import type { DraftPlanResponse, EditableDay, PlaceRegistryItem, TripFormRequest } from "./types";
+
+const HERO_IMAGE_URL =
+  "https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=1800&q=80";
+
+const STYLE_OPTIONS = [
+  "유명 관광지는 필수",
+  "현지 감성 골목 탐방",
+  "맛집 중심",
+  "자연 풍경",
+  "쇼핑 중심",
+  "사진 명소"
+];
+
+const PACE_OPTIONS = ["빼곡한 일정 선호", "여유로운 일정 선호"];
+
+const DEFAULT_FORM: TripFormRequest = {
+  destination: "오사카",
+  duration: "3박4일",
+  styles: ["유명 관광지는 필수"],
+  pace: "빼곡한 일정 선호",
+  desired_places: ["오사카성", "도톤보리", "하루카스 전망대", "나라공원"],
+  hotel: ""
+};
+
+function dedupe(values: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  for (const value of values) {
+    const normalized = value.trim();
+    if (!normalized || seen.has(normalized)) {
+      continue;
+    }
+    seen.add(normalized);
+    out.push(normalized);
+  }
+  return out;
+}
+
+function parsePlaces(rawText: string): string[] {
+  return dedupe(rawText.split(/[\n,]/g));
+}
+
+function toEditableDays(data: DraftPlanResponse): EditableDay[] {
+  const routesByDay = new Map<number, string[]>();
+  for (const route of data.optimized_day_routes || []) {
+    routesByDay.set(route.day_index, route.ordered_place_queries || []);
+  }
+
+  const groups = data.draft_plan?.day_groups || [];
+  if (groups.length > 0) {
+    return groups
+      .slice()
+      .sort((a, b) => a.day_index - b.day_index)
+      .map((day) => ({
+        dayIndex: day.day_index,
+        reason: day.reason || "",
+        places: dedupe(day.place_queries || []),
+        routePreview: routesByDay.get(day.day_index) || []
+      }));
+  }
+
+  return (data.optimized_day_routes || [])
+    .slice()
+    .sort((a, b) => a.day_index - b.day_index)
+    .map((day) => ({
+      dayIndex: day.day_index,
+      reason: day.reason || "",
+      places: dedupe(day.ordered_place_queries || []),
+      routePreview: day.ordered_place_queries || []
+    }));
+}
+
+function TopNav({ isPlanPage }: { isPlanPage: boolean }) {
+  return (
+    <header className={`top-nav ${isPlanPage ? "top-nav-plan" : ""}`}>
+      <Link className="brand" to="/">
+        JOURNEY
+      </Link>
+      <nav className="top-links">
+        <Link to="/">Main</Link>
+        <Link to="/trip-info">Trip Info</Link>
+        <Link to="/plan">Plan Board</Link>
+      </nav>
+    </header>
+  );
+}
+
+function MainPage({ onExplore }: { onExplore: () => void }) {
+  return (
+    <main className="page-stack">
+      <section className="hero">
+        <img className="hero-image" src={HERO_IMAGE_URL} alt="산 풍경 위 프리미엄 숙소 전경" />
+        <div className="hero-overlay" />
+        <div className="hero-copy">
+          <p className="eyebrow">Travel Planner</p>
+          <h1>Book the best trip of your life</h1>
+          <p className="hero-subtitle">
+            감성은 트리플처럼, 일정 관리는 원더로그처럼. 여행 컨디션을 먼저 정리하고 바로 일정 보드에서 수정할 수
+            있습니다.
+          </p>
+          <button type="button" className="hero-button" onClick={onExplore}>
+            Explore & Plan
+          </button>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+interface TripInfoPageProps {
+  form: TripFormRequest;
+  isLoading: boolean;
+  onChangeForm: (next: TripFormRequest) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+  statusMessage: string | null;
+}
+
+function TripInfoPage({ form, isLoading, onChangeForm, onSubmit, statusMessage }: TripInfoPageProps) {
+  const desiredPlacesInput = form.desired_places.join(", ");
+
+  function toggleStyle(style: string) {
+    const selected = form.styles.includes(style)
+      ? form.styles.filter((item) => item !== style)
+      : [...form.styles, style];
+    onChangeForm({ ...form, styles: selected });
+  }
+
+  return (
+    <main className="page-stack">
+      <section className="panel form-panel single-panel">
+        <div className="panel-head">
+          <p className="section-label">Trip Brief</p>
+          <h2>여행 기본 정보</h2>
+        </div>
+
+        <form className="trip-form" onSubmit={onSubmit}>
+          <label>
+            여행지
+            <input
+              value={form.destination}
+              onChange={(event) => onChangeForm({ ...form, destination: event.target.value })}
+              placeholder="예: 오사카"
+              required
+            />
+          </label>
+
+          <label>
+            여행 기간
+            <input
+              value={form.duration}
+              onChange={(event) => onChangeForm({ ...form, duration: event.target.value })}
+              placeholder="예: 3박4일"
+              required
+            />
+          </label>
+
+          <label>
+            원하는 장소 (쉼표로 구분)
+            <textarea
+              value={desiredPlacesInput}
+              onChange={(event) => onChangeForm({ ...form, desired_places: parsePlaces(event.target.value) })}
+              placeholder="오사카성, 도톤보리, 우메다 스카이 빌딩"
+            />
+          </label>
+
+          <label>
+            숙소 (선택)
+            <input
+              value={form.hotel ?? ""}
+              onChange={(event) => onChangeForm({ ...form, hotel: event.target.value })}
+              placeholder="예: 난바역 근처 호텔"
+            />
+          </label>
+
+          <div>
+            <p className="input-title">여행 스타일</p>
+            <div className="chip-wrap">
+              {STYLE_OPTIONS.map((style) => {
+                const active = form.styles.includes(style);
+                return (
+                  <button
+                    key={style}
+                    type="button"
+                    className={`chip ${active ? "active" : ""}`}
+                    onClick={() => toggleStyle(style)}
+                  >
+                    {style}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <p className="input-title">일정 밀도</p>
+            <div className="pace-wrap">
+              {PACE_OPTIONS.map((pace) => (
+                <button
+                  key={pace}
+                  type="button"
+                  className={`pace ${form.pace === pace ? "active" : ""}`}
+                  onClick={() => onChangeForm({ ...form, pace })}
+                >
+                  {pace}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <button type="submit" className="primary-button" disabled={isLoading}>
+            {isLoading ? "생성 중..." : "일정 초안 생성"}
+          </button>
+        </form>
+
+        {statusMessage ? <p className="status-message inline">{statusMessage}</p> : null}
+      </section>
+    </main>
+  );
+}
+
+interface PlanPageProps {
+  isLoading: boolean;
+  statusMessage: string | null;
+  result: DraftPlanResponse | null;
+  editableDays: EditableDay[];
+  newPlaceByDay: Record<number, string>;
+  setNewPlaceByDay: Dispatch<SetStateAction<Record<number, string>>>;
+  placeRegistry: Record<string, PlaceRegistryItem>;
+  mapCenterQuery: string;
+  onMoveToInfo: () => void;
+  onRerunFromEdits: () => Promise<void>;
+  onUpdateDayPlace: (dayIndex: number, placeIndex: number, nextValue: string) => void;
+  onRemoveDayPlace: (dayIndex: number, placeIndex: number) => void;
+  onMoveDayPlace: (dayIndex: number, placeIndex: number, direction: -1 | 1) => void;
+  onAddPlaceToDay: (dayIndex: number) => void;
+}
+
+function PlanPage({
+  isLoading,
+  statusMessage,
+  result,
+  editableDays,
+  newPlaceByDay,
+  setNewPlaceByDay,
+  placeRegistry,
+  mapCenterQuery,
+  onMoveToInfo,
+  onRerunFromEdits,
+  onUpdateDayPlace,
+  onRemoveDayPlace,
+  onMoveDayPlace,
+  onAddPlaceToDay
+}: PlanPageProps) {
+  const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (editableDays.length === 0) {
+      setSelectedDayIndex(null);
+      return;
+    }
+    setSelectedDayIndex((prev) =>
+      prev && editableDays.some((day) => day.dayIndex === prev) ? prev : editableDays[0].dayIndex
+    );
+  }, [editableDays]);
+
+  const selectedDay = useMemo(
+    () => editableDays.find((day) => day.dayIndex === selectedDayIndex) || null,
+    [editableDays, selectedDayIndex]
+  );
+
+  const selectedDayPoints = useMemo(
+    () => (selectedDay ? (selectedDay.routePreview.length > 0 ? selectedDay.routePreview : selectedDay.places) : []),
+    [selectedDay]
+  );
+  const allPlaceNames = useMemo(
+    () => dedupe(editableDays.flatMap((day) => day.places)),
+    [editableDays]
+  );
+  const placeVisuals = usePlaceVisuals({
+    placeNames: allPlaceNames,
+    placeRegistry,
+    fallbackQuery: mapCenterQuery
+  });
+
+  const summary = useMemo(() => {
+    const dayCount = editableDays.length;
+    const totalPlaces = editableDays.reduce((acc, day) => acc + day.places.length, 0);
+    return { dayCount, totalPlaces };
+  }, [editableDays]);
+
+  return (
+    <main className="page-stack plan-page">
+      <div className="plan-layout">
+        <aside className="plan-sidebar plan-sidebar-overlay">
+          <div className="plan-sidebar-head">
+            <div>
+              <p className="section-label">Wonder Board</p>
+              <h2>일정 계획 및 수정</h2>
+            </div>
+            <button type="button" className="secondary-button" onClick={onRerunFromEdits} disabled={isLoading}>
+              재최적화
+            </button>
+          </div>
+
+          <div className="board-summary">
+            <p>일정 일수: {summary.dayCount}일</p>
+            <p>총 장소 수: {summary.totalPlaces}개</p>
+          </div>
+
+          {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
+
+          <section className="tips-box">
+            <h3>일반 팁</h3>
+            <p>장소 카드를 눌러 일차를 선택하면 오른쪽 지도도 해당 동선으로 바뀝니다.</p>
+          </section>
+
+          {result?.status !== "failed" && editableDays.length > 0 ? (
+            <div className="itinerary-stack">
+              {editableDays.map((day) => {
+                const isSelected = selectedDayIndex === day.dayIndex;
+                return (
+                  <article key={day.dayIndex} className={`itinerary-section ${isSelected ? "active" : ""}`}>
+                    <div className="itinerary-header">
+                      <button
+                        type="button"
+                        className="day-select-button"
+                        onClick={() => setSelectedDayIndex(day.dayIndex)}
+                      >
+                        <span className="itinerary-caret">⌄</span>
+                        <strong>{day.dayIndex}일차</strong>
+                      </button>
+                      <div className="day-header-actions">
+                        <button type="button">경로</button>
+                        <button type="button" aria-label="편집">
+                          ✎
+                        </button>
+                        <button type="button" aria-label="더보기">
+                          ⋯
+                        </button>
+                      </div>
+                    </div>
+
+                    <p className="itinerary-subtitle">부제목 추가</p>
+                    <p className="itinerary-reason">{day.reason || "일차 자동 채우기 · 경로 최적화를 적용했습니다."}</p>
+
+                    <ul className="itinerary-stop-list">
+                      {day.places.map((place, placeIndex) => {
+                        const visual = placeVisuals[place];
+                        const ratingText =
+                          visual?.rating !== undefined
+                            ? `★ ${visual.rating.toFixed(1)} · 리뷰 ${(visual.userRatingsTotal ?? 0).toLocaleString()}개`
+                            : "평점/리뷰 정보 없음";
+                        const thumbSrc =
+                          visual?.photoUrl ??
+                          `https://picsum.photos/seed/${encodeURIComponent(
+                            `${mapCenterQuery}-${day.dayIndex}-${placeIndex}-${place}`
+                          )}/420/270`;
+
+                        return (
+                          <li key={`${day.dayIndex}-${placeIndex}`} className="itinerary-stop-item">
+                          <div className="stop-rail">
+                            <span className="stop-index">{placeIndex + 1}</span>
+                            {placeIndex < day.places.length - 1 ? <span className="stop-line" /> : null}
+                          </div>
+
+                          <div className="stop-main-row">
+                            <div className="stop-card">
+                              <input
+                                className="stop-input stop-title-input"
+                                value={place}
+                                onChange={(event) => onUpdateDayPlace(day.dayIndex, placeIndex, event.target.value)}
+                              />
+                              <p className="stop-memo">여기에 메모, 링크 등을 추가하세요</p>
+                              <div className="stop-meta">{ratingText}</div>
+                            </div>
+
+                            <img
+                              className="stop-thumb"
+                              src={thumbSrc}
+                              alt={`${place} 썸네일`}
+                              loading="lazy"
+                            />
+
+                            <div className="stop-actions">
+                              <button
+                                type="button"
+                                onClick={() => onMoveDayPlace(day.dayIndex, placeIndex, -1)}
+                                aria-label="위로 이동"
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onMoveDayPlace(day.dayIndex, placeIndex, 1)}
+                                aria-label="아래로 이동"
+                              >
+                                ↓
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onRemoveDayPlace(day.dayIndex, placeIndex)}
+                                aria-label="삭제"
+                              >
+                                🗑
+                              </button>
+                            </div>
+                          </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+
+                    <div className="add-stop-row">
+                      <input
+                        placeholder="장소 추가"
+                        value={newPlaceByDay[day.dayIndex] || ""}
+                        onChange={(event) =>
+                          setNewPlaceByDay((prev) => ({ ...prev, [day.dayIndex]: event.target.value }))
+                        }
+                      />
+                      <button type="button" onClick={() => onAddPlaceToDay(day.dayIndex)}>
+                        추가
+                      </button>
+                    </div>
+
+                    {day.routePreview.length > 0 ? (
+                      <p className="route-preview">{day.routePreview.join(" → ")}</p>
+                    ) : null}
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="empty-sidebar">
+              <p>아직 생성된 일정이 없습니다. 먼저 여행 기본 정보를 입력해 주세요.</p>
+              <button type="button" className="secondary-button" onClick={onMoveToInfo}>
+                여행 기본 정보로 이동
+              </button>
+            </div>
+          )}
+        </aside>
+
+        <section className="map-stage map-stage-full">
+          <div className="map-overlay-card">
+            <p className="map-label">Google Maps</p>
+            <h3>{selectedDay ? `DAY ${selectedDay.dayIndex} 동선` : `${mapCenterQuery || "여행지"} 지도`}</h3>
+          </div>
+          <GooglePlanMap points={selectedDayPoints} fallbackQuery={mapCenterQuery} />
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function AppShell() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isPlanPage = location.pathname === "/plan";
+  const [form, setForm] = useState<TripFormRequest>(DEFAULT_FORM);
+  const [isLoading, setIsLoading] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [result, setResult] = useState<DraftPlanResponse | null>(null);
+  const [editableDays, setEditableDays] = useState<EditableDay[]>([]);
+  const [newPlaceByDay, setNewPlaceByDay] = useState<Record<number, string>>({});
+
+  async function runPlanner(payload: TripFormRequest) {
+    setIsLoading(true);
+    setStatusMessage("일정 초안을 생성하고 있습니다...");
+
+    try {
+      const data = await createDraftPlan(payload);
+      setResult(data);
+      setEditableDays(toEditableDays(data));
+
+      if (data.status === "failed") {
+        const reason = data.errors?.[0] || "일정 생성에 실패했습니다.";
+        setStatusMessage(reason);
+      } else {
+        setStatusMessage("초안 생성 완료. 아래에서 일정 순서를 바로 수정할 수 있습니다.");
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "일정 생성 요청에 실패했습니다.";
+      setStatusMessage(message);
+      setResult(null);
+      setEditableDays([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function handleGenerate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (form.styles.length === 0) {
+      setStatusMessage("여행 스타일은 최소 1개 이상 선택해 주세요.");
+      return;
+    }
+
+    navigate("/plan");
+    await runPlanner(form);
+  }
+
+  function updateDayPlace(dayIndex: number, placeIndex: number, nextValue: string) {
+    setEditableDays((prev) =>
+      prev.map((day) => {
+        if (day.dayIndex !== dayIndex) {
+          return day;
+        }
+        const nextPlaces = day.places.slice();
+        nextPlaces[placeIndex] = nextValue;
+        return { ...day, places: nextPlaces };
+      })
+    );
+  }
+
+  function removeDayPlace(dayIndex: number, placeIndex: number) {
+    setEditableDays((prev) =>
+      prev.map((day) => {
+        if (day.dayIndex !== dayIndex) {
+          return day;
+        }
+        return {
+          ...day,
+          places: day.places.filter((_, index) => index !== placeIndex)
+        };
+      })
+    );
+  }
+
+  function moveDayPlace(dayIndex: number, placeIndex: number, direction: -1 | 1) {
+    setEditableDays((prev) =>
+      prev.map((day) => {
+        if (day.dayIndex !== dayIndex) {
+          return day;
+        }
+
+        const targetIndex = placeIndex + direction;
+        if (targetIndex < 0 || targetIndex >= day.places.length) {
+          return day;
+        }
+
+        const nextPlaces = day.places.slice();
+        [nextPlaces[placeIndex], nextPlaces[targetIndex]] = [nextPlaces[targetIndex], nextPlaces[placeIndex]];
+        return { ...day, places: nextPlaces };
+      })
+    );
+  }
+
+  function addPlaceToDay(dayIndex: number) {
+    const candidate = (newPlaceByDay[dayIndex] || "").trim();
+    if (!candidate) {
+      return;
+    }
+
+    setEditableDays((prev) =>
+      prev.map((day) =>
+        day.dayIndex === dayIndex ? { ...day, places: dedupe([...day.places, candidate]) } : day
+      )
+    );
+    setNewPlaceByDay((prev) => ({ ...prev, [dayIndex]: "" }));
+  }
+
+  async function rerunFromEdits() {
+    if (editableDays.length === 0) {
+      return;
+    }
+
+    const flattenedPlaces = dedupe(editableDays.flatMap((day) => day.places));
+    const nextForm: TripFormRequest = {
+      ...form,
+      desired_places: flattenedPlaces
+    };
+    setForm(nextForm);
+    await runPlanner(nextForm);
+  }
+
+  return (
+    <div className={`page ${isPlanPage ? "page--plan" : ""}`}>
+      <TopNav isPlanPage={isPlanPage} />
+      <Routes>
+        <Route path="/" element={<MainPage onExplore={() => navigate("/trip-info")} />} />
+        <Route
+          path="/trip-info"
+          element={
+            <TripInfoPage
+              form={form}
+              isLoading={isLoading}
+              onChangeForm={setForm}
+              onSubmit={handleGenerate}
+              statusMessage={statusMessage}
+            />
+          }
+        />
+        <Route
+          path="/plan"
+          element={
+            <PlanPage
+              isLoading={isLoading}
+              statusMessage={statusMessage}
+              result={result}
+              editableDays={editableDays}
+              newPlaceByDay={newPlaceByDay}
+              setNewPlaceByDay={setNewPlaceByDay}
+              placeRegistry={result?.place_registry ?? {}}
+              mapCenterQuery={form.destination}
+              onMoveToInfo={() => navigate("/trip-info")}
+              onRerunFromEdits={rerunFromEdits}
+              onUpdateDayPlace={updateDayPlace}
+              onRemoveDayPlace={removeDayPlace}
+              onMoveDayPlace={moveDayPlace}
+              onAddPlaceToDay={addPlaceToDay}
+            />
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </div>
+  );
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <AppShell />
+    </BrowserRouter>
+  );
+}
+
+export default App;
