@@ -1,8 +1,9 @@
-import { Dispatch, FormEvent, SetStateAction, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { createDraftPlan } from "./api";
 import GooglePlanMap from "./components/GooglePlanMap";
+import PlaceAutocompleteInput from "./components/PlaceAutocompleteInput";
 import { usePlaceVisuals } from "./hooks/usePlaceVisuals";
 import type { DraftPlanResponse, EditableDay, PlaceRegistryItem, TripFormRequest } from "./types";
 
@@ -231,8 +232,6 @@ interface PlanPageProps {
   statusMessage: string | null;
   result: DraftPlanResponse | null;
   editableDays: EditableDay[];
-  newPlaceByDay: Record<number, string>;
-  setNewPlaceByDay: Dispatch<SetStateAction<Record<number, string>>>;
   placeRegistry: Record<string, PlaceRegistryItem>;
   mapCenterQuery: string;
   onMoveToInfo: () => void;
@@ -240,7 +239,7 @@ interface PlanPageProps {
   onUpdateDayPlace: (dayIndex: number, placeIndex: number, nextValue: string) => void;
   onRemoveDayPlace: (dayIndex: number, placeIndex: number) => void;
   onMoveDayPlace: (dayIndex: number, placeIndex: number, direction: -1 | 1) => void;
-  onAddPlaceToDay: (dayIndex: number) => void;
+  onAddPlaceToDay: (dayIndex: number, placeName: string) => void;
 }
 
 function PlanPage({
@@ -248,8 +247,6 @@ function PlanPage({
   statusMessage,
   result,
   editableDays,
-  newPlaceByDay,
-  setNewPlaceByDay,
   placeRegistry,
   mapCenterQuery,
   onMoveToInfo,
@@ -348,7 +345,6 @@ function PlanPage({
                       </div>
                     </div>
 
-                    <p className="itinerary-subtitle">부제목 추가</p>
                     <p className="itinerary-reason">{day.reason || "일차 자동 채우기 · 경로 최적화를 적용했습니다."}</p>
 
                     <ul className="itinerary-stop-list">
@@ -419,16 +415,10 @@ function PlanPage({
                     </ul>
 
                     <div className="add-stop-row">
-                      <input
-                        placeholder="장소 추가"
-                        value={newPlaceByDay[day.dayIndex] || ""}
-                        onChange={(event) =>
-                          setNewPlaceByDay((prev) => ({ ...prev, [day.dayIndex]: event.target.value }))
-                        }
+                      <PlaceAutocompleteInput
+                        placeholder="장소 자동완성으로 추가"
+                        onSelectPlace={(placeName) => onAddPlaceToDay(day.dayIndex, placeName)}
                       />
-                      <button type="button" onClick={() => onAddPlaceToDay(day.dayIndex)}>
-                        추가
-                      </button>
                     </div>
 
                     {day.routePreview.length > 0 ? (
@@ -453,7 +443,17 @@ function PlanPage({
             <p className="map-label">Google Maps</p>
             <h3>{selectedDay ? `DAY ${selectedDay.dayIndex} 동선` : `${mapCenterQuery || "여행지"} 지도`}</h3>
           </div>
-          <GooglePlanMap points={selectedDayPoints} fallbackQuery={mapCenterQuery} />
+          <GooglePlanMap
+            points={selectedDayPoints}
+            fallbackQuery={mapCenterQuery}
+            selectedDayIndex={selectedDay?.dayIndex ?? null}
+            onAddPlaceFromMap={(placeName) => {
+              if (!selectedDay) {
+                return;
+              }
+              onAddPlaceToDay(selectedDay.dayIndex, placeName);
+            }}
+          />
         </section>
       </div>
     </main>
@@ -469,7 +469,6 @@ function AppShell() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [result, setResult] = useState<DraftPlanResponse | null>(null);
   const [editableDays, setEditableDays] = useState<EditableDay[]>([]);
-  const [newPlaceByDay, setNewPlaceByDay] = useState<Record<number, string>>({});
 
   async function runPlanner(payload: TripFormRequest) {
     setIsLoading(true);
@@ -554,8 +553,8 @@ function AppShell() {
     );
   }
 
-  function addPlaceToDay(dayIndex: number) {
-    const candidate = (newPlaceByDay[dayIndex] || "").trim();
+  function addPlaceToDay(dayIndex: number, placeName: string) {
+    const candidate = placeName.trim();
     if (!candidate) {
       return;
     }
@@ -565,7 +564,6 @@ function AppShell() {
         day.dayIndex === dayIndex ? { ...day, places: dedupe([...day.places, candidate]) } : day
       )
     );
-    setNewPlaceByDay((prev) => ({ ...prev, [dayIndex]: "" }));
   }
 
   async function rerunFromEdits() {
@@ -607,8 +605,6 @@ function AppShell() {
               statusMessage={statusMessage}
               result={result}
               editableDays={editableDays}
-              newPlaceByDay={newPlaceByDay}
-              setNewPlaceByDay={setNewPlaceByDay}
               placeRegistry={result?.place_registry ?? {}}
               mapCenterQuery={form.destination}
               onMoveToInfo={() => navigate("/trip-info")}
