@@ -5,6 +5,8 @@ import { getGoogleMapsLoader } from "../lib/googleMapsLoader";
 interface GooglePlanMapProps {
   points: string[];
   fallbackQuery: string;
+  selectedDayIndex: number | null;
+  onAddPlaceFromMap?: (placeName: string) => void;
 }
 
 function normalizePlaces(values: string[]): string[] {
@@ -34,7 +36,83 @@ async function centerByAddress(map: google.maps.Map, address: string): Promise<v
   new google.maps.Marker({ map, position: location, title: address });
 }
 
-export default function GooglePlanMap({ points, fallbackQuery }: GooglePlanMapProps) {
+function buildPoiInfoContent({
+  placeId,
+  placeName,
+  selectedDayIndex,
+  onClickAdd
+}: {
+  placeId: string;
+  placeName: string;
+  selectedDayIndex: number | null;
+  onClickAdd: (() => void) | null;
+}): HTMLDivElement {
+  const root = document.createElement("div");
+  root.className = "map-poi-info";
+
+  const appendCompactDetails = () => {
+    const compactCard = document.createElement("gmp-place-details-compact");
+    compactCard.className = "map-poi-ui-kit";
+    compactCard.setAttribute("orientation", "vertical");
+    compactCard.setAttribute("truncation-preferred", "");
+
+    const placeRequest = document.createElement("gmp-place-details-place-request");
+    placeRequest.setAttribute("place", placeId);
+    compactCard.appendChild(placeRequest);
+    compactCard.appendChild(document.createElement("gmp-place-all-content"));
+    root.appendChild(compactCard);
+  };
+
+  const fullDetailsClass = customElements.get("gmp-place-details");
+  if (fullDetailsClass) {
+    const detailCard = document.createElement("gmp-place-details");
+    detailCard.className = "map-poi-ui-kit";
+    detailCard.setAttribute("size", "large");
+
+    const detailCardWithConfigure = detailCard as unknown as {
+      configureFromPlace?: (place: google.maps.places.Place) => Promise<void>;
+    };
+    if (typeof detailCardWithConfigure.configureFromPlace === "function") {
+      root.appendChild(detailCard);
+      const place = new google.maps.places.Place({
+        id: placeId,
+        requestedLanguage: "ko",
+        requestedRegion: "kr"
+      });
+      void detailCardWithConfigure.configureFromPlace(place).catch(() => {
+        if (detailCard.parentNode === root) {
+          root.removeChild(detailCard);
+        }
+        appendCompactDetails();
+      });
+    } else {
+      appendCompactDetails();
+    }
+  } else {
+    appendCompactDetails();
+  }
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "map-poi-add-button";
+  button.textContent = selectedDayIndex !== null ? `${selectedDayIndex}일차에 추가` : "일차 선택 후 추가";
+  button.setAttribute("aria-label", `${placeName} 일정에 추가`);
+  const disabled = selectedDayIndex === null || !onClickAdd;
+  button.disabled = disabled;
+  if (!disabled && onClickAdd) {
+    button.addEventListener("click", onClickAdd);
+  }
+  root.appendChild(button);
+
+  return root;
+}
+
+export default function GooglePlanMap({
+  points,
+  fallbackQuery,
+  selectedDayIndex,
+  onAddPlaceFromMap
+}: GooglePlanMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,7 +122,7 @@ export default function GooglePlanMap({ points, fallbackQuery }: GooglePlanMapPr
   useEffect(() => {
     let disposed = false;
 
-    async function drawMap() {
+    async function drawMap(): Promise<(() => void) | undefined> {
       if (!mapRef.current) {
         return;
       }
@@ -75,6 +153,54 @@ export default function GooglePlanMap({ points, fallbackQuery }: GooglePlanMapPr
       const directionsRenderer = new google.maps.DirectionsRenderer({
         map,
         suppressMarkers: false
+      });
+      const placesService = new google.maps.places.PlacesService(map);
+      const infoWindow = new google.maps.InfoWindow({
+        maxWidth: 360
+      });
+
+      const clickListener = map.addListener("click", (event: google.maps.MapMouseEvent) => {
+        const iconEvent = event as google.maps.IconMouseEvent;
+        const placeId = iconEvent.placeId;
+        if (!placeId) {
+          return;
+        }
+
+        iconEvent.stop();
+
+        placesService.getDetails(
+          {
+            placeId,
+            fields: ["name", "geometry"]
+          },
+          (place, status) => {
+            if (disposed || !place || status !== google.maps.places.PlacesServiceStatus.OK) {
+              return;
+            }
+
+            const placeName = place.name?.trim() || "";
+            const content = buildPoiInfoContent({
+              placeId,
+              placeName: placeName || "선택한 장소",
+              selectedDayIndex,
+              onClickAdd:
+                placeName && selectedDayIndex !== null && onAddPlaceFromMap
+                  ? () => {
+                      onAddPlaceFromMap(placeName);
+                      infoWindow.close();
+                    }
+                  : null
+            });
+
+            infoWindow.setContent(content);
+
+            const position = place.geometry?.location || iconEvent.latLng;
+            if (position) {
+              infoWindow.setPosition(position);
+            }
+            infoWindow.open({ map });
+          }
+        );
       });
 
       if (normalizedPoints.length >= 2) {
@@ -107,25 +233,45 @@ export default function GooglePlanMap({ points, fallbackQuery }: GooglePlanMapPr
             await centerByAddress(map, origin || fallbackQuery || "오사카");
           }
         );
-        return;
+        return () => {
+          clickListener.remove();
+          infoWindow.close();
+        };
       }
 
       const query = normalizedPoints[0] || fallbackQuery || "오사카";
       await centerByAddress(map, query);
+      return () => {
+        clickListener.remove();
+        infoWindow.close();
+      };
     }
 
-    void drawMap().catch((err: unknown) => {
-      if (disposed) {
-        return;
-      }
-      const message = err instanceof Error ? err.message : "지도 로딩에 실패했습니다.";
-      setError(message);
-    });
+    let detachMapListeners: (() => void) | undefined;
+
+    void drawMap()
+      .then((cleanup) => {
+        if (disposed) {
+          cleanup?.();
+          return;
+        }
+        detachMapListeners = cleanup;
+      })
+      .catch((err: unknown) => {
+        if (disposed) {
+          return;
+        }
+        const message = err instanceof Error ? err.message : "지도 로딩에 실패했습니다.";
+        setError(message);
+      });
 
     return () => {
       disposed = true;
+      if (detachMapListeners) {
+        detachMapListeners();
+      }
     };
-  }, [apiKey, fallbackQuery, normalizedPoints]);
+  }, [apiKey, fallbackQuery, normalizedPoints, onAddPlaceFromMap, selectedDayIndex]);
 
   return (
     <div className="map-canvas-wrap">
