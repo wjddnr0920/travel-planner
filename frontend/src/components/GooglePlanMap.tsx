@@ -112,10 +112,15 @@ export default function GooglePlanMap({
   onAddPlaceFromMap
 }: GooglePlanMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
+  const onAddPlaceFromMapRef = useRef<GooglePlanMapProps["onAddPlaceFromMap"]>(onAddPlaceFromMap);
   const [error, setError] = useState<string | null>(null);
 
   const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim();
   const normalizedPoints = useMemo(() => normalizePlaces(points), [points]);
+
+  useEffect(() => {
+    onAddPlaceFromMapRef.current = onAddPlaceFromMap;
+  }, [onAddPlaceFromMap]);
 
   useEffect(() => {
     let disposed = false;
@@ -182,9 +187,9 @@ export default function GooglePlanMap({
               placeName: placeName || "선택한 장소",
               selectedDayIndex,
               onClickAdd:
-                placeName && selectedDayIndex !== null && onAddPlaceFromMap
+                placeName && selectedDayIndex !== null && onAddPlaceFromMapRef.current
                   ? () => {
-                      onAddPlaceFromMap(placeName);
+                      onAddPlaceFromMapRef.current?.(placeName);
                       infoWindow.close();
                     }
                   : null
@@ -269,7 +274,7 @@ export default function GooglePlanMap({
         detachMapListeners();
       }
     };
-  }, [apiKey, fallbackQuery, normalizedPoints, onAddPlaceFromMap, selectedDayIndex]);
+  }, [apiKey, fallbackQuery, normalizedPoints, selectedDayIndex]);
 
   return (
     <div className="map-canvas-wrap">

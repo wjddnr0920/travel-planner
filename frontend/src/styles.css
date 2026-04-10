@@ -320,6 +320,21 @@ a {
   cursor: pointer;
 }
 
+.stop-actions-static {
+  justify-content: flex-start;
+}
+
+.stop-anchor-chip {
+  display: inline-block;
+  border: 1px solid #c7d4eb;
+  border-radius: 999px;
+  background: #f2f6ff;
+  color: #4a6087;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 10px;
+}
+
 .itinerary-stop-item-draggable {
   user-select: none;
 }

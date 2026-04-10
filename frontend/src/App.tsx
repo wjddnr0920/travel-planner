@@ -1,4 +1,4 @@
-import { DragEvent, FormEvent, useEffect, useMemo, useState } from "react";
+import { DragEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { createDraftPlan } from "./api";
@@ -354,12 +354,34 @@ function PlanPage({
     return { dayCount, totalPlaces };
   }, [editableDays]);
 
+  const selectedDayNumber = selectedDay?.dayIndex ?? null;
+  const handleAddPlaceFromMap = useCallback(
+    (placeName: string) => {
+      if (selectedDayNumber === null) {
+        return;
+      }
+      onAddPlaceToDay(selectedDayNumber, placeName);
+    },
+    [selectedDayNumber, onAddPlaceToDay]
+  );
+
+  function getStopVisual(placeName: string, seedKey: string): { ratingText: string; thumbSrc: string } {
+    const visual = placeVisuals[placeName];
+    const ratingText =
+      visual?.rating !== undefined
+        ? `★ ${visual.rating.toFixed(1)} · 리뷰 ${(visual.userRatingsTotal ?? 0).toLocaleString()}개`
+        : "평점/리뷰 정보 없음";
+    const thumbSrc =
+      visual?.photoUrl ??
+      `https://picsum.photos/seed/${encodeURIComponent(`${mapCenterQuery}-${seedKey}-${placeName}`)}/420/270`;
+    return { ratingText, thumbSrc };
+  }
+
   function beginDrag(dayIndex: number, placeIndex: number, event: DragEvent<HTMLLIElement>) {
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", `${dayIndex}:${placeIndex}`);
     setDraggingStop({ dayIndex, placeIndex });
     setDropTarget({ dayIndex, placeIndex });
-    setSelectedDayIndex(dayIndex);
   }
 
   function setDragOverTarget(dayIndex: number, placeIndex: number, event: DragEvent<HTMLElement>) {
@@ -438,6 +460,8 @@ function PlanPage({
                   dropTarget?.dayIndex === day.dayIndex && dropTarget.placeIndex === 0;
                 const isEndDropTarget =
                   dropTarget?.dayIndex === day.dayIndex && dropTarget.placeIndex === day.places.length;
+                const startVisual = getStopVisual(anchors.start, `${day.dayIndex}-start`);
+                const endVisual = getStopVisual(anchors.end, `${day.dayIndex}-end`);
                 return (
                   <article key={day.dayIndex} className={`itinerary-section ${isSelected ? "active" : ""}`}>
                     <div className="itinerary-header">
@@ -474,25 +498,26 @@ function PlanPage({
                           <span className="stop-index stop-index-anchor">S</span>
                           <span className="stop-line" />
                         </div>
-                        <div className="stop-main-row stop-main-row-anchor">
+                        <div className="stop-main-row">
                           <div className="stop-card stop-card-anchor">
                             <p className="stop-anchor-label">시작 지점</p>
                             <h4 className="stop-title">{anchors.start}</h4>
+                            <div className="stop-meta">{startVisual.ratingText}</div>
+                          </div>
+                          <img
+                            className="stop-thumb"
+                            src={startVisual.thumbSrc}
+                            alt={`${anchors.start} 썸네일`}
+                            loading="lazy"
+                          />
+                          <div className="stop-actions stop-actions-static">
+                            <span className="stop-anchor-chip">고정</span>
                           </div>
                         </div>
                       </li>
 
                       {day.places.map((place, placeIndex) => {
-                        const visual = placeVisuals[place];
-                        const ratingText =
-                          visual?.rating !== undefined
-                            ? `★ ${visual.rating.toFixed(1)} · 리뷰 ${(visual.userRatingsTotal ?? 0).toLocaleString()}개`
-                            : "평점/리뷰 정보 없음";
-                        const thumbSrc =
-                          visual?.photoUrl ??
-                          `https://picsum.photos/seed/${encodeURIComponent(
-                            `${mapCenterQuery}-${day.dayIndex}-${placeIndex}-${place}`
-                          )}/420/270`;
+                        const { ratingText, thumbSrc } = getStopVisual(place, `${day.dayIndex}-${placeIndex}`);
                         const isDragging =
                           draggingStop?.dayIndex === day.dayIndex && draggingStop.placeIndex === placeIndex;
                         const isDropTarget =
@@ -553,10 +578,20 @@ function PlanPage({
                         <div className="stop-rail">
                           <span className="stop-index stop-index-anchor">E</span>
                         </div>
-                        <div className="stop-main-row stop-main-row-anchor">
+                        <div className="stop-main-row">
                           <div className="stop-card stop-card-anchor">
                             <p className="stop-anchor-label">종료 지점</p>
                             <h4 className="stop-title">{anchors.end}</h4>
+                            <div className="stop-meta">{endVisual.ratingText}</div>
+                          </div>
+                          <img
+                            className="stop-thumb"
+                            src={endVisual.thumbSrc}
+                            alt={`${anchors.end} 썸네일`}
+                            loading="lazy"
+                          />
+                          <div className="stop-actions stop-actions-static">
+                            <span className="stop-anchor-chip">고정</span>
                           </div>
                         </div>
                       </li>
@@ -594,13 +629,8 @@ function PlanPage({
           <GooglePlanMap
             points={selectedDayPoints}
             fallbackQuery={mapCenterQuery}
-            selectedDayIndex={selectedDay?.dayIndex ?? null}
-            onAddPlaceFromMap={(placeName) => {
-              if (!selectedDay) {
-                return;
-              }
-              onAddPlaceToDay(selectedDay.dayIndex, placeName);
-            }}
+            selectedDayIndex={selectedDayNumber}
+            onAddPlaceFromMap={handleAddPlaceFromMap}
           />
         </section>
       </div>
