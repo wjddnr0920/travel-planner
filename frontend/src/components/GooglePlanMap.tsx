@@ -155,8 +155,15 @@ export default function GooglePlanMap({
 
       const directionsRenderer = new google.maps.DirectionsRenderer({
         map,
-        suppressMarkers: false
+        suppressMarkers: true
       });
+      const routeMarkers: google.maps.Marker[] = [];
+      const clearRouteMarkers = () => {
+        for (const marker of routeMarkers) {
+          marker.setMap(null);
+        }
+        routeMarkers.length = 0;
+      };
       const placesService = new google.maps.places.PlacesService(map);
       const infoWindow = new google.maps.InfoWindow({
         maxWidth: 360
@@ -230,6 +237,30 @@ export default function GooglePlanMap({
 
             if (status === google.maps.DirectionsStatus.OK && result) {
               directionsRenderer.setDirections(result);
+              clearRouteMarkers();
+
+              const legs = result.routes[0]?.legs || [];
+              if (legs.length > 0) {
+                for (let index = 0; index < legs.length; index += 1) {
+                  const leg = legs[index];
+                  routeMarkers.push(
+                    new google.maps.Marker({
+                      map,
+                      position: leg.start_location,
+                      label: String(index + 1)
+                    })
+                  );
+                }
+
+                const lastLeg = legs[legs.length - 1];
+                routeMarkers.push(
+                  new google.maps.Marker({
+                    map,
+                    position: lastLeg.end_location,
+                    label: String(legs.length + 1)
+                  })
+                );
+              }
               return;
             }
 
@@ -237,6 +268,7 @@ export default function GooglePlanMap({
           }
         );
         return () => {
+          clearRouteMarkers();
           clickListener.remove();
           infoWindow.close();
         };
@@ -245,6 +277,7 @@ export default function GooglePlanMap({
       const query = normalizedPoints[0] || fallbackQuery || "오사카";
       await centerByAddress(map, query);
       return () => {
+        clearRouteMarkers();
         clickListener.remove();
         infoWindow.close();
       };
