@@ -495,7 +495,7 @@ function PlanPage({
                         onDrop={(event) => completeDrop(day.dayIndex, 0, event)}
                       >
                         <div className="stop-rail">
-                          <span className="stop-index stop-index-anchor">S</span>
+                          <span className="stop-index stop-index-anchor">1</span>
                           <span className="stop-line" />
                         </div>
                         <div className="stop-main-row">
@@ -536,7 +536,7 @@ function PlanPage({
                             onDragEnd={finishDrag}
                           >
                           <div className="stop-rail">
-                            <span className="stop-index">{placeIndex + 1}</span>
+                            <span className="stop-index">{placeIndex + 2}</span>
                             <span className="stop-line" />
                           </div>
 
@@ -576,7 +576,7 @@ function PlanPage({
                         onDrop={(event) => completeDrop(day.dayIndex, day.places.length, event)}
                       >
                         <div className="stop-rail">
-                          <span className="stop-index stop-index-anchor">E</span>
+                          <span className="stop-index stop-index-anchor">{day.places.length + 2}</span>
                         </div>
                         <div className="stop-main-row">
                           <div className="stop-card stop-card-anchor">

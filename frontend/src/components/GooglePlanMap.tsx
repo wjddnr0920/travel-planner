@@ -153,10 +153,6 @@ export default function GooglePlanMap({
         zoomControl: true
       });
 
-      const directionsRenderer = new google.maps.DirectionsRenderer({
-        map,
-        suppressMarkers: true
-      });
       const routeMarkers: google.maps.Marker[] = [];
       const clearRouteMarkers = () => {
         for (const marker of routeMarkers) {
@@ -164,6 +160,7 @@ export default function GooglePlanMap({
         }
         routeMarkers.length = 0;
       };
+      const geocoder = new google.maps.Geocoder();
       const placesService = new google.maps.places.PlacesService(map);
       const infoWindow = new google.maps.InfoWindow({
         maxWidth: 360
@@ -213,60 +210,43 @@ export default function GooglePlanMap({
         );
       });
 
-      if (normalizedPoints.length >= 2) {
-        const directionsService = new google.maps.DirectionsService();
-        const origin = normalizedPoints[0];
-        const destination = normalizedPoints[normalizedPoints.length - 1];
-        const waypoints = normalizedPoints.slice(1, -1).map((point) => ({
-          location: point,
-          stopover: true
-        }));
+      if (normalizedPoints.length > 0) {
+        clearRouteMarkers();
+        const bounds = new google.maps.LatLngBounds();
+        let markerCount = 0;
 
-        directionsService.route(
-          {
-            origin,
-            destination,
-            waypoints,
-            optimizeWaypoints: false,
-            travelMode: google.maps.TravelMode.DRIVING
-          },
-          async (result, status) => {
-            if (disposed) {
-              return;
+        for (const point of normalizedPoints) {
+          try {
+            const geocode = await geocoder.geocode({ address: point });
+            const location = geocode.results?.[0]?.geometry?.location;
+            if (!location) {
+              continue;
             }
 
-            if (status === google.maps.DirectionsStatus.OK && result) {
-              directionsRenderer.setDirections(result);
-              clearRouteMarkers();
-
-              const legs = result.routes[0]?.legs || [];
-              if (legs.length > 0) {
-                for (let index = 0; index < legs.length; index += 1) {
-                  const leg = legs[index];
-                  routeMarkers.push(
-                    new google.maps.Marker({
-                      map,
-                      position: leg.start_location,
-                      label: String(index + 1)
-                    })
-                  );
-                }
-
-                const lastLeg = legs[legs.length - 1];
-                routeMarkers.push(
-                  new google.maps.Marker({
-                    map,
-                    position: lastLeg.end_location,
-                    label: String(legs.length + 1)
-                  })
-                );
-              }
-              return;
-            }
-
-            await centerByAddress(map, origin || fallbackQuery || "오사카");
+            markerCount += 1;
+            bounds.extend(location);
+            routeMarkers.push(
+              new google.maps.Marker({
+                map,
+                position: location,
+                label: String(markerCount),
+                title: point
+              })
+            );
+          } catch {
+            // geocode 실패 지점은 건너뛴다.
           }
-        );
+        }
+
+        if (markerCount > 1) {
+          map.fitBounds(bounds);
+        } else if (markerCount === 1) {
+          map.setCenter(bounds.getCenter());
+          map.setZoom(13);
+        } else {
+          await centerByAddress(map, fallbackQuery || "오사카");
+        }
+
         return () => {
           clearRouteMarkers();
           clickListener.remove();
