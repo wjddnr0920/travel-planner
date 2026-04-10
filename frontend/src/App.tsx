@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { DragEvent, FormEvent, useEffect, useMemo, useState } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { createDraftPlan } from "./api";
@@ -47,6 +47,33 @@ function dedupe(values: string[]): string[] {
 
 function parsePlaces(rawText: string): string[] {
   return dedupe(rawText.split(/[\n,]/g));
+}
+
+function resolveDayAnchors(
+  day: EditableDay,
+  lastDayIndex: number,
+  hotelAnchor: string,
+  arrivalAnchor: string,
+  departureAnchor: string,
+  fallbackAnchor: string
+): { start: string; end: string } {
+  const normalizedPreview = day.routePreview
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
+  if (normalizedPreview.length >= 2) {
+    return {
+      start: normalizedPreview[0],
+      end: normalizedPreview[normalizedPreview.length - 1]
+    };
+  }
+
+  const defaultAnchor = hotelAnchor || fallbackAnchor;
+  const start = day.dayIndex === 1 ? arrivalAnchor || defaultAnchor : defaultAnchor;
+  const end = day.dayIndex === lastDayIndex ? departureAnchor || defaultAnchor : defaultAnchor;
+  return {
+    start: start || fallbackAnchor,
+    end: end || fallbackAnchor
+  };
 }
 
 function toEditableDays(data: DraftPlanResponse): EditableDay[] {
@@ -236,9 +263,8 @@ interface PlanPageProps {
   mapCenterQuery: string;
   onMoveToInfo: () => void;
   onRerunFromEdits: () => Promise<void>;
-  onUpdateDayPlace: (dayIndex: number, placeIndex: number, nextValue: string) => void;
   onRemoveDayPlace: (dayIndex: number, placeIndex: number) => void;
-  onMoveDayPlace: (dayIndex: number, placeIndex: number, direction: -1 | 1) => void;
+  onReorderDayPlace: (dayIndex: number, fromIndex: number, toIndex: number) => void;
   onAddPlaceToDay: (dayIndex: number, placeName: string) => void;
 }
 
@@ -251,12 +277,13 @@ function PlanPage({
   mapCenterQuery,
   onMoveToInfo,
   onRerunFromEdits,
-  onUpdateDayPlace,
   onRemoveDayPlace,
-  onMoveDayPlace,
+  onReorderDayPlace,
   onAddPlaceToDay
 }: PlanPageProps) {
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
+  const [draggingStop, setDraggingStop] = useState<{ dayIndex: number; placeIndex: number } | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ dayIndex: number; placeIndex: number } | null>(null);
 
   useEffect(() => {
     if (editableDays.length === 0) {
@@ -273,13 +300,47 @@ function PlanPage({
     [editableDays, selectedDayIndex]
   );
 
-  const selectedDayPoints = useMemo(
-    () => (selectedDay ? (selectedDay.routePreview.length > 0 ? selectedDay.routePreview : selectedDay.places) : []),
-    [selectedDay]
-  );
-  const allPlaceNames = useMemo(
-    () => dedupe(editableDays.flatMap((day) => day.places)),
+  const draftPlan = result?.draft_plan;
+  const hotelAnchor = (draftPlan?.hotel_query || "").trim();
+  const arrivalAnchor = (draftPlan?.arrival_airport_query || "").trim();
+  const departureAnchor = (draftPlan?.departure_airport_query || "").trim();
+  const fallbackAnchor = mapCenterQuery.trim() || "여행지";
+  const lastDayIndex = useMemo(
+    () => editableDays.reduce((max, day) => Math.max(max, day.dayIndex), 0),
     [editableDays]
+  );
+
+  const selectedDayPoints = useMemo(() => {
+    if (!selectedDay) {
+      return [];
+    }
+    const anchors = resolveDayAnchors(
+      selectedDay,
+      lastDayIndex,
+      hotelAnchor,
+      arrivalAnchor,
+      departureAnchor,
+      fallbackAnchor
+    );
+    return [anchors.start, ...selectedDay.places, anchors.end].filter((value) => value.trim().length > 0);
+  }, [selectedDay, lastDayIndex, hotelAnchor, arrivalAnchor, departureAnchor, fallbackAnchor]);
+
+  const allPlaceNames = useMemo(
+    () =>
+      dedupe(
+        editableDays.flatMap((day) => {
+          const anchors = resolveDayAnchors(
+            day,
+            lastDayIndex,
+            hotelAnchor,
+            arrivalAnchor,
+            departureAnchor,
+            fallbackAnchor
+          );
+          return [anchors.start, ...day.places, anchors.end];
+        })
+      ),
+    [editableDays, lastDayIndex, hotelAnchor, arrivalAnchor, departureAnchor, fallbackAnchor]
   );
   const placeVisuals = usePlaceVisuals({
     placeNames: allPlaceNames,
@@ -292,6 +353,45 @@ function PlanPage({
     const totalPlaces = editableDays.reduce((acc, day) => acc + day.places.length, 0);
     return { dayCount, totalPlaces };
   }, [editableDays]);
+
+  function beginDrag(dayIndex: number, placeIndex: number, event: DragEvent<HTMLLIElement>) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", `${dayIndex}:${placeIndex}`);
+    setDraggingStop({ dayIndex, placeIndex });
+    setDropTarget({ dayIndex, placeIndex });
+    setSelectedDayIndex(dayIndex);
+  }
+
+  function setDragOverTarget(dayIndex: number, placeIndex: number, event: DragEvent<HTMLElement>) {
+    if (!draggingStop || draggingStop.dayIndex !== dayIndex) {
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    setDropTarget((prev) => {
+      if (prev?.dayIndex === dayIndex && prev.placeIndex === placeIndex) {
+        return prev;
+      }
+      return { dayIndex, placeIndex };
+    });
+  }
+
+  function completeDrop(dayIndex: number, toIndex: number, event: DragEvent<HTMLElement>) {
+    if (!draggingStop || draggingStop.dayIndex !== dayIndex) {
+      return;
+    }
+    event.preventDefault();
+    if (draggingStop.placeIndex !== toIndex) {
+      onReorderDayPlace(dayIndex, draggingStop.placeIndex, toIndex);
+    }
+    setDraggingStop(null);
+    setDropTarget(null);
+  }
+
+  function finishDrag() {
+    setDraggingStop(null);
+    setDropTarget(null);
+  }
 
   return (
     <main className="page-stack plan-page">
@@ -316,13 +416,28 @@ function PlanPage({
 
           <section className="tips-box">
             <h3>일반 팁</h3>
-            <p>장소 카드를 눌러 일차를 선택하면 오른쪽 지도도 해당 동선으로 바뀝니다.</p>
+            <p>장소 카드를 드래그해 순서를 바꾸면 오른쪽 지도 동선이 바로 반영됩니다.</p>
           </section>
 
           {result?.status !== "failed" && editableDays.length > 0 ? (
             <div className="itinerary-stack">
               {editableDays.map((day) => {
                 const isSelected = selectedDayIndex === day.dayIndex;
+                const anchors = resolveDayAnchors(
+                  day,
+                  lastDayIndex,
+                  hotelAnchor,
+                  arrivalAnchor,
+                  departureAnchor,
+                  fallbackAnchor
+                );
+                const routePreview = [anchors.start, ...day.places, anchors.end].filter(
+                  (value) => value.trim().length > 0
+                );
+                const isStartDropTarget =
+                  dropTarget?.dayIndex === day.dayIndex && dropTarget.placeIndex === 0;
+                const isEndDropTarget =
+                  dropTarget?.dayIndex === day.dayIndex && dropTarget.placeIndex === day.places.length;
                 return (
                   <article key={day.dayIndex} className={`itinerary-section ${isSelected ? "active" : ""}`}>
                     <div className="itinerary-header">
@@ -348,6 +463,25 @@ function PlanPage({
                     <p className="itinerary-reason">{day.reason || "일차 자동 채우기 · 경로 최적화를 적용했습니다."}</p>
 
                     <ul className="itinerary-stop-list">
+                      <li
+                        className={`itinerary-stop-item itinerary-stop-item-anchor ${
+                          isStartDropTarget ? "is-drop-target" : ""
+                        }`}
+                        onDragOver={(event) => setDragOverTarget(day.dayIndex, 0, event)}
+                        onDrop={(event) => completeDrop(day.dayIndex, 0, event)}
+                      >
+                        <div className="stop-rail">
+                          <span className="stop-index stop-index-anchor">S</span>
+                          <span className="stop-line" />
+                        </div>
+                        <div className="stop-main-row stop-main-row-anchor">
+                          <div className="stop-card stop-card-anchor">
+                            <p className="stop-anchor-label">시작 지점</p>
+                            <h4 className="stop-title">{anchors.start}</h4>
+                          </div>
+                        </div>
+                      </li>
+
                       {day.places.map((place, placeIndex) => {
                         const visual = placeVisuals[place];
                         const ratingText =
@@ -359,22 +493,32 @@ function PlanPage({
                           `https://picsum.photos/seed/${encodeURIComponent(
                             `${mapCenterQuery}-${day.dayIndex}-${placeIndex}-${place}`
                           )}/420/270`;
+                        const isDragging =
+                          draggingStop?.dayIndex === day.dayIndex && draggingStop.placeIndex === placeIndex;
+                        const isDropTarget =
+                          dropTarget?.dayIndex === day.dayIndex && dropTarget.placeIndex === placeIndex && !isDragging;
 
                         return (
-                          <li key={`${day.dayIndex}-${placeIndex}`} className="itinerary-stop-item">
+                          <li
+                            key={`${day.dayIndex}-${placeIndex}`}
+                            className={`itinerary-stop-item itinerary-stop-item-draggable ${
+                              isDragging ? "is-dragging" : ""
+                            } ${isDropTarget ? "is-drop-target" : ""}`}
+                            draggable
+                            onDragStart={(event) => beginDrag(day.dayIndex, placeIndex, event)}
+                            onDragOver={(event) => setDragOverTarget(day.dayIndex, placeIndex, event)}
+                            onDrop={(event) => completeDrop(day.dayIndex, placeIndex, event)}
+                            onDragEnd={finishDrag}
+                          >
                           <div className="stop-rail">
                             <span className="stop-index">{placeIndex + 1}</span>
-                            {placeIndex < day.places.length - 1 ? <span className="stop-line" /> : null}
+                            <span className="stop-line" />
                           </div>
 
                           <div className="stop-main-row">
-                            <div className="stop-card">
-                              <input
-                                className="stop-input stop-title-input"
-                                value={place}
-                                onChange={(event) => onUpdateDayPlace(day.dayIndex, placeIndex, event.target.value)}
-                              />
-                              <p className="stop-memo">여기에 메모, 링크 등을 추가하세요</p>
+                            <div className="stop-card stop-card-draggable">
+                              <h4 className="stop-title">{place}</h4>
+                              <p className="stop-memo">드래그해서 원하는 위치로 이동하세요</p>
                               <div className="stop-meta">{ratingText}</div>
                             </div>
 
@@ -388,20 +532,6 @@ function PlanPage({
                             <div className="stop-actions">
                               <button
                                 type="button"
-                                onClick={() => onMoveDayPlace(day.dayIndex, placeIndex, -1)}
-                                aria-label="위로 이동"
-                              >
-                                ↑
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onMoveDayPlace(day.dayIndex, placeIndex, 1)}
-                                aria-label="아래로 이동"
-                              >
-                                ↓
-                              </button>
-                              <button
-                                type="button"
                                 onClick={() => onRemoveDayPlace(day.dayIndex, placeIndex)}
                                 aria-label="삭제"
                               >
@@ -412,6 +542,24 @@ function PlanPage({
                           </li>
                         );
                       })}
+
+                      <li
+                        className={`itinerary-stop-item itinerary-stop-item-anchor ${
+                          isEndDropTarget ? "is-drop-target" : ""
+                        }`}
+                        onDragOver={(event) => setDragOverTarget(day.dayIndex, day.places.length, event)}
+                        onDrop={(event) => completeDrop(day.dayIndex, day.places.length, event)}
+                      >
+                        <div className="stop-rail">
+                          <span className="stop-index stop-index-anchor">E</span>
+                        </div>
+                        <div className="stop-main-row stop-main-row-anchor">
+                          <div className="stop-card stop-card-anchor">
+                            <p className="stop-anchor-label">종료 지점</p>
+                            <h4 className="stop-title">{anchors.end}</h4>
+                          </div>
+                        </div>
+                      </li>
                     </ul>
 
                     <div className="add-stop-row">
@@ -421,8 +569,8 @@ function PlanPage({
                       />
                     </div>
 
-                    {day.routePreview.length > 0 ? (
-                      <p className="route-preview">{day.routePreview.join(" → ")}</p>
+                    {routePreview.length > 0 ? (
+                      <p className="route-preview">{routePreview.join(" → ")}</p>
                     ) : null}
                   </article>
                 );
@@ -507,19 +655,6 @@ function AppShell() {
     await runPlanner(form);
   }
 
-  function updateDayPlace(dayIndex: number, placeIndex: number, nextValue: string) {
-    setEditableDays((prev) =>
-      prev.map((day) => {
-        if (day.dayIndex !== dayIndex) {
-          return day;
-        }
-        const nextPlaces = day.places.slice();
-        nextPlaces[placeIndex] = nextValue;
-        return { ...day, places: nextPlaces };
-      })
-    );
-  }
-
   function removeDayPlace(dayIndex: number, placeIndex: number) {
     setEditableDays((prev) =>
       prev.map((day) => {
@@ -534,20 +669,28 @@ function AppShell() {
     );
   }
 
-  function moveDayPlace(dayIndex: number, placeIndex: number, direction: -1 | 1) {
+  function reorderDayPlace(dayIndex: number, fromIndex: number, toIndex: number) {
     setEditableDays((prev) =>
       prev.map((day) => {
         if (day.dayIndex !== dayIndex) {
           return day;
         }
-
-        const targetIndex = placeIndex + direction;
-        if (targetIndex < 0 || targetIndex >= day.places.length) {
+        if (
+          fromIndex < 0 ||
+          fromIndex >= day.places.length ||
+          toIndex < 0 ||
+          toIndex > day.places.length ||
+          fromIndex === toIndex
+        ) {
           return day;
         }
 
         const nextPlaces = day.places.slice();
-        [nextPlaces[placeIndex], nextPlaces[targetIndex]] = [nextPlaces[targetIndex], nextPlaces[placeIndex]];
+        const [moved] = nextPlaces.splice(fromIndex, 1);
+        if (moved === undefined) {
+          return day;
+        }
+        nextPlaces.splice(toIndex, 0, moved);
         return { ...day, places: nextPlaces };
       })
     );
@@ -609,9 +752,8 @@ function AppShell() {
               mapCenterQuery={form.destination}
               onMoveToInfo={() => navigate("/trip-info")}
               onRerunFromEdits={rerunFromEdits}
-              onUpdateDayPlace={updateDayPlace}
               onRemoveDayPlace={removeDayPlace}
-              onMoveDayPlace={moveDayPlace}
+              onReorderDayPlace={reorderDayPlace}
               onAddPlaceToDay={addPlaceToDay}
             />
           }

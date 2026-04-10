@@ -10,14 +10,12 @@ interface GooglePlanMapProps {
 }
 
 function normalizePlaces(values: string[]): string[] {
-  const seen = new Set<string>();
   const out: string[] = [];
   for (const value of values) {
     const normalized = value.trim();
-    if (!normalized || seen.has(normalized)) {
+    if (!normalized) {
       continue;
     }
-    seen.add(normalized);
     out.push(normalized);
   }
   return out;

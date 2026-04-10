@@ -244,28 +244,38 @@ a {
   padding: 14px 16px;
 }
 
-.stop-input {
-  width: 100%;
-  border: 1px solid #cdd6e7;
-  border-radius: 9px;
-  background: #ffffff;
-  color: #1f2a3e;
-  padding: 9px 10px;
-  font: inherit;
-  font-size: 14px;
+.stop-main-row-anchor {
+  grid-template-columns: 1fr;
 }
 
-.stop-title-input {
-  border: 0;
-  background: transparent;
+.stop-card-anchor {
+  background: #eef2fa;
+  border-style: dashed;
+}
+
+.stop-card-draggable {
+  cursor: grab;
+}
+
+.stop-title {
+  margin: 0;
   color: #172131;
   font-size: 22px;
   font-weight: 800;
-  padding: 0;
+  line-height: 1.15;
 }
 
-.stop-title-input:focus {
-  outline: none;
+.stop-anchor-label {
+  margin: 0 0 8px;
+  color: #576786;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.stop-index-anchor {
+  background: #6a7a99;
 }
 
 .stop-memo {
@@ -308,6 +318,23 @@ a {
   font-weight: 700;
   padding: 7px 10px;
   cursor: pointer;
+}
+
+.itinerary-stop-item-draggable {
+  user-select: none;
+}
+
+.itinerary-stop-item-draggable.is-dragging {
+  opacity: 0.58;
+}
+
+.itinerary-stop-item-draggable.is-dragging .stop-card-draggable {
+  cursor: grabbing;
+}
+
+.itinerary-stop-item.is-drop-target .stop-card {
+  border-color: #7a97d2;
+  box-shadow: 0 0 0 2px rgba(122, 151, 210, 0.26);
 }
 
 .add-stop-row {
@@ -979,7 +1006,7 @@ a {
     grid-template-columns: 1fr;
   }
 
-  .stop-title-input {
+  .stop-title {
     font-size: 18px;
   }
 
