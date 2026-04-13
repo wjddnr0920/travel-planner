@@ -401,16 +401,33 @@ function PlanPage({
     [selectedDayNumber, onAddPlaceToDay]
   );
 
-  function getStopVisual(placeName: string, seedKey: string): { ratingText: string; thumbSrc: string } {
+  function getStopVisual(
+    placeName: string,
+    seedKey: string
+  ): { rating: number | null; userRatingsTotal: number | null; thumbSrc: string } {
     const visual = placeVisuals[placeName];
-    const ratingText =
-      visual?.rating !== undefined
-        ? `★ ${visual.rating.toFixed(1)} · 리뷰 ${(visual.userRatingsTotal ?? 0).toLocaleString()}개`
-        : "평점/리뷰 정보 없음";
     const thumbSrc =
       visual?.photoUrl ??
       `https://picsum.photos/seed/${encodeURIComponent(`${mapCenterQuery}-${seedKey}-${placeName}`)}/420/270`;
-    return { ratingText, thumbSrc };
+    return {
+      rating: visual?.rating ?? null,
+      userRatingsTotal: visual?.userRatingsTotal ?? null,
+      thumbSrc
+    };
+  }
+
+  function renderStopMeta(rating: number | null, userRatingsTotal: number | null) {
+    if (rating === null) {
+      return <div className="stop-meta">평점/리뷰 정보 없음</div>;
+    }
+
+    return (
+      <div className="stop-meta">
+        <span className="stop-rating-star">★</span>
+        <span className="stop-rating-value">{rating.toFixed(1)}</span>
+        <span className="stop-rating-count">({(userRatingsTotal ?? 0).toLocaleString()})</span>
+      </div>
+    );
   }
 
   function beginDrag(dayIndex: number, placeIndex: number, event: DragEvent<HTMLLIElement>) {
@@ -533,16 +550,20 @@ function PlanPage({
                         </div>
                         <div className="stop-main-row">
                           <div className="stop-card stop-card-anchor">
-                            <p className="stop-anchor-label">시작 지점</p>
-                            <h4 className="stop-title">{anchors.start}</h4>
-                            <div className="stop-meta">{startVisual.ratingText}</div>
+                            <div className="stop-card-body">
+                              <div className="stop-card-content">
+                                <p className="stop-anchor-label">시작 지점</p>
+                                <h4 className="stop-title">{anchors.start}</h4>
+                                {renderStopMeta(startVisual.rating, startVisual.userRatingsTotal)}
+                              </div>
+                              <img
+                                className="stop-thumb"
+                                src={startVisual.thumbSrc}
+                                alt={`${anchors.start} 썸네일`}
+                                loading="lazy"
+                              />
+                            </div>
                           </div>
-                          <img
-                            className="stop-thumb"
-                            src={startVisual.thumbSrc}
-                            alt={`${anchors.start} 썸네일`}
-                            loading="lazy"
-                          />
                           <div className="stop-actions stop-actions-static">
                             <span className="stop-anchor-chip">고정</span>
                           </div>
@@ -550,7 +571,10 @@ function PlanPage({
                       </li>
 
                       {day.places.map((place, placeIndex) => {
-                        const { ratingText, thumbSrc } = getStopVisual(place, `${day.dayIndex}-${placeIndex}`);
+                        const { rating, userRatingsTotal, thumbSrc } = getStopVisual(
+                          place,
+                          `${day.dayIndex}-${placeIndex}`
+                        );
                         const isDragging =
                           draggingStop?.dayIndex === day.dayIndex && draggingStop.placeIndex === placeIndex;
                         const isDropTarget =
@@ -575,17 +599,20 @@ function PlanPage({
 
                           <div className="stop-main-row">
                             <div className="stop-card stop-card-draggable">
-                              <h4 className="stop-title">{place}</h4>
-                              <p className="stop-memo">드래그해서 원하는 위치로 이동하세요</p>
-                              <div className="stop-meta">{ratingText}</div>
+                              <div className="stop-card-body">
+                                <div className="stop-card-content">
+                                  <h4 className="stop-title">{place}</h4>
+                                  <p className="stop-memo">드래그해서 원하는 위치로 이동하세요</p>
+                                  {renderStopMeta(rating, userRatingsTotal)}
+                                </div>
+                                <img
+                                  className="stop-thumb"
+                                  src={thumbSrc}
+                                  alt={`${place} 썸네일`}
+                                  loading="lazy"
+                                />
+                              </div>
                             </div>
-
-                            <img
-                              className="stop-thumb"
-                              src={thumbSrc}
-                              alt={`${place} 썸네일`}
-                              loading="lazy"
-                            />
 
                             <div className="stop-actions">
                               <button
@@ -613,16 +640,20 @@ function PlanPage({
                         </div>
                         <div className="stop-main-row">
                           <div className="stop-card stop-card-anchor">
-                            <p className="stop-anchor-label">종료 지점</p>
-                            <h4 className="stop-title">{anchors.end}</h4>
-                            <div className="stop-meta">{endVisual.ratingText}</div>
+                            <div className="stop-card-body">
+                              <div className="stop-card-content">
+                                <p className="stop-anchor-label">종료 지점</p>
+                                <h4 className="stop-title">{anchors.end}</h4>
+                                {renderStopMeta(endVisual.rating, endVisual.userRatingsTotal)}
+                              </div>
+                              <img
+                                className="stop-thumb"
+                                src={endVisual.thumbSrc}
+                                alt={`${anchors.end} 썸네일`}
+                                loading="lazy"
+                              />
+                            </div>
                           </div>
-                          <img
-                            className="stop-thumb"
-                            src={endVisual.thumbSrc}
-                            alt={`${anchors.end} 썸네일`}
-                            loading="lazy"
-                          />
                           <div className="stop-actions stop-actions-static">
                             <span className="stop-anchor-chip">고정</span>
                           </div>
