@@ -140,7 +140,7 @@ def _sanitize_order(
     ordered_queries: list[str] = []
     for place_id in ordered_ids:
         record = place_registry.get(place_id) or {}
-        query = record.get("query") or record.get("display_name") or place_id
+        query = record.get("display_name")
         ordered_queries.append(str(query))
 
     return ordered_ids, ordered_queries
@@ -188,7 +188,7 @@ def optimize_day_order(state: TripState) -> TripState:
         ordered_place_queries = []
         for place_id in ordered_place_ids:
             record = place_registry.get(place_id) or {}
-            query = record.get("query") or record.get("display_name") or place_id
+            query = record.get("display_name")
             ordered_place_queries.append(str(query))
 
         return {

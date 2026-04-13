@@ -50,7 +50,7 @@ class GooglePlacesClient:
         }
 
         # 요청 body
-        body = {"textQuery": text_query}
+        body = {"textQuery": text_query, "languageCode": "ko"}
 
         # 공통 HttpClient로 POST 요청
         return self.http.post_json(
