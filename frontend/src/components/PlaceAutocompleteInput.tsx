@@ -13,22 +13,25 @@ export default function PlaceAutocompleteInput({
   placeholder = "장소 검색 후 선택",
   onSelectPlace
 }: PlaceAutocompleteInputProps) {
-  const mountRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSelectionRef = useRef<{ name: string; timestamp: number } | null>(null);
+  const onSelectPlaceRef = useRef(onSelectPlace);
 
   const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim();
 
   useEffect(() => {
+    onSelectPlaceRef.current = onSelectPlace;
+  }, [onSelectPlace]);
+
+  useEffect(() => {
     let disposed = false;
-    let node: HTMLElement | null = null;
+    let placeChangedListener: google.maps.MapsEventListener | null = null;
 
     async function mountAutocomplete() {
-      if (!mountRef.current) {
+      if (!inputRef.current) {
         return;
       }
-
-      mountRef.current.innerHTML = "";
 
       if (!apiKey) {
         setError("VITE_GOOGLE_MAPS_API_KEY가 없어 장소 자동완성을 사용할 수 없습니다.");
@@ -39,42 +42,19 @@ export default function PlaceAutocompleteInput({
 
       const loader = getGoogleMapsLoader(apiKey);
       await loader.load();
-      const places = (await google.maps.importLibrary("places")) as google.maps.PlacesLibrary & {
-        PlaceAutocompleteElement?: typeof google.maps.places.PlaceAutocompleteElement;
-      };
+      await google.maps.importLibrary("places");
 
-      if (disposed || !mountRef.current) {
+      if (disposed || !inputRef.current) {
         return;
       }
 
-      if (!places.PlaceAutocompleteElement) {
-        setError("현재 환경에서 Place Autocomplete UI를 불러오지 못했습니다.");
-        return;
-      }
-
-      const autocompleteElement = new places.PlaceAutocompleteElement({
-        requestedLanguage: "ko",
-        requestedRegion: "kr"
+      const autocomplete = new google.maps.places.Autocomplete(inputRef.current, {
+        fields: ["name", "formatted_address"],
+        types: ["establishment"]
       });
-
-      autocompleteElement.classList.add("place-autocomplete-element");
-      autocompleteElement.setAttribute("aria-label", "장소 자동완성 입력");
-      if (placeholder) {
-        autocompleteElement.setAttribute("placeholder", placeholder);
-      }
-
-      const handlePlaceSelect = async (rawEvent: Event) => {
-        const event = rawEvent as google.maps.places.PlaceAutocompletePlaceSelectEvent;
-        const place = event.place;
-        if (!place) {
-          return;
-        }
-
-        await place.fetchFields({
-          fields: ["displayName", "formattedAddress"]
-        });
-
-        const placeName = (place.displayName || place.formattedAddress || "").trim();
+      placeChangedListener = autocomplete.addListener("place_changed", () => {
+        const place = autocomplete.getPlace();
+        const placeName = (place.name || place.formatted_address || "").trim();
         if (!placeName) {
           return;
         }
@@ -88,18 +68,12 @@ export default function PlaceAutocompleteInput({
           return;
         }
         lastSelectionRef.current = { name: placeName, timestamp: now };
-        onSelectPlace(placeName);
+        onSelectPlaceRef.current(placeName);
 
-        const valueCarrier = autocompleteElement as unknown as { value?: string };
-        if (typeof valueCarrier.value === "string") {
-          valueCarrier.value = "";
+        if (inputRef.current) {
+          inputRef.current.value = "";
         }
-      };
-
-      autocompleteElement.addEventListener("gmp-placeselect", handlePlaceSelect as EventListener);
-      autocompleteElement.addEventListener("gmp-select", handlePlaceSelect as EventListener);
-      mountRef.current.appendChild(autocompleteElement);
-      node = autocompleteElement;
+      });
     }
 
     void mountAutocomplete().catch((err: unknown) => {
@@ -112,15 +86,22 @@ export default function PlaceAutocompleteInput({
 
     return () => {
       disposed = true;
-      if (node && node.parentNode) {
-        node.parentNode.removeChild(node);
+      if (placeChangedListener) {
+        placeChangedListener.remove();
       }
     };
-  }, [apiKey, onSelectPlace, placeholder]);
+  }, [apiKey]);
 
   return (
     <div className={`place-autocomplete-shell ${className || ""}`}>
-      <div ref={mountRef} />
+      <input
+        ref={inputRef}
+        className="place-autocomplete-native-input"
+        type="text"
+        placeholder={placeholder}
+        aria-label="장소 추가 입력"
+        autoComplete="off"
+      />
       {error ? <p className="place-autocomplete-error">{error}</p> : null}
     </div>
   );

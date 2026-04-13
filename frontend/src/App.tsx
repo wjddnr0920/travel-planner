@@ -453,9 +453,6 @@ function PlanPage({
                   departureAnchor,
                   fallbackAnchor
                 );
-                const routePreview = [anchors.start, ...day.places, anchors.end].filter(
-                  (value) => value.trim().length > 0
-                );
                 const isStartDropTarget =
                   dropTarget?.dayIndex === day.dayIndex && dropTarget.placeIndex === 0;
                 const isEndDropTarget =
@@ -599,14 +596,10 @@ function PlanPage({
 
                     <div className="add-stop-row">
                       <PlaceAutocompleteInput
-                        placeholder="장소 자동완성으로 추가"
+                        placeholder="장소 추가"
                         onSelectPlace={(placeName) => onAddPlaceToDay(day.dayIndex, placeName)}
                       />
                     </div>
-
-                    {routePreview.length > 0 ? (
-                      <p className="route-preview">{routePreview.join(" → ")}</p>
-                    ) : null}
                   </article>
                 );
               })}
