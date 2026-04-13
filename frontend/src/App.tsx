@@ -76,10 +76,29 @@ function resolveDayAnchors(
   };
 }
 
+function restoreOrderedDisplayNames(
+  orderedPlaceIds: string[],
+  orderedPlaceQueries: string[],
+  placeRegistry: Record<string, PlaceRegistryItem>
+): string[] {
+  if (orderedPlaceIds.length > 0) {
+    return orderedPlaceIds.map((placeId) => {
+      const record = placeRegistry[placeId];
+      const displayName = (record?.display_name || record?.query || placeId || "").trim();
+      return displayName || placeId;
+    });
+  }
+
+  return orderedPlaceQueries.map((value) => value.trim()).filter((value) => value.length > 0);
+}
+
 function toEditableDays(data: DraftPlanResponse): EditableDay[] {
-  const routesByDay = new Map<number, string[]>();
+  const routesByDay = new Map<number, { ids: string[]; queries: string[] }>();
   for (const route of data.optimized_day_routes || []) {
-    routesByDay.set(route.day_index, route.ordered_place_queries || []);
+    routesByDay.set(route.day_index, {
+      ids: route.ordered_place_ids || [],
+      queries: route.ordered_place_queries || []
+    });
   }
 
   const groups = data.draft_plan?.day_groups || [];
@@ -87,23 +106,40 @@ function toEditableDays(data: DraftPlanResponse): EditableDay[] {
     return groups
       .slice()
       .sort((a, b) => a.day_index - b.day_index)
-      .map((day) => ({
-        dayIndex: day.day_index,
-        reason: day.reason || "",
-        places: dedupe(day.place_queries || []),
-        routePreview: routesByDay.get(day.day_index) || []
-      }));
+      .map((day) => {
+        const route = routesByDay.get(day.day_index);
+        const orderedRoute = route
+          ? restoreOrderedDisplayNames(route.ids, route.queries, data.place_registry || {})
+          : [];
+        const bodyPlaces = orderedRoute.length >= 2 ? orderedRoute.slice(1, -1) : orderedRoute;
+
+        return {
+          dayIndex: day.day_index,
+          reason: day.reason || "",
+          places: bodyPlaces,
+          routePreview: orderedRoute
+        };
+      });
   }
 
   return (data.optimized_day_routes || [])
     .slice()
     .sort((a, b) => a.day_index - b.day_index)
-    .map((day) => ({
-      dayIndex: day.day_index,
-      reason: day.reason || "",
-      places: dedupe(day.ordered_place_queries || []),
-      routePreview: day.ordered_place_queries || []
-    }));
+    .map((day) => {
+      const orderedRoute = restoreOrderedDisplayNames(
+        day.ordered_place_ids || [],
+        day.ordered_place_queries || [],
+        data.place_registry || {}
+      );
+      const bodyPlaces = orderedRoute.length >= 2 ? orderedRoute.slice(1, -1) : orderedRoute;
+
+      return {
+        dayIndex: day.day_index,
+        reason: day.reason || "",
+        places: bodyPlaces,
+        routePreview: orderedRoute
+      };
+    });
 }
 
 function TopNav({ isPlanPage }: { isPlanPage: boolean }) {
