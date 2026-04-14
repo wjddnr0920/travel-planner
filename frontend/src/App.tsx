@@ -207,7 +207,7 @@ function TripInfoPage({ form, isLoading, onChangeForm, onSubmit, statusMessage }
 
   return (
     <main className="page-stack">
-      <section className="panel form-panel single-panel">
+      <section className="panel form-panel single-panel trip-info-panel">
         <div className="panel-head">
           <p className="section-label">Trip Brief</p>
           <h2>{stage === "destination" ? "여행지 선택" : "여행 기본 정보"}</h2>

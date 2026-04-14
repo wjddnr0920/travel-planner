@@ -57,8 +57,12 @@ a {
 }
 
 .single-panel {
-  width: min(980px, 100%);
+  width: 100%;
   margin: 0 auto;
+}
+
+.trip-info-panel {
+  min-height: min(90vh, 1080px);
 }
 
 .plan-page {
@@ -850,15 +854,22 @@ a {
 
 .jp-destination-picker {
   display: grid;
-  gap: 12px;
+  gap: 16px;
+  align-items: start;
+}
+
+.jp-right-column {
+  display: grid;
+  gap: 14px;
+  align-content: start;
 }
 
 .jp-map-card,
 .jp-selector-card {
   border: 1px solid #d4ddec;
-  border-radius: 14px;
+  border-radius: 16px;
   background: #f8fbff;
-  padding: 12px;
+  padding: 14px;
 }
 
 .jp-map-svg-wrap {
@@ -866,8 +877,16 @@ a {
   border-radius: 12px;
   background: linear-gradient(180deg, #fdfefe, #f6f9fe);
   overflow: hidden;
-  min-height: 520px;
-  height: min(72vh, 780px);
+}
+
+.jp-map-svg-wrap--region {
+  min-height: 720px;
+  height: clamp(720px, 76vh, 980px);
+}
+
+.jp-map-svg-wrap--detail {
+  min-height: 360px;
+  height: clamp(360px, 40vh, 520px);
 }
 
 .jp-map-svg-wrap svg {
@@ -879,18 +898,45 @@ a {
 .jp-map-prefecture {
   stroke: #3a4658;
   stroke-width: 0.55;
-  transition: filter 120ms ease, stroke-width 120ms ease, opacity 120ms ease;
-  cursor: pointer;
+  vector-effect: non-scaling-stroke;
+  transition: filter 120ms ease, stroke-width 120ms ease, opacity 120ms ease, fill 120ms ease;
 }
 
-.jp-map-prefecture:hover {
-  filter: brightness(1.08);
+.jp-map-prefecture--region {
+  cursor: pointer;
+  opacity: 0.84;
+}
+
+.jp-map-prefecture--region:hover {
+  filter: brightness(1.06);
   stroke-width: 1.05;
 }
 
-.jp-map-prefecture.is-region-active {
+.jp-map-prefecture--region.is-region-active {
+  opacity: 1;
   stroke: #1c2f51;
-  stroke-width: 1.1;
+  stroke-width: 1.28;
+  filter: saturate(1.06);
+}
+
+.jp-map-prefecture--detail {
+  opacity: 0.96;
+}
+
+.jp-map-prefecture--detail.is-detail-candidate {
+  cursor: pointer;
+}
+
+.jp-map-prefecture--detail.is-detail-candidate:hover {
+  filter: brightness(1.08);
+  stroke-width: 1.08;
+}
+
+.jp-map-prefecture--detail.is-detail-muted {
+  fill: #d8deea;
+  stroke: #a9b4c8;
+  opacity: 0.58;
+  pointer-events: none;
 }
 
 .jp-map-prefecture.is-selected {
@@ -932,10 +978,15 @@ a {
 }
 
 .jp-map-caption {
-  margin: 8px 2px 0;
+  margin: 10px 2px 0;
   color: #495a77;
   font-size: 13px;
   font-weight: 700;
+}
+
+.jp-selector-card--meta {
+  display: grid;
+  gap: 8px;
 }
 
 .jp-region-grid {
@@ -1006,6 +1057,13 @@ a {
   display: grid;
   gap: 8px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.jp-selected-region {
+  margin: 10px 2px 12px;
+  color: #465871;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .jp-empty-text {
@@ -1412,6 +1470,20 @@ a {
     height: 52vh;
   }
 
+  .jp-map-svg-wrap--region {
+    min-height: 460px;
+    height: 58vh;
+  }
+
+  .jp-map-svg-wrap--detail {
+    min-height: 280px;
+    height: 40vh;
+  }
+
+  .trip-info-panel {
+    min-height: auto;
+  }
+
   .destination-summary-card,
   .destination-actions {
     flex-direction: column;
@@ -1432,7 +1504,13 @@ a {
 
 @media (min-width: 980px) {
   .jp-destination-picker {
-    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    grid-template-columns: minmax(0, 1.18fr) minmax(420px, 0.82fr);
     align-items: start;
+    gap: 18px;
+  }
+
+  .jp-right-column {
+    grid-template-rows: auto 1fr;
+    min-height: clamp(760px, 78vh, 1040px);
   }
 }

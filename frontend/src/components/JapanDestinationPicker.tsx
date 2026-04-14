@@ -134,7 +134,8 @@ interface JapanDestinationPickerProps {
 export default function JapanDestinationPicker({ value, onChange }: JapanDestinationPickerProps) {
   const [openedRegionId, setOpenedRegionId] = useState<RegionId | null>(null);
   const [hoveredCode, setHoveredCode] = useState<string | null>(null);
-  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const regionMapContainerRef = useRef<HTMLDivElement | null>(null);
+  const detailMapContainerRef = useRef<HTMLDivElement | null>(null);
 
   const selectedPrefecture = useMemo(() => {
     const normalized = value.trim();
@@ -147,6 +148,7 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
   const activeRegionId = openedRegionId ?? selectedPrefecture?.regionId ?? null;
   const activeRegion = activeRegionId ? REGION_BY_ID.get(activeRegionId) ?? null : null;
   const hoveredPrefecture = hoveredCode ? PREFECTURE_BY_CODE.get(hoveredCode) ?? null : null;
+  const hoveredRegion = hoveredPrefecture ? REGION_BY_ID.get(hoveredPrefecture.regionId) ?? null : null;
   const selectedCode = selectedPrefecture?.code ?? null;
 
   function handleSelectPrefecture(prefecture: PrefectureOption) {
@@ -154,16 +156,52 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
     onChange(prefecture.value);
   }
 
-  function handleSelectRegion(regionId: RegionId) {
-    setOpenedRegionId((prev) => (prev === regionId ? null : regionId));
+  function handleSelectRegion(regionId: RegionId, clearPrefecture: boolean) {
+    setOpenedRegionId(regionId);
+    if (clearPrefecture && selectedPrefecture && selectedPrefecture.regionId !== regionId) {
+      onChange("");
+    }
   }
 
   function handleClearSelection() {
+    setOpenedRegionId(null);
     onChange("");
   }
 
+  function fitViewBox(
+    mapSvg: SVGSVGElement,
+    pathElements: SVGPathElement[],
+    padding: number
+  ) {
+    if (pathElements.length === 0) {
+      return;
+    }
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+
+    for (const path of pathElements) {
+      try {
+        const box = path.getBBox();
+        minX = Math.min(minX, box.x);
+        minY = Math.min(minY, box.y);
+        maxX = Math.max(maxX, box.x + box.width);
+        maxY = Math.max(maxY, box.y + box.height);
+      } catch {
+        // Ignore invalid path bounds and proceed with the rest.
+      }
+    }
+
+    if (Number.isFinite(minX) && Number.isFinite(minY) && Number.isFinite(maxX) && Number.isFinite(maxY)) {
+      const width = Math.max(1, maxX - minX + padding * 2);
+      const height = Math.max(1, maxY - minY + padding * 2);
+      mapSvg.setAttribute("viewBox", `${minX - padding} ${minY - padding} ${width} ${height}`);
+    }
+  }
+
   useEffect(() => {
-    const container = mapContainerRef.current;
+    const container = regionMapContainerRef.current;
     if (!container) {
       return;
     }
@@ -173,31 +211,7 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
     }
 
     const paths = Array.from(mapSvg.querySelectorAll<SVGPathElement>("path[id^='JP-']"));
-    if (paths.length > 0) {
-      let minX = Number.POSITIVE_INFINITY;
-      let minY = Number.POSITIVE_INFINITY;
-      let maxX = Number.NEGATIVE_INFINITY;
-      let maxY = Number.NEGATIVE_INFINITY;
-
-      for (const path of paths) {
-        try {
-          const box = path.getBBox();
-          minX = Math.min(minX, box.x);
-          minY = Math.min(minY, box.y);
-          maxX = Math.max(maxX, box.x + box.width);
-          maxY = Math.max(maxY, box.y + box.height);
-        } catch {
-          // Ignore invalid path bounds and proceed with the rest.
-        }
-      }
-
-      if (Number.isFinite(minX) && Number.isFinite(minY) && Number.isFinite(maxX) && Number.isFinite(maxY)) {
-        const padding = 14;
-        const width = Math.max(1, maxX - minX + padding * 2);
-        const height = Math.max(1, maxY - minY + padding * 2);
-        mapSvg.setAttribute("viewBox", `${minX - padding} ${minY - padding} ${width} ${height}`);
-      }
-    }
+    fitViewBox(mapSvg, paths, 18);
 
     mapSvg.setAttribute("width", "100%");
     mapSvg.setAttribute("height", "100%");
@@ -207,9 +221,9 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
       const normalizedCode = path.id.replace("JP-", "").padStart(2, "0");
       const prefecture = PREFECTURE_BY_CODE.get(normalizedCode);
 
-      path.classList.add("jp-map-prefecture");
+      path.classList.add("jp-map-prefecture", "jp-map-prefecture--region");
       path.classList.remove(...REGION_CLASS_NAMES);
-      path.classList.remove("is-selected", "is-region-active");
+      path.classList.remove("is-selected", "is-region-active", "is-detail-candidate", "is-detail-muted");
       path.onclick = null;
       path.onmouseenter = null;
       path.onmouseleave = null;
@@ -220,11 +234,64 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
 
       const regionClassName = `jp-region-${prefecture.regionId.replace("_", "-")}`;
       path.classList.add(regionClassName);
-      if (selectedCode === normalizedCode) {
-        path.classList.add("is-selected");
-      }
       if (activeRegionId && prefecture.regionId === activeRegionId) {
         path.classList.add("is-region-active");
+      }
+
+      path.onclick = () => {
+        handleSelectRegion(prefecture.regionId, true);
+      };
+      path.onmouseenter = () => {
+        setHoveredCode(normalizedCode);
+      };
+      path.onmouseleave = () => {
+        setHoveredCode((prev) => (prev === normalizedCode ? null : prev));
+      };
+    }
+  }, [activeRegionId]);
+
+  useEffect(() => {
+    const container = detailMapContainerRef.current;
+    if (!container) {
+      return;
+    }
+    const mapSvg = container.querySelector("svg");
+    if (!mapSvg) {
+      return;
+    }
+
+    const paths = Array.from(mapSvg.querySelectorAll<SVGPathElement>("path[id^='JP-']"));
+    const activePaths: SVGPathElement[] = [];
+
+    for (const path of paths) {
+      const normalizedCode = path.id.replace("JP-", "").padStart(2, "0");
+      const prefecture = PREFECTURE_BY_CODE.get(normalizedCode);
+
+      path.classList.add("jp-map-prefecture", "jp-map-prefecture--detail");
+      path.classList.remove(...REGION_CLASS_NAMES);
+      path.classList.remove("is-selected", "is-region-active", "is-detail-candidate", "is-detail-muted");
+      path.onclick = null;
+      path.onmouseenter = null;
+      path.onmouseleave = null;
+
+      if (!prefecture) {
+        path.classList.add("is-detail-muted");
+        continue;
+      }
+
+      const regionClassName = `jp-region-${prefecture.regionId.replace("_", "-")}`;
+      path.classList.add(regionClassName);
+      const isInActiveRegion = activeRegionId ? prefecture.regionId === activeRegionId : false;
+
+      if (!isInActiveRegion) {
+        path.classList.add("is-detail-muted");
+        continue;
+      }
+
+      activePaths.push(path);
+      path.classList.add("is-detail-candidate");
+      if (selectedCode === normalizedCode) {
+        path.classList.add("is-selected");
       }
 
       path.onclick = () => {
@@ -237,70 +304,97 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
         setHoveredCode((prev) => (prev === normalizedCode ? null : prev));
       };
     }
+
+    fitViewBox(mapSvg, activePaths.length > 0 ? activePaths : paths, activePaths.length > 0 ? 16 : 18);
+    mapSvg.setAttribute("width", "100%");
+    mapSvg.setAttribute("height", "100%");
+    mapSvg.setAttribute("preserveAspectRatio", "xMidYMid meet");
   }, [activeRegionId, selectedCode]);
 
   return (
     <div className="jp-destination-picker">
-      <div className="jp-map-card">
+      <section className="jp-map-card jp-map-card--region">
+        <p className="input-title">권역 선택 지도 (8개 권역)</p>
         <div
-          ref={mapContainerRef}
-          className="jp-map-svg-wrap"
+          ref={regionMapContainerRef}
+          className="jp-map-svg-wrap jp-map-svg-wrap--region"
           dangerouslySetInnerHTML={{ __html: japanMapSvgMarkup }}
         />
         <p className="jp-map-caption">
-          {hoveredPrefecture
-            ? `${hoveredPrefecture.label} 선택`
-            : selectedPrefecture
-              ? `현재 선택: ${selectedPrefecture.label}`
-              : "지도에서 도도부현을 클릭해 선택해 주세요."}
+          {hoveredRegion
+            ? `${hoveredRegion.label} 권역 선택`
+            : activeRegion
+              ? `선택된 대분류: ${activeRegion.label}`
+              : "왼쪽 지도에서 8개 권역 중 하나를 선택해 주세요."}
         </p>
-      </div>
+      </section>
 
-      <div className="jp-selector-card">
-        <p className="input-title">대분류 (8개 지역)</p>
-        <div className="jp-region-grid">
-          {REGION_DATA.map((region) => (
-            <button
-              key={region.id}
-              type="button"
-              className={`jp-region-chip jp-region-chip--${region.id.replace("_", "-")} ${
-                activeRegionId === region.id ? "active" : ""
-              }`}
-              onClick={() => handleSelectRegion(region.id)}
-            >
-              {region.label}
-            </button>
-          ))}
-        </div>
+      <div className="jp-right-column">
+        <section className="jp-map-card jp-map-card--detail">
+          <p className="input-title">세부 지역 선택 지도</p>
+          <div
+            ref={detailMapContainerRef}
+            className="jp-map-svg-wrap jp-map-svg-wrap--detail"
+            dangerouslySetInnerHTML={{ __html: japanMapSvgMarkup }}
+          />
+          <p className="jp-map-caption">
+            {!activeRegion
+              ? "권역을 먼저 선택하면 해당 권역 지도로 세부 지역을 선택할 수 있습니다."
+              : hoveredPrefecture
+                ? `${hoveredPrefecture.label} 선택`
+                : selectedPrefecture
+                  ? `현재 선택: ${selectedPrefecture.label}`
+                  : `${activeRegion.label} 권역의 세부 지역을 선택해 주세요.`}
+          </p>
+        </section>
 
-        <p className="input-title">도도부현</p>
-        {activeRegion ? (
-          <div className="jp-prefecture-grid">
-            {activeRegion.prefectures.map((prefecture) => (
+        <section className="jp-selector-card jp-selector-card--meta">
+          <p className="input-title">대분류 (8개 지역)</p>
+          <div className="jp-region-grid">
+            {REGION_DATA.map((region) => (
               <button
-                key={prefecture.code}
+                key={region.id}
                 type="button"
-                className={`jp-prefecture-chip ${selectedPrefecture?.code === prefecture.code ? "active" : ""}`}
-                onClick={() => handleSelectPrefecture(prefecture)}
+                className={`jp-region-chip jp-region-chip--${region.id.replace("_", "-")} ${
+                  activeRegionId === region.id ? "active" : ""
+                }`}
+                onClick={() => handleSelectRegion(region.id, true)}
               >
-                {prefecture.label}
+                {region.label}
               </button>
             ))}
           </div>
-        ) : (
-          <p className="jp-empty-text">먼저 대분류를 선택해 주세요.</p>
-        )}
+          <p className="jp-selected-region">선택된 대분류: {activeRegion?.label ?? "없음"}</p>
 
-        <div className="jp-selection-row">
-          <span className={`jp-selected-value ${selectedPrefecture ? "is-selected" : ""}`}>
-            선택된 여행지: {selectedPrefecture ? selectedPrefecture.label : "없음"}
-          </span>
-          {selectedPrefecture ? (
-            <button type="button" className="jp-clear-button" onClick={handleClearSelection}>
-              선택 해제
-            </button>
-          ) : null}
-        </div>
+          <p className="input-title">도도부현</p>
+          {activeRegion ? (
+            <div className="jp-prefecture-grid">
+              {activeRegion.prefectures.map((prefecture) => (
+                <button
+                  key={prefecture.code}
+                  type="button"
+                  className={`jp-prefecture-chip ${selectedPrefecture?.code === prefecture.code ? "active" : ""}`}
+                  onClick={() => handleSelectPrefecture(prefecture)}
+                >
+                  {prefecture.label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="jp-empty-text">먼저 대분류를 선택해 주세요.</p>
+          )}
+
+          <div className="jp-selection-row">
+            <span className={`jp-selected-value ${selectedPrefecture ? "is-selected" : ""}`}>
+              선택된 여행지: {selectedPrefecture ? selectedPrefecture.label : "없음"}
+            </span>
+            {selectedPrefecture ? (
+              <button type="button" className="jp-clear-button" onClick={handleClearSelection}>
+                선택 해제
+              </button>
+            ) : null}
+          </div>
+        </section>
       </div>
     </div>
   );
