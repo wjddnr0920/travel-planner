@@ -151,7 +151,6 @@ function TopNav({ isPlanPage }: { isPlanPage: boolean }) {
       </Link>
       <nav className="top-links">
         <Link to="/">Main</Link>
-        <Link to="/destination">Destination</Link>
         <Link to="/trip-info">Trip Info</Link>
         <Link to="/plan">Plan Board</Link>
       </nav>
@@ -185,20 +184,19 @@ interface TripInfoPageProps {
   form: TripFormRequest;
   isLoading: boolean;
   onChangeForm: (next: TripFormRequest) => void;
-  onMoveToDestination: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   statusMessage: string | null;
 }
 
-function TripInfoPage({
-  form,
-  isLoading,
-  onChangeForm,
-  onMoveToDestination,
-  onSubmit,
-  statusMessage
-}: TripInfoPageProps) {
+function TripInfoPage({ form, isLoading, onChangeForm, onSubmit, statusMessage }: TripInfoPageProps) {
   const desiredPlacesInput = form.desired_places.join(", ");
+  const [stage, setStage] = useState<"destination" | "details">(form.destination.trim() ? "details" : "destination");
+
+  useEffect(() => {
+    if (!form.destination.trim()) {
+      setStage("destination");
+    }
+  }, [form.destination]);
 
   function toggleStyle(style: string) {
     const selected = form.styles.includes(style)
@@ -212,126 +210,111 @@ function TripInfoPage({
       <section className="panel form-panel single-panel">
         <div className="panel-head">
           <p className="section-label">Trip Brief</p>
-          <h2>여행 기본 정보</h2>
+          <h2>{stage === "destination" ? "여행지 선택" : "여행 기본 정보"}</h2>
         </div>
 
         <form className="trip-form" onSubmit={onSubmit}>
-          <div className="trip-form-field">
-            <p className="input-title">여행지</p>
-            <div className="destination-summary-card">
-              <div>
-                <p className="destination-summary-label">현재 선택</p>
-                <p className={`destination-summary-value ${form.destination ? "is-selected" : ""}`}>
-                  {form.destination || "선택된 여행지가 없습니다."}
-                </p>
+          {stage === "destination" ? (
+            <>
+              <div className="trip-form-field">
+                <p className="input-title">여행지</p>
+                <JapanDestinationPicker
+                  value={form.destination}
+                  onChange={(destination) => onChangeForm({ ...form, destination })}
+                />
               </div>
-              <button type="button" className="secondary-button" onClick={onMoveToDestination}>
-                여행지 선택 페이지
+              <button
+                type="button"
+                className="primary-button"
+                disabled={!form.destination.trim()}
+                onClick={() => setStage("details")}
+              >
+                다음: 날짜/선호사항 입력
               </button>
-            </div>
-          </div>
-
-          <label>
-            여행 기간
-            <input
-              value={form.duration}
-              onChange={(event) => onChangeForm({ ...form, duration: event.target.value })}
-              placeholder="예: 3박4일"
-              required
-            />
-          </label>
-
-          <label>
-            원하는 장소 (쉼표로 구분)
-            <textarea
-              value={desiredPlacesInput}
-              onChange={(event) => onChangeForm({ ...form, desired_places: parsePlaces(event.target.value) })}
-              placeholder="오사카성, 도톤보리, 우메다 스카이 빌딩"
-            />
-          </label>
-
-          <label>
-            숙소 (선택)
-            <input
-              value={form.hotel ?? ""}
-              onChange={(event) => onChangeForm({ ...form, hotel: event.target.value })}
-              placeholder="예: 난바역 근처 호텔"
-            />
-          </label>
-
-          <div>
-            <p className="input-title">여행 스타일</p>
-            <div className="chip-wrap">
-              {STYLE_OPTIONS.map((style) => {
-                const active = form.styles.includes(style);
-                return (
-                  <button
-                    key={style}
-                    type="button"
-                    className={`chip ${active ? "active" : ""}`}
-                    onClick={() => toggleStyle(style)}
-                  >
-                    {style}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <p className="input-title">일정 밀도</p>
-            <div className="pace-wrap">
-              {PACE_OPTIONS.map((pace) => (
-                <button
-                  key={pace}
-                  type="button"
-                  className={`pace ${form.pace === pace ? "active" : ""}`}
-                  onClick={() => onChangeForm({ ...form, pace })}
-                >
-                  {pace}
+            </>
+          ) : (
+            <>
+              <div className="destination-summary-card">
+                <div>
+                  <p className="destination-summary-label">선택된 여행지</p>
+                  <p className="destination-summary-value is-selected">{form.destination}</p>
+                </div>
+                <button type="button" className="secondary-button" onClick={() => setStage("destination")}>
+                  여행지 다시 선택
                 </button>
-              ))}
-            </div>
-          </div>
+              </div>
 
-          <button type="submit" className="primary-button" disabled={isLoading}>
-            {isLoading ? "생성 중..." : "일정 초안 생성"}
-          </button>
+              <label>
+                여행 기간
+                <input
+                  value={form.duration}
+                  onChange={(event) => onChangeForm({ ...form, duration: event.target.value })}
+                  placeholder="예: 3박4일"
+                  required
+                />
+              </label>
+
+              <label>
+                원하는 장소 (쉼표로 구분)
+                <textarea
+                  value={desiredPlacesInput}
+                  onChange={(event) => onChangeForm({ ...form, desired_places: parsePlaces(event.target.value) })}
+                  placeholder="오사카성, 도톤보리, 우메다 스카이 빌딩"
+                />
+              </label>
+
+              <label>
+                숙소 (선택)
+                <input
+                  value={form.hotel ?? ""}
+                  onChange={(event) => onChangeForm({ ...form, hotel: event.target.value })}
+                  placeholder="예: 난바역 근처 호텔"
+                />
+              </label>
+
+              <div>
+                <p className="input-title">여행 스타일</p>
+                <div className="chip-wrap">
+                  {STYLE_OPTIONS.map((style) => {
+                    const active = form.styles.includes(style);
+                    return (
+                      <button
+                        key={style}
+                        type="button"
+                        className={`chip ${active ? "active" : ""}`}
+                        onClick={() => toggleStyle(style)}
+                      >
+                        {style}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <p className="input-title">일정 밀도</p>
+                <div className="pace-wrap">
+                  {PACE_OPTIONS.map((pace) => (
+                    <button
+                      key={pace}
+                      type="button"
+                      className={`pace ${form.pace === pace ? "active" : ""}`}
+                      onClick={() => onChangeForm({ ...form, pace })}
+                    >
+                      {pace}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button type="submit" className="primary-button" disabled={isLoading}>
+                {isLoading ? "생성 중..." : "일정 초안 생성"}
+              </button>
+            </>
+          )}
         </form>
 
         {statusMessage ? <p className="status-message inline">{statusMessage}</p> : null}
-      </section>
-    </main>
-  );
-}
-
-interface DestinationPageProps {
-  destination: string;
-  onSelectDestination: (destination: string) => void;
-  onMoveToInfo: () => void;
-}
-
-function DestinationPage({ destination, onSelectDestination, onMoveToInfo }: DestinationPageProps) {
-  return (
-    <main className="page-stack">
-      <section className="panel destination-panel single-panel">
-        <div className="panel-head">
-          <p className="section-label">Destination</p>
-          <h2>여행지 선택</h2>
-        </div>
-
-        <JapanDestinationPicker value={destination} onChange={onSelectDestination} />
-
-        <div className="destination-actions">
-          <button type="button" className="secondary-button" onClick={onMoveToInfo}>
-            여행 기본 정보로 이동
-          </button>
-          <p className="destination-actions-hint">
-            {destination
-              ? `${destination} 선택 완료. 여행 기본 정보에서 나머지 항목을 입력하세요.`
-              : "지도를 클릭하거나 오른쪽 목록에서 여행지를 선택해 주세요."}
-          </p>
-        </div>
       </section>
     </main>
   );
@@ -871,23 +854,12 @@ function AppShell() {
       <Routes>
         <Route path="/" element={<MainPage onExplore={() => navigate("/trip-info")} />} />
         <Route
-          path="/destination"
-          element={
-            <DestinationPage
-              destination={form.destination}
-              onSelectDestination={(destination) => setForm((prev) => ({ ...prev, destination }))}
-              onMoveToInfo={() => navigate("/trip-info")}
-            />
-          }
-        />
-        <Route
           path="/trip-info"
           element={
             <TripInfoPage
               form={form}
               isLoading={isLoading}
               onChangeForm={setForm}
-              onMoveToDestination={() => navigate("/destination")}
               onSubmit={handleGenerate}
               statusMessage={statusMessage}
             />
