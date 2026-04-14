@@ -12,6 +12,14 @@
   --radius-md: 16px;
   --shadow-soft: 0 20px 60px rgba(24, 33, 48, 0.12);
   --font-main: "Avenir Next", "SUIT Variable", "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", sans-serif;
+  --jp-region-hokkaido: #f38a8d;
+  --jp-region-tohoku: #ecec8e;
+  --jp-region-kanto: #83eb87;
+  --jp-region-chubu: #87e5e1;
+  --jp-region-kansai: #7879ef;
+  --jp-region-chugoku: #f79a4d;
+  --jp-region-shikoku: #bf74e8;
+  --jp-region-kyushu-okinawa: #bfc3c8;
 }
 
 * {
@@ -775,11 +783,268 @@ a {
   resize: vertical;
 }
 
+.trip-form-field {
+  display: grid;
+  gap: 8px;
+}
+
+.destination-summary-card {
+  border: 1px solid #d2dcec;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #f5f9ff, #eef3fb);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.destination-summary-label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #5f6d85;
+  letter-spacing: 0.04em;
+}
+
+.destination-summary-value {
+  margin: 6px 0 0;
+  font-size: 19px;
+  font-weight: 800;
+  color: #7a879d;
+}
+
+.destination-summary-value.is-selected {
+  color: #1b2f52;
+}
+
+.destination-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.destination-panel.single-panel {
+  width: min(1260px, 100%);
+}
+
+.destination-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.destination-actions-hint {
+  margin: 0;
+  color: #52607a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .trip-form input:focus,
 .trip-form textarea:focus {
   outline: none;
   border-color: #7898ca;
   box-shadow: 0 0 0 4px rgba(91, 120, 170, 0.18);
+}
+
+.jp-destination-picker {
+  display: grid;
+  gap: 12px;
+}
+
+.jp-map-card,
+.jp-selector-card {
+  border: 1px solid #d4ddec;
+  border-radius: 14px;
+  background: #f8fbff;
+  padding: 12px;
+}
+
+.jp-map-svg-wrap {
+  border: 1px solid #d8dfeb;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fdfefe, #f6f9fe);
+  overflow: hidden;
+  min-height: 520px;
+  height: min(72vh, 780px);
+}
+
+.jp-map-svg-wrap svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.jp-map-prefecture {
+  stroke: #3a4658;
+  stroke-width: 0.55;
+  transition: filter 120ms ease, stroke-width 120ms ease, opacity 120ms ease;
+  cursor: pointer;
+}
+
+.jp-map-prefecture:hover {
+  filter: brightness(1.08);
+  stroke-width: 1.05;
+}
+
+.jp-map-prefecture.is-region-active {
+  stroke: #1c2f51;
+  stroke-width: 1.1;
+}
+
+.jp-map-prefecture.is-selected {
+  stroke: #07101f;
+  stroke-width: 1.4;
+  filter: brightness(0.9) saturate(1.18);
+}
+
+.jp-region-hokkaido {
+  fill: var(--jp-region-hokkaido);
+}
+
+.jp-region-tohoku {
+  fill: var(--jp-region-tohoku);
+}
+
+.jp-region-kanto {
+  fill: var(--jp-region-kanto);
+}
+
+.jp-region-chubu {
+  fill: var(--jp-region-chubu);
+}
+
+.jp-region-kansai {
+  fill: var(--jp-region-kansai);
+}
+
+.jp-region-chugoku {
+  fill: var(--jp-region-chugoku);
+}
+
+.jp-region-shikoku {
+  fill: var(--jp-region-shikoku);
+}
+
+.jp-region-kyushu-okinawa {
+  fill: var(--jp-region-kyushu-okinawa);
+}
+
+.jp-map-caption {
+  margin: 8px 2px 0;
+  color: #495a77;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.jp-region-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.jp-region-chip,
+.jp-prefecture-chip {
+  border: 1px solid #cad4e7;
+  border-radius: 10px;
+  background: #f3f7ff;
+  color: #20304b;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+.jp-region-chip:hover,
+.jp-prefecture-chip:hover {
+  transform: translateY(-1px);
+  background: #e7f0ff;
+}
+
+.jp-region-chip.active,
+.jp-prefecture-chip.active {
+  border-color: #78a0df;
+  background: linear-gradient(140deg, #dce9ff, #ecf3ff);
+  color: #132949;
+}
+
+.jp-region-chip--hokkaido {
+  background: color-mix(in oklab, var(--jp-region-hokkaido) 34%, #ffffff);
+}
+
+.jp-region-chip--tohoku {
+  background: color-mix(in oklab, var(--jp-region-tohoku) 34%, #ffffff);
+}
+
+.jp-region-chip--kanto {
+  background: color-mix(in oklab, var(--jp-region-kanto) 34%, #ffffff);
+}
+
+.jp-region-chip--chubu {
+  background: color-mix(in oklab, var(--jp-region-chubu) 34%, #ffffff);
+}
+
+.jp-region-chip--kansai {
+  background: color-mix(in oklab, var(--jp-region-kansai) 22%, #ffffff);
+}
+
+.jp-region-chip--chugoku {
+  background: color-mix(in oklab, var(--jp-region-chugoku) 34%, #ffffff);
+}
+
+.jp-region-chip--shikoku {
+  background: color-mix(in oklab, var(--jp-region-shikoku) 28%, #ffffff);
+}
+
+.jp-region-chip--kyushu-okinawa {
+  background: color-mix(in oklab, var(--jp-region-kyushu-okinawa) 44%, #ffffff);
+}
+
+.jp-prefecture-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.jp-empty-text {
+  margin: 4px 0 0;
+  color: #5b6880;
+  font-size: 13px;
+}
+
+.jp-selection-row {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.jp-selected-value {
+  color: #495870;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.jp-selected-value.is-selected {
+  color: #1a3155;
+}
+
+.jp-clear-button {
+  border: 1px solid #c9d6ea;
+  border-radius: 10px;
+  background: #f0f5ff;
+  color: #26416b;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.jp-clear-button:hover {
+  background: #e6efff;
 }
 
 .input-title {
@@ -1129,6 +1394,30 @@ a {
     grid-template-columns: 1fr;
   }
 
+  .jp-region-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .jp-prefecture-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .jp-selection-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .jp-map-svg-wrap {
+    min-height: 360px;
+    height: 52vh;
+  }
+
+  .destination-summary-card,
+  .destination-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
   .stop-card-body {
     grid-template-columns: minmax(0, 1fr) 150px;
     gap: 12px;
@@ -1138,5 +1427,12 @@ a {
     height: 120px;
     min-height: 120px;
     max-height: 120px;
+  }
+}
+
+@media (min-width: 980px) {
+  .jp-destination-picker {
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    align-items: start;
   }
 }

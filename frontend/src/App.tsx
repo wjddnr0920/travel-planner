@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate 
 
 import { createDraftPlan } from "./api";
 import GooglePlanMap from "./components/GooglePlanMap";
+import JapanDestinationPicker from "./components/JapanDestinationPicker";
 import PlaceAutocompleteInput from "./components/PlaceAutocompleteInput";
 import { usePlaceVisuals } from "./hooks/usePlaceVisuals";
 import type { DraftPlanResponse, EditableDay, PlaceRegistryItem, TripFormRequest } from "./types";
@@ -22,11 +23,11 @@ const STYLE_OPTIONS = [
 const PACE_OPTIONS = ["빼곡한 일정 선호", "여유로운 일정 선호"];
 
 const DEFAULT_FORM: TripFormRequest = {
-  destination: "오사카",
+  destination: "",
   duration: "3박4일",
   styles: ["유명 관광지는 필수"],
   pace: "빼곡한 일정 선호",
-  desired_places: ["오사카성", "도톤보리", "하루카스 전망대", "나라공원"],
+  desired_places: [],
   hotel: ""
 };
 
@@ -150,6 +151,7 @@ function TopNav({ isPlanPage }: { isPlanPage: boolean }) {
       </Link>
       <nav className="top-links">
         <Link to="/">Main</Link>
+        <Link to="/destination">Destination</Link>
         <Link to="/trip-info">Trip Info</Link>
         <Link to="/plan">Plan Board</Link>
       </nav>
@@ -183,11 +185,19 @@ interface TripInfoPageProps {
   form: TripFormRequest;
   isLoading: boolean;
   onChangeForm: (next: TripFormRequest) => void;
+  onMoveToDestination: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   statusMessage: string | null;
 }
 
-function TripInfoPage({ form, isLoading, onChangeForm, onSubmit, statusMessage }: TripInfoPageProps) {
+function TripInfoPage({
+  form,
+  isLoading,
+  onChangeForm,
+  onMoveToDestination,
+  onSubmit,
+  statusMessage
+}: TripInfoPageProps) {
   const desiredPlacesInput = form.desired_places.join(", ");
 
   function toggleStyle(style: string) {
@@ -206,15 +216,20 @@ function TripInfoPage({ form, isLoading, onChangeForm, onSubmit, statusMessage }
         </div>
 
         <form className="trip-form" onSubmit={onSubmit}>
-          <label>
-            여행지
-            <input
-              value={form.destination}
-              onChange={(event) => onChangeForm({ ...form, destination: event.target.value })}
-              placeholder="예: 오사카"
-              required
-            />
-          </label>
+          <div className="trip-form-field">
+            <p className="input-title">여행지</p>
+            <div className="destination-summary-card">
+              <div>
+                <p className="destination-summary-label">현재 선택</p>
+                <p className={`destination-summary-value ${form.destination ? "is-selected" : ""}`}>
+                  {form.destination || "선택된 여행지가 없습니다."}
+                </p>
+              </div>
+              <button type="button" className="secondary-button" onClick={onMoveToDestination}>
+                여행지 선택 페이지
+              </button>
+            </div>
+          </div>
 
           <label>
             여행 기간
@@ -285,6 +300,38 @@ function TripInfoPage({ form, isLoading, onChangeForm, onSubmit, statusMessage }
         </form>
 
         {statusMessage ? <p className="status-message inline">{statusMessage}</p> : null}
+      </section>
+    </main>
+  );
+}
+
+interface DestinationPageProps {
+  destination: string;
+  onSelectDestination: (destination: string) => void;
+  onMoveToInfo: () => void;
+}
+
+function DestinationPage({ destination, onSelectDestination, onMoveToInfo }: DestinationPageProps) {
+  return (
+    <main className="page-stack">
+      <section className="panel destination-panel single-panel">
+        <div className="panel-head">
+          <p className="section-label">Destination</p>
+          <h2>여행지 선택</h2>
+        </div>
+
+        <JapanDestinationPicker value={destination} onChange={onSelectDestination} />
+
+        <div className="destination-actions">
+          <button type="button" className="secondary-button" onClick={onMoveToInfo}>
+            여행 기본 정보로 이동
+          </button>
+          <p className="destination-actions-hint">
+            {destination
+              ? `${destination} 선택 완료. 여행 기본 정보에서 나머지 항목을 입력하세요.`
+              : "지도를 클릭하거나 오른쪽 목록에서 여행지를 선택해 주세요."}
+          </p>
+        </div>
       </section>
     </main>
   );
@@ -736,6 +783,11 @@ function AppShell() {
   async function handleGenerate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
+    if (!form.destination.trim()) {
+      setStatusMessage("여행지를 선택해 주세요.");
+      return;
+    }
+
     if (form.styles.length === 0) {
       setStatusMessage("여행 스타일은 최소 1개 이상 선택해 주세요.");
       return;
@@ -819,12 +871,23 @@ function AppShell() {
       <Routes>
         <Route path="/" element={<MainPage onExplore={() => navigate("/trip-info")} />} />
         <Route
+          path="/destination"
+          element={
+            <DestinationPage
+              destination={form.destination}
+              onSelectDestination={(destination) => setForm((prev) => ({ ...prev, destination }))}
+              onMoveToInfo={() => navigate("/trip-info")}
+            />
+          }
+        />
+        <Route
           path="/trip-info"
           element={
             <TripInfoPage
               form={form}
               isLoading={isLoading}
               onChangeForm={setForm}
+              onMoveToDestination={() => navigate("/destination")}
               onSubmit={handleGenerate}
               statusMessage={statusMessage}
             />
