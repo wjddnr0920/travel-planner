@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import japanMapSvgMarkup from "../assets/japan.svg?raw";
+import kyushuMapSvgMarkup from "../assets/kyushu.svg?raw";
 
 type RegionId =
   | "hokkaido"
@@ -147,6 +148,8 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
 
   const activeRegionId = openedRegionId ?? selectedPrefecture?.regionId ?? null;
   const activeRegion = activeRegionId ? REGION_BY_ID.get(activeRegionId) ?? null : null;
+  const detailMapSvgMarkup = activeRegionId === "kyushu_okinawa" ? kyushuMapSvgMarkup : japanMapSvgMarkup;
+  const shouldBlindOtherRegions = activeRegionId !== null && activeRegionId !== "kyushu_okinawa";
   const hoveredPrefecture = hoveredCode ? PREFECTURE_BY_CODE.get(hoveredCode) ?? null : null;
   const hoveredRegion = hoveredPrefecture ? REGION_BY_ID.get(hoveredPrefecture.regionId) ?? null : null;
   const selectedCode = selectedPrefecture?.code ?? null;
@@ -250,13 +253,15 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
     }
   }, [activeRegionId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = detailMapContainerRef.current;
     if (!container) {
       return;
     }
+    container.style.visibility = "hidden";
     const mapSvg = container.querySelector("svg");
     if (!mapSvg) {
+      container.style.visibility = "";
       return;
     }
 
@@ -284,7 +289,9 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
       const isInActiveRegion = activeRegionId ? prefecture.regionId === activeRegionId : false;
 
       if (!isInActiveRegion) {
-        path.classList.add("is-detail-muted");
+        if (shouldBlindOtherRegions) {
+          path.classList.add("is-detail-muted");
+        }
         continue;
       }
 
@@ -309,7 +316,12 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
     mapSvg.setAttribute("width", "100%");
     mapSvg.setAttribute("height", "100%");
     mapSvg.setAttribute("preserveAspectRatio", "xMidYMid meet");
-  }, [activeRegionId, selectedCode]);
+    container.style.visibility = "";
+
+    return () => {
+      container.style.visibility = "";
+    };
+  }, [activeRegionId, selectedCode, shouldBlindOtherRegions]);
 
   return (
     <div className="jp-destination-picker">
@@ -335,7 +347,7 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
           <div
             ref={detailMapContainerRef}
             className="jp-map-svg-wrap jp-map-svg-wrap--detail"
-            dangerouslySetInnerHTML={{ __html: japanMapSvgMarkup }}
+            dangerouslySetInnerHTML={{ __html: detailMapSvgMarkup }}
           />
           <p className="jp-map-caption">
             {!activeRegion

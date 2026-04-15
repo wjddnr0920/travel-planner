@@ -933,9 +933,10 @@ a {
 }
 
 .jp-map-prefecture--detail.is-detail-muted {
-  fill: #d8deea;
-  stroke: #a9b4c8;
-  opacity: 0.58;
+  fill: transparent;
+  stroke: transparent;
+  opacity: 0;
+  transition: none;
   pointer-events: none;
 }
 
