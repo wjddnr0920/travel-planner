@@ -182,6 +182,7 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
   const focusedRegion = hoveredRegion ?? activeRegion;
   const focusedRegionPosition = focusedRegion ? REGION_BADGE_POSITION[focusedRegion.id] : null;
   const selectedCode = selectedPrefecture?.code ?? null;
+  const selectedPrefectureLabel = selectedPrefecture?.label ?? "";
 
   function handleSelectPrefecture(prefecture: PrefectureOption) {
     setOpenedRegionId(prefecture.regionId);
@@ -470,15 +471,21 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
             className="jp-map-svg-wrap jp-map-svg-wrap--detail"
             dangerouslySetInnerHTML={{ __html: detailMapSvgMarkup }}
           />
-          <p className="jp-map-caption">
-            {!activeRegion
-              ? "권역을 먼저 선택하면 해당 권역 지도로 세부 지역을 선택할 수 있습니다."
-              : hoveredPrefecture
-                ? `${hoveredPrefecture.label} 선택`
-                : selectedPrefecture
-                  ? `현재 선택: ${selectedPrefecture.label}`
-                  : `${activeRegion.label} 권역의 세부 지역을 선택해 주세요.`}
-          </p>
+          <div className="jp-detail-selection-card" role="status" aria-live="polite">
+            <div className="jp-detail-selection-current">
+              <span className="jp-detail-selection-pin" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                  <path d="M12 2c-3.314 0-6 2.686-6 6 0 4.496 6 13 6 13s6-8.504 6-13c0-3.314-2.686-6-6-6z" />
+                  <circle cx="12" cy="8" r="2.4" />
+                </svg>
+              </span>
+              <div>
+                <p className="jp-detail-selection-label">선택한 지역</p>
+                <p className="jp-detail-selection-name">{selectedPrefectureLabel}</p>
+              </div>
+            </div>
+            <p className="jp-detail-selection-guide">지역을 클릭하면 선택할 수 있어요.</p>
+          </div>
         </section>
 
         <section className="jp-selector-card jp-selector-card--meta">
