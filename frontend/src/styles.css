@@ -989,6 +989,10 @@ a {
   filter: drop-shadow(0 16px 16px rgba(33, 52, 86, 0.16));
 }
 
+.jp-map-svg-wrap--detail svg {
+  filter: drop-shadow(0 10px 12px rgba(33, 52, 86, 0.14));
+}
+
 .jp-region-focus-badge {
   position: absolute;
   transform: translate(-50%, -50%);
