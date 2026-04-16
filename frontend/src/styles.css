@@ -20,6 +20,7 @@
   --jp-region-chugoku: #f79a4d;
   --jp-region-shikoku: #bf74e8;
   --jp-region-kyushu-okinawa: #bfc3c8;
+  --jp-map-surface: #fefefe;
 }
 
 * {
@@ -879,7 +880,7 @@ a {
 .jp-map-card--region {
   display: grid;
   gap: 10px;
-  background: linear-gradient(180deg, #f8fbff 0%, #f1f6ff 100%);
+  background: var(--jp-map-surface);
 }
 
 .jp-map-card-header {
@@ -900,6 +901,7 @@ a {
 
 .jp-map-board {
   position: relative;
+  background: var(--jp-map-surface);
 }
 
 .jp-map-svg-wrap {
@@ -915,6 +917,10 @@ a {
 .jp-map-svg-wrap--region {
   min-height: 720px;
   height: clamp(720px, 76vh, 980px);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .jp-map-svg-wrap--detail {
