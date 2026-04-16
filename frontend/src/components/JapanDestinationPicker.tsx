@@ -145,6 +145,7 @@ interface JapanDestinationPickerProps {
 export default function JapanDestinationPicker({ value, onChange }: JapanDestinationPickerProps) {
   const [openedRegionId, setOpenedRegionId] = useState<RegionId | null>(null);
   const [hoveredCode, setHoveredCode] = useState<string | null>(null);
+  const regionMapBoardRef = useRef<HTMLDivElement | null>(null);
   const regionMapContainerRef = useRef<HTMLDivElement | null>(null);
   const detailMapContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -215,6 +216,33 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
     }
   }
 
+  function updateOkinawaInsetPosition(mapSvg: SVGSVGElement) {
+    const board = regionMapBoardRef.current;
+    const mapContainer = regionMapContainerRef.current;
+    if (!board) {
+      return;
+    }
+    const okinawaPath = mapSvg.querySelector<SVGPathElement>("#JP-47");
+    if (!okinawaPath || !mapContainer) {
+      return;
+    }
+    try {
+      const islandRect = okinawaPath.getBoundingClientRect();
+      const containerRect = mapContainer.getBoundingClientRect();
+      if (containerRect.width <= 0 || containerRect.height <= 0) {
+        return;
+      }
+      const centerX = islandRect.left + islandRect.width / 2 - containerRect.left;
+      const centerY = islandRect.top + islandRect.height / 2 - containerRect.top;
+      const centerXPercent = (centerX / containerRect.width) * 100;
+      const centerYPercent = (centerY / containerRect.height) * 100;
+      board.style.setProperty("--jp-okinawa-center-x", `${centerXPercent.toFixed(2)}%`);
+      board.style.setProperty("--jp-okinawa-center-y", `${centerYPercent.toFixed(2)}%`);
+    } catch {
+      // Ignore inset positioning failures and keep CSS fallback values.
+    }
+  }
+
   useEffect(() => {
     const container = regionMapContainerRef.current;
     if (!container) {
@@ -263,6 +291,18 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
         setHoveredCode((prev) => (prev === normalizedCode ? null : prev));
       };
     }
+
+    const syncInset = () => {
+      updateOkinawaInsetPosition(mapSvg);
+    };
+    syncInset();
+    const rafId = window.requestAnimationFrame(syncInset);
+    window.addEventListener("resize", syncInset);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", syncInset);
+    };
   }, [activeRegionId]);
 
   useLayoutEffect(() => {
@@ -342,7 +382,7 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
           <p className="input-title jp-map-title">권역 선택 지도 (8개 권역)</p>
           <p className="jp-map-subtitle">지역을 선택하면 상세 정보를 확인할 수 있어요.</p>
         </div>
-        <div className="jp-map-board">
+        <div className="jp-map-board" ref={regionMapBoardRef}>
           <div
             ref={regionMapContainerRef}
             className="jp-map-svg-wrap jp-map-svg-wrap--region"
