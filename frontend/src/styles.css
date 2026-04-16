@@ -846,6 +846,56 @@ a {
   font-weight: 600;
 }
 
+.trip-next-panel {
+  border: 1px solid #d9e1ee;
+  border-radius: 18px;
+  background: #e8edf6;
+  padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.trip-next-copy {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.trip-next-title {
+  margin: 0;
+  color: #26395d;
+  font-size: 16px;
+  line-height: 1.2;
+  font-weight: 900;
+}
+
+.trip-next-description {
+  margin: 0;
+  color: #64738d;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 700;
+}
+
+.trip-next-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.trip-next-button {
+  min-width: 152px;
+  justify-content: center;
+  white-space: nowrap;
+  background: #f6f8fc;
+}
+
+.trip-next-button:disabled {
+  opacity: 0.55;
+}
+
 .trip-form input:focus,
 .trip-form textarea:focus {
   outline: none;
@@ -1914,6 +1964,24 @@ a {
 
   .pace-wrap {
     grid-template-columns: 1fr;
+  }
+
+  .trip-next-panel {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .trip-next-title {
+    font-size: 15px;
+  }
+
+  .trip-next-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .trip-next-button {
+    flex: 1 1 170px;
   }
 
   .jp-region-grid {

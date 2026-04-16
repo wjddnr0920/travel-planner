@@ -186,9 +186,10 @@ interface TripInfoPageProps {
   onChangeForm: (next: TripFormRequest) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   statusMessage: string | null;
+  onMoveToPlan: () => void;
 }
 
-function TripInfoPage({ form, isLoading, onChangeForm, onSubmit, statusMessage }: TripInfoPageProps) {
+function TripInfoPage({ form, isLoading, onChangeForm, onSubmit, statusMessage, onMoveToPlan }: TripInfoPageProps) {
   const desiredPlacesInput = form.desired_places.join(", ");
   const [stage, setStage] = useState<"destination" | "details">(form.destination.trim() ? "details" : "destination");
 
@@ -223,14 +224,30 @@ function TripInfoPage({ form, isLoading, onChangeForm, onSubmit, statusMessage }
                   onChange={(destination) => onChangeForm({ ...form, destination })}
                 />
               </div>
-              <button
-                type="button"
-                className="primary-button"
-                disabled={!form.destination.trim()}
-                onClick={() => setStage("details")}
-              >
-                다음: 날짜/선호사항 입력
-              </button>
+              <section className="trip-next-panel" aria-label="다음 단계 안내">
+                <div className="trip-next-copy">
+                  <p className="trip-next-title">어디로 갈지 고민되시나요?</p>
+                  <p className="trip-next-description">인기 여행지와 추천 코스를 확인해 보세요.</p>
+                </div>
+                <div className="trip-next-actions">
+                  <button
+                    type="button"
+                    className="trip-next-button secondary-button"
+                    disabled={!form.destination.trim()}
+                    onClick={onMoveToPlan}
+                  >
+                    일정 짜러 가기
+                  </button>
+                  <button
+                    type="button"
+                    className="trip-next-button secondary-button"
+                    disabled={!form.destination.trim()}
+                    onClick={() => setStage("details")}
+                  >
+                    AI한테 추천 받기
+                  </button>
+                </div>
+              </section>
             </>
           ) : (
             <>
@@ -862,6 +879,7 @@ function AppShell() {
               onChangeForm={setForm}
               onSubmit={handleGenerate}
               statusMessage={statusMessage}
+              onMoveToPlan={() => navigate("/plan")}
             />
           }
         />
