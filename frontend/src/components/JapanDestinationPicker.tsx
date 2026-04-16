@@ -471,7 +471,13 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
             className="jp-map-svg-wrap jp-map-svg-wrap--detail"
             dangerouslySetInnerHTML={{ __html: detailMapSvgMarkup }}
           />
-          <div className="jp-detail-selection-card" role="status" aria-live="polite">
+          <div
+            className={`jp-detail-selection-card jp-detail-selection-card--${
+              activeRegionId ? activeRegionId.replace("_", "-") : "default"
+            }`}
+            role="status"
+            aria-live="polite"
+          >
             <div className="jp-detail-selection-current">
               <span className="jp-detail-selection-pin" aria-hidden="true">
                 <svg viewBox="0 0 24 24" focusable="false">

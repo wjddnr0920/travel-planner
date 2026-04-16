@@ -1178,14 +1178,51 @@ a {
 }
 
 .jp-detail-selection-card {
-  border: 1px solid #bfe9e3;
+  --jp-detail-accent: #54ccc1;
+  border: 1px solid color-mix(in oklab, var(--jp-detail-accent) 42%, #ffffff);
   border-radius: 14px;
-  background: #edf8f6;
+  background: color-mix(in oklab, var(--jp-detail-accent) 18%, #ffffff);
   padding: 12px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.jp-detail-selection-card--default {
+  --jp-detail-accent: #54ccc1;
+}
+
+.jp-detail-selection-card--hokkaido {
+  --jp-detail-accent: var(--jp-region-hokkaido);
+}
+
+.jp-detail-selection-card--tohoku {
+  --jp-detail-accent: var(--jp-region-tohoku);
+}
+
+.jp-detail-selection-card--kanto {
+  --jp-detail-accent: var(--jp-region-kanto);
+}
+
+.jp-detail-selection-card--chubu {
+  --jp-detail-accent: var(--jp-region-chubu);
+}
+
+.jp-detail-selection-card--kansai {
+  --jp-detail-accent: var(--jp-region-kansai);
+}
+
+.jp-detail-selection-card--chugoku {
+  --jp-detail-accent: var(--jp-region-chugoku);
+}
+
+.jp-detail-selection-card--shikoku {
+  --jp-detail-accent: var(--jp-region-shikoku);
+}
+
+.jp-detail-selection-card--kyushu-okinawa {
+  --jp-detail-accent: var(--jp-region-kyushu-okinawa);
 }
 
 .jp-detail-selection-current {
@@ -1198,7 +1235,7 @@ a {
 .jp-detail-selection-pin {
   width: 26px;
   height: 26px;
-  color: #54ccc1;
+  color: color-mix(in oklab, var(--jp-detail-accent) 90%, #284266);
   flex-shrink: 0;
 }
 
@@ -1217,7 +1254,7 @@ a {
   margin: 0;
   display: inline-block;
   transform: translate(0, -3px);
-  color: #53c9bf;
+  color: color-mix(in oklab, var(--jp-detail-accent) 86%, #243f63);
   font-size: 12px;
   font-weight: 800;
 }
