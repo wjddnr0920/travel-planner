@@ -883,6 +883,12 @@ a {
   background: var(--jp-map-surface);
 }
 
+.jp-map-card--detail {
+  display: grid;
+  gap: 10px;
+  background: var(--jp-map-surface);
+}
+
 .jp-map-card-header {
   display: grid;
   gap: 4px;
@@ -967,6 +973,10 @@ a {
 .jp-map-svg-wrap--detail {
   min-height: 360px;
   height: clamp(360px, 40vh, 520px);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .jp-map-svg-wrap svg {
