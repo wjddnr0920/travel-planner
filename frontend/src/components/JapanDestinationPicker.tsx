@@ -511,7 +511,9 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
             ))}
           </div>
           <p className="jp-selected-region">선택된 대분류: {activeRegion?.label ?? "없음"}</p>
+        </section>
 
+        <section className="jp-selector-card jp-selector-card--meta">
           <p className="input-title">도도부현</p>
           {activeRegion ? (
             <div className={`jp-prefecture-grid jp-prefecture-grid--${activeRegion.id.replace("_", "-")}`}>

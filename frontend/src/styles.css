@@ -1905,7 +1905,7 @@ a {
   }
 
   .jp-right-column {
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto auto 1fr;
     min-height: clamp(760px, 78vh, 1040px);
   }
 }
