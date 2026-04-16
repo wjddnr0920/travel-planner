@@ -126,6 +126,22 @@ const PREFECTURES = REGION_DATA.flatMap((region) => region.prefectures);
 const PREFECTURE_BY_CODE = new Map(PREFECTURES.map((prefecture) => [prefecture.code, prefecture]));
 const REGION_BY_ID = new Map(REGION_DATA.map((region) => [region.id, region]));
 const REGION_CLASS_NAMES = REGION_DATA.map((region) => `jp-region-${region.id.replace("_", "-")}`);
+const DETAIL_PATH_INDEXES_BY_REGION: Record<RegionId, readonly number[]> = {
+  hokkaido: [],
+  tohoku: [1, 2, 36, 37],
+  kanto: [8, 9, 10, 11, 40],
+  chubu: [12, 13, 14, 15, 16, 17, 18, 41],
+  kansai: [19, 20, 21, 22, 23],
+  chugoku: [24, 25, 26],
+  shikoku: [27, 28, 29],
+  kyushu_okinawa: [30, 31, 32, 33, 34, 35]
+};
+const DETAIL_PATH_ID_SET_BY_REGION = new Map(
+  REGION_DATA.map((region) => [
+    region.id,
+    new Set(DETAIL_PATH_INDEXES_BY_REGION[region.id].map((index) => `path${index}`))
+  ])
+);
 const REGION_BADGE_POSITION: Record<RegionId, { left: string; top: string }> = {
   hokkaido: { left: "76%", top: "18%" },
   tohoku: { left: "69%", top: "34%" },
@@ -318,7 +334,11 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
     }
 
     const paths = Array.from(mapSvg.querySelectorAll<SVGPathElement>("path[id^='JP-']"));
+    const detailPaths = Array.from(mapSvg.querySelectorAll<SVGPathElement>("path[id^='path']"));
     const activePaths: SVGPathElement[] = [];
+    const visibleDetailPathIds = activeRegionId
+      ? DETAIL_PATH_ID_SET_BY_REGION.get(activeRegionId) ?? new Set<string>()
+      : null;
 
     for (const path of paths) {
       const normalizedCode = path.id.replace("JP-", "").padStart(2, "0");
@@ -362,6 +382,28 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
       path.onmouseleave = () => {
         setHoveredCode((prev) => (prev === normalizedCode ? null : prev));
       };
+    }
+
+    for (const path of detailPaths) {
+      if (!/^path\d+$/i.test(path.id)) {
+        continue;
+      }
+
+      path.classList.add("jp-map-prefecture--detail");
+      path.classList.remove("is-selected", "is-region-active", "is-detail-candidate", "is-detail-muted");
+      path.onclick = null;
+      path.onmouseenter = null;
+      path.onmouseleave = null;
+
+      if (!visibleDetailPathIds) {
+        continue;
+      }
+
+      if (!visibleDetailPathIds.has(path.id)) {
+        path.classList.add("is-detail-muted");
+      } else {
+        activePaths.push(path);
+      }
     }
 
     fitViewBox(mapSvg, activePaths.length > 0 ? activePaths : paths, activePaths.length > 0 ? 16 : 18);
