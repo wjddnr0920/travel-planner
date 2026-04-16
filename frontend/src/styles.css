@@ -872,11 +872,44 @@ a {
   padding: 14px;
 }
 
+.jp-map-card {
+  box-shadow: 0 16px 34px rgba(19, 38, 68, 0.08);
+}
+
+.jp-map-card--region {
+  display: grid;
+  gap: 10px;
+  background: linear-gradient(180deg, #f8fbff 0%, #f1f6ff 100%);
+}
+
+.jp-map-card-header {
+  display: grid;
+  gap: 4px;
+}
+
+.jp-map-title {
+  margin-bottom: 0;
+}
+
+.jp-map-subtitle {
+  margin: 0;
+  color: #586883;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.jp-map-board {
+  position: relative;
+}
+
 .jp-map-svg-wrap {
-  border: 1px solid #d8dfeb;
-  border-radius: 12px;
-  background: linear-gradient(180deg, #fdfefe, #f6f9fe);
+  border: 1px solid #d2dbea;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fefefe 0%, #f1f4fa 100%);
   overflow: hidden;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    0 12px 24px rgba(34, 52, 84, 0.14);
 }
 
 .jp-map-svg-wrap--region {
@@ -893,6 +926,41 @@ a {
   width: 100%;
   height: 100%;
   display: block;
+}
+
+.jp-map-svg-wrap--region svg {
+  filter: drop-shadow(0 16px 16px rgba(33, 52, 86, 0.16));
+}
+
+.jp-region-focus-badge {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #223a67;
+  border-radius: 12px;
+  background: #1f355f;
+  color: #f4f8ff;
+  font-size: 14px;
+  font-weight: 800;
+  padding: 9px 14px;
+  box-shadow: 0 10px 20px rgba(19, 34, 61, 0.3);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.jp-region-focus-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1f355f;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 900;
 }
 
 .jp-map-prefecture {
@@ -978,8 +1046,68 @@ a {
   fill: var(--jp-region-kyushu-okinawa);
 }
 
+.jp-map-legend {
+  border: 1px solid #ced8e8;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  padding: 9px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 16px;
+  box-shadow: 0 8px 18px rgba(28, 46, 77, 0.16);
+}
+
+.jp-map-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #475875;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.jp-map-legend-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(18, 34, 57, 0.16);
+}
+
+.jp-map-legend-dot--hokkaido {
+  background: var(--jp-region-hokkaido);
+}
+
+.jp-map-legend-dot--tohoku {
+  background: var(--jp-region-tohoku);
+}
+
+.jp-map-legend-dot--kanto {
+  background: var(--jp-region-kanto);
+}
+
+.jp-map-legend-dot--chubu {
+  background: var(--jp-region-chubu);
+}
+
+.jp-map-legend-dot--kansai {
+  background: var(--jp-region-kansai);
+}
+
+.jp-map-legend-dot--chugoku {
+  background: var(--jp-region-chugoku);
+}
+
+.jp-map-legend-dot--shikoku {
+  background: var(--jp-region-shikoku);
+}
+
+.jp-map-legend-dot--kyushu-okinawa {
+  background: var(--jp-region-kyushu-okinawa);
+}
+
 .jp-map-caption {
-  margin: 10px 2px 0;
+  margin: 2px 2px 0;
   color: #495a77;
   font-size: 13px;
   font-weight: 700;
@@ -1479,6 +1607,23 @@ a {
   .jp-map-svg-wrap--detail {
     min-height: 280px;
     height: 40vh;
+  }
+
+  .jp-map-legend {
+    border-radius: 14px;
+    justify-content: flex-start;
+    gap: 8px 12px;
+  }
+
+  .jp-region-focus-badge {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+
+  .jp-region-focus-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 11px;
   }
 
   .trip-info-panel {

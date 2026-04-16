@@ -126,6 +126,16 @@ const PREFECTURES = REGION_DATA.flatMap((region) => region.prefectures);
 const PREFECTURE_BY_CODE = new Map(PREFECTURES.map((prefecture) => [prefecture.code, prefecture]));
 const REGION_BY_ID = new Map(REGION_DATA.map((region) => [region.id, region]));
 const REGION_CLASS_NAMES = REGION_DATA.map((region) => `jp-region-${region.id.replace("_", "-")}`);
+const REGION_BADGE_POSITION: Record<RegionId, { left: string; top: string }> = {
+  hokkaido: { left: "76%", top: "18%" },
+  tohoku: { left: "69%", top: "34%" },
+  kanto: { left: "68%", top: "47%" },
+  chubu: { left: "58%", top: "56%" },
+  kansai: { left: "53%", top: "64%" },
+  chugoku: { left: "42%", top: "66%" },
+  shikoku: { left: "50%", top: "73%" },
+  kyushu_okinawa: { left: "33%", top: "80%" }
+};
 
 interface JapanDestinationPickerProps {
   value: string;
@@ -152,6 +162,8 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
   const shouldBlindOtherRegions = activeRegionId !== null && activeRegionId !== "kyushu_okinawa";
   const hoveredPrefecture = hoveredCode ? PREFECTURE_BY_CODE.get(hoveredCode) ?? null : null;
   const hoveredRegion = hoveredPrefecture ? REGION_BY_ID.get(hoveredPrefecture.regionId) ?? null : null;
+  const focusedRegion = hoveredRegion ?? activeRegion;
+  const focusedRegionPosition = focusedRegion ? REGION_BADGE_POSITION[focusedRegion.id] : null;
   const selectedCode = selectedPrefecture?.code ?? null;
 
   function handleSelectPrefecture(prefecture: PrefectureOption) {
@@ -326,18 +338,45 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
   return (
     <div className="jp-destination-picker">
       <section className="jp-map-card jp-map-card--region">
-        <p className="input-title">권역 선택 지도 (8개 권역)</p>
-        <div
-          ref={regionMapContainerRef}
-          className="jp-map-svg-wrap jp-map-svg-wrap--region"
-          dangerouslySetInnerHTML={{ __html: japanMapSvgMarkup }}
-        />
+        <div className="jp-map-card-header">
+          <p className="input-title jp-map-title">권역 선택 지도 (8개 권역)</p>
+          <p className="jp-map-subtitle">지역을 선택하면 상세 정보를 확인할 수 있어요.</p>
+        </div>
+        <div className="jp-map-board">
+          <div
+            ref={regionMapContainerRef}
+            className="jp-map-svg-wrap jp-map-svg-wrap--region"
+            dangerouslySetInnerHTML={{ __html: japanMapSvgMarkup }}
+          />
+          {focusedRegion && focusedRegionPosition ? (
+            <div
+              className="jp-region-focus-badge"
+              style={{ left: focusedRegionPosition.left, top: focusedRegionPosition.top }}
+            >
+              <span className="jp-region-focus-icon" aria-hidden="true">
+                {"\u2713"}
+              </span>
+              <span>{focusedRegion.label}</span>
+            </div>
+          ) : null}
+        </div>
+        <div className="jp-map-legend" role="list" aria-label="일본 권역 범례">
+          {REGION_DATA.map((region) => (
+            <span key={region.id} className="jp-map-legend-item" role="listitem">
+              <span
+                className={`jp-map-legend-dot jp-map-legend-dot--${region.id.replace("_", "-")}`}
+                aria-hidden="true"
+              />
+              {region.label}
+            </span>
+          ))}
+        </div>
         <p className="jp-map-caption">
           {hoveredRegion
             ? `${hoveredRegion.label} 권역 선택`
             : activeRegion
-              ? `선택된 대분류: ${activeRegion.label}`
-              : "왼쪽 지도에서 8개 권역 중 하나를 선택해 주세요."}
+              ? `선택된 권역: ${activeRegion.label}`
+              : "지도에서 8개 권역 중 하나를 선택해 주세요."}
         </p>
       </section>
 
