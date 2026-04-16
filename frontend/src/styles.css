@@ -1345,9 +1345,73 @@ a {
 }
 
 .jp-prefecture-grid {
+  --jp-prefecture-accent: #78a0df;
   display: grid;
   gap: 8px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.jp-prefecture-grid--hokkaido {
+  --jp-prefecture-accent: var(--jp-region-hokkaido);
+}
+
+.jp-prefecture-grid--tohoku {
+  --jp-prefecture-accent: var(--jp-region-tohoku);
+}
+
+.jp-prefecture-grid--kanto {
+  --jp-prefecture-accent: var(--jp-region-kanto);
+}
+
+.jp-prefecture-grid--chubu {
+  --jp-prefecture-accent: var(--jp-region-chubu);
+}
+
+.jp-prefecture-grid--kansai {
+  --jp-prefecture-accent: var(--jp-region-kansai);
+}
+
+.jp-prefecture-grid--chugoku {
+  --jp-prefecture-accent: var(--jp-region-chugoku);
+}
+
+.jp-prefecture-grid--shikoku {
+  --jp-prefecture-accent: var(--jp-region-shikoku);
+}
+
+.jp-prefecture-grid--kyushu-okinawa {
+  --jp-prefecture-accent: var(--jp-region-kyushu-okinawa);
+}
+
+.jp-prefecture-chip {
+  position: relative;
+}
+
+.jp-prefecture-chip.active {
+  --jp-prefecture-chip-active-bg: color-mix(in oklab, var(--jp-prefecture-accent) 72%, #1f3557);
+  border-color: color-mix(in oklab, var(--jp-prefecture-chip-active-bg) 78%, #0f1c33);
+  background: var(--jp-prefecture-chip-active-bg);
+  color: #ffffff;
+  padding-left: 34px;
+  padding-right: 34px;
+}
+
+.jp-prefecture-chip.active::after {
+  content: "\2713";
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: color-mix(in oklab, var(--jp-prefecture-chip-active-bg) 70%, #1f3557);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
 }
 
 .jp-selected-region {

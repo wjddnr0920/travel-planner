@@ -514,7 +514,7 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
 
           <p className="input-title">도도부현</p>
           {activeRegion ? (
-            <div className="jp-prefecture-grid">
+            <div className={`jp-prefecture-grid jp-prefecture-grid--${activeRegion.id.replace("_", "-")}`}>
               {activeRegion.prefectures.map((prefecture) => (
                 <button
                   key={prefecture.code}
