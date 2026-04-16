@@ -1280,6 +1280,115 @@ a {
   gap: 8px;
 }
 
+.jp-selector-card--region-intro {
+  gap: 10px;
+}
+
+.jp-region-intro-title {
+  font-weight: 900;
+}
+
+.jp-region-intro-body {
+  display: grid;
+  grid-template-columns: minmax(164px, 0.9fr) minmax(0, 1.1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+
+.jp-region-intro-image {
+  width: 100%;
+  height: 148px;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 1px solid #d4ddea;
+  box-shadow: 0 8px 18px rgba(28, 46, 77, 0.16);
+}
+
+.jp-region-intro-copy {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+.jp-region-intro-heading {
+  margin: 0;
+  color: #203353;
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.36;
+}
+
+.jp-region-intro-description {
+  margin: 0;
+  color: #5a6881;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.54;
+}
+
+.jp-region-intro-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.jp-region-intro-tag {
+  border: 1px solid #d4dcec;
+  border-radius: 13px;
+  background: #f5f8fd;
+  color: #4b5c79;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 9px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.jp-region-intro-tag::before {
+  content: "\2713";
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.jp-region-intro-tag:nth-child(1) {
+  background: #edf4ff;
+  border-color: #d2e2ff;
+  color: #4f80d9;
+}
+
+.jp-region-intro-tag:nth-child(2) {
+  background: #eef8f1;
+  border-color: #d8eddc;
+  color: #5fa76d;
+}
+
+.jp-region-intro-tag:nth-child(3) {
+  background: #f3effc;
+  border-color: #e2d9f8;
+  color: #8a68d3;
+}
+
+.jp-region-intro-tag:nth-child(4) {
+  background: #fff1ef;
+  border-color: #f6dbd6;
+  color: #d26d65;
+}
+
+.jp-region-intro-tag:nth-child(5) {
+  background: #f2f4f8;
+  border-color: #e1e6ef;
+  color: #6c778d;
+}
+
 .jp-region-grid {
   display: grid;
   gap: 8px;
@@ -1809,6 +1918,22 @@ a {
 
   .jp-region-grid {
     grid-template-columns: 1fr;
+  }
+
+  .jp-region-intro-body {
+    grid-template-columns: 1fr;
+  }
+
+  .jp-region-intro-image {
+    height: 152px;
+  }
+
+  .jp-region-intro-heading {
+    font-size: 16px;
+  }
+
+  .jp-region-intro-description {
+    font-size: 13px;
   }
 
   .jp-prefecture-grid {

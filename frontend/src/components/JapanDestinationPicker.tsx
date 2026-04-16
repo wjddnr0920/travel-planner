@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import japanMapSvgMarkup from "../assets/japan.svg?raw";
 import kyushuMapSvgMarkup from "../assets/kyushu.svg?raw";
+import sapporoIntroImage from "../assets/sapporo.jpg";
 
 type RegionId =
   | "hokkaido"
@@ -24,6 +25,14 @@ interface RegionOption {
   id: RegionId;
   label: string;
   prefectures: PrefectureOption[];
+}
+
+interface RegionIntro {
+  heading: string;
+  description: string;
+  tags: readonly string[];
+  imageSrc: string;
+  imageAlt: string;
 }
 
 const REGION_DATA: RegionOption[] = [
@@ -126,6 +135,16 @@ const PREFECTURES = REGION_DATA.flatMap((region) => region.prefectures);
 const PREFECTURE_BY_CODE = new Map(PREFECTURES.map((prefecture) => [prefecture.code, prefecture]));
 const REGION_BY_ID = new Map(REGION_DATA.map((region) => [region.id, region]));
 const REGION_CLASS_NAMES = REGION_DATA.map((region) => `jp-region-${region.id.replace("_", "-")}`);
+const REGION_INTRO_DATA: Partial<Record<RegionId, RegionIntro>> = {
+  hokkaido: {
+    heading: "자연과 미식이 사계절 내내 살아 있는 지역",
+    description:
+      "탁 트인 대지와 설경, 풍부한 온천과 신선한 해산물이 어우러져 여유롭고 깊이 있는 여행을 즐길 수 있는 매력적인 지역입니다.",
+    tags: ["자연", "온천", "미식", "전통문화", "액티비티"],
+    imageSrc: sapporoIntroImage,
+    imageAlt: "홋카이도 자연 풍경"
+  }
+};
 const DETAIL_PATH_INDEXES_BY_REGION: Record<RegionId, readonly number[]> = {
   hokkaido: [],
   tohoku: [1, 2, 36, 37],
@@ -183,6 +202,7 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
   const focusedRegionPosition = focusedRegion ? REGION_BADGE_POSITION[focusedRegion.id] : null;
   const selectedCode = selectedPrefecture?.code ?? null;
   const selectedPrefectureLabel = selectedPrefecture?.label ?? "";
+  const activeRegionIntro = activeRegionId ? REGION_INTRO_DATA[activeRegionId] ?? null : null;
 
   function handleSelectPrefecture(prefecture: PrefectureOption) {
     setOpenedRegionId(prefecture.regionId);
@@ -494,23 +514,41 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
           </div>
         </section>
 
-        <section className="jp-selector-card jp-selector-card--meta">
-          <p className="input-title">대분류 (8개 지역)</p>
-          <div className="jp-region-grid">
-            {REGION_DATA.map((region) => (
-              <button
-                key={region.id}
-                type="button"
-                className={`jp-region-chip jp-region-chip--${region.id.replace("_", "-")} ${
-                  activeRegionId === region.id ? "active" : ""
-                }`}
-                onClick={() => handleSelectRegion(region.id, true)}
+        <section className="jp-selector-card jp-selector-card--meta jp-selector-card--region-intro">
+          <p className="input-title jp-region-intro-title">{activeRegion?.label ?? "대분류"} 소개</p>
+          {activeRegionIntro ? (
+            <>
+              <div className="jp-region-intro-body">
+                <img
+                  className="jp-region-intro-image"
+                  src={activeRegionIntro.imageSrc}
+                  alt={activeRegionIntro.imageAlt}
+                  loading="lazy"
+                />
+                <div className="jp-region-intro-copy">
+                  <p className="jp-region-intro-heading">{activeRegionIntro.heading}</p>
+                  <p className="jp-region-intro-description">{activeRegionIntro.description}</p>
+                </div>
+              </div>
+              <div
+                className="jp-region-intro-tags"
+                role="list"
+                aria-label={`${activeRegion?.label ?? "권역"} 여행 키워드`}
               >
-                {region.label}
-              </button>
-            ))}
-          </div>
-          <p className="jp-selected-region">선택된 대분류: {activeRegion?.label ?? "없음"}</p>
+                {activeRegionIntro.tags.map((tag) => (
+                  <span key={tag} className="jp-region-intro-tag" role="listitem">
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="jp-empty-text">
+              {activeRegion
+                ? "현재는 홋카이도 소개만 준비되어 있습니다."
+                : "지도에서 대분류를 선택하면 소개를 확인할 수 있어요."}
+            </p>
+          )}
         </section>
 
         <section className="jp-selector-card jp-selector-card--meta">
