@@ -2,6 +2,8 @@ import { DragEvent, FormEvent, useCallback, useEffect, useMemo, useState } from 
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { createDraftPlan } from "./api";
+import mapIcon from "./assets/map.svg";
+import sparklingIcon from "./assets/sparkling.svg";
 import GooglePlanMap from "./components/GooglePlanMap";
 import JapanDestinationPicker from "./components/JapanDestinationPicker";
 import PlaceAutocompleteInput from "./components/PlaceAutocompleteInput";
@@ -236,7 +238,8 @@ function TripInfoPage({ form, isLoading, onChangeForm, onSubmit, statusMessage, 
                     disabled={!form.destination.trim()}
                     onClick={onMoveToPlan}
                   >
-                    일정 짜러 가기
+                    <img className="trip-next-button-icon" src={mapIcon} alt="" aria-hidden="true" />
+                    <span>직접 일정 만들기</span>
                   </button>
                   <button
                     type="button"
@@ -244,7 +247,8 @@ function TripInfoPage({ form, isLoading, onChangeForm, onSubmit, statusMessage, 
                     disabled={!form.destination.trim()}
                     onClick={() => setStage("details")}
                   >
-                    AI한테 추천 받기
+                    <img className="trip-next-button-icon" src={sparklingIcon} alt="" aria-hidden="true" />
+                    <span>AI 추천 코스 보기</span>
                   </button>
                 </div>
               </section>

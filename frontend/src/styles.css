@@ -887,9 +887,19 @@ a {
 
 .trip-next-button {
   min-width: 152px;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  gap: 8px;
   white-space: nowrap;
   background: #f6f8fc;
+}
+
+.trip-next-button-icon {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .trip-next-button:disabled {
@@ -1692,7 +1702,7 @@ a {
 }
 
 .secondary-button {
-  background: #f0f4ff;
+  background: #fefefe;
   color: #1f3458;
   border: 1px solid #cad5ea;
   padding: 12px 14px;
