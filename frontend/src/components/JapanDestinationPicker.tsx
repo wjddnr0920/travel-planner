@@ -474,13 +474,6 @@ export default function JapanDestinationPicker({ value, onChange }: JapanDestina
             </span>
           ))}
         </div>
-        <p className="jp-map-caption">
-          {hoveredRegion
-            ? `${hoveredRegion.label} 권역 선택`
-            : activeRegion
-              ? `선택된 권역: ${activeRegion.label}`
-              : "지도에서 8개 권역 중 하나를 선택해 주세요."}
-        </p>
       </section>
 
       <div className="jp-right-column">
