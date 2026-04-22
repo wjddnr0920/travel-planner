@@ -10,7 +10,7 @@
 
 - Python 3.10+
 - Node.js 20+
-- `.env` 파일에 최소한 `OPENAI_API_KEY`, `GOOGLE_MAPS_API_KEY` 설정
+- `.env` 파일에 최소한 `OPENAI_API_KEY`, `GOOGLE_MAPS_API_KEY`, `DATABASE_URL` 설정
 - `frontend/.env` 파일에 `VITE_GOOGLE_MAPS_API_KEY` 설정 (프론트 지도/장소 사진/평점 렌더링용)
 
 `.env` 템플릿은 `.env.example`을 참고하세요.
@@ -49,6 +49,13 @@ npm run dev
 
 - `GET /health`
 - `POST /api/trips/draft`
+- `GET /api/community/places`
+
+`GET /api/community/places` 예시:
+
+```powershell
+curl "http://localhost:8000/api/community/places?min_lat=34&max_lat=36&min_lng=135&max_lng=137&limit=200"
+```
 
 요청 예시:
 
