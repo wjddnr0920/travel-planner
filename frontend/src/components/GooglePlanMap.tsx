@@ -3,7 +3,8 @@ import {
   MarkerClusterer,
   SuperClusterAlgorithm,
   type AlgorithmInput,
-  type AlgorithmOutput
+  type AlgorithmOutput,
+  type Cluster
 } from "@googlemaps/markerclusterer";
 
 import { listCommunityPlaces } from "../api";
@@ -66,6 +67,35 @@ function haversineDistanceMeters(lat1: number, lng1: number, lat2: number, lng2:
     Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return earthRadiusM * c;
+}
+
+function latRad(lat: number): number {
+  const sin = Math.sin((lat * Math.PI) / 180);
+  const radX2 = Math.log((1 + sin) / (1 - sin)) / 2;
+  return Math.max(Math.min(radX2, Math.PI), -Math.PI) / 2;
+}
+
+function estimateZoomToFitBounds(map: google.maps.Map, bounds: google.maps.LatLngBounds, paddingPx = 96): number {
+  const ne = bounds.getNorthEast();
+  const sw = bounds.getSouthWest();
+  const mapDiv = map.getDiv() as HTMLElement;
+  const mapWidth = Math.max(1, mapDiv.clientWidth - paddingPx * 2);
+  const mapHeight = Math.max(1, mapDiv.clientHeight - paddingPx * 2);
+
+  const latFraction = Math.abs((latRad(ne.lat()) - latRad(sw.lat())) / Math.PI);
+  let lngDiff = ne.lng() - sw.lng();
+  if (lngDiff < 0) {
+    lngDiff += 360;
+  }
+  const lngFraction = Math.abs(lngDiff / 360);
+
+  const worldPx = 256;
+  const maxZoom = 21;
+  const latZoom =
+    latFraction > 0 ? Math.floor(Math.log(mapHeight / worldPx / latFraction) / Math.LN2) : maxZoom;
+  const lngZoom = lngFraction > 0 ? Math.floor(Math.log(mapWidth / worldPx / lngFraction) / Math.LN2) : maxZoom;
+
+  return Math.max(0, Math.min(maxZoom, latZoom, lngZoom));
 }
 
 async function centerByAddress(map: google.maps.Map, address: string): Promise<google.maps.Marker | null> {
@@ -263,9 +293,38 @@ export default function GooglePlanMap({
 
       const routeMarkers: google.maps.Marker[] = [];
       const communityMarkers: google.maps.Marker[] = [];
+      const clusterZoomTimerIds: number[] = [];
+      const clearClusterZoomTimers = () => {
+        for (const timerId of clusterZoomTimerIds) {
+          window.clearTimeout(timerId);
+        }
+        clusterZoomTimerIds.length = 0;
+      };
+      const smoothZoomToCluster = (cluster: Cluster, targetMap: google.maps.Map) => {
+        clearClusterZoomTimers();
+        const startZoom = targetMap.getZoom() ?? 0;
+        const estimatedTargetZoom = cluster.bounds
+          ? estimateZoomToFitBounds(targetMap, cluster.bounds, 96)
+          : startZoom + 2;
+        const clampedTargetZoom = Math.max(startZoom + 1, Math.min(estimatedTargetZoom, 20));
+        const totalSteps = Math.max(2, Math.min(8, Math.ceil(clampedTargetZoom - startZoom)));
+
+        targetMap.panTo(cluster.position);
+        for (let step = 1; step <= totalSteps; step += 1) {
+          const delayMs = step * 120;
+          const zoomValue = startZoom + ((clampedTargetZoom - startZoom) * step) / totalSteps;
+          const timeoutId = window.setTimeout(() => {
+            targetMap.setZoom(zoomValue);
+          }, delayMs);
+          clusterZoomTimerIds.push(timeoutId);
+        }
+      };
       const communityClusterer = new MarkerClusterer({
         map,
-        algorithm: new ClusterOnlyWhenZoomedOutAlgorithm(CLUSTER_ONLY_ZOOM_THRESHOLD)
+        algorithm: new ClusterOnlyWhenZoomedOutAlgorithm(CLUSTER_ONLY_ZOOM_THRESHOLD),
+        onClusterClick: (_event, cluster, clickedMap) => {
+          smoothZoomToCluster(cluster, clickedMap);
+        }
       });
       let fallbackMarker: google.maps.Marker | null = null;
 
@@ -468,6 +527,7 @@ export default function GooglePlanMap({
 
       return () => {
         communityAbortController?.abort();
+        clearClusterZoomTimers();
         searchCommunityPlacesRef.current = null;
         clearRouteMarkers();
         clearCommunityMarkers();
