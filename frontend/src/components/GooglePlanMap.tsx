@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { listCommunityPlaces } from "../api";
+import type { CommunityPlaceMarker } from "../types";
 import { getGoogleMapsLoader } from "../lib/googleMapsLoader";
 
 interface GooglePlanMapProps {
@@ -21,17 +23,21 @@ function normalizePlaces(values: string[]): string[] {
   return out;
 }
 
-async function centerByAddress(map: google.maps.Map, address: string): Promise<void> {
+async function centerByAddress(map: google.maps.Map, address: string): Promise<google.maps.Marker | null> {
+  const target = address.trim();
+  if (!target) {
+    return null;
+  }
   const geocoder = new google.maps.Geocoder();
-  const geocode = await geocoder.geocode({ address });
+  const geocode = await geocoder.geocode({ address: target });
   const location = geocode.results?.[0]?.geometry?.location;
   if (!location) {
-    return;
+    return null;
   }
 
   map.setCenter(location);
   map.setZoom(13);
-  new google.maps.Marker({ map, position: location, title: address });
+  return new google.maps.Marker({ map, position: location, title: target });
 }
 
 function buildPoiInfoContent({
@@ -93,8 +99,58 @@ function buildPoiInfoContent({
   const button = document.createElement("button");
   button.type = "button";
   button.className = "map-poi-add-button";
-  button.textContent = selectedDayIndex !== null ? `${selectedDayIndex}일차에 추가` : "일차 선택 후 추가";
-  button.setAttribute("aria-label", `${placeName} 일정에 추가`);
+  button.textContent = selectedDayIndex !== null ? `Add to Day ${selectedDayIndex}` : "Select a day to add";
+  button.setAttribute("aria-label", `Add ${placeName} to itinerary`);
+  const disabled = selectedDayIndex === null || !onClickAdd;
+  button.disabled = disabled;
+  if (!disabled && onClickAdd) {
+    button.addEventListener("click", onClickAdd);
+  }
+  root.appendChild(button);
+
+  return root;
+}
+
+function buildCommunityPlaceInfoContent({
+  place,
+  selectedDayIndex,
+  onClickAdd
+}: {
+  place: CommunityPlaceMarker;
+  selectedDayIndex: number | null;
+  onClickAdd: (() => void) | null;
+}): HTMLDivElement {
+  const root = document.createElement("div");
+  root.className = "map-community-info";
+
+  const title = document.createElement("h4");
+  title.textContent = place.display_name;
+  root.appendChild(title);
+
+  const meta = document.createElement("p");
+  const typeText = place.type?.trim() ? place.type.trim() : "Unknown";
+  meta.className = "map-community-meta";
+  meta.textContent = typeText;
+  root.appendChild(meta);
+
+  const address = document.createElement("p");
+  address.className = "map-community-address";
+  address.textContent = place.address;
+  root.appendChild(address);
+
+  const mapLink = document.createElement("a");
+  mapLink.className = "map-community-link";
+  mapLink.href = place.google_map_url;
+  mapLink.target = "_blank";
+  mapLink.rel = "noreferrer noopener";
+  mapLink.textContent = "Open in Google Maps";
+  root.appendChild(mapLink);
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "map-poi-add-button";
+  button.textContent = selectedDayIndex !== null ? `Add to Day ${selectedDayIndex}` : "Select a day to add";
+  button.setAttribute("aria-label", `Add ${place.display_name} to itinerary`);
   const disabled = selectedDayIndex === null || !onClickAdd;
   button.disabled = disabled;
   if (!disabled && onClickAdd) {
@@ -131,7 +187,7 @@ export default function GooglePlanMap({
       }
 
       if (!apiKey) {
-        setError("VITE_GOOGLE_MAPS_API_KEY가 없어 기본 지도를 표시할 수 없습니다.");
+        setError("VITE_GOOGLE_MAPS_API_KEY is missing.");
         return;
       }
 
@@ -154,12 +210,25 @@ export default function GooglePlanMap({
       });
 
       const routeMarkers: google.maps.Marker[] = [];
+      const communityMarkers: google.maps.Marker[] = [];
+      let fallbackMarker: google.maps.Marker | null = null;
+
       const clearRouteMarkers = () => {
         for (const marker of routeMarkers) {
+          google.maps.event.clearInstanceListeners(marker);
           marker.setMap(null);
         }
         routeMarkers.length = 0;
       };
+
+      const clearCommunityMarkers = () => {
+        for (const marker of communityMarkers) {
+          google.maps.event.clearInstanceListeners(marker);
+          marker.setMap(null);
+        }
+        communityMarkers.length = 0;
+      };
+
       const geocoder = new google.maps.Geocoder();
       const placesService = new google.maps.places.PlacesService(map);
       const infoWindow = new google.maps.InfoWindow({
@@ -188,7 +257,7 @@ export default function GooglePlanMap({
             const placeName = place.name?.trim() || "";
             const content = buildPoiInfoContent({
               placeId,
-              placeName: placeName || "선택한 장소",
+              placeName: placeName || "Unknown place",
               selectedDayIndex,
               onClickAdd:
                 placeName && selectedDayIndex !== null && onAddPlaceFromMapRef.current
@@ -209,6 +278,86 @@ export default function GooglePlanMap({
           }
         );
       });
+
+      let communityAbortController: AbortController | null = null;
+      let communityRequestSeq = 0;
+
+      const renderCommunityMarkers = (places: CommunityPlaceMarker[]) => {
+        clearCommunityMarkers();
+
+        for (const place of places) {
+          const marker = new google.maps.Marker({
+            map,
+            position: { lat: place.lat, lng: place.lng },
+            title: place.display_name,
+            icon: {
+              path: google.maps.SymbolPath.CIRCLE,
+              fillColor: "#1f2937",
+              fillOpacity: 0.92,
+              strokeColor: "#ffffff",
+              strokeWeight: 2,
+              scale: 9
+            },
+            zIndex: 10
+          });
+
+          marker.addListener("click", () => {
+            const content = buildCommunityPlaceInfoContent({
+              place,
+              selectedDayIndex,
+              onClickAdd:
+                selectedDayIndex !== null && onAddPlaceFromMapRef.current
+                  ? () => {
+                      onAddPlaceFromMapRef.current?.(place.display_name);
+                      infoWindow.close();
+                    }
+                  : null
+            });
+            infoWindow.setContent(content);
+            const markerPosition = marker.getPosition();
+            if (markerPosition) {
+              infoWindow.setPosition(markerPosition);
+            }
+            infoWindow.open({ map, anchor: marker });
+          });
+
+          communityMarkers.push(marker);
+        }
+      };
+
+      const loadCommunityMarkersByBounds = async () => {
+        const bounds = map.getBounds();
+        if (!bounds) {
+          return;
+        }
+        const southWest = bounds.getSouthWest();
+        const northEast = bounds.getNorthEast();
+        const requestSeq = ++communityRequestSeq;
+
+        communityAbortController?.abort();
+        const controller = new AbortController();
+        communityAbortController = controller;
+
+        try {
+          const places = await listCommunityPlaces({
+            minLat: southWest.lat(),
+            maxLat: northEast.lat(),
+            minLng: southWest.lng(),
+            maxLng: northEast.lng(),
+            limit: 500,
+            signal: controller.signal
+          });
+          if (disposed || requestSeq !== communityRequestSeq) {
+            return;
+          }
+          renderCommunityMarkers(places);
+        } catch (err) {
+          if (disposed || controller.signal.aborted) {
+            return;
+          }
+          console.error("Failed to load community place markers", err);
+        }
+      };
 
       if (normalizedPoints.length > 0) {
         clearRouteMarkers();
@@ -234,7 +383,7 @@ export default function GooglePlanMap({
               })
             );
           } catch {
-            // geocode 실패 지점은 건너뛴다.
+            // Ignore geocode failures per point.
           }
         }
 
@@ -244,22 +393,28 @@ export default function GooglePlanMap({
           map.setCenter(bounds.getCenter());
           map.setZoom(13);
         } else {
-          await centerByAddress(map, fallbackQuery || "오사카");
+          fallbackMarker = await centerByAddress(map, fallbackQuery || "Japan");
         }
-
-        return () => {
-          clearRouteMarkers();
-          clickListener.remove();
-          infoWindow.close();
-        };
+      } else {
+        fallbackMarker = await centerByAddress(map, fallbackQuery || "Japan");
       }
 
-      const query = normalizedPoints[0] || fallbackQuery || "오사카";
-      await centerByAddress(map, query);
+      const idleListener = map.addListener("idle", () => {
+        void loadCommunityMarkersByBounds();
+      });
+      void loadCommunityMarkersByBounds();
+
       return () => {
+        communityAbortController?.abort();
         clearRouteMarkers();
+        clearCommunityMarkers();
         clickListener.remove();
+        idleListener.remove();
         infoWindow.close();
+        if (fallbackMarker) {
+          fallbackMarker.setMap(null);
+          fallbackMarker = null;
+        }
       };
     }
 
@@ -277,7 +432,7 @@ export default function GooglePlanMap({
         if (disposed) {
           return;
         }
-        const message = err instanceof Error ? err.message : "지도 로딩에 실패했습니다.";
+        const message = err instanceof Error ? err.message : "Failed to load map.";
         setError(message);
       });
 

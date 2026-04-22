@@ -1,31 +1,44 @@
 from __future__ import annotations
 
 import logging
+import os
+from functools import lru_cache
 from typing import Any
 
 from anyio import to_thread
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
 from chatbot.agent.graph import compile_draft_subgraph
 
 load_dotenv()
 logger = logging.getLogger(__name__)
 
-# 그래프 컴파일 비용을 줄이기 위해 프로세스 시작 시 1회만 준비한다.
+# Prepare once to avoid rebuilding graph for every request.
 graph = compile_draft_subgraph()
 
 
+@lru_cache(maxsize=1)
+def get_db_engine() -> Engine | None:
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if not database_url:
+        return None
+    return create_engine(database_url, pool_pre_ping=True, future=True)
+
+
 class TripFormRequest(BaseModel):
-    destination: str = Field(..., min_length=1, description="여행 지역")
-    duration: str = Field(..., min_length=1, description="예: 2박3일")
-    styles: list[str] = Field(default_factory=list, description="여행 스타일")
-    pace: str = Field(..., min_length=1, description="예: 빼곡한 일정 선호")
-    desired_places: list[str] = Field(default_factory=list, description="가고 싶은 장소")
-    hotel: str | None = Field(default=None, description="숙소(선택)")
+    destination: str = Field(..., min_length=1, description="Trip destination")
+    duration: str = Field(..., min_length=1, description="Trip duration (for example, 3 nights 4 days)")
+    styles: list[str] = Field(default_factory=list, description="Trip style preferences")
+    pace: str = Field(..., min_length=1, description="Trip pace")
+    desired_places: list[str] = Field(default_factory=list, description="Places user wants to visit")
+    hotel: str | None = Field(default=None, description="Optional hotel name")
 
 
 class DraftPlanResponse(BaseModel):
@@ -40,10 +53,85 @@ class DraftPlanResponse(BaseModel):
     matrix_minutes_by_day: dict[int, Any] = Field(default_factory=dict)
 
 
+class CommunityPlaceMarker(BaseModel):
+    google_place_id: str
+    display_name: str
+    lat: float
+    lng: float
+    address: str
+    type: str | None = None
+    google_map_url: str
+
+
+def fetch_community_places(
+    min_lat: float | None,
+    max_lat: float | None,
+    min_lng: float | None,
+    max_lng: float | None,
+    limit: int,
+) -> list[CommunityPlaceMarker]:
+    engine = get_db_engine()
+    if engine is None:
+        raise RuntimeError("DATABASE_URL is not configured.")
+
+    query = text(
+        """
+        WITH normalized_places AS (
+          SELECT
+            p.google_place_id,
+            p.display_name,
+            CASE
+              WHEN p.lat::text ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN p.lat::double precision
+              ELSE NULL
+            END AS lat,
+            CASE
+              WHEN p.lng::text ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN p.lng::double precision
+              ELSE NULL
+            END AS lng,
+            p.address,
+            p."type" AS type,
+            p.google_map_url,
+            p.update_date
+          FROM places p
+        )
+        SELECT
+          p.google_place_id,
+          p.display_name,
+          p.lat,
+          p.lng,
+          p.address,
+          p.type,
+          p.google_map_url
+        FROM normalized_places p
+        WHERE p.lat IS NOT NULL
+          AND p.lng IS NOT NULL
+          AND (:min_lat IS NULL OR p.lat >= :min_lat)
+          AND (:max_lat IS NULL OR p.lat <= :max_lat)
+          AND (:min_lng IS NULL OR p.lng >= :min_lng)
+          AND (:max_lng IS NULL OR p.lng <= :max_lng)
+        ORDER BY p.update_date DESC
+        LIMIT :limit
+        """
+    )
+
+    params = {
+        "min_lat": min_lat,
+        "max_lat": max_lat,
+        "min_lng": min_lng,
+        "max_lng": max_lng,
+        "limit": limit,
+    }
+
+    with engine.connect() as conn:
+        rows = conn.execute(query, params).mappings().all()
+
+    return [CommunityPlaceMarker.model_validate(dict(row)) for row in rows]
+
+
 app = FastAPI(
     title="Travel Planner API",
     version="0.1.0",
-    description="LangGraph 기반 여행 초안 생성 API",
+    description="LangGraph-based trip draft API",
 )
 
 app.add_middleware(
@@ -66,10 +154,10 @@ async def create_draft_trip(payload: TripFormRequest) -> DraftPlanResponse:
         raw_result = await to_thread.run_sync(graph.invoke, {"trip_form": payload.model_dump()})
     except Exception as exc:  # noqa: BLE001
         logger.exception("Draft planning failed")
-        raise HTTPException(status_code=500, detail=f"일정 생성 중 서버 오류가 발생했습니다: {exc}") from exc
+        raise HTTPException(status_code=500, detail=f"Draft planning failed: {exc}") from exc
 
     if not isinstance(raw_result, dict):
-        raise HTTPException(status_code=500, detail="agent 응답 형식이 올바르지 않습니다.")
+        raise HTTPException(status_code=500, detail="Unexpected agent response format.")
 
     result = jsonable_encoder(raw_result)
     return DraftPlanResponse(
@@ -83,6 +171,28 @@ async def create_draft_trip(payload: TripFormRequest) -> DraftPlanResponse:
         place_registry=dict(result.get("place_registry") or {}),
         matrix_minutes_by_day=dict(result.get("matrix_minutes_by_day") or {}),
     )
+
+
+@app.get("/api/community/places", response_model=list[CommunityPlaceMarker])
+async def list_community_places(
+    min_lat: float | None = Query(default=None, ge=-90, le=90),
+    max_lat: float | None = Query(default=None, ge=-90, le=90),
+    min_lng: float | None = Query(default=None, ge=-180, le=180),
+    max_lng: float | None = Query(default=None, ge=-180, le=180),
+    limit: int = Query(default=300, ge=1, le=1000),
+) -> list[CommunityPlaceMarker]:
+    if min_lat is not None and max_lat is not None and min_lat > max_lat:
+        raise HTTPException(status_code=400, detail="min_lat must be <= max_lat")
+    if min_lng is not None and max_lng is not None and min_lng > max_lng:
+        raise HTTPException(status_code=400, detail="min_lng must be <= max_lng")
+
+    try:
+        return await to_thread.run_sync(fetch_community_places, min_lat, max_lat, min_lng, max_lng, limit)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        logger.exception("Failed to query community places")
+        raise HTTPException(status_code=500, detail=f"Failed to query community places: {exc}") from exc
 
 
 def main() -> None:

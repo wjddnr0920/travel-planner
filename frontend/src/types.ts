@@ -48,6 +48,17 @@ export interface PlaceRegistryItem {
   lat?: number;
   lng?: number;
   place_type?: "hotel" | "attraction" | string;
+  type?: "hotel" | "attraction" | string;
+}
+
+export interface CommunityPlaceMarker {
+  google_place_id: string;
+  display_name: string;
+  lat: number;
+  lng: number;
+  address: string;
+  type?: string | null;
+  google_map_url: string;
 }
 
 export interface EditableDay {
