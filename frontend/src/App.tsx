@@ -733,10 +733,6 @@ function PlanPage({
         </aside>
 
         <section className="map-stage map-stage-full">
-          <div className="map-overlay-card">
-            <p className="map-label">Google Maps</p>
-            <h3>{selectedDay ? `DAY ${selectedDay.dayIndex} 동선` : `${mapCenterQuery || "여행지"} 지도`}</h3>
-          </div>
           <GooglePlanMap
             points={selectedDayPoints}
             fallbackQuery={mapCenterQuery}
