@@ -98,6 +98,14 @@ function estimateZoomToFitBounds(map: google.maps.Map, bounds: google.maps.LatLn
   return Math.max(0, Math.min(maxZoom, latZoom, lngZoom));
 }
 
+function createRestaurantMarkerIcon(size: number): google.maps.Icon {
+  return {
+    url: restaurantMarkerIcon,
+    scaledSize: new google.maps.Size(size, size),
+    anchor: new google.maps.Point(size / 2, size / 2)
+  };
+}
+
 async function centerByAddress(map: google.maps.Map, address: string): Promise<google.maps.Marker | null> {
   const target = address.trim();
   if (!target) {
@@ -244,9 +252,14 @@ export default function GooglePlanMap({
 }: GooglePlanMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const searchCommunityPlacesRef = useRef<(() => void) | null>(null);
+  const focusCommunityPlaceRef = useRef<((googlePlaceId: string) => void) | null>(null);
   const onAddPlaceFromMapRef = useRef<GooglePlanMapProps["onAddPlaceFromMap"]>(onAddPlaceFromMap);
   const [error, setError] = useState<string | null>(null);
   const [searchStatus, setSearchStatus] = useState<string | null>(null);
+  const [hasSearchedPlaces, setHasSearchedPlaces] = useState(false);
+  const [isPlaceListOpen, setIsPlaceListOpen] = useState(true);
+  const [searchedPlaces, setSearchedPlaces] = useState<CommunityPlaceMarker[]>([]);
+  const [activePlaceId, setActivePlaceId] = useState<string | null>(null);
 
   const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim();
   const normalizedPoints = useMemo(() => normalizePlaces(points), [points]);
@@ -258,10 +271,15 @@ export default function GooglePlanMap({
   const handleSearchCommunityPlaces = () => {
     searchCommunityPlacesRef.current?.();
   };
+  const handleFocusPlaceFromList = (googlePlaceId: string) => {
+    setActivePlaceId(googlePlaceId);
+    focusCommunityPlaceRef.current?.(googlePlaceId);
+  };
 
   useEffect(() => {
     let disposed = false;
     searchCommunityPlacesRef.current = null;
+    focusCommunityPlaceRef.current = null;
 
     async function drawMap(): Promise<(() => void) | undefined> {
       if (!mapRef.current) {
@@ -293,12 +311,40 @@ export default function GooglePlanMap({
 
       const routeMarkers: google.maps.Marker[] = [];
       const communityMarkers: google.maps.Marker[] = [];
+      const communityMarkerByPlaceId = new Map<string, google.maps.Marker>();
+      const searchedPlaceById = new Map<string, CommunityPlaceMarker>();
       const clusterZoomTimerIds: number[] = [];
+      let markerHighlightTimerId: number | null = null;
+      let highlightedMarker: google.maps.Marker | null = null;
       const clearClusterZoomTimers = () => {
         for (const timerId of clusterZoomTimerIds) {
           window.clearTimeout(timerId);
         }
         clusterZoomTimerIds.length = 0;
+      };
+      const clearMarkerHighlight = () => {
+        if (highlightedMarker) {
+          highlightedMarker.setIcon(createRestaurantMarkerIcon(38));
+          highlightedMarker.setZIndex(10);
+          highlightedMarker = null;
+        }
+      };
+      const clearMarkerHighlightTimer = () => {
+        if (markerHighlightTimerId !== null) {
+          window.clearTimeout(markerHighlightTimerId);
+          markerHighlightTimerId = null;
+        }
+      };
+      const highlightMarker = (marker: google.maps.Marker) => {
+        clearMarkerHighlightTimer();
+        clearMarkerHighlight();
+        marker.setIcon(createRestaurantMarkerIcon(46));
+        marker.setZIndex(40);
+        highlightedMarker = marker;
+        markerHighlightTimerId = window.setTimeout(() => {
+          clearMarkerHighlight();
+          markerHighlightTimerId = null;
+        }, 1200);
       };
       const smoothZoomToCluster = (cluster: Cluster, targetMap: google.maps.Map) => {
         clearClusterZoomTimers();
@@ -338,6 +384,10 @@ export default function GooglePlanMap({
 
       const clearCommunityMarkers = () => {
         communityClusterer.clearMarkers();
+        communityMarkerByPlaceId.clear();
+        searchedPlaceById.clear();
+        clearMarkerHighlightTimer();
+        clearMarkerHighlight();
         for (const marker of communityMarkers) {
           google.maps.event.clearInstanceListeners(marker);
           marker.setMap(null);
@@ -402,18 +452,16 @@ export default function GooglePlanMap({
         clearCommunityMarkers();
 
         for (const place of places) {
+          searchedPlaceById.set(place.google_place_id, place);
           const marker = new google.maps.Marker({
             position: { lat: place.lat, lng: place.lng },
             title: place.display_name,
-            icon: {
-              url: restaurantMarkerIcon,
-              scaledSize: new google.maps.Size(38, 38),
-              anchor: new google.maps.Point(19, 19)
-            },
+            icon: createRestaurantMarkerIcon(38),
             zIndex: 10
           });
 
           marker.addListener("click", () => {
+            setActivePlaceId(place.google_place_id);
             const content = buildCommunityPlaceInfoContent({
               place,
               selectedDayIndex,
@@ -434,8 +482,43 @@ export default function GooglePlanMap({
           });
 
           communityMarkers.push(marker);
+          communityMarkerByPlaceId.set(place.google_place_id, marker);
         }
         communityClusterer.addMarkers(communityMarkers);
+      };
+      focusCommunityPlaceRef.current = (googlePlaceId: string) => {
+        const marker = communityMarkerByPlaceId.get(googlePlaceId);
+        const place = searchedPlaceById.get(googlePlaceId);
+        if (!marker || !place) {
+          setSearchStatus("목록과 지도 마커를 동기화하는 중입니다. 잠시 후 다시 선택해 주세요.");
+          return;
+        }
+        const markerPosition = marker.getPosition();
+        if (!markerPosition) {
+          return;
+        }
+
+        map.panTo(markerPosition);
+        const currentZoom = map.getZoom() ?? 0;
+        if (currentZoom <= CLUSTER_ONLY_ZOOM_THRESHOLD) {
+          map.setZoom(CLUSTER_ONLY_ZOOM_THRESHOLD + 1);
+        }
+
+        highlightMarker(marker);
+        const content = buildCommunityPlaceInfoContent({
+          place,
+          selectedDayIndex,
+          onClickAdd:
+            selectedDayIndex !== null && onAddPlaceFromMapRef.current
+              ? () => {
+                  onAddPlaceFromMapRef.current?.(place.display_name);
+                  infoWindow.close();
+                }
+              : null
+        });
+        infoWindow.setContent(content);
+        infoWindow.setPosition(markerPosition);
+        infoWindow.open({ map, anchor: marker });
       };
 
       const loadCommunityMarkersForCurrentView = async () => {
@@ -453,6 +536,10 @@ export default function GooglePlanMap({
         communityAbortController?.abort();
         const controller = new AbortController();
         communityAbortController = controller;
+        setHasSearchedPlaces(true);
+        setIsPlaceListOpen(true);
+        setSearchedPlaces([]);
+        setActivePlaceId(null);
         setSearchStatus("식당 검색 중...");
 
         try {
@@ -466,6 +553,7 @@ export default function GooglePlanMap({
           if (disposed || requestSeq !== communityRequestSeq) {
             return;
           }
+          setSearchedPlaces(places);
           renderCommunityMarkers(places);
           if (places.length === 0) {
             setSearchStatus("해당 반경에서 식당을 찾지 못했습니다.");
@@ -529,6 +617,7 @@ export default function GooglePlanMap({
         communityAbortController?.abort();
         clearClusterZoomTimers();
         searchCommunityPlacesRef.current = null;
+        focusCommunityPlaceRef.current = null;
         clearRouteMarkers();
         clearCommunityMarkers();
         clickListener.remove();
@@ -561,6 +650,7 @@ export default function GooglePlanMap({
     return () => {
       disposed = true;
       searchCommunityPlacesRef.current = null;
+      focusCommunityPlaceRef.current = null;
       if (detachMapListeners) {
         detachMapListeners();
       }
@@ -575,6 +665,46 @@ export default function GooglePlanMap({
           식당 검색
         </button>
         {searchStatus ? <p className="map-search-status">{searchStatus}</p> : null}
+        {hasSearchedPlaces ? (
+          <div className="map-search-results">
+            <button
+              type="button"
+              className="map-search-toggle"
+              onClick={() => setIsPlaceListOpen((prev) => !prev)}
+              aria-expanded={isPlaceListOpen}
+            >
+              {isPlaceListOpen
+                ? `식당 목록 감추기 (${searchedPlaces.length})`
+                : `식당 목록 펼치기 (${searchedPlaces.length})`}
+            </button>
+            {isPlaceListOpen ? (
+              searchedPlaces.length > 0 ? (
+                <ul className="map-search-list">
+                  {searchedPlaces.map((place) => (
+                    <li
+                      key={place.google_place_id}
+                      className={`map-search-list-item${activePlaceId === place.google_place_id ? " is-active" : ""}`}
+                    >
+                      <button
+                        type="button"
+                        className="map-search-list-item-button"
+                        onClick={() => handleFocusPlaceFromList(place.google_place_id)}
+                        aria-label={`${place.display_name} 위치로 이동`}
+                      >
+                        <div className="map-search-item-head">
+                          <strong>{place.display_name}</strong>
+                          {place.type ? <span>{place.type}</span> : null}
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="map-search-empty">검색된 식당이 없습니다.</p>
+              )
+            ) : null}
+          </div>
+        ) : null}
       </div>
       {error ? <div className="map-fallback">{error}</div> : null}
     </div>
