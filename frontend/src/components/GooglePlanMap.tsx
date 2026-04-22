@@ -9,6 +9,7 @@ import {
 import { listCommunityPlaces } from "../api";
 import type { CommunityPlaceMarker } from "../types";
 import { getGoogleMapsLoader } from "../lib/googleMapsLoader";
+import restaurantMarkerIcon from "../assets/restaurant.svg";
 
 interface GooglePlanMapProps {
   points: string[];
@@ -346,12 +347,9 @@ export default function GooglePlanMap({
             position: { lat: place.lat, lng: place.lng },
             title: place.display_name,
             icon: {
-              path: google.maps.SymbolPath.CIRCLE,
-              fillColor: "#1f2937",
-              fillOpacity: 0.92,
-              strokeColor: "#ffffff",
-              strokeWeight: 2,
-              scale: 9
+              url: restaurantMarkerIcon,
+              scaledSize: new google.maps.Size(38, 38),
+              anchor: new google.maps.Point(19, 19)
             },
             zIndex: 10
           });
