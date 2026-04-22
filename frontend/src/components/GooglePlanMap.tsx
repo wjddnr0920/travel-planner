@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { MarkerClusterer } from "@googlemaps/markerclusterer";
 
 import { listCommunityPlaces } from "../api";
 import type { CommunityPlaceMarker } from "../types";
@@ -211,6 +212,7 @@ export default function GooglePlanMap({
 
       const routeMarkers: google.maps.Marker[] = [];
       const communityMarkers: google.maps.Marker[] = [];
+      const communityClusterer = new MarkerClusterer({ map });
       let fallbackMarker: google.maps.Marker | null = null;
 
       const clearRouteMarkers = () => {
@@ -222,6 +224,7 @@ export default function GooglePlanMap({
       };
 
       const clearCommunityMarkers = () => {
+        communityClusterer.clearMarkers();
         for (const marker of communityMarkers) {
           google.maps.event.clearInstanceListeners(marker);
           marker.setMap(null);
@@ -287,7 +290,6 @@ export default function GooglePlanMap({
 
         for (const place of places) {
           const marker = new google.maps.Marker({
-            map,
             position: { lat: place.lat, lng: place.lng },
             title: place.display_name,
             icon: {
@@ -323,6 +325,7 @@ export default function GooglePlanMap({
 
           communityMarkers.push(marker);
         }
+        communityClusterer.addMarkers(communityMarkers);
       };
 
       const loadCommunityMarkersByBounds = async () => {
