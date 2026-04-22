@@ -32,6 +32,9 @@ export interface ListCommunityPlacesParams {
   maxLat?: number;
   minLng?: number;
   maxLng?: number;
+  centerLat?: number;
+  centerLng?: number;
+  radiusM?: number;
   limit?: number;
   signal?: AbortSignal;
 }
@@ -41,6 +44,9 @@ export async function listCommunityPlaces({
   maxLat,
   minLng,
   maxLng,
+  centerLat,
+  centerLng,
+  radiusM,
   limit = 300,
   signal
 }: ListCommunityPlacesParams = {}): Promise<CommunityPlaceMarker[]> {
@@ -56,6 +62,15 @@ export async function listCommunityPlaces({
   }
   if (maxLng !== undefined) {
     params.set("max_lng", String(maxLng));
+  }
+  if (centerLat !== undefined) {
+    params.set("center_lat", String(centerLat));
+  }
+  if (centerLng !== undefined) {
+    params.set("center_lng", String(centerLng));
+  }
+  if (radiusM !== undefined) {
+    params.set("radius_m", String(radiusM));
   }
   params.set("limit", String(limit));
 

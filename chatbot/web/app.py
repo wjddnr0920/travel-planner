@@ -69,6 +69,9 @@ def fetch_community_places(
     min_lng: float | None,
     max_lng: float | None,
     limit: int,
+    center_lat: float | None,
+    center_lng: float | None,
+    radius_m: float | None,
 ) -> list[CommunityPlaceMarker]:
     engine = get_db_engine()
     if engine is None:
@@ -109,6 +112,16 @@ def fetch_community_places(
           AND (:max_lat IS NULL OR p.lat <= :max_lat)
           AND (:min_lng IS NULL OR p.lng >= :min_lng)
           AND (:max_lng IS NULL OR p.lng <= :max_lng)
+          AND (
+            :center_lat IS NULL
+            OR :center_lng IS NULL
+            OR :radius_m IS NULL
+            OR ST_DWithin(
+              ST_SetSRID(ST_MakePoint(p.lng, p.lat), 4326)::geography,
+              ST_SetSRID(ST_MakePoint(:center_lng, :center_lat), 4326)::geography,
+              :radius_m
+            )
+          )
         ORDER BY p.update_date DESC
         LIMIT :limit
         """
@@ -120,6 +133,9 @@ def fetch_community_places(
         "min_lng": min_lng,
         "max_lng": max_lng,
         "limit": limit,
+        "center_lat": center_lat,
+        "center_lng": center_lng,
+        "radius_m": radius_m,
     }
 
     with engine.connect() as conn:
@@ -179,15 +195,31 @@ async def list_community_places(
     max_lat: float | None = Query(default=None, ge=-90, le=90),
     min_lng: float | None = Query(default=None, ge=-180, le=180),
     max_lng: float | None = Query(default=None, ge=-180, le=180),
+    center_lat: float | None = Query(default=None, ge=-90, le=90),
+    center_lng: float | None = Query(default=None, ge=-180, le=180),
+    radius_m: float | None = Query(default=None, ge=1, le=20000000),
     limit: int = Query(default=300, ge=1, le=1000),
 ) -> list[CommunityPlaceMarker]:
     if min_lat is not None and max_lat is not None and min_lat > max_lat:
         raise HTTPException(status_code=400, detail="min_lat must be <= max_lat")
     if min_lng is not None and max_lng is not None and min_lng > max_lng:
         raise HTTPException(status_code=400, detail="min_lng must be <= max_lng")
+    has_center = center_lat is not None or center_lng is not None or radius_m is not None
+    if has_center and (center_lat is None or center_lng is None or radius_m is None):
+        raise HTTPException(status_code=400, detail="center_lat, center_lng, and radius_m must be provided together")
 
     try:
-        return await to_thread.run_sync(fetch_community_places, min_lat, max_lat, min_lng, max_lng, limit)
+        return await to_thread.run_sync(
+            fetch_community_places,
+            min_lat,
+            max_lat,
+            min_lng,
+            max_lng,
+            limit,
+            center_lat,
+            center_lng,
+            radius_m,
+        )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except SQLAlchemyError as exc:

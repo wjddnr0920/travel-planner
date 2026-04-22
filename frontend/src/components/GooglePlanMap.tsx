@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MarkerClusterer } from "@googlemaps/markerclusterer";
+import {
+  MarkerClusterer,
+  SuperClusterAlgorithm,
+  type AlgorithmInput,
+  type AlgorithmOutput
+} from "@googlemaps/markerclusterer";
 
 import { listCommunityPlaces } from "../api";
 import type { CommunityPlaceMarker } from "../types";
@@ -12,6 +17,29 @@ interface GooglePlanMapProps {
   onAddPlaceFromMap?: (placeName: string) => void;
 }
 
+const CLUSTER_ONLY_ZOOM_THRESHOLD = 10;
+
+class ClusterOnlyWhenZoomedOutAlgorithm extends SuperClusterAlgorithm {
+  private readonly clusterOnlyZoomThreshold: number;
+
+  constructor(clusterOnlyZoomThreshold: number) {
+    super({});
+    this.clusterOnlyZoomThreshold = clusterOnlyZoomThreshold;
+  }
+
+  calculate(input: AlgorithmInput): AlgorithmOutput {
+    const output = super.calculate(input);
+    const zoom = input.map.getZoom() ?? 0;
+    if (zoom > this.clusterOnlyZoomThreshold) {
+      return output;
+    }
+    return {
+      ...output,
+      clusters: output.clusters.filter((cluster) => cluster.markers.length > 1)
+    };
+  }
+}
+
 function normalizePlaces(values: string[]): string[] {
   const out: string[] = [];
   for (const value of values) {
@@ -22,6 +50,21 @@ function normalizePlaces(values: string[]): string[] {
     out.push(normalized);
   }
   return out;
+}
+
+function toRadians(degree: number): number {
+  return (degree * Math.PI) / 180;
+}
+
+function haversineDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const earthRadiusM = 6371000;
+  const dLat = toRadians(lat2 - lat1);
+  const dLng = toRadians(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return earthRadiusM * c;
 }
 
 async function centerByAddress(map: google.maps.Map, address: string): Promise<google.maps.Marker | null> {
@@ -169,8 +212,10 @@ export default function GooglePlanMap({
   onAddPlaceFromMap
 }: GooglePlanMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
+  const searchCommunityPlacesRef = useRef<(() => void) | null>(null);
   const onAddPlaceFromMapRef = useRef<GooglePlanMapProps["onAddPlaceFromMap"]>(onAddPlaceFromMap);
   const [error, setError] = useState<string | null>(null);
+  const [searchStatus, setSearchStatus] = useState<string | null>(null);
 
   const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim();
   const normalizedPoints = useMemo(() => normalizePlaces(points), [points]);
@@ -179,8 +224,13 @@ export default function GooglePlanMap({
     onAddPlaceFromMapRef.current = onAddPlaceFromMap;
   }, [onAddPlaceFromMap]);
 
+  const handleSearchCommunityPlaces = () => {
+    searchCommunityPlacesRef.current?.();
+  };
+
   useEffect(() => {
     let disposed = false;
+    searchCommunityPlacesRef.current = null;
 
     async function drawMap(): Promise<(() => void) | undefined> {
       if (!mapRef.current) {
@@ -212,7 +262,10 @@ export default function GooglePlanMap({
 
       const routeMarkers: google.maps.Marker[] = [];
       const communityMarkers: google.maps.Marker[] = [];
-      const communityClusterer = new MarkerClusterer({ map });
+      const communityClusterer = new MarkerClusterer({
+        map,
+        algorithm: new ClusterOnlyWhenZoomedOutAlgorithm(CLUSTER_ONLY_ZOOM_THRESHOLD)
+      });
       let fallbackMarker: google.maps.Marker | null = null;
 
       const clearRouteMarkers = () => {
@@ -328,25 +381,28 @@ export default function GooglePlanMap({
         communityClusterer.addMarkers(communityMarkers);
       };
 
-      const loadCommunityMarkersByBounds = async () => {
+      const loadCommunityMarkersForCurrentView = async () => {
         const bounds = map.getBounds();
-        if (!bounds) {
+        const center = map.getCenter();
+        if (!bounds || !center) {
+          setSearchStatus("지도가 아직 준비되지 않았습니다. 잠시 후 다시 시도해 주세요.");
           return;
         }
-        const southWest = bounds.getSouthWest();
         const northEast = bounds.getNorthEast();
+        const viewportRadiusM = haversineDistanceMeters(center.lat(), center.lng(), northEast.lat(), northEast.lng());
+
         const requestSeq = ++communityRequestSeq;
 
         communityAbortController?.abort();
         const controller = new AbortController();
         communityAbortController = controller;
+        setSearchStatus("식당 검색 중...");
 
         try {
           const places = await listCommunityPlaces({
-            minLat: southWest.lat(),
-            maxLat: northEast.lat(),
-            minLng: southWest.lng(),
-            maxLng: northEast.lng(),
+            centerLat: center.lat(),
+            centerLng: center.lng(),
+            radiusM: Math.max(1, Math.round(viewportRadiusM)),
             limit: 500,
             signal: controller.signal
           });
@@ -354,13 +410,23 @@ export default function GooglePlanMap({
             return;
           }
           renderCommunityMarkers(places);
+          if (places.length === 0) {
+            setSearchStatus("해당 반경에서 식당을 찾지 못했습니다.");
+          } else {
+            setSearchStatus(`${places.length}개의 식당을 표시했습니다.`);
+          }
         } catch (err) {
           if (disposed || controller.signal.aborted) {
             return;
           }
           console.error("Failed to load community place markers", err);
+          setSearchStatus("식당 검색에 실패했습니다. 잠시 후 다시 시도해 주세요.");
         }
       };
+      searchCommunityPlacesRef.current = () => {
+        void loadCommunityMarkersForCurrentView();
+      };
+      setSearchStatus("지도를 이동/확대한 뒤 '식당 검색' 버튼을 눌러 주세요.");
 
       if (normalizedPoints.length > 0) {
         clearRouteMarkers();
@@ -402,17 +468,12 @@ export default function GooglePlanMap({
         fallbackMarker = await centerByAddress(map, fallbackQuery || "Japan");
       }
 
-      const idleListener = map.addListener("idle", () => {
-        void loadCommunityMarkersByBounds();
-      });
-      void loadCommunityMarkersByBounds();
-
       return () => {
         communityAbortController?.abort();
+        searchCommunityPlacesRef.current = null;
         clearRouteMarkers();
         clearCommunityMarkers();
         clickListener.remove();
-        idleListener.remove();
         infoWindow.close();
         if (fallbackMarker) {
           fallbackMarker.setMap(null);
@@ -441,6 +502,7 @@ export default function GooglePlanMap({
 
     return () => {
       disposed = true;
+      searchCommunityPlacesRef.current = null;
       if (detachMapListeners) {
         detachMapListeners();
       }
@@ -450,6 +512,12 @@ export default function GooglePlanMap({
   return (
     <div className="map-canvas-wrap">
       <div ref={mapRef} className="map-canvas" />
+      <div className="map-search-panel">
+        <button type="button" className="map-search-button" onClick={handleSearchCommunityPlaces}>
+          식당 검색
+        </button>
+        {searchStatus ? <p className="map-search-status">{searchStatus}</p> : null}
+      </div>
       {error ? <div className="map-fallback">{error}</div> : null}
     </div>
   );
