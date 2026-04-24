@@ -767,7 +767,7 @@ function PlanPage({
                             onDragEnd={finishDrag}
                           >
                           <div className="stop-rail">
-                            <span className="stop-index">{placeIndex + 2}</span>
+                            <span className="stop-index">{placeIndex + 1}</span>
                             <span className="stop-line" />
                           </div>
 
