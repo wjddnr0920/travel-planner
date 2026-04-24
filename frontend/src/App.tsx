@@ -626,7 +626,7 @@ function PlanPage({
         <aside className="plan-sidebar plan-sidebar-overlay">
           <div className="plan-sidebar-head">
             <div>
-              <p className="section-label">Wonder Board</p>
+              <p className="plan-sidebar-brand">JOURNEY</p>
               <h2>일정 계획 및 수정</h2>
             </div>
             <button type="button" className="secondary-button" onClick={onRerunFromEdits} disabled={isLoading}>
@@ -1014,7 +1014,7 @@ function AppShell() {
 
   return (
     <div className={`page ${isPlanPage ? "page--plan" : ""}`}>
-      <TopNav isPlanPage={isPlanPage} />
+      {!isPlanPage ? <TopNav isPlanPage={isPlanPage} /> : null}
       <Routes>
         <Route path="/" element={<MainPage onExplore={() => navigate("/trip-info")} />} />
         <Route
