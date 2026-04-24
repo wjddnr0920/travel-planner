@@ -141,21 +141,26 @@ a {
   width: 32px;
   height: 32px;
   border-radius: 8px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
   display: grid;
   place-items: center;
   background: #eaf0ff;
 }
 
 .schedule-info-icon-wrap-hotel {
-  background: #e8efff;
+  background: #dbe8ff;
+  border-color: #bfd3ff;
 }
 
 .schedule-info-icon-wrap-arrival {
-  background: #ecf5ff;
+  background: #efe2ff;
+  border-color: #ddc7ff;
 }
 
 .schedule-info-icon-wrap-departure {
-  background: #edfff3;
+  background: #dff8ea;
+  border-color: #b8e9cb;
 }
 
 .schedule-info-icon {
