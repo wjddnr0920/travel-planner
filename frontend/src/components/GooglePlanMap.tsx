@@ -8,15 +8,15 @@ import {
 } from "@googlemaps/markerclusterer";
 
 import { listCommunityPlaces } from "../api";
-import type { CommunityPlaceMarker } from "../types";
+import type { CommunityPlaceMarker, PlanRoutePoint } from "../types";
 import { getGoogleMapsLoader } from "../lib/googleMapsLoader";
 import restaurantMarkerIcon from "../assets/restaurant.svg";
 
 interface GooglePlanMapProps {
-  points: string[];
+  points: PlanRoutePoint[];
   fallbackQuery: string;
   selectedDayIndex: number | null;
-  onAddPlaceFromMap?: (placeName: string) => void;
+  onAddPlaceFromMap?: (place: { placeName: string; placeId: string }) => void;
 }
 
 const CLUSTER_ONLY_ZOOM_THRESHOLD = 10;
@@ -42,14 +42,20 @@ class ClusterOnlyWhenZoomedOutAlgorithm extends SuperClusterAlgorithm {
   }
 }
 
-function normalizePlaces(values: string[]): string[] {
-  const out: string[] = [];
+function normalizePlaces(values: PlanRoutePoint[]): PlanRoutePoint[] {
+  const out: PlanRoutePoint[] = [];
   for (const value of values) {
-    const normalized = value.trim();
-    if (!normalized) {
+    const placeId = value.placeId.trim();
+    const placeName = value.placeName.trim();
+    if (!placeId || !placeName || !Number.isFinite(value.lat) || !Number.isFinite(value.lng)) {
       continue;
     }
-    out.push(normalized);
+    out.push({
+      placeId,
+      placeName,
+      lat: value.lat,
+      lng: value.lng
+    });
   }
   return out;
 }
@@ -395,7 +401,6 @@ export default function GooglePlanMap({
         communityMarkers.length = 0;
       };
 
-      const geocoder = new google.maps.Geocoder();
       const placesService = new google.maps.places.PlacesService(map);
       const infoWindow = new google.maps.InfoWindow({
         maxWidth: 360
@@ -428,7 +433,7 @@ export default function GooglePlanMap({
               onClickAdd:
                 placeName && selectedDayIndex !== null && onAddPlaceFromMapRef.current
                   ? () => {
-                      onAddPlaceFromMapRef.current?.(placeName);
+                      onAddPlaceFromMapRef.current?.({ placeName, placeId });
                       infoWindow.close();
                     }
                   : null
@@ -468,7 +473,10 @@ export default function GooglePlanMap({
               onClickAdd:
                 selectedDayIndex !== null && onAddPlaceFromMapRef.current
                   ? () => {
-                      onAddPlaceFromMapRef.current?.(place.display_name);
+                      onAddPlaceFromMapRef.current?.({
+                        placeName: place.display_name,
+                        placeId: place.google_place_id
+                      });
                       infoWindow.close();
                     }
                   : null
@@ -511,7 +519,10 @@ export default function GooglePlanMap({
           onClickAdd:
             selectedDayIndex !== null && onAddPlaceFromMapRef.current
               ? () => {
-                  onAddPlaceFromMapRef.current?.(place.display_name);
+                  onAddPlaceFromMapRef.current?.({
+                    placeName: place.display_name,
+                    placeId: place.google_place_id
+                  });
                   infoWindow.close();
                 }
               : null
@@ -579,26 +590,17 @@ export default function GooglePlanMap({
         let markerCount = 0;
 
         for (const point of normalizedPoints) {
-          try {
-            const geocode = await geocoder.geocode({ address: point });
-            const location = geocode.results?.[0]?.geometry?.location;
-            if (!location) {
-              continue;
-            }
-
-            markerCount += 1;
-            bounds.extend(location);
-            routeMarkers.push(
-              new google.maps.Marker({
-                map,
-                position: location,
-                label: String(markerCount),
-                title: point
-              })
-            );
-          } catch {
-            // Ignore geocode failures per point.
-          }
+          markerCount += 1;
+          const location = new google.maps.LatLng(point.lat, point.lng);
+          bounds.extend(location);
+          routeMarkers.push(
+            new google.maps.Marker({
+              map,
+              position: location,
+              label: String(markerCount),
+              title: point.placeName
+            })
+          );
         }
 
         if (markerCount > 1) {

@@ -61,9 +61,19 @@ export interface CommunityPlaceMarker {
   google_map_url: string;
 }
 
+export interface PlanRoutePoint {
+  placeId: string;
+  placeName: string;
+  lat: number;
+  lng: number;
+}
+
 export interface EditableDay {
   dayIndex: number;
   reason: string;
   places: string[];
+  placeIds: string[];
+  startPlaceId: string;
+  endPlaceId: string;
   routePreview: string[];
 }

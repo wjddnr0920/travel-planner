@@ -8,7 +8,7 @@ import GooglePlanMap from "./components/GooglePlanMap";
 import JapanDestinationPicker from "./components/JapanDestinationPicker";
 import PlaceAutocompleteInput from "./components/PlaceAutocompleteInput";
 import { usePlaceVisuals } from "./hooks/usePlaceVisuals";
-import type { DraftPlanResponse, EditableDay, PlaceRegistryItem, TripFormRequest } from "./types";
+import type { DraftPlanResponse, EditableDay, PlanRoutePoint, PlaceRegistryItem, TripFormRequest } from "./types";
 
 const HERO_IMAGE_URL =
   "https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=1800&q=80";
@@ -111,15 +111,23 @@ function toEditableDays(data: DraftPlanResponse): EditableDay[] {
       .sort((a, b) => a.day_index - b.day_index)
       .map((day) => {
         const route = routesByDay.get(day.day_index);
+        const orderedPlaceIds = route?.ids || [];
         const orderedRoute = route
-          ? restoreOrderedDisplayNames(route.ids, route.queries, data.place_registry || {})
+          ? restoreOrderedDisplayNames(orderedPlaceIds, route.queries, data.place_registry || {})
           : [];
         const bodyPlaces = orderedRoute.length >= 2 ? orderedRoute.slice(1, -1) : orderedRoute;
+        const bodyPlaceIds = orderedPlaceIds.length >= 2 ? orderedPlaceIds.slice(1, -1) : orderedPlaceIds;
+        const startPlaceId = orderedPlaceIds[0] || "";
+        const endPlaceId =
+          orderedPlaceIds.length > 1 ? orderedPlaceIds[orderedPlaceIds.length - 1] : orderedPlaceIds[0] || "";
 
         return {
           dayIndex: day.day_index,
           reason: day.reason || "",
           places: bodyPlaces,
+          placeIds: bodyPlaceIds,
+          startPlaceId,
+          endPlaceId,
           routePreview: orderedRoute
         };
       });
@@ -129,17 +137,25 @@ function toEditableDays(data: DraftPlanResponse): EditableDay[] {
     .slice()
     .sort((a, b) => a.day_index - b.day_index)
     .map((day) => {
+      const orderedPlaceIds = day.ordered_place_ids || [];
       const orderedRoute = restoreOrderedDisplayNames(
-        day.ordered_place_ids || [],
+        orderedPlaceIds,
         day.ordered_place_queries || [],
         data.place_registry || {}
       );
       const bodyPlaces = orderedRoute.length >= 2 ? orderedRoute.slice(1, -1) : orderedRoute;
+      const bodyPlaceIds = orderedPlaceIds.length >= 2 ? orderedPlaceIds.slice(1, -1) : orderedPlaceIds;
+      const startPlaceId = orderedPlaceIds[0] || "";
+      const endPlaceId =
+        orderedPlaceIds.length > 1 ? orderedPlaceIds[orderedPlaceIds.length - 1] : orderedPlaceIds[0] || "";
 
       return {
         dayIndex: day.day_index,
         reason: day.reason || "",
         places: bodyPlaces,
+        placeIds: bodyPlaceIds,
+        startPlaceId,
+        endPlaceId,
         routePreview: orderedRoute
       };
     });
@@ -352,7 +368,7 @@ interface PlanPageProps {
   onRerunFromEdits: () => Promise<void>;
   onRemoveDayPlace: (dayIndex: number, placeIndex: number) => void;
   onReorderDayPlace: (dayIndex: number, fromIndex: number, toIndex: number) => void;
-  onAddPlaceToDay: (dayIndex: number, placeName: string) => void;
+  onAddPlaceToDay: (dayIndex: number, placeName: string, placeId: string) => void;
 }
 
 function PlanPage({
@@ -397,7 +413,7 @@ function PlanPage({
     [editableDays]
   );
 
-  const selectedDayPoints = useMemo(() => {
+  const selectedDayPoints = useMemo<PlanRoutePoint[]>(() => {
     if (!selectedDay) {
       return [];
     }
@@ -409,8 +425,31 @@ function PlanPage({
       departureAnchor,
       fallbackAnchor
     );
-    return [anchors.start, ...selectedDay.places, anchors.end].filter((value) => value.trim().length > 0);
-  }, [selectedDay, lastDayIndex, hotelAnchor, arrivalAnchor, departureAnchor, fallbackAnchor]);
+    const points: PlanRoutePoint[] = [];
+    const appendPoint = (placeId: string, placeName: string) => {
+      const normalizedPlaceId = placeId.trim();
+      if (!normalizedPlaceId) {
+        return;
+      }
+      const place = placeRegistry[normalizedPlaceId];
+      if (typeof place?.lat !== "number" || typeof place?.lng !== "number") {
+        return;
+      }
+      points.push({
+        placeId: normalizedPlaceId,
+        placeName: placeName.trim() || place.display_name || place.query || normalizedPlaceId,
+        lat: place.lat,
+        lng: place.lng
+      });
+    };
+
+    appendPoint(selectedDay.startPlaceId, anchors.start);
+    for (let index = 0; index < selectedDay.places.length; index += 1) {
+      appendPoint(selectedDay.placeIds[index] || "", selectedDay.places[index]);
+    }
+    appendPoint(selectedDay.endPlaceId, anchors.end);
+    return points;
+  }, [selectedDay, lastDayIndex, hotelAnchor, arrivalAnchor, departureAnchor, fallbackAnchor, placeRegistry]);
 
   const allPlaceNames = useMemo(
     () =>
@@ -443,11 +482,11 @@ function PlanPage({
 
   const selectedDayNumber = selectedDay?.dayIndex ?? null;
   const handleAddPlaceFromMap = useCallback(
-    (placeName: string) => {
+    ({ placeName, placeId }: { placeName: string; placeId: string }) => {
       if (selectedDayNumber === null) {
         return;
       }
-      onAddPlaceToDay(selectedDayNumber, placeName);
+      onAddPlaceToDay(selectedDayNumber, placeName, placeId);
     },
     [selectedDayNumber, onAddPlaceToDay]
   );
@@ -715,7 +754,7 @@ function PlanPage({
                     <div className="add-stop-row">
                       <PlaceAutocompleteInput
                         placeholder="장소 추가"
-                        onSelectPlace={(placeName) => onAddPlaceToDay(day.dayIndex, placeName)}
+                        onSelectPlace={({ placeName, placeId }) => onAddPlaceToDay(day.dayIndex, placeName, placeId)}
                       />
                     </div>
                   </article>
@@ -805,7 +844,8 @@ function AppShell() {
         }
         return {
           ...day,
-          places: day.places.filter((_, index) => index !== placeIndex)
+          places: day.places.filter((_, index) => index !== placeIndex),
+          placeIds: day.placeIds.filter((_, index) => index !== placeIndex)
         };
       })
     );
@@ -828,26 +868,40 @@ function AppShell() {
         }
 
         const nextPlaces = day.places.slice();
+        const nextPlaceIds = day.placeIds.slice();
         const [moved] = nextPlaces.splice(fromIndex, 1);
-        if (moved === undefined) {
+        const [movedPlaceId] = nextPlaceIds.splice(fromIndex, 1);
+        if (moved === undefined || movedPlaceId === undefined) {
           return day;
         }
         nextPlaces.splice(toIndex, 0, moved);
-        return { ...day, places: nextPlaces };
+        nextPlaceIds.splice(toIndex, 0, movedPlaceId);
+        return { ...day, places: nextPlaces, placeIds: nextPlaceIds };
       })
     );
   }
 
-  function addPlaceToDay(dayIndex: number, placeName: string) {
-    const candidate = placeName.trim();
-    if (!candidate) {
+  function addPlaceToDay(dayIndex: number, placeName: string, placeId: string) {
+    const candidateName = placeName.trim();
+    const candidatePlaceId = placeId.trim();
+    if (!candidateName || !candidatePlaceId) {
       return;
     }
 
     setEditableDays((prev) =>
-      prev.map((day) =>
-        day.dayIndex === dayIndex ? { ...day, places: dedupe([...day.places, candidate]) } : day
-      )
+      prev.map((day) => {
+        if (day.dayIndex !== dayIndex) {
+          return day;
+        }
+        if (day.placeIds.includes(candidatePlaceId)) {
+          return day;
+        }
+        return {
+          ...day,
+          places: [...day.places, candidateName],
+          placeIds: [...day.placeIds, candidatePlaceId]
+        };
+      })
     );
   }
 
