@@ -400,6 +400,7 @@ function PlanPage({
   const hotelAnchor = (draftPlan?.hotel_query || "").trim();
   const arrivalAnchor = (draftPlan?.arrival_airport_query || "").trim();
   const departureAnchor = (draftPlan?.departure_airport_query || "").trim();
+  const emptyScheduleText = "일정을 추가하세요.";
   const fallbackAnchor = mapCenterQuery.trim() || "여행지";
   const linkedHotelAnchor = hotelAnchor || fallbackAnchor;
   const linkedArrivalAnchor = arrivalAnchor || linkedHotelAnchor || fallbackAnchor;
@@ -416,7 +417,8 @@ function PlanPage({
       iconSrc: hotelIcon,
       iconAlt: "숙소 아이콘",
       label: "숙소",
-      value: linkedHotelAnchor
+      value: hotelAnchor,
+      isEmpty: !hotelAnchor
     },
     {
       key: "arrival",
@@ -424,7 +426,8 @@ function PlanPage({
       iconSrc: planeArrivalIcon,
       iconAlt: "입국 공항 아이콘",
       label: "입국 공항",
-      value: linkedArrivalAnchor
+      value: arrivalAnchor,
+      isEmpty: !arrivalAnchor
     },
     {
       key: "departure",
@@ -432,7 +435,8 @@ function PlanPage({
       iconSrc: planeDepartureIcon,
       iconAlt: "출국 공항 아이콘",
       label: "출국 공항",
-      value: linkedDepartureAnchor
+      value: departureAnchor,
+      isEmpty: !departureAnchor
     }
   ];
 
@@ -517,6 +521,7 @@ function PlanPage({
     const totalPlaces = editableDays.reduce((acc, day) => acc + day.places.length, 0);
     return { dayCount, totalPlaces };
   }, [editableDays]);
+  const showGeneratedPlan = result?.status !== "failed" && editableDays.length > 0;
 
   const selectedDayNumber = selectedDay?.dayIndex ?? null;
   const handleAddPlaceFromMap = useCallback(
@@ -617,29 +622,33 @@ function PlanPage({
 
           {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
 
-          <section className="schedule-info-card" aria-label="일정 정보">
-            <div className="schedule-info-head">
-              <h3>일정 정보</h3>
-            </div>
-            <ul className="schedule-info-list">
-              {scheduleInfoRows.map((row) => (
-                <li key={row.key} className="schedule-info-item">
-                  <div className="schedule-info-main">
-                    <span className={`schedule-info-icon-wrap schedule-info-icon-wrap-${row.typeClass}`}>
-                      <img className="schedule-info-icon" src={row.iconSrc} alt={row.iconAlt} />
-                    </span>
-                    <p className="schedule-info-label">{row.label}</p>
-                    <p className="schedule-info-value">{row.value}</p>
-                  </div>
-                  <button type="button" className="schedule-info-change-button">
-                    변경
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+          {showGeneratedPlan ? (
+            <section className="schedule-info-card" aria-label="일정 정보">
+              <div className="schedule-info-head">
+                <h3>일정 정보</h3>
+              </div>
+              <ul className="schedule-info-list">
+                {scheduleInfoRows.map((row) => (
+                  <li key={row.key} className={`schedule-info-item schedule-info-item-${row.typeClass}`}>
+                    <div className="schedule-info-main">
+                      <span className={`schedule-info-icon-wrap schedule-info-icon-wrap-${row.typeClass}`}>
+                        <img className="schedule-info-icon" src={row.iconSrc} alt={row.iconAlt} />
+                      </span>
+                      <p className="schedule-info-label">{row.label}</p>
+                      <p className={`schedule-info-value ${row.isEmpty ? "is-empty" : ""}`}>
+                        {row.isEmpty ? emptyScheduleText : row.value}
+                      </p>
+                    </div>
+                    <button type="button" className="schedule-info-change-button">
+                      {row.isEmpty ? "추가" : "변경"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
-          {result?.status !== "failed" && editableDays.length > 0 ? (
+          {showGeneratedPlan ? (
             <div className="itinerary-stack">
               {editableDays.map((day) => {
                 const isSelected = selectedDayIndex === day.dayIndex;

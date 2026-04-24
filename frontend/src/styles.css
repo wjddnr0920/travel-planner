@@ -188,6 +188,11 @@ a {
   text-overflow: ellipsis;
 }
 
+.schedule-info-value.is-empty {
+  color: #8c96a8;
+  font-weight: 500;
+}
+
 .schedule-info-change-button {
   border: 1px solid #c7d2e6;
   border-radius: 12px;
