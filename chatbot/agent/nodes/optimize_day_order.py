@@ -94,6 +94,14 @@ def _to_minutes_matrix(
     return matrix_minutes
 
 
+def _require_display_name(place_registry: dict[str, dict[str, Any]], place_id: str) -> str:
+    record = place_registry.get(place_id) or {}
+    display_name = str(record.get("display_name") or "").strip()
+    if not display_name:
+        raise ValueError(f"display_name 누락: {place_id}")
+    return display_name
+
+
 def _sanitize_order(
     candidate_order: list[str],
     start_place_id: str,
@@ -139,9 +147,7 @@ def _sanitize_order(
     # 4) query/display_name 복원
     ordered_queries: list[str] = []
     for place_id in ordered_ids:
-        record = place_registry.get(place_id) or {}
-        query = record.get("display_name")
-        ordered_queries.append(str(query))
+        ordered_queries.append(_require_display_name(place_registry, place_id))
 
     return ordered_ids, ordered_queries
 
@@ -185,11 +191,15 @@ def optimize_day_order(state: TripState) -> TripState:
     if len(stop_place_ids) <= 1:
         ordered_place_ids = [start_anchor_place_id, *stop_place_ids, end_anchor_place_id]
 
-        ordered_place_queries = []
-        for place_id in ordered_place_ids:
-            record = place_registry.get(place_id) or {}
-            query = record.get("display_name")
-            ordered_place_queries.append(str(query))
+        try:
+            ordered_place_queries = [
+                _require_display_name(place_registry, place_id)
+                for place_id in ordered_place_ids
+            ]
+        except ValueError as exc:
+            return {
+                "optimization_errors": [f"{node_name}: {exc}"],
+            }
 
         return {
             "optimized_day_routes": [
@@ -248,32 +258,37 @@ def optimize_day_order(state: TripState) -> TripState:
     llm = ChatOpenAI(model="gpt-5.4-mini", temperature=0, reasoning_effort="medium")
     chain = prompt | llm.with_structured_output(DayOrderOutput)
 
-    day_input = {
-        "destination": trip_spec.get("destination"),
-        "pace": trip_spec.get("pace"),
-        "styles": trip_spec.get("styles", []),
-        "day_index": day_index,
-        "start_point": {
-            "place_id": start_anchor_place_id,
-            "display_name": (place_registry.get(start_anchor_place_id) or {}).get("display_name", start_anchor_place_id),
-        },
-        "end_point": {
-            "place_id": end_anchor_place_id,
-            "display_name": (place_registry.get(end_anchor_place_id) or {}).get("display_name", end_anchor_place_id),
-        },
-        "hotel": {
-            "place_id": hotel_place_id,
-            "display_name": (place_registry.get(hotel_place_id) or {}).get("display_name", hotel_place_id),
-        },
-        "stops": [
-            {
-                "place_id": place_id,
-                "display_name": (place_registry.get(place_id) or {}).get("display_name", place_id),
-            }
-            for place_id in stop_place_ids
-        ],
-        "minutes_matrix": matrix_minutes,
-    }
+    try:
+        day_input = {
+            "destination": trip_spec.get("destination"),
+            "pace": trip_spec.get("pace"),
+            "styles": trip_spec.get("styles", []),
+            "day_index": day_index,
+            "start_point": {
+                "place_id": start_anchor_place_id,
+                "display_name": _require_display_name(place_registry, start_anchor_place_id),
+            },
+            "end_point": {
+                "place_id": end_anchor_place_id,
+                "display_name": _require_display_name(place_registry, end_anchor_place_id),
+            },
+            "hotel": {
+                "place_id": hotel_place_id,
+                "display_name": _require_display_name(place_registry, hotel_place_id),
+            },
+            "stops": [
+                {
+                    "place_id": place_id,
+                    "display_name": _require_display_name(place_registry, place_id),
+                }
+                for place_id in stop_place_ids
+            ],
+            "minutes_matrix": matrix_minutes,
+        }
+    except ValueError as exc:
+        return {
+            "optimization_errors": [f"{node_name}: {exc}"],
+        }
 
     try:
         response = chain.invoke(
