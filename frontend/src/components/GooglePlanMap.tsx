@@ -10,6 +10,9 @@ import {
 import { listCommunityPlaces } from "../api";
 import type { CommunityPlaceMarker, PlanRoutePoint } from "../types";
 import { getGoogleMapsLoader } from "../lib/googleMapsLoader";
+import markerAIcon from "../assets/marker-A.svg";
+import markerBaseIcon from "../assets/marker-base.svg";
+import markerHIcon from "../assets/marker-H.svg";
 import restaurantMarkerIcon from "../assets/restaurant.svg";
 
 interface GooglePlanMapProps {
@@ -54,7 +57,8 @@ function normalizePlaces(values: PlanRoutePoint[]): PlanRoutePoint[] {
       placeId,
       placeName,
       lat: value.lat,
-      lng: value.lng
+      lng: value.lng,
+      pointType: value.pointType ?? "attraction"
     });
   }
   return out;
@@ -109,6 +113,18 @@ function createRestaurantMarkerIcon(size: number): google.maps.Icon {
     url: restaurantMarkerIcon,
     scaledSize: new google.maps.Size(size, size),
     anchor: new google.maps.Point(size / 2, size / 2)
+  };
+}
+
+function createRouteMarkerIcon(type: PlanRoutePoint["pointType"]): google.maps.Icon {
+  const width = 34;
+  const height = 46;
+  const url = type === "airport" ? markerAIcon : type === "hotel" ? markerHIcon : markerBaseIcon;
+  return {
+    url,
+    scaledSize: new google.maps.Size(width, height),
+    anchor: new google.maps.Point(width / 2, height - 1),
+    labelOrigin: new google.maps.Point(width / 2, 17)
   };
 }
 
@@ -588,19 +604,53 @@ export default function GooglePlanMap({
         clearRouteMarkers();
         const bounds = new google.maps.LatLngBounds();
         let markerCount = 0;
+        let attractionCount = 0;
 
         for (const point of normalizedPoints) {
           markerCount += 1;
           const location = new google.maps.LatLng(point.lat, point.lng);
           bounds.extend(location);
-          routeMarkers.push(
-            new google.maps.Marker({
-              map,
-              position: location,
-              label: String(markerCount),
-              title: point.placeName
-            })
-          );
+          const pointType = point.pointType ?? "attraction";
+          const isAttraction = pointType === "attraction";
+          if (isAttraction) {
+            attractionCount += 1;
+          }
+          const marker = new google.maps.Marker({
+            map,
+            position: location,
+            icon: createRouteMarkerIcon(pointType),
+            label: isAttraction
+              ? {
+                  text: String(attractionCount),
+                  color: "#ffffff",
+                  fontSize: "16px",
+                  fontWeight: "700"
+                }
+              : undefined,
+            title: point.placeName
+          });
+          marker.addListener("click", () => {
+            const placeName = point.placeName.trim() || "Unknown place";
+            const content = buildPoiInfoContent({
+              placeId: point.placeId,
+              placeName,
+              selectedDayIndex,
+              onClickAdd:
+                selectedDayIndex !== null && onAddPlaceFromMapRef.current
+                  ? () => {
+                      onAddPlaceFromMapRef.current?.({ placeName, placeId: point.placeId });
+                      infoWindow.close();
+                    }
+                  : null
+            });
+            infoWindow.setContent(content);
+            const markerPosition = marker.getPosition();
+            if (markerPosition) {
+              infoWindow.setPosition(markerPosition);
+            }
+            infoWindow.open({ map, anchor: marker });
+          });
+          routeMarkers.push(marker);
         }
 
         if (markerCount > 1) {

@@ -453,7 +453,10 @@ function PlanPage({
       fallbackAnchor
     );
     const points: PlanRoutePoint[] = [];
-    const appendPoint = (placeId: string, placeName: string) => {
+    const startPointType: PlanRoutePoint["pointType"] = selectedDay.dayIndex === 1 ? "airport" : "hotel";
+    const endPointType: PlanRoutePoint["pointType"] =
+      selectedDay.dayIndex === lastDayIndex ? "airport" : "hotel";
+    const appendPoint = (placeId: string, placeName: string, pointType: PlanRoutePoint["pointType"]) => {
       const normalizedPlaceId = placeId.trim();
       if (!normalizedPlaceId) {
         return;
@@ -466,15 +469,16 @@ function PlanPage({
         placeId: normalizedPlaceId,
         placeName: placeName.trim() || place.display_name || place.query || normalizedPlaceId,
         lat: place.lat,
-        lng: place.lng
+        lng: place.lng,
+        pointType
       });
     };
 
-    appendPoint(selectedDay.startPlaceId, anchors.start);
+    appendPoint(selectedDay.startPlaceId, anchors.start, startPointType);
     for (let index = 0; index < selectedDay.places.length; index += 1) {
-      appendPoint(selectedDay.placeIds[index] || "", selectedDay.places[index]);
+      appendPoint(selectedDay.placeIds[index] || "", selectedDay.places[index], "attraction");
     }
-    appendPoint(selectedDay.endPlaceId, anchors.end);
+    appendPoint(selectedDay.endPlaceId, anchors.end, endPointType);
     return points;
   }, [
     selectedDay,
