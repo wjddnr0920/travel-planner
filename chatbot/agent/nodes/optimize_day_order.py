@@ -245,7 +245,7 @@ def optimize_day_order(state: TripState) -> TripState:
             ),
         ]
     )
-    llm = ChatOpenAI(model="gpt-5.4", temperature=0, reasoning_effort="medium")
+    llm = ChatOpenAI(model="gpt-5.4-mini", temperature=0, reasoning_effort="medium")
     chain = prompt | llm.with_structured_output(DayOrderOutput)
 
     day_input = {
