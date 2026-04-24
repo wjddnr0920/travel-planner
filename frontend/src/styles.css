@@ -229,7 +229,7 @@ a {
   border-radius: 14px;
   background: #eef3fb;
   box-shadow: 0 5px 16px rgba(31, 55, 107, 0.08);
-  padding: 14px 16px;
+  padding: 28px 16px;
 }
 
 .anchor-card-arrival {
@@ -457,9 +457,9 @@ a {
 
 .stop-thumb {
   width: 100%;
-  height: 170px;
-  min-height: 170px;
-  max-height: 170px;
+  height: 140px;
+  min-height: 140px;
+  max-height: 140px;
   object-fit: cover;
   border-radius: 10px;
   border: 1px solid #e8eaed;
