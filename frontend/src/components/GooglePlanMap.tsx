@@ -124,7 +124,7 @@ function createRouteMarkerIcon(type: PlanRoutePoint["pointType"]): google.maps.I
     url,
     scaledSize: new google.maps.Size(width, height),
     anchor: new google.maps.Point(width / 2, height - 1),
-    labelOrigin: new google.maps.Point(width / 2, 17)
+    labelOrigin: new google.maps.Point(width / 2, 18.5)
   };
 }
 
