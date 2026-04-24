@@ -63,16 +63,6 @@ function resolveDayAnchors(
   departureAnchor: string,
   fallbackAnchor: string
 ): { start: string; end: string } {
-  const normalizedPreview = day.routePreview
-    .map((value) => value.trim())
-    .filter((value) => value.length > 0);
-  if (normalizedPreview.length >= 2) {
-    return {
-      start: normalizedPreview[0],
-      end: normalizedPreview[normalizedPreview.length - 1]
-    };
-  }
-
   const defaultAnchor = hotelAnchor || fallbackAnchor;
   const start = day.dayIndex === 1 ? arrivalAnchor || defaultAnchor : defaultAnchor;
   const end = day.dayIndex === lastDayIndex ? departureAnchor || defaultAnchor : defaultAnchor;
@@ -411,10 +401,40 @@ function PlanPage({
   const arrivalAnchor = (draftPlan?.arrival_airport_query || "").trim();
   const departureAnchor = (draftPlan?.departure_airport_query || "").trim();
   const fallbackAnchor = mapCenterQuery.trim() || "여행지";
+  const linkedHotelAnchor = hotelAnchor || fallbackAnchor;
+  const linkedArrivalAnchor = arrivalAnchor || linkedHotelAnchor || fallbackAnchor;
+  const linkedDepartureAnchor = departureAnchor || linkedHotelAnchor || fallbackAnchor;
   const lastDayIndex = useMemo(
     () => editableDays.reduce((max, day) => Math.max(max, day.dayIndex), 0),
     [editableDays]
   );
+
+  const scheduleInfoRows = [
+    {
+      key: "hotel",
+      typeClass: "hotel",
+      iconSrc: hotelIcon,
+      iconAlt: "숙소 아이콘",
+      label: "숙소",
+      value: linkedHotelAnchor
+    },
+    {
+      key: "arrival",
+      typeClass: "arrival",
+      iconSrc: planeArrivalIcon,
+      iconAlt: "입국 공항 아이콘",
+      label: "입국 공항",
+      value: linkedArrivalAnchor
+    },
+    {
+      key: "departure",
+      typeClass: "departure",
+      iconSrc: planeDepartureIcon,
+      iconAlt: "출국 공항 아이콘",
+      label: "출국 공항",
+      value: linkedDepartureAnchor
+    }
+  ];
 
   const selectedDayPoints = useMemo<PlanRoutePoint[]>(() => {
     if (!selectedDay) {
@@ -423,9 +443,9 @@ function PlanPage({
     const anchors = resolveDayAnchors(
       selectedDay,
       lastDayIndex,
-      hotelAnchor,
-      arrivalAnchor,
-      departureAnchor,
+      linkedHotelAnchor,
+      linkedArrivalAnchor,
+      linkedDepartureAnchor,
       fallbackAnchor
     );
     const points: PlanRoutePoint[] = [];
@@ -452,7 +472,15 @@ function PlanPage({
     }
     appendPoint(selectedDay.endPlaceId, anchors.end);
     return points;
-  }, [selectedDay, lastDayIndex, hotelAnchor, arrivalAnchor, departureAnchor, fallbackAnchor, placeRegistry]);
+  }, [
+    selectedDay,
+    lastDayIndex,
+    linkedHotelAnchor,
+    linkedArrivalAnchor,
+    linkedDepartureAnchor,
+    fallbackAnchor,
+    placeRegistry
+  ]);
 
   const allPlaceNames = useMemo(
     () =>
@@ -461,15 +489,22 @@ function PlanPage({
           const anchors = resolveDayAnchors(
             day,
             lastDayIndex,
-            hotelAnchor,
-            arrivalAnchor,
-            departureAnchor,
+            linkedHotelAnchor,
+            linkedArrivalAnchor,
+            linkedDepartureAnchor,
             fallbackAnchor
           );
           return [anchors.start, ...day.places, anchors.end];
         })
       ),
-    [editableDays, lastDayIndex, hotelAnchor, arrivalAnchor, departureAnchor, fallbackAnchor]
+    [
+      editableDays,
+      lastDayIndex,
+      linkedHotelAnchor,
+      linkedArrivalAnchor,
+      linkedDepartureAnchor,
+      fallbackAnchor
+    ]
   );
   const placeVisuals = usePlaceVisuals({
     placeNames: allPlaceNames,
@@ -582,9 +617,26 @@ function PlanPage({
 
           {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
 
-          <section className="tips-box">
-            <h3>일반 팁</h3>
-            <p>장소 카드를 드래그해 순서를 바꾸면 오른쪽 지도 동선이 바로 반영됩니다.</p>
+          <section className="schedule-info-card" aria-label="일정 정보">
+            <div className="schedule-info-head">
+              <h3>일정 정보</h3>
+            </div>
+            <ul className="schedule-info-list">
+              {scheduleInfoRows.map((row) => (
+                <li key={row.key} className="schedule-info-item">
+                  <div className="schedule-info-main">
+                    <span className={`schedule-info-icon-wrap schedule-info-icon-wrap-${row.typeClass}`}>
+                      <img className="schedule-info-icon" src={row.iconSrc} alt={row.iconAlt} />
+                    </span>
+                    <p className="schedule-info-label">{row.label}</p>
+                    <p className="schedule-info-value">{row.value}</p>
+                  </div>
+                  <button type="button" className="schedule-info-change-button">
+                    변경
+                  </button>
+                </li>
+              ))}
+            </ul>
           </section>
 
           {result?.status !== "failed" && editableDays.length > 0 ? (
@@ -594,9 +646,9 @@ function PlanPage({
                 const anchors = resolveDayAnchors(
                   day,
                   lastDayIndex,
-                  hotelAnchor,
-                  arrivalAnchor,
-                  departureAnchor,
+                  linkedHotelAnchor,
+                  linkedArrivalAnchor,
+                  linkedDepartureAnchor,
                   fallbackAnchor
                 );
                 const isStartDropTarget =
