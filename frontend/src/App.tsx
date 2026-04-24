@@ -2,7 +2,10 @@ import { DragEvent, FormEvent, useCallback, useEffect, useMemo, useState } from 
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { createDraftPlan } from "./api";
+import hotelIcon from "./assets/hotel.svg";
 import mapIcon from "./assets/map.svg";
+import planeArrivalIcon from "./assets/plane-arrival.svg";
+import planeDepartureIcon from "./assets/plane-departure.svg";
 import sparklingIcon from "./assets/sparkling.svg";
 import GooglePlanMap from "./components/GooglePlanMap";
 import JapanDestinationPicker from "./components/JapanDestinationPicker";
@@ -600,8 +603,38 @@ function PlanPage({
                   dropTarget?.dayIndex === day.dayIndex && dropTarget.placeIndex === 0;
                 const isEndDropTarget =
                   dropTarget?.dayIndex === day.dayIndex && dropTarget.placeIndex === day.places.length;
-                const startVisual = getStopVisual(anchors.start, `${day.dayIndex}-start`);
-                const endVisual = getStopVisual(anchors.end, `${day.dayIndex}-end`);
+                const startAnchorMeta =
+                  day.dayIndex === 1
+                    ? {
+                        type: "arrival" as const,
+                        label: "입국 공항",
+                        buttonLabel: "공항 변경",
+                        iconSrc: planeArrivalIcon,
+                        iconAlt: "입국 공항 아이콘"
+                      }
+                    : {
+                        type: "hotel" as const,
+                        label: "숙소",
+                        buttonLabel: "숙소 변경",
+                        iconSrc: hotelIcon,
+                        iconAlt: "숙소 아이콘"
+                      };
+                const endAnchorMeta =
+                  day.dayIndex === lastDayIndex
+                    ? {
+                        type: "departure" as const,
+                        label: "출국 공항",
+                        buttonLabel: "공항 변경",
+                        iconSrc: planeDepartureIcon,
+                        iconAlt: "출국 공항 아이콘"
+                      }
+                    : {
+                        type: "hotel" as const,
+                        label: "숙소",
+                        buttonLabel: "숙소 변경",
+                        iconSrc: hotelIcon,
+                        iconAlt: "숙소 아이콘"
+                      };
                 return (
                   <article key={day.dayIndex} className={`itinerary-section ${isSelected ? "active" : ""}`}>
                     <div className="itinerary-header">
@@ -634,28 +667,18 @@ function PlanPage({
                         onDragOver={(event) => setDragOverTarget(day.dayIndex, 0, event)}
                         onDrop={(event) => completeDrop(day.dayIndex, 0, event)}
                       >
-                        <div className="stop-rail">
-                          <span className="stop-index stop-index-anchor">1</span>
-                          <span className="stop-line" />
-                        </div>
-                        <div className="stop-main-row">
-                          <div className="stop-card stop-card-anchor">
-                            <div className="stop-card-body">
-                              <div className="stop-card-content">
-                                <p className="stop-anchor-label">시작 지점</p>
-                                <h4 className="stop-title">{anchors.start}</h4>
-                                {renderStopMeta(startVisual.rating, startVisual.userRatingsTotal)}
-                              </div>
-                              <img
-                                className="stop-thumb"
-                                src={startVisual.thumbSrc}
-                                alt={`${anchors.start} 썸네일`}
-                                loading="lazy"
-                              />
-                            </div>
+                        <div className={`anchor-card anchor-card-${startAnchorMeta.type}`}>
+                          <div className="anchor-card-icon-wrap">
+                            <img className="anchor-card-icon" src={startAnchorMeta.iconSrc} alt={startAnchorMeta.iconAlt} />
                           </div>
-                          <div className="stop-actions stop-actions-static">
-                            <span className="stop-anchor-chip">고정</span>
+                          <div className="anchor-card-content">
+                            <p className="anchor-card-label">{startAnchorMeta.label}</p>
+                            <h4 className="anchor-card-title">{anchors.start}</h4>
+                          </div>
+                          <div className="anchor-card-actions">
+                            <button type="button" className="anchor-change-button">
+                              {startAnchorMeta.buttonLabel}
+                            </button>
                           </div>
                         </div>
                       </li>
@@ -725,27 +748,18 @@ function PlanPage({
                         onDragOver={(event) => setDragOverTarget(day.dayIndex, day.places.length, event)}
                         onDrop={(event) => completeDrop(day.dayIndex, day.places.length, event)}
                       >
-                        <div className="stop-rail">
-                          <span className="stop-index stop-index-anchor">{day.places.length + 2}</span>
-                        </div>
-                        <div className="stop-main-row">
-                          <div className="stop-card stop-card-anchor">
-                            <div className="stop-card-body">
-                              <div className="stop-card-content">
-                                <p className="stop-anchor-label">종료 지점</p>
-                                <h4 className="stop-title">{anchors.end}</h4>
-                                {renderStopMeta(endVisual.rating, endVisual.userRatingsTotal)}
-                              </div>
-                              <img
-                                className="stop-thumb"
-                                src={endVisual.thumbSrc}
-                                alt={`${anchors.end} 썸네일`}
-                                loading="lazy"
-                              />
-                            </div>
+                        <div className={`anchor-card anchor-card-${endAnchorMeta.type}`}>
+                          <div className="anchor-card-icon-wrap">
+                            <img className="anchor-card-icon" src={endAnchorMeta.iconSrc} alt={endAnchorMeta.iconAlt} />
                           </div>
-                          <div className="stop-actions stop-actions-static">
-                            <span className="stop-anchor-chip">고정</span>
+                          <div className="anchor-card-content">
+                            <p className="anchor-card-label">{endAnchorMeta.label}</p>
+                            <h4 className="anchor-card-title">{anchors.end}</h4>
+                          </div>
+                          <div className="anchor-card-actions">
+                            <button type="button" className="anchor-change-button">
+                              {endAnchorMeta.buttonLabel}
+                            </button>
                           </div>
                         </div>
                       </li>
