@@ -60,15 +60,14 @@ function resolveDayAnchors(
   lastDayIndex: number,
   hotelAnchor: string,
   arrivalAnchor: string,
-  departureAnchor: string,
-  fallbackAnchor: string
+  departureAnchor: string
 ): { start: string; end: string } {
-  const defaultAnchor = hotelAnchor || fallbackAnchor;
+  const defaultAnchor = hotelAnchor;
   const start = day.dayIndex === 1 ? arrivalAnchor || defaultAnchor : defaultAnchor;
   const end = day.dayIndex === lastDayIndex ? departureAnchor || defaultAnchor : defaultAnchor;
   return {
-    start: start || fallbackAnchor,
-    end: end || fallbackAnchor
+    start,
+    end
   };
 }
 
@@ -80,8 +79,7 @@ function restoreOrderedDisplayNames(
   if (orderedPlaceIds.length > 0) {
     return orderedPlaceIds.map((placeId) => {
       const record = placeRegistry[placeId];
-      const displayName = (record?.display_name || record?.query || placeId || "").trim();
-      return displayName || placeId;
+      return (record?.display_name ?? "").trim();
     });
   }
 
@@ -401,10 +399,27 @@ function PlanPage({
   const arrivalAnchor = (draftPlan?.arrival_airport_query || "").trim();
   const departureAnchor = (draftPlan?.departure_airport_query || "").trim();
   const emptyScheduleText = "일정을 추가하세요.";
-  const fallbackAnchor = mapCenterQuery.trim() || "여행지";
-  const linkedHotelAnchor = hotelAnchor || fallbackAnchor;
-  const linkedArrivalAnchor = arrivalAnchor || linkedHotelAnchor || fallbackAnchor;
-  const linkedDepartureAnchor = departureAnchor || linkedHotelAnchor || fallbackAnchor;
+  const displayNameByQuery = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const record of Object.values(placeRegistry || {})) {
+      const query = (record?.query || "").trim();
+      if (!query || out.has(query)) {
+        continue;
+      }
+      const displayName = (record?.display_name ?? "").trim();
+      if (!displayName) {
+        continue;
+      }
+      out.set(query, displayName);
+    }
+    return out;
+  }, [placeRegistry]);
+  const hotelAnchorDisplay = displayNameByQuery.get(hotelAnchor) || "";
+  const arrivalAnchorDisplay = displayNameByQuery.get(arrivalAnchor) || "";
+  const departureAnchorDisplay = displayNameByQuery.get(departureAnchor) || "";
+  const linkedHotelAnchor = hotelAnchorDisplay;
+  const linkedArrivalAnchor = arrivalAnchorDisplay;
+  const linkedDepartureAnchor = departureAnchorDisplay;
   const lastDayIndex = useMemo(
     () => editableDays.reduce((max, day) => Math.max(max, day.dayIndex), 0),
     [editableDays]
@@ -417,8 +432,8 @@ function PlanPage({
       iconSrc: hotelIcon,
       iconAlt: "숙소 아이콘",
       label: "숙소",
-      value: hotelAnchor,
-      isEmpty: !hotelAnchor
+      value: hotelAnchorDisplay,
+      isEmpty: !hotelAnchorDisplay
     },
     {
       key: "arrival",
@@ -426,8 +441,8 @@ function PlanPage({
       iconSrc: planeArrivalIcon,
       iconAlt: "입국 공항 아이콘",
       label: "입국 공항",
-      value: arrivalAnchor,
-      isEmpty: !arrivalAnchor
+      value: arrivalAnchorDisplay,
+      isEmpty: !arrivalAnchorDisplay
     },
     {
       key: "departure",
@@ -435,8 +450,8 @@ function PlanPage({
       iconSrc: planeDepartureIcon,
       iconAlt: "출국 공항 아이콘",
       label: "출국 공항",
-      value: departureAnchor,
-      isEmpty: !departureAnchor
+      value: departureAnchorDisplay,
+      isEmpty: !departureAnchorDisplay
     }
   ];
 
@@ -449,8 +464,7 @@ function PlanPage({
       lastDayIndex,
       linkedHotelAnchor,
       linkedArrivalAnchor,
-      linkedDepartureAnchor,
-      fallbackAnchor
+      linkedDepartureAnchor
     );
     const points: PlanRoutePoint[] = [];
     const startPointType: PlanRoutePoint["pointType"] = selectedDay.dayIndex === 1 ? "airport" : "hotel";
@@ -458,7 +472,11 @@ function PlanPage({
       selectedDay.dayIndex === lastDayIndex ? "airport" : "hotel";
     const appendPoint = (placeId: string, placeName: string, pointType: PlanRoutePoint["pointType"]) => {
       const normalizedPlaceId = placeId.trim();
+      const normalizedPlaceName = placeName.trim();
       if (!normalizedPlaceId) {
+        return;
+      }
+      if (!normalizedPlaceName) {
         return;
       }
       const place = placeRegistry[normalizedPlaceId];
@@ -467,7 +485,7 @@ function PlanPage({
       }
       points.push({
         placeId: normalizedPlaceId,
-        placeName: placeName.trim() || place.display_name || place.query || normalizedPlaceId,
+        placeName: normalizedPlaceName,
         lat: place.lat,
         lng: place.lng,
         pointType
@@ -486,7 +504,6 @@ function PlanPage({
     linkedHotelAnchor,
     linkedArrivalAnchor,
     linkedDepartureAnchor,
-    fallbackAnchor,
     placeRegistry
   ]);
 
@@ -499,8 +516,7 @@ function PlanPage({
             lastDayIndex,
             linkedHotelAnchor,
             linkedArrivalAnchor,
-            linkedDepartureAnchor,
-            fallbackAnchor
+            linkedDepartureAnchor
           );
           return [anchors.start, ...day.places, anchors.end];
         })
@@ -510,8 +526,7 @@ function PlanPage({
       lastDayIndex,
       linkedHotelAnchor,
       linkedArrivalAnchor,
-      linkedDepartureAnchor,
-      fallbackAnchor
+      linkedDepartureAnchor
     ]
   );
   const placeVisuals = usePlaceVisuals({
@@ -661,8 +676,7 @@ function PlanPage({
                   lastDayIndex,
                   linkedHotelAnchor,
                   linkedArrivalAnchor,
-                  linkedDepartureAnchor,
-                  fallbackAnchor
+                  linkedDepartureAnchor
                 );
                 const isStartDropTarget =
                   dropTarget?.dayIndex === day.dayIndex && dropTarget.placeIndex === 0;
