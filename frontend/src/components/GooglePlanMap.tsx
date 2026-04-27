@@ -86,6 +86,27 @@ function latRad(lat: number): number {
   return Math.max(Math.min(radX2, Math.PI), -Math.PI) / 2;
 }
 
+function toMercatorY(lat: number): number {
+  const sin = Math.sin((lat * Math.PI) / 180);
+  return 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI);
+}
+
+function mercatorYToLat(y: number): number {
+  const n = Math.PI - 2 * Math.PI * y;
+  return (180 / Math.PI) * Math.atan(Math.sinh(n));
+}
+
+function normalizeLng(lng: number): number {
+  let out = lng;
+  while (out > 180) {
+    out -= 360;
+  }
+  while (out < -180) {
+    out += 360;
+  }
+  return out;
+}
+
 function estimateZoomToFitBounds(
   map: google.maps.Map,
   bounds: google.maps.LatLngBounds,
@@ -185,6 +206,78 @@ function getOverlayAwareViewportPadding(map: google.maps.Map): RequiredPadding {
   }
 
   return padding;
+}
+
+function getSearchViewportFromMap(
+  map: google.maps.Map,
+  padding: RequiredPadding
+): {
+  minLat: number;
+  maxLat: number;
+  minLng: number;
+  maxLng: number;
+  centerLat: number;
+  centerLng: number;
+  radiusM: number;
+} | null {
+  const bounds = map.getBounds();
+  const center = map.getCenter();
+  const mapDiv = map.getDiv() as HTMLElement | null;
+  if (!bounds || !center || !mapDiv) {
+    return null;
+  }
+  const width = Math.max(1, mapDiv.clientWidth);
+  const height = Math.max(1, mapDiv.clientHeight);
+
+  const leftRatio = Math.min(0.45, Math.max(0, padding.left / width));
+  const rightRatio = Math.min(0.45, Math.max(0, padding.right / width));
+  const topRatio = Math.min(0.45, Math.max(0, padding.top / height));
+  const bottomRatio = Math.min(0.45, Math.max(0, padding.bottom / height));
+  if (leftRatio + rightRatio >= 0.98 || topRatio + bottomRatio >= 0.98) {
+    return null;
+  }
+
+  const northEast = bounds.getNorthEast();
+  const southWest = bounds.getSouthWest();
+  const rawWest = southWest.lng();
+  const rawEast = northEast.lng();
+  if (rawEast < rawWest) {
+    return null;
+  }
+
+  const lngSpan = rawEast - rawWest;
+  const visibleWest = rawWest + lngSpan * leftRatio;
+  const visibleEast = rawEast - lngSpan * rightRatio;
+  if (visibleEast <= visibleWest) {
+    return null;
+  }
+
+  const yTop = toMercatorY(northEast.lat());
+  const yBottom = toMercatorY(southWest.lat());
+  const ySpan = yBottom - yTop;
+  const visibleTopY = yTop + ySpan * topRatio;
+  const visibleBottomY = yBottom - ySpan * bottomRatio;
+  if (visibleBottomY <= visibleTopY) {
+    return null;
+  }
+
+  const maxLat = mercatorYToLat(visibleTopY);
+  const minLat = mercatorYToLat(visibleBottomY);
+  const minLng = normalizeLng(visibleWest);
+  const maxLng = normalizeLng(visibleEast);
+  const centerLat = mercatorYToLat((visibleTopY + visibleBottomY) / 2);
+  const centerLng = normalizeLng((visibleWest + visibleEast) / 2);
+  const radiusM = haversineDistanceMeters(centerLat, centerLng, maxLat, maxLng);
+
+  return {
+    minLat,
+    maxLat,
+    minLng,
+    maxLng,
+    centerLat,
+    centerLng,
+    radiusM: Math.max(1, Math.round(radiusM))
+  };
 }
 
 function fitSinglePointWithPadding(
@@ -661,14 +754,12 @@ export default function GooglePlanMap({
       };
 
       const loadCommunityMarkersForCurrentView = async () => {
-        const bounds = map.getBounds();
-        const center = map.getCenter();
-        if (!bounds || !center) {
+        const viewportPadding = getOverlayAwareViewportPadding(map);
+        const viewport = getSearchViewportFromMap(map, viewportPadding);
+        if (!viewport) {
           setSearchStatus("지도가 아직 준비되지 않았습니다. 잠시 후 다시 시도해 주세요.");
           return;
         }
-        const northEast = bounds.getNorthEast();
-        const viewportRadiusM = haversineDistanceMeters(center.lat(), center.lng(), northEast.lat(), northEast.lng());
 
         const requestSeq = ++communityRequestSeq;
 
@@ -683,21 +774,32 @@ export default function GooglePlanMap({
 
         try {
           const places = await listCommunityPlaces({
-            centerLat: center.lat(),
-            centerLng: center.lng(),
-            radiusM: Math.max(1, Math.round(viewportRadiusM)),
+            minLat: viewport.minLat,
+            maxLat: viewport.maxLat,
+            minLng: viewport.minLng,
+            maxLng: viewport.maxLng,
+            centerLat: viewport.centerLat,
+            centerLng: viewport.centerLng,
+            radiusM: viewport.radiusM,
             limit: 500,
             signal: controller.signal
           });
           if (disposed || requestSeq !== communityRequestSeq) {
             return;
           }
-          setSearchedPlaces(places);
-          renderCommunityMarkers(places);
-          if (places.length === 0) {
-            setSearchStatus("해당 반경에서 식당을 찾지 못했습니다.");
+          const visiblePlaces = places.filter(
+            (place) =>
+              place.lat >= viewport.minLat &&
+              place.lat <= viewport.maxLat &&
+              place.lng >= viewport.minLng &&
+              place.lng <= viewport.maxLng
+          );
+          setSearchedPlaces(visiblePlaces);
+          renderCommunityMarkers(visiblePlaces);
+          if (visiblePlaces.length === 0) {
+            setSearchStatus("보이는 지도 영역에서 식당을 찾지 못했습니다.");
           } else {
-            setSearchStatus(`${places.length}개의 식당을 표시했습니다.`);
+            setSearchStatus(`${visiblePlaces.length}개의 식당을 표시했습니다.`);
           }
         } catch (err) {
           if (disposed || controller.signal.aborted) {
