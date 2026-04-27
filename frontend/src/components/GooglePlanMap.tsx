@@ -19,10 +19,11 @@ interface GooglePlanMapProps {
   points: PlanRoutePoint[];
   fallbackQuery: string;
   selectedDayIndex: number | null;
-  onAddPlaceFromMap?: (place: { placeName: string; placeId: string }) => void;
+  onAddPlaceFromMap?: (place: { placeName: string; placeId: string; lat?: number; lng?: number }) => void;
 }
 
 const CLUSTER_ONLY_ZOOM_THRESHOLD = 10;
+type RequiredPadding = { top: number; right: number; bottom: number; left: number };
 
 class ClusterOnlyWhenZoomedOutAlgorithm extends SuperClusterAlgorithm {
   private readonly clusterOnlyZoomThreshold: number;
@@ -85,12 +86,20 @@ function latRad(lat: number): number {
   return Math.max(Math.min(radX2, Math.PI), -Math.PI) / 2;
 }
 
-function estimateZoomToFitBounds(map: google.maps.Map, bounds: google.maps.LatLngBounds, paddingPx = 96): number {
+function estimateZoomToFitBounds(
+  map: google.maps.Map,
+  bounds: google.maps.LatLngBounds,
+  padding: number | RequiredPadding = 96
+): number {
   const ne = bounds.getNorthEast();
   const sw = bounds.getSouthWest();
   const mapDiv = map.getDiv() as HTMLElement;
-  const mapWidth = Math.max(1, mapDiv.clientWidth - paddingPx * 2);
-  const mapHeight = Math.max(1, mapDiv.clientHeight - paddingPx * 2);
+  const paddingTop = typeof padding === "number" ? padding : padding.top;
+  const paddingRight = typeof padding === "number" ? padding : padding.right;
+  const paddingBottom = typeof padding === "number" ? padding : padding.bottom;
+  const paddingLeft = typeof padding === "number" ? padding : padding.left;
+  const mapWidth = Math.max(1, mapDiv.clientWidth - paddingLeft - paddingRight);
+  const mapHeight = Math.max(1, mapDiv.clientHeight - paddingTop - paddingBottom);
 
   const latFraction = Math.abs((latRad(ne.lat()) - latRad(sw.lat())) / Math.PI);
   let lngDiff = ne.lng() - sw.lng();
@@ -106,6 +115,93 @@ function estimateZoomToFitBounds(map: google.maps.Map, bounds: google.maps.LatLn
   const lngZoom = lngFraction > 0 ? Math.floor(Math.log(mapWidth / worldPx / lngFraction) / Math.LN2) : maxZoom;
 
   return Math.max(0, Math.min(maxZoom, latZoom, lngZoom));
+}
+
+function getOverlayAwareViewportPadding(map: google.maps.Map): RequiredPadding {
+  const basePadding = 72;
+  const safeGap = 24;
+  const padding: RequiredPadding = {
+    top: basePadding,
+    right: basePadding,
+    bottom: basePadding,
+    left: basePadding
+  };
+  const mapDiv = map.getDiv() as HTMLElement | null;
+  if (!mapDiv) {
+    return padding;
+  }
+  const sidebar = document.querySelector<HTMLElement>(".page--plan .plan-sidebar-overlay");
+  if (!sidebar) {
+    return padding;
+  }
+  const mapRect = mapDiv.getBoundingClientRect();
+  const sidebarRect = sidebar.getBoundingClientRect();
+  const overlapWidth = Math.max(0, Math.min(mapRect.right, sidebarRect.right) - Math.max(mapRect.left, sidebarRect.left));
+  const overlapHeight = Math.max(0, Math.min(mapRect.bottom, sidebarRect.bottom) - Math.max(mapRect.top, sidebarRect.top));
+  if (overlapWidth <= 0 || overlapHeight <= 0) {
+    return padding;
+  }
+
+  const touchesLeft = sidebarRect.left <= mapRect.left + 1;
+  const touchesRight = sidebarRect.right >= mapRect.right - 1;
+  const touchesTop = sidebarRect.top <= mapRect.top + 1;
+  const touchesBottom = sidebarRect.bottom >= mapRect.bottom - 1;
+
+  const isLeftDock = touchesLeft && overlapHeight >= mapRect.height * 0.6;
+  if (isLeftDock) {
+    padding.left = Math.max(padding.left, Math.round(overlapWidth + safeGap));
+    return padding;
+  }
+
+  const isRightDock = touchesRight && overlapHeight >= mapRect.height * 0.6;
+  if (isRightDock) {
+    padding.right = Math.max(padding.right, Math.round(overlapWidth + safeGap));
+    return padding;
+  }
+
+  const isBottomDock = touchesBottom && overlapWidth >= mapRect.width * 0.6;
+  if (isBottomDock) {
+    padding.bottom = Math.max(padding.bottom, Math.round(overlapHeight + safeGap));
+    return padding;
+  }
+
+  const isTopDock = touchesTop && overlapWidth >= mapRect.width * 0.6;
+  if (isTopDock) {
+    padding.top = Math.max(padding.top, Math.round(overlapHeight + safeGap));
+    return padding;
+  }
+
+  if (touchesLeft) {
+    padding.left = Math.max(padding.left, Math.round(overlapWidth + safeGap));
+  }
+  if (touchesRight) {
+    padding.right = Math.max(padding.right, Math.round(overlapWidth + safeGap));
+  }
+  if (touchesTop) {
+    padding.top = Math.max(padding.top, Math.round(overlapHeight + safeGap));
+  }
+  if (touchesBottom) {
+    padding.bottom = Math.max(padding.bottom, Math.round(overlapHeight + safeGap));
+  }
+
+  return padding;
+}
+
+function fitSinglePointWithPadding(
+  map: google.maps.Map,
+  location: google.maps.LatLng | google.maps.LatLngLiteral,
+  padding: number | RequiredPadding,
+  targetZoom: number
+): void {
+  const lat = typeof location.lat === "function" ? location.lat() : location.lat;
+  const lng = typeof location.lng === "function" ? location.lng() : location.lng;
+  const delta = 0.02;
+  const bounds = new google.maps.LatLngBounds(
+    { lat: lat - delta, lng: lng - delta },
+    { lat: lat + delta, lng: lng + delta }
+  );
+  map.fitBounds(bounds, padding);
+  map.setZoom(targetZoom);
 }
 
 function createRestaurantMarkerIcon(size: number): google.maps.Icon {
@@ -128,7 +224,11 @@ function createRouteMarkerIcon(type: PlanRoutePoint["pointType"]): google.maps.I
   };
 }
 
-async function centerByAddress(map: google.maps.Map, address: string): Promise<google.maps.Marker | null> {
+async function centerByAddress(
+  map: google.maps.Map,
+  address: string,
+  padding: number | RequiredPadding
+): Promise<google.maps.Marker | null> {
   const target = address.trim();
   if (!target) {
     return null;
@@ -140,8 +240,7 @@ async function centerByAddress(map: google.maps.Map, address: string): Promise<g
     return null;
   }
 
-  map.setCenter(location);
-  map.setZoom(13);
+  fitSinglePointWithPadding(map, location, padding, 13);
   return new google.maps.Marker({ map, position: location, title: target });
 }
 
@@ -371,8 +470,9 @@ export default function GooglePlanMap({
       const smoothZoomToCluster = (cluster: Cluster, targetMap: google.maps.Map) => {
         clearClusterZoomTimers();
         const startZoom = targetMap.getZoom() ?? 0;
+        const viewportPadding = getOverlayAwareViewportPadding(targetMap);
         const estimatedTargetZoom = cluster.bounds
-          ? estimateZoomToFitBounds(targetMap, cluster.bounds, 96)
+          ? estimateZoomToFitBounds(targetMap, cluster.bounds, viewportPadding)
           : startZoom + 2;
         const clampedTargetZoom = Math.max(startZoom + 1, Math.min(estimatedTargetZoom, 20));
         const totalSteps = Math.max(2, Math.min(8, Math.ceil(clampedTargetZoom - startZoom)));
@@ -442,6 +542,9 @@ export default function GooglePlanMap({
             }
 
             const placeName = place.name?.trim() || "";
+            const position = place.geometry?.location || iconEvent.latLng;
+            const lat = position?.lat();
+            const lng = position?.lng();
             const content = buildPoiInfoContent({
               placeId,
               placeName: placeName || "Unknown place",
@@ -449,7 +552,12 @@ export default function GooglePlanMap({
               onClickAdd:
                 placeName && selectedDayIndex !== null && onAddPlaceFromMapRef.current
                   ? () => {
-                      onAddPlaceFromMapRef.current?.({ placeName, placeId });
+                      onAddPlaceFromMapRef.current?.({
+                        placeName,
+                        placeId,
+                        lat: typeof lat === "number" ? lat : undefined,
+                        lng: typeof lng === "number" ? lng : undefined
+                      });
                       infoWindow.close();
                     }
                   : null
@@ -457,7 +565,6 @@ export default function GooglePlanMap({
 
             infoWindow.setContent(content);
 
-            const position = place.geometry?.location || iconEvent.latLng;
             if (position) {
               infoWindow.setPosition(position);
             }
@@ -489,12 +596,14 @@ export default function GooglePlanMap({
               onClickAdd:
                 selectedDayIndex !== null && onAddPlaceFromMapRef.current
                   ? () => {
-                      onAddPlaceFromMapRef.current?.({
-                        placeName: place.display_name,
-                        placeId: place.google_place_id
-                      });
-                      infoWindow.close();
-                    }
+                    onAddPlaceFromMapRef.current?.({
+                      placeName: place.display_name,
+                      placeId: place.google_place_id,
+                      lat: place.lat,
+                      lng: place.lng
+                    });
+                    infoWindow.close();
+                  }
                   : null
             });
             infoWindow.setContent(content);
@@ -522,8 +631,9 @@ export default function GooglePlanMap({
           return;
         }
 
-        map.panTo(markerPosition);
         const currentZoom = map.getZoom() ?? 0;
+        const viewportPadding = getOverlayAwareViewportPadding(map);
+        fitSinglePointWithPadding(map, markerPosition, viewportPadding, currentZoom);
         if (currentZoom <= CLUSTER_ONLY_ZOOM_THRESHOLD) {
           map.setZoom(CLUSTER_ONLY_ZOOM_THRESHOLD + 1);
         }
@@ -537,7 +647,9 @@ export default function GooglePlanMap({
               ? () => {
                   onAddPlaceFromMapRef.current?.({
                     placeName: place.display_name,
-                    placeId: place.google_place_id
+                    placeId: place.google_place_id,
+                    lat: place.lat,
+                    lng: place.lng
                   });
                   infoWindow.close();
                 }
@@ -600,6 +712,8 @@ export default function GooglePlanMap({
       };
       setSearchStatus("지도를 이동/확대한 뒤 '식당 검색' 버튼을 눌러 주세요.");
 
+      const viewportPadding = getOverlayAwareViewportPadding(map);
+
       if (normalizedPoints.length > 0) {
         clearRouteMarkers();
         const bounds = new google.maps.LatLngBounds();
@@ -638,7 +752,12 @@ export default function GooglePlanMap({
               onClickAdd:
                 selectedDayIndex !== null && onAddPlaceFromMapRef.current
                   ? () => {
-                      onAddPlaceFromMapRef.current?.({ placeName, placeId: point.placeId });
+                      onAddPlaceFromMapRef.current?.({
+                        placeName,
+                        placeId: point.placeId,
+                        lat: point.lat,
+                        lng: point.lng
+                      });
                       infoWindow.close();
                     }
                   : null
@@ -654,15 +773,14 @@ export default function GooglePlanMap({
         }
 
         if (markerCount > 1) {
-          map.fitBounds(bounds);
+          map.fitBounds(bounds, viewportPadding);
         } else if (markerCount === 1) {
-          map.setCenter(bounds.getCenter());
-          map.setZoom(13);
+          fitSinglePointWithPadding(map, bounds.getCenter(), viewportPadding, 13);
         } else {
-          fallbackMarker = await centerByAddress(map, fallbackQuery || "Japan");
+          fallbackMarker = await centerByAddress(map, fallbackQuery || "Japan", viewportPadding);
         }
       } else {
-        fallbackMarker = await centerByAddress(map, fallbackQuery || "Japan");
+        fallbackMarker = await centerByAddress(map, fallbackQuery || "Japan", viewportPadding);
       }
 
       return () => {

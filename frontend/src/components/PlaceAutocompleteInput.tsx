@@ -5,7 +5,7 @@ import { getGoogleMapsLoader } from "../lib/googleMapsLoader";
 interface PlaceAutocompleteInputProps {
   className?: string;
   placeholder?: string;
-  onSelectPlace: (place: { placeName: string; placeId: string }) => void;
+  onSelectPlace: (place: { placeName: string; placeId: string; lat?: number; lng?: number }) => void;
 }
 
 export default function PlaceAutocompleteInput({
@@ -49,7 +49,7 @@ export default function PlaceAutocompleteInput({
       }
 
       const autocomplete = new google.maps.places.Autocomplete(inputRef.current, {
-        fields: ["name", "formatted_address", "place_id"],
+        fields: ["name", "formatted_address", "place_id", "geometry"],
         types: ["establishment"]
       });
       placeChangedListener = autocomplete.addListener("place_changed", () => {
@@ -69,7 +69,15 @@ export default function PlaceAutocompleteInput({
           return;
         }
         lastSelectionRef.current = { name: placeName, timestamp: now };
-        onSelectPlaceRef.current({ placeName, placeId });
+        const location = place.geometry?.location;
+        const lat = location?.lat();
+        const lng = location?.lng();
+        onSelectPlaceRef.current({
+          placeName,
+          placeId,
+          lat: typeof lat === "number" ? lat : undefined,
+          lng: typeof lng === "number" ? lng : undefined
+        });
 
         if (inputRef.current) {
           inputRef.current.value = "";

@@ -36,6 +36,8 @@ const DEFAULT_FORM: TripFormRequest = {
   hotel: ""
 };
 
+type AddedPlaceInput = { placeName: string; placeId: string; lat?: number; lng?: number };
+
 function dedupe(values: string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
@@ -359,7 +361,7 @@ interface PlanPageProps {
   onRerunFromEdits: () => Promise<void>;
   onRemoveDayPlace: (dayIndex: number, placeIndex: number) => void;
   onReorderDayPlace: (dayIndex: number, fromIndex: number, toIndex: number) => void;
-  onAddPlaceToDay: (dayIndex: number, placeName: string, placeId: string) => void;
+  onAddPlaceToDay: (dayIndex: number, placeName: string, placeId: string, lat?: number, lng?: number) => void;
 }
 
 function PlanPage({
@@ -544,11 +546,11 @@ function PlanPage({
 
   const selectedDayNumber = selectedDay?.dayIndex ?? null;
   const handleAddPlaceFromMap = useCallback(
-    ({ placeName, placeId }: { placeName: string; placeId: string }) => {
+    ({ placeName, placeId, lat, lng }: AddedPlaceInput) => {
       if (selectedDayNumber === null) {
         return;
       }
-      onAddPlaceToDay(selectedDayNumber, placeName, placeId);
+      onAddPlaceToDay(selectedDayNumber, placeName, placeId, lat, lng);
     },
     [selectedDayNumber, onAddPlaceToDay]
   );
@@ -847,7 +849,9 @@ function PlanPage({
                     <div className="add-stop-row">
                       <PlaceAutocompleteInput
                         placeholder="장소 추가"
-                        onSelectPlace={({ placeName, placeId }) => onAddPlaceToDay(day.dayIndex, placeName, placeId)}
+                        onSelectPlace={({ placeName, placeId, lat, lng }) =>
+                          onAddPlaceToDay(day.dayIndex, placeName, placeId, lat, lng)
+                        }
                       />
                     </div>
                   </article>
@@ -886,6 +890,11 @@ function AppShell() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [result, setResult] = useState<DraftPlanResponse | null>(null);
   const [editableDays, setEditableDays] = useState<EditableDay[]>([]);
+  const [manualPlaceRegistry, setManualPlaceRegistry] = useState<Record<string, PlaceRegistryItem>>({});
+  const mergedPlaceRegistry = useMemo(
+    () => ({ ...(result?.place_registry ?? {}), ...manualPlaceRegistry }),
+    [result?.place_registry, manualPlaceRegistry]
+  );
 
   async function runPlanner(payload: TripFormRequest) {
     setIsLoading(true);
@@ -974,11 +983,35 @@ function AppShell() {
     );
   }
 
-  function addPlaceToDay(dayIndex: number, placeName: string, placeId: string) {
+  function addPlaceToDay(dayIndex: number, placeName: string, placeId: string, lat?: number, lng?: number) {
     const candidateName = placeName.trim();
     const candidatePlaceId = placeId.trim();
     if (!candidateName || !candidatePlaceId) {
       return;
+    }
+
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      const safeLat = Number(lat);
+      const safeLng = Number(lng);
+      setManualPlaceRegistry((prev) => {
+        const existing = prev[candidatePlaceId];
+        if (existing && existing.lat === safeLat && existing.lng === safeLng && existing.display_name === candidateName) {
+          return prev;
+        }
+        return {
+          ...prev,
+          [candidatePlaceId]: {
+            ...(existing ?? {}),
+            place_id: candidatePlaceId,
+            query: candidateName,
+            display_name: candidateName,
+            lat: safeLat,
+            lng: safeLng,
+            place_type: "attraction",
+            type: "attraction"
+          }
+        };
+      });
     }
 
     setEditableDays((prev) =>
@@ -1038,7 +1071,7 @@ function AppShell() {
               statusMessage={statusMessage}
               result={result}
               editableDays={editableDays}
-              placeRegistry={result?.place_registry ?? {}}
+              placeRegistry={mergedPlaceRegistry}
               mapCenterQuery={form.destination}
               onMoveToInfo={() => navigate("/trip-info")}
               onRerunFromEdits={rerunFromEdits}
