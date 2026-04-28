@@ -63,7 +63,7 @@ const REGION_DATA: RegionOption[] = [
       { code: "11", label: "사이타마", value: "사이타마", regionId: "kanto" },
       { code: "12", label: "도쿄", value: "도쿄", regionId: "kanto" },
       { code: "13", label: "가나가와", value: "가나가와", regionId: "kanto" },
-      { code: "14", label: "지바", value: "지바", regionId: "kanto" }
+      { code: "14", label: "치바", value: "치바", regionId: "kanto" }
     ]
   },
   {
@@ -111,7 +111,7 @@ const REGION_DATA: RegionOption[] = [
     prefectures: [
       { code: "36", label: "에히메", value: "에히메", regionId: "shikoku" },
       { code: "37", label: "고치", value: "고치", regionId: "shikoku" },
-      { code: "38", label: "가가와", value: "가가와", regionId: "shikoku" },
+      { code: "38", label: "카가와", value: "카가와", regionId: "shikoku" },
       { code: "39", label: "도쿠시마", value: "도쿠시마", regionId: "shikoku" }
     ]
   },
