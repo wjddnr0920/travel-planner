@@ -61,6 +61,18 @@ export interface CommunityPlaceMarker {
   google_map_url: string;
 }
 
+export interface AirportDirectoryItem {
+  airport_code: string;
+  airport_name: string;
+  prefecture?: string | null;
+  service_area?: string | null;
+  google_place_id?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  address?: string | null;
+  airlines: string[];
+}
+
 export interface PlanRoutePoint {
   placeId: string;
   placeName: string;

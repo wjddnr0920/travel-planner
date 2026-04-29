@@ -1,4 +1,4 @@
-import type { CommunityPlaceMarker, DraftPlanResponse, TripFormRequest } from "./types";
+import type { AirportDirectoryItem, CommunityPlaceMarker, DraftPlanResponse, TripFormRequest } from "./types";
 
 const API_BASE_URL = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "").replace(/\/+$/, "");
 
@@ -85,4 +85,34 @@ export async function listCommunityPlaces({
   }
 
   return (await response.json()) as CommunityPlaceMarker[];
+}
+
+export interface ListAirportsParams {
+  q?: string;
+  limit?: number;
+  signal?: AbortSignal;
+}
+
+export async function listAirports({
+  q,
+  limit = 300,
+  signal
+}: ListAirportsParams = {}): Promise<AirportDirectoryItem[]> {
+  const params = new URLSearchParams();
+  if ((q ?? "").trim()) {
+    params.set("q", q!.trim());
+  }
+  params.set("limit", String(limit));
+
+  const response = await fetch(buildApiUrl("/api/airports", params), {
+    method: "GET",
+    signal
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || "Failed to load airports.");
+  }
+
+  return (await response.json()) as AirportDirectoryItem[];
 }

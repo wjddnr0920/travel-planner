@@ -1,17 +1,25 @@
 import { DragEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
-import { createDraftPlan } from "./api";
+import { createDraftPlan, listAirports } from "./api";
 import hotelIcon from "./assets/hotel.svg";
 import mapIcon from "./assets/map.svg";
 import planeArrivalIcon from "./assets/plane-arrival.svg";
 import planeDepartureIcon from "./assets/plane-departure.svg";
 import sparklingIcon from "./assets/sparkling.svg";
+import AirportPickerDrawer, { type AirportOption, type AirportSelectionTarget } from "./components/AirportPickerDrawer";
 import GooglePlanMap from "./components/GooglePlanMap";
 import JapanDestinationPicker from "./components/JapanDestinationPicker";
 import PlaceAutocompleteInput from "./components/PlaceAutocompleteInput";
 import { usePlaceVisuals } from "./hooks/usePlaceVisuals";
-import type { DraftPlanResponse, EditableDay, PlanRoutePoint, PlaceRegistryItem, TripFormRequest } from "./types";
+import type {
+  AirportDirectoryItem,
+  DraftPlanResponse,
+  EditableDay,
+  PlanRoutePoint,
+  PlaceRegistryItem,
+  TripFormRequest
+} from "./types";
 
 const HERO_IMAGE_URL =
   "https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=1800&q=80";
@@ -55,6 +63,42 @@ function dedupe(values: string[]): string[] {
 
 function parsePlaces(rawText: string): string[] {
   return dedupe(rawText.split(/[\n,]/g));
+}
+
+function normalizeKeyword(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function toAirportOptions(rows: AirportDirectoryItem[], destination: string): AirportOption[] {
+  const keyword = normalizeKeyword(destination);
+  const mapped = rows.map((row) => {
+    const airlines = dedupe((row.airlines || []).map((value) => value.trim()).filter((value) => value.length > 0));
+    const locationParts = [row.service_area, row.prefecture]
+      .map((value) => (value ?? "").trim())
+      .filter((value) => value.length > 0);
+    const haystack = [row.airport_code, row.airport_name, row.service_area ?? "", row.prefecture ?? ""].map((value) =>
+      value.toLowerCase()
+    );
+    const recommended = keyword ? haystack.some((value) => value.includes(keyword)) : false;
+
+    return {
+      code: row.airport_code,
+      nameKo: row.airport_name,
+      nameEn: "",
+      locationHint: locationParts.length > 0 ? locationParts.join(" · ") : undefined,
+      airlines,
+      recommended
+    };
+  });
+
+  if (mapped.some((airport) => airport.recommended)) {
+    return mapped;
+  }
+
+  return mapped.map((airport, index) => ({
+    ...airport,
+    recommended: index < 2
+  }));
 }
 
 function resolveDayAnchors(
@@ -380,6 +424,11 @@ function PlanPage({
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
   const [draggingStop, setDraggingStop] = useState<{ dayIndex: number; placeIndex: number } | null>(null);
   const [dropTarget, setDropTarget] = useState<{ dayIndex: number; placeIndex: number } | null>(null);
+  const [airportDrawerTarget, setAirportDrawerTarget] = useState<AirportSelectionTarget | null>(null);
+  const [selectedAirports, setSelectedAirports] = useState<Partial<Record<AirportSelectionTarget, AirportOption>>>({});
+  const [airportOptions, setAirportOptions] = useState<AirportOption[]>([]);
+  const [isAirportLoading, setIsAirportLoading] = useState(false);
+  const [airportLoadError, setAirportLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (editableDays.length === 0) {
@@ -390,6 +439,43 @@ function PlanPage({
       prev && editableDays.some((day) => day.dayIndex === prev) ? prev : editableDays[0].dayIndex
     );
   }, [editableDays]);
+
+  useEffect(() => {
+    if (airportDrawerTarget === null) {
+      return;
+    }
+
+    const controller = new AbortController();
+    let active = true;
+    setIsAirportLoading(true);
+    setAirportLoadError(null);
+
+    listAirports({ limit: 500, signal: controller.signal })
+      .then((rows) => {
+        if (!active) {
+          return;
+        }
+        setAirportOptions(toAirportOptions(rows, mapCenterQuery));
+      })
+      .catch((error) => {
+        if (!active || controller.signal.aborted) {
+          return;
+        }
+        const message = error instanceof Error ? error.message : "공항 목록을 불러오지 못했습니다.";
+        setAirportLoadError(message);
+      })
+      .finally(() => {
+        if (!active) {
+          return;
+        }
+        setIsAirportLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [airportDrawerTarget, mapCenterQuery]);
 
   const selectedDay = useMemo(
     () => editableDays.find((day) => day.dayIndex === selectedDayIndex) || null,
@@ -416,9 +502,11 @@ function PlanPage({
     }
     return out;
   }, [placeRegistry]);
+  const selectedArrivalAirport = selectedAirports.arrival;
+  const selectedDepartureAirport = selectedAirports.departure;
   const hotelAnchorDisplay = displayNameByQuery.get(hotelAnchor) || "";
-  const arrivalAnchorDisplay = displayNameByQuery.get(arrivalAnchor) || "";
-  const departureAnchorDisplay = displayNameByQuery.get(departureAnchor) || "";
+  const arrivalAnchorDisplay = selectedArrivalAirport?.nameKo || displayNameByQuery.get(arrivalAnchor) || "";
+  const departureAnchorDisplay = selectedDepartureAirport?.nameKo || displayNameByQuery.get(departureAnchor) || "";
   const linkedHotelAnchor = hotelAnchorDisplay;
   const linkedArrivalAnchor = arrivalAnchorDisplay;
   const linkedDepartureAnchor = departureAnchorDisplay;
@@ -435,7 +523,8 @@ function PlanPage({
       iconAlt: "숙소 아이콘",
       label: "숙소",
       value: hotelAnchorDisplay,
-      isEmpty: !hotelAnchorDisplay
+      isEmpty: !hotelAnchorDisplay,
+      changeTarget: null
     },
     {
       key: "arrival",
@@ -444,7 +533,8 @@ function PlanPage({
       iconAlt: "입국 공항 아이콘",
       label: "입국 공항",
       value: arrivalAnchorDisplay,
-      isEmpty: !arrivalAnchorDisplay
+      isEmpty: !arrivalAnchorDisplay,
+      changeTarget: "arrival" as const
     },
     {
       key: "departure",
@@ -453,7 +543,8 @@ function PlanPage({
       iconAlt: "출국 공항 아이콘",
       label: "출국 공항",
       value: departureAnchorDisplay,
-      isEmpty: !departureAnchorDisplay
+      isEmpty: !departureAnchorDisplay,
+      changeTarget: "departure" as const
     }
   ];
 
@@ -660,7 +751,16 @@ function PlanPage({
                         {row.isEmpty ? emptyScheduleText : row.value}
                       </p>
                     </div>
-                    <button type="button" className="schedule-info-change-button">
+                    <button
+                      type="button"
+                      className="schedule-info-change-button"
+                      onClick={() => {
+                        if (row.changeTarget) {
+                          setAirportDrawerTarget(row.changeTarget);
+                        }
+                      }}
+                      disabled={!row.changeTarget}
+                    >
                       {row.isEmpty ? "추가" : "변경"}
                     </button>
                   </li>
@@ -688,6 +788,7 @@ function PlanPage({
                   day.dayIndex === 1
                     ? {
                         type: "arrival" as const,
+                        changeTarget: "arrival" as const,
                         label: "입국 공항",
                         buttonLabel: "공항 변경",
                         iconSrc: planeArrivalIcon,
@@ -695,6 +796,7 @@ function PlanPage({
                       }
                     : {
                         type: "hotel" as const,
+                        changeTarget: null,
                         label: "숙소",
                         buttonLabel: "숙소 변경",
                         iconSrc: hotelIcon,
@@ -704,6 +806,7 @@ function PlanPage({
                   day.dayIndex === lastDayIndex
                     ? {
                         type: "departure" as const,
+                        changeTarget: "departure" as const,
                         label: "출국 공항",
                         buttonLabel: "공항 변경",
                         iconSrc: planeDepartureIcon,
@@ -711,6 +814,7 @@ function PlanPage({
                       }
                     : {
                         type: "hotel" as const,
+                        changeTarget: null,
                         label: "숙소",
                         buttonLabel: "숙소 변경",
                         iconSrc: hotelIcon,
@@ -757,7 +861,16 @@ function PlanPage({
                             <h4 className="anchor-card-title">{anchors.start}</h4>
                           </div>
                           <div className="anchor-card-actions">
-                            <button type="button" className="anchor-change-button">
+                            <button
+                              type="button"
+                              className="anchor-change-button"
+                              onClick={() => {
+                                if (startAnchorMeta.changeTarget) {
+                                  setAirportDrawerTarget(startAnchorMeta.changeTarget);
+                                }
+                              }}
+                              disabled={!startAnchorMeta.changeTarget}
+                            >
                               {startAnchorMeta.buttonLabel}
                             </button>
                           </div>
@@ -838,7 +951,16 @@ function PlanPage({
                             <h4 className="anchor-card-title">{anchors.end}</h4>
                           </div>
                           <div className="anchor-card-actions">
-                            <button type="button" className="anchor-change-button">
+                            <button
+                              type="button"
+                              className="anchor-change-button"
+                              onClick={() => {
+                                if (endAnchorMeta.changeTarget) {
+                                  setAirportDrawerTarget(endAnchorMeta.changeTarget);
+                                }
+                              }}
+                              disabled={!endAnchorMeta.changeTarget}
+                            >
                               {endAnchorMeta.buttonLabel}
                             </button>
                           </div>
@@ -877,6 +999,25 @@ function PlanPage({
           />
         </section>
       </div>
+      <AirportPickerDrawer
+        open={airportDrawerTarget !== null}
+        target={airportDrawerTarget}
+        airports={airportOptions}
+        loading={isAirportLoading}
+        errorMessage={airportLoadError}
+        selectedAirportCode={airportDrawerTarget ? selectedAirports[airportDrawerTarget]?.code : undefined}
+        onClose={() => setAirportDrawerTarget(null)}
+        onConfirm={(airport) => {
+          if (!airportDrawerTarget) {
+            return;
+          }
+          setSelectedAirports((prev) => ({
+            ...prev,
+            [airportDrawerTarget]: airport
+          }));
+          setAirportDrawerTarget(null);
+        }}
+      />
     </main>
   );
 }

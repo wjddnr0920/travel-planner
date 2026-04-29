@@ -63,6 +63,18 @@ class CommunityPlaceMarker(BaseModel):
     google_map_url: str
 
 
+class AirportSummary(BaseModel):
+    airport_code: str
+    airport_name: str
+    prefecture: str | None = None
+    service_area: str | None = None
+    google_place_id: str | None = None
+    lat: float | None = None
+    lng: float | None = None
+    address: str | None = None
+    airlines: list[str] = Field(default_factory=list)
+
+
 def fetch_community_places(
     min_lat: float | None,
     max_lat: float | None,
@@ -142,6 +154,75 @@ def fetch_community_places(
         rows = conn.execute(query, params).mappings().all()
 
     return [CommunityPlaceMarker.model_validate(dict(row)) for row in rows]
+
+
+def fetch_airports(q: str | None, limit: int) -> list[AirportSummary]:
+    engine = get_db_engine()
+    if engine is None:
+        raise RuntimeError("DATABASE_URL is not configured.")
+
+    search_text = (q or "").strip() or None
+    params = {
+        "q": search_text,
+        "q_like": f"%{search_text}%" if search_text else None,
+        "q_prefix": f"{search_text}%" if search_text else None,
+        "limit": limit,
+    }
+    query = text(
+        """
+        SELECT
+          a.airport_code,
+          a.airport_name,
+          a.prefecture,
+          a.service_area,
+          a.google_place_id,
+          a.lat,
+          a.lng,
+          a.address,
+          COALESCE(
+            array_remove(
+              array_agg(DISTINCT aa.airline_name) FILTER (
+                WHERE aa.status IN ('active', 'scheduled')
+              ),
+              NULL
+            ),
+            ARRAY[]::text[]
+          ) AS airlines
+        FROM airports a
+        LEFT JOIN airport_airlines aa
+          ON aa.airport_code = a.airport_code
+        WHERE (
+          :q IS NULL
+          OR a.airport_code ILIKE :q_like
+          OR a.airport_name ILIKE :q_like
+          OR COALESCE(a.service_area, '') ILIKE :q_like
+          OR COALESCE(a.prefecture, '') ILIKE :q_like
+        )
+        GROUP BY
+          a.airport_code,
+          a.airport_name,
+          a.prefecture,
+          a.service_area,
+          a.google_place_id,
+          a.lat,
+          a.lng,
+          a.address
+        ORDER BY
+          CASE
+            WHEN :q IS NOT NULL AND a.airport_code ILIKE :q_prefix THEN 0
+            WHEN :q IS NOT NULL AND a.airport_name ILIKE :q_prefix THEN 1
+            ELSE 2
+          END,
+          a.service_area NULLS LAST,
+          a.airport_code
+        LIMIT :limit
+        """
+    )
+
+    with engine.connect() as conn:
+        rows = conn.execute(query, params).mappings().all()
+
+    return [AirportSummary.model_validate(dict(row)) for row in rows]
 
 
 app = FastAPI(
@@ -225,6 +306,20 @@ async def list_community_places(
     except SQLAlchemyError as exc:
         logger.exception("Failed to query community places")
         raise HTTPException(status_code=500, detail=f"Failed to query community places: {exc}") from exc
+
+
+@app.get("/api/airports", response_model=list[AirportSummary])
+async def list_airports(
+    q: str | None = Query(default=None, max_length=100),
+    limit: int = Query(default=300, ge=1, le=1000),
+) -> list[AirportSummary]:
+    try:
+        return await to_thread.run_sync(fetch_airports, q, limit)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except SQLAlchemyError as exc:
+        logger.exception("Failed to query airports")
+        raise HTTPException(status_code=500, detail=f"Failed to query airports: {exc}") from exc
 
 
 def main() -> None:
