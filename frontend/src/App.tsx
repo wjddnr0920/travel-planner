@@ -988,6 +988,25 @@ function PlanPage({
               </button>
             </div>
           )}
+          <AirportPickerDrawer
+            open={airportDrawerTarget !== null}
+            target={airportDrawerTarget}
+            airports={airportOptions}
+            loading={isAirportLoading}
+            errorMessage={airportLoadError}
+            selectedAirportCode={airportDrawerTarget ? selectedAirports[airportDrawerTarget]?.code : undefined}
+            onClose={() => setAirportDrawerTarget(null)}
+            onConfirm={(airport) => {
+              if (!airportDrawerTarget) {
+                return;
+              }
+              setSelectedAirports((prev) => ({
+                ...prev,
+                [airportDrawerTarget]: airport
+              }));
+              setAirportDrawerTarget(null);
+            }}
+          />
         </aside>
 
         <section className="map-stage map-stage-full">
@@ -999,25 +1018,6 @@ function PlanPage({
           />
         </section>
       </div>
-      <AirportPickerDrawer
-        open={airportDrawerTarget !== null}
-        target={airportDrawerTarget}
-        airports={airportOptions}
-        loading={isAirportLoading}
-        errorMessage={airportLoadError}
-        selectedAirportCode={airportDrawerTarget ? selectedAirports[airportDrawerTarget]?.code : undefined}
-        onClose={() => setAirportDrawerTarget(null)}
-        onConfirm={(airport) => {
-          if (!airportDrawerTarget) {
-            return;
-          }
-          setSelectedAirports((prev) => ({
-            ...prev,
-            [airportDrawerTarget]: airport
-          }));
-          setAirportDrawerTarget(null);
-        }}
-      />
     </main>
   );
 }

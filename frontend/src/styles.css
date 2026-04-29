@@ -452,9 +452,9 @@ a {
 }
 
 .airport-drawer-root {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: 24;
+  z-index: 28;
   pointer-events: none;
 }
 
@@ -462,24 +462,40 @@ a {
   position: absolute;
   inset: 0;
   border: 0;
-  background: rgba(11, 18, 32, 0.14);
+  border-radius: inherit;
+  background: rgba(11, 18, 32, 0.2);
+  opacity: 0;
   cursor: pointer;
   pointer-events: auto;
+  animation: airport-drawer-fade-in 180ms ease forwards;
 }
 
 .airport-drawer-panel {
   position: absolute;
-  top: 12px;
-  left: calc(min(840px, calc(100vw - 36px)) + 12px);
-  width: min(430px, calc(100vw - min(840px, calc(100vw - 36px)) - 24px));
-  height: calc(100vh - 24px);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(430px, 100%);
   background: #f3f4f6;
   border: 1px solid #d6d9df;
-  border-radius: 20px;
+  border-right: 0;
+  border-radius: 20px 0 0 20px;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
-  box-shadow: 0 16px 36px rgba(17, 27, 43, 0.22);
+  box-shadow: -14px 0 34px rgba(17, 27, 43, 0.24);
   pointer-events: auto;
+  transform: translateX(100%);
+  animation: airport-drawer-slide-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.airport-drawer-root.is-closing .airport-drawer-backdrop {
+  pointer-events: none;
+  animation: airport-drawer-fade-out 160ms ease forwards;
+}
+
+.airport-drawer-root.is-closing .airport-drawer-panel {
+  pointer-events: none;
+  animation: airport-drawer-slide-out 220ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 .airport-drawer-header {
@@ -719,6 +735,42 @@ a {
 .airport-drawer-confirm:disabled {
   opacity: 0.78;
   cursor: not-allowed;
+}
+
+@keyframes airport-drawer-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes airport-drawer-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes airport-drawer-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes airport-drawer-slide-out {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
 }
 
 .stop-rail {
@@ -2666,27 +2718,10 @@ a {
     right: 10px;
   }
 
-  .airport-drawer-root {
-    z-index: 40;
-  }
-
   .airport-drawer-panel {
-    top: auto;
-    left: 10px;
-    right: 10px;
-    bottom: 10px;
-    width: auto;
-    height: auto;
-    max-height: min(84vh, 920px);
-    border-radius: 16px;
-  }
-}
-
-@media (max-width: 1220px) and (min-width: 1081px) {
-  .airport-drawer-panel {
-    left: auto;
-    right: 12px;
-    width: min(390px, calc(100vw - 24px));
+    width: 100%;
+    border-right: 1px solid #d6d9df;
+    border-radius: inherit;
   }
 }
 

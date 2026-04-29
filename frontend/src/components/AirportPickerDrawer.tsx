@@ -22,6 +22,8 @@ interface AirportPickerDrawerProps {
   onConfirm: (airport: AirportOption) => void;
 }
 
+const CLOSE_ANIMATION_MS = 220;
+
 function matchesKeyword(airport: AirportOption, keyword: string): boolean {
   const value = keyword.trim().toLowerCase();
   if (!value) {
@@ -43,16 +45,32 @@ export default function AirportPickerDrawer({
   onClose,
   onConfirm
 }: AirportPickerDrawerProps) {
+  const [isMounted, setIsMounted] = useState(open);
+  const [isClosing, setIsClosing] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [draftCode, setDraftCode] = useState<string | null>(selectedAirportCode ?? null);
 
   useEffect(() => {
-    if (!open) {
+    if (open) {
+      setIsMounted(true);
+      setIsClosing(false);
+      setKeyword("");
+      setDraftCode(selectedAirportCode ?? null);
       return;
     }
-    setKeyword("");
-    setDraftCode(selectedAirportCode ?? null);
-  }, [open, selectedAirportCode]);
+
+    if (!isMounted) {
+      return;
+    }
+
+    setIsClosing(true);
+    const timer = window.setTimeout(() => {
+      setIsMounted(false);
+      setIsClosing(false);
+    }, CLOSE_ANIMATION_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [open, selectedAirportCode, isMounted]);
 
   useEffect(() => {
     if (!open) {
@@ -76,7 +94,7 @@ export default function AirportPickerDrawer({
   const otherAirports = filteredAirports.filter((airport) => !airport.recommended);
   const selectedAirport = airports.find((airport) => airport.code === draftCode) || null;
 
-  if (!open) {
+  if (!isMounted) {
     return null;
   }
 
@@ -84,7 +102,12 @@ export default function AirportPickerDrawer({
   const headerSubtitle = target === "departure" ? "출발 공항을 변경하세요" : "출발/도착 공항을 변경하세요";
 
   return (
-    <div className="airport-drawer-root" role="dialog" aria-modal="true" aria-label={headerTitle}>
+    <div
+      className={`airport-drawer-root ${isClosing ? "is-closing" : "is-open"}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={headerTitle}
+    >
       <button type="button" className="airport-drawer-backdrop" onClick={onClose} aria-label="공항 선택 닫기" />
       <aside className="airport-drawer-panel">
         <header className="airport-drawer-header">
