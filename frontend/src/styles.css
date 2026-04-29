@@ -84,6 +84,14 @@ a {
   padding: 14px;
   max-height: calc(100vh - 138px);
   overflow-y: auto;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.plan-sidebar::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
 }
 
 .plan-sidebar-head {
@@ -581,6 +589,14 @@ a {
 .airport-drawer-content {
   padding: 0 20px 14px;
   overflow-y: auto;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.airport-drawer-content::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
 }
 
 .airport-drawer-section {
