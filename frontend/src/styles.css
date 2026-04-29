@@ -646,8 +646,8 @@ a {
 .airport-option-card h5 {
   margin: 9px 0 0;
   color: #182132;
-  font-size: clamp(30px, 2.05vw, 39px);
-  line-height: 1.1;
+  font-size: clamp(17px, 1.75vw, 22px);
+  line-height: 1.15;
   font-weight: 800;
 }
 
