@@ -483,7 +483,7 @@ a {
   top: 0;
   right: 0;
   bottom: 0;
-  width: min(430px, 100%);
+  width: min(480px, 100%);
   background: #f3f4f6;
   border: 1px solid #d6d9df;
   border-right: 0;
@@ -629,6 +629,11 @@ a {
   cursor: pointer;
 }
 
+.airport-option-card:focus-visible {
+  outline: 2px solid #4a74d8;
+  outline-offset: 2px;
+}
+
 .airport-option-card.is-selected {
   border-color: #7d8fb2;
   box-shadow: 0 0 0 3px rgba(107, 131, 179, 0.2);
@@ -712,6 +717,104 @@ a {
   line-height: 1;
   font-weight: 600;
   padding: 5px 9px;
+}
+
+.airport-airline-overflow-wrap {
+  position: relative;
+}
+
+.airport-airline-overflow-trigger {
+  border: 1px solid #6d8fdd;
+  border-radius: 10px;
+  background: #f7faff;
+  color: #2f60cf;
+  font-size: clamp(13px, 0.95vw, 15px);
+  line-height: 1;
+  font-weight: 700;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+.airport-airline-overflow-trigger.is-open {
+  background: #edf3ff;
+}
+
+.airport-airline-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  z-index: 6;
+  width: min(420px, calc(100vw - 72px));
+  border: 1px solid #d8dee9;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 18px 34px rgba(14, 25, 45, 0.18);
+  padding: 14px;
+}
+
+.airport-airline-popover::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  right: 20px;
+  width: 12px;
+  height: 12px;
+  transform: rotate(45deg);
+  border-top: 1px solid #d8dee9;
+  border-left: 1px solid #d8dee9;
+  background: #ffffff;
+}
+
+.airport-airline-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.airport-airline-popover-head h6 {
+  margin: 0;
+  color: #172131;
+  font-size: 21px;
+  line-height: 1.2;
+  font-weight: 800;
+}
+
+.airport-airline-popover-close {
+  border: 0;
+  background: transparent;
+  color: #6b7484;
+  font-size: 32px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+.airport-airline-popover-list {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.airport-airline-popover-list span {
+  border-radius: 10px;
+  background: #edf0f5;
+  color: #202c41;
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 600;
+  padding: 8px 12px;
+}
+
+.airport-airline-popover-count {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid #e2e7f1;
+  color: #5d677b;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 600;
 }
 
 .airport-drawer-empty {

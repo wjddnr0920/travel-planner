@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useState } from "react";
 
 export type AirportSelectionTarget = "arrival" | "departure";
 
@@ -23,6 +23,7 @@ interface AirportPickerDrawerProps {
 }
 
 const CLOSE_ANIMATION_MS = 220;
+const MAX_VISIBLE_AIRLINES = 3;
 
 function matchesKeyword(airport: AirportOption, keyword: string): boolean {
   const value = keyword.trim().toLowerCase();
@@ -49,6 +50,7 @@ export default function AirportPickerDrawer({
   const [isClosing, setIsClosing] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [draftCode, setDraftCode] = useState<string | null>(selectedAirportCode ?? null);
+  const [openAirlinePopoverCode, setOpenAirlinePopoverCode] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -56,6 +58,7 @@ export default function AirportPickerDrawer({
       setIsClosing(false);
       setKeyword("");
       setDraftCode(selectedAirportCode ?? null);
+      setOpenAirlinePopoverCode(null);
       return;
     }
 
@@ -86,6 +89,26 @@ export default function AirportPickerDrawer({
     return () => window.removeEventListener("keydown", handleEsc);
   }, [open, onClose]);
 
+  useEffect(() => {
+    if (!openAirlinePopoverCode) {
+      return;
+    }
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) {
+        return;
+      }
+      if (target.closest(`[data-airline-popover-code="${openAirlinePopoverCode}"]`)) {
+        return;
+      }
+      setOpenAirlinePopoverCode(null);
+    };
+
+    window.addEventListener("mousedown", handleOutsideClick);
+    return () => window.removeEventListener("mousedown", handleOutsideClick);
+  }, [openAirlinePopoverCode]);
+
   const filteredAirports = useMemo(
     () => airports.filter((airport) => matchesKeyword(airport, keyword)),
     [airports, keyword]
@@ -93,6 +116,86 @@ export default function AirportPickerDrawer({
   const recommendedAirports = filteredAirports.filter((airport) => airport.recommended);
   const otherAirports = filteredAirports.filter((airport) => !airport.recommended);
   const selectedAirport = airports.find((airport) => airport.code === draftCode) || null;
+
+  function selectAirport(code: string) {
+    setDraftCode(code);
+    setOpenAirlinePopoverCode(null);
+  }
+
+  function handleOptionKeyDown(event: ReactKeyboardEvent<HTMLElement>, code: string) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      selectAirport(code);
+    }
+  }
+
+  function renderAirlines(airport: AirportOption) {
+    if (airport.airlines.length === 0) {
+      return null;
+    }
+
+    const visibleAirlines = airport.airlines.slice(0, MAX_VISIBLE_AIRLINES);
+    const hiddenAirlines = airport.airlines.slice(MAX_VISIBLE_AIRLINES);
+    const isPopoverOpen = openAirlinePopoverCode === airport.code;
+
+    return (
+      <div className="airport-airline-chips">
+        {visibleAirlines.map((airline) => (
+          <span key={`${airport.code}-${airline}`}>{airline}</span>
+        ))}
+        {hiddenAirlines.length > 0 ? (
+          <div className="airport-airline-overflow-wrap" data-airline-popover-code={airport.code}>
+            <button
+              type="button"
+              className={`airport-airline-overflow-trigger ${isPopoverOpen ? "is-open" : ""}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                setOpenAirlinePopoverCode((prev) => (prev === airport.code ? null : airport.code));
+              }}
+              onKeyDown={(event) => event.stopPropagation()}
+              aria-haspopup="dialog"
+              aria-expanded={isPopoverOpen}
+              aria-label={`추가 항공사 ${hiddenAirlines.length}개 보기`}
+            >
+              +{hiddenAirlines.length}
+            </button>
+            {isPopoverOpen ? (
+              <div
+                className="airport-airline-popover"
+                role="dialog"
+                aria-label="생략된 항공사"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <div className="airport-airline-popover-head">
+                  <h6>추가 항공사</h6>
+                  <button
+                    type="button"
+                    className="airport-airline-popover-close"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setOpenAirlinePopoverCode(null);
+                    }}
+                    onKeyDown={(event) => event.stopPropagation()}
+                    aria-label="팝오버 닫기"
+                  >
+                    x
+                  </button>
+                </div>
+                <div className="airport-airline-popover-list">
+                  {hiddenAirlines.map((airline) => (
+                    <span key={`${airport.code}-hidden-${airline}`}>{airline}</span>
+                  ))}
+                </div>
+                <p className="airport-airline-popover-count">
+                  총 {airport.airlines.length}개 항공사 중 추가 {hiddenAirlines.length}개
+                </p>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   if (!isMounted) {
     return null;
@@ -164,10 +267,13 @@ export default function AirportPickerDrawer({
                   const isSelected = draftCode === airport.code;
                   return (
                     <li key={airport.code}>
-                      <button
-                        type="button"
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={isSelected}
                         className={`airport-option-card ${isSelected ? "is-selected" : ""}`}
-                        onClick={() => setDraftCode(airport.code)}
+                        onClick={() => selectAirport(airport.code)}
+                        onKeyDown={(event) => handleOptionKeyDown(event, airport.code)}
                       >
                         <div className="airport-option-card-head">
                           <div className="airport-code-chip">{airport.code}</div>
@@ -177,14 +283,8 @@ export default function AirportPickerDrawer({
                         <h5>{airport.nameKo}</h5>
                         {airport.nameEn ? <p className="airport-name-en">{airport.nameEn}</p> : null}
                         {airport.locationHint ? <p className="airport-distance">{airport.locationHint}</p> : null}
-                        {airport.airlines.length > 0 ? (
-                          <div className="airport-airline-chips">
-                            {airport.airlines.map((airline) => (
-                              <span key={`${airport.code}-${airline}`}>{airline}</span>
-                            ))}
-                          </div>
-                        ) : null}
-                      </button>
+                        {renderAirlines(airport)}
+                      </div>
                     </li>
                   );
                 })}
@@ -200,10 +300,13 @@ export default function AirportPickerDrawer({
                   const isSelected = draftCode === airport.code;
                   return (
                     <li key={airport.code}>
-                      <button
-                        type="button"
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={isSelected}
                         className={`airport-option-card ${isSelected ? "is-selected" : ""}`}
-                        onClick={() => setDraftCode(airport.code)}
+                        onClick={() => selectAirport(airport.code)}
+                        onKeyDown={(event) => handleOptionKeyDown(event, airport.code)}
                       >
                         <div className="airport-option-card-head">
                           <div className="airport-code-chip">{airport.code}</div>
@@ -212,14 +315,8 @@ export default function AirportPickerDrawer({
                         <h5>{airport.nameKo}</h5>
                         {airport.nameEn ? <p className="airport-name-en">{airport.nameEn}</p> : null}
                         {airport.locationHint ? <p className="airport-distance">{airport.locationHint}</p> : null}
-                        {airport.airlines.length > 0 ? (
-                          <div className="airport-airline-chips">
-                            {airport.airlines.map((airline) => (
-                              <span key={`${airport.code}-${airline}`}>{airline}</span>
-                            ))}
-                          </div>
-                        ) : null}
-                      </button>
+                        {renderAirlines(airport)}
+                      </div>
                     </li>
                   );
                 })}
