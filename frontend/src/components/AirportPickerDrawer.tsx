@@ -62,6 +62,19 @@ const AIRLINE_LOGO_BY_KEY = new Map<string, string>([
   ["파라타항공", parataAirLogo],
   ["parataair", parataAirLogo]
 ]);
+const AIRLINE_LOGO_CLASS_BY_SRC = new Map<string, string>([
+  [koreanAirLogo, "airport-airline-logo--korean-air"],
+  [asianaAirlineLogo, "airport-airline-logo--asiana-airlines"],
+  [aeroKLogo, "airport-airline-logo--aero-k"],
+  [airBusanLogo, "airport-airline-logo--air-busan"],
+  [airSeoulLogo, "airport-airline-logo--air-seoul"],
+  [airPremiaLogo, "airport-airline-logo--air-premia"],
+  [easterJetLogo, "airport-airline-logo--eastar-jet"],
+  [jejuAirLogo, "airport-airline-logo--jeju-air"],
+  [jinAirLogo, "airport-airline-logo--jin-air"],
+  [tWayLogo, "airport-airline-logo--t-way"],
+  [parataAirLogo, "airport-airline-logo--parata-air"]
+]);
 
 function normalizeAirlineKey(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9가-힣]+/g, "");
@@ -73,6 +86,10 @@ function resolveAirlineLogo(airline: string): string {
     throw new Error(`Missing airline logo mapping: ${airline}`);
   }
   return logo;
+}
+
+function resolveAirlineLogoClassName(logoSrc: string): string {
+  return AIRLINE_LOGO_CLASS_BY_SRC.get(logoSrc) ?? "";
 }
 
 function matchesKeyword(airport: AirportOption, keyword: string): boolean {
@@ -181,12 +198,14 @@ export default function AirportPickerDrawer({
 
   function renderAirlineChip(airportCode: string, airline: string, variant: "default" | "popover" = "default") {
     const logoSrc = resolveAirlineLogo(airline);
+    const logoClassName = resolveAirlineLogoClassName(logoSrc);
+    const imageClassName = logoClassName ? `airport-airline-logo ${logoClassName}` : "airport-airline-logo";
     const chipClassName = variant === "popover" ? "airport-airline-chip is-popover" : "airport-airline-chip";
     const key = variant === "popover" ? `${airportCode}-hidden-${airline}` : `${airportCode}-${airline}`;
 
     return (
       <span className={chipClassName} key={key} title={airline}>
-        <img src={logoSrc} alt={airline} loading="lazy" decoding="async" />
+        <img className={imageClassName} src={logoSrc} alt={airline} loading="lazy" decoding="async" />
       </span>
     );
   }
