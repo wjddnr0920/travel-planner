@@ -709,7 +709,10 @@ a {
   gap: 6px;
 }
 
-.airport-airline-chips span {
+.airport-airline-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 10px;
   background: #e5e7eb;
   color: #2e3643;
@@ -717,6 +720,15 @@ a {
   line-height: 1;
   font-weight: 600;
   padding: 5px 9px;
+  min-height: 28px;
+}
+
+.airport-airline-chip img {
+  display: block;
+  width: auto;
+  height: 14px;
+  max-width: 92px;
+  object-fit: contain;
 }
 
 .airport-airline-overflow-wrap {
@@ -816,7 +828,7 @@ a {
   gap: 8px;
 }
 
-.airport-airline-popover-list span {
+.airport-airline-chip.is-popover {
   border-radius: 10px;
   background: #edf0f5;
   color: #202c41;
@@ -824,6 +836,12 @@ a {
   line-height: 1;
   font-weight: 600;
   padding: 8px 12px;
+  min-height: 34px;
+}
+
+.airport-airline-chip.is-popover img {
+  height: 16px;
+  max-width: 120px;
 }
 
 .airport-drawer-empty {

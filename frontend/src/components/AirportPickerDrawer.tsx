@@ -1,4 +1,15 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useState } from "react";
+import aeroKLogo from "../assets/airlines/aero_k.svg";
+import airBusanLogo from "../assets/airlines/air_busan.svg";
+import airPremiaLogo from "../assets/airlines/air_premia.svg";
+import airSeoulLogo from "../assets/airlines/air_seoul.svg";
+import asianaAirlineLogo from "../assets/airlines/asiana_airline.svg";
+import easterJetLogo from "../assets/airlines/easter_jet.svg";
+import jejuAirLogo from "../assets/airlines/jeju_air.svg";
+import jinAirLogo from "../assets/airlines/jin_air.svg";
+import koreanAirLogo from "../assets/airlines/korean_air.svg";
+import parataAirLogo from "../assets/airlines/parata_air.svg";
+import tWayLogo from "../assets/airlines/t_way.svg";
 
 export type AirportSelectionTarget = "arrival" | "departure";
 
@@ -24,6 +35,45 @@ interface AirportPickerDrawerProps {
 
 const CLOSE_ANIMATION_MS = 220;
 const MAX_VISIBLE_AIRLINES = 3;
+const AIRLINE_LOGO_BY_KEY = new Map<string, string>([
+  ["대한항공", koreanAirLogo],
+  ["koreanair", koreanAirLogo],
+  ["아시아나항공", asianaAirlineLogo],
+  ["asianaairline", asianaAirlineLogo],
+  ["asianaairlines", asianaAirlineLogo],
+  ["에어로케이", aeroKLogo],
+  ["aerok", aeroKLogo],
+  ["에어부산", airBusanLogo],
+  ["airbusan", airBusanLogo],
+  ["에어서울", airSeoulLogo],
+  ["airseoul", airSeoulLogo],
+  ["에어프레미아", airPremiaLogo],
+  ["airpremia", airPremiaLogo],
+  ["이스타항공", easterJetLogo],
+  ["easterjet", easterJetLogo],
+  ["eastarjet", easterJetLogo],
+  ["제주항공", jejuAirLogo],
+  ["jejuair", jejuAirLogo],
+  ["진에어", jinAirLogo],
+  ["jinair", jinAirLogo],
+  ["티웨이항공", tWayLogo],
+  ["twayair", tWayLogo],
+  ["tway", tWayLogo],
+  ["파라타항공", parataAirLogo],
+  ["parataair", parataAirLogo]
+]);
+
+function normalizeAirlineKey(value: string): string {
+  return value.trim().toLowerCase().replace(/[^a-z0-9가-힣]+/g, "");
+}
+
+function resolveAirlineLogo(airline: string): string {
+  const logo = AIRLINE_LOGO_BY_KEY.get(normalizeAirlineKey(airline));
+  if (!logo) {
+    throw new Error(`Missing airline logo mapping: ${airline}`);
+  }
+  return logo;
+}
 
 function matchesKeyword(airport: AirportOption, keyword: string): boolean {
   const value = keyword.trim().toLowerCase();
@@ -129,6 +179,18 @@ export default function AirportPickerDrawer({
     }
   }
 
+  function renderAirlineChip(airportCode: string, airline: string, variant: "default" | "popover" = "default") {
+    const logoSrc = resolveAirlineLogo(airline);
+    const chipClassName = variant === "popover" ? "airport-airline-chip is-popover" : "airport-airline-chip";
+    const key = variant === "popover" ? `${airportCode}-hidden-${airline}` : `${airportCode}-${airline}`;
+
+    return (
+      <span className={chipClassName} key={key} title={airline}>
+        <img src={logoSrc} alt={airline} loading="lazy" decoding="async" />
+      </span>
+    );
+  }
+
   function renderAirlines(airport: AirportOption) {
     if (airport.airlines.length === 0) {
       return null;
@@ -140,9 +202,7 @@ export default function AirportPickerDrawer({
 
     return (
       <div className="airport-airline-chips">
-        {visibleAirlines.map((airline) => (
-          <span key={`${airport.code}-${airline}`}>{airline}</span>
-        ))}
+        {visibleAirlines.map((airline) => renderAirlineChip(airport.code, airline))}
         {hiddenAirlines.length > 0 ? (
           <div className="airport-airline-overflow-wrap" data-airline-popover-code={airport.code}>
             <button
@@ -181,9 +241,7 @@ export default function AirportPickerDrawer({
                   </button>
                 </div>
                 <div className="airport-airline-popover-list">
-                  {hiddenAirlines.map((airline) => (
-                    <span key={`${airport.code}-hidden-${airline}`}>{airline}</span>
-                  ))}
+                  {hiddenAirlines.map((airline) => renderAirlineChip(airport.code, airline, "popover"))}
                 </div>
               </div>
             ) : null}
