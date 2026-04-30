@@ -771,26 +771,42 @@ a {
 .airport-airline-popover-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
-}
-
-.airport-airline-popover-head h6 {
-  margin: 0;
-  color: #172131;
-  font-size: 21px;
-  line-height: 1.2;
-  font-weight: 800;
 }
 
 .airport-airline-popover-close {
   border: 0;
   background: transparent;
-  color: #6b7484;
-  font-size: 32px;
-  line-height: 1;
+  color: #768093;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  font-size: 0;
+  line-height: 0;
   cursor: pointer;
   padding: 0;
+}
+
+.airport-airline-popover-close::before,
+.airport-airline-popover-close::after {
+  content: "";
+  position: absolute;
+  width: 21px;
+  height: 2.2px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.airport-airline-popover-close::before {
+  transform: rotate(45deg);
+}
+
+.airport-airline-popover-close::after {
+  transform: rotate(-45deg);
 }
 
 .airport-airline-popover-list {
@@ -808,16 +824,6 @@ a {
   line-height: 1;
   font-weight: 600;
   padding: 8px 12px;
-}
-
-.airport-airline-popover-count {
-  margin: 14px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid #e2e7f1;
-  color: #5d677b;
-  font-size: 14px;
-  line-height: 1.35;
-  font-weight: 600;
 }
 
 .airport-drawer-empty {

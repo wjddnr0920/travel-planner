@@ -167,7 +167,6 @@ export default function AirportPickerDrawer({
                 onClick={(event) => event.stopPropagation()}
               >
                 <div className="airport-airline-popover-head">
-                  <h6>추가 항공사</h6>
                   <button
                     type="button"
                     className="airport-airline-popover-close"
@@ -186,9 +185,6 @@ export default function AirportPickerDrawer({
                     <span key={`${airport.code}-hidden-${airline}`}>{airline}</span>
                   ))}
                 </div>
-                <p className="airport-airline-popover-count">
-                  총 {airport.airlines.length}개 항공사 중 추가 {hiddenAirlines.length}개
-                </p>
               </div>
             ) : null}
           </div>
