@@ -828,22 +828,6 @@ a {
   gap: 8px;
 }
 
-.airport-airline-chip.is-popover {
-  border-radius: 10px;
-  background: #edf0f5;
-  color: #202c41;
-  font-size: 14px;
-  line-height: 1;
-  font-weight: 600;
-  padding: 8px 12px;
-  min-height: 34px;
-}
-
-.airport-airline-chip.is-popover img {
-  height: 16px;
-  max-width: 120px;
-}
-
 .airport-drawer-empty {
   margin-top: 16px;
   border: 1px dashed #c9cfda;
