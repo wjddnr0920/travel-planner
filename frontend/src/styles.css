@@ -21,6 +21,7 @@
   --jp-region-shikoku: #bf74e8;
   --jp-region-kyushu-okinawa: #bfc3c8;
   --jp-map-surface: #fefefe;
+  --airport-airline-popover-bg: #ffffff;
 }
 
 * {
@@ -637,6 +638,7 @@ a {
 .airport-option-card.is-selected {
   border-color: #7d8fb2;
   box-shadow: 0 0 0 3px rgba(107, 131, 179, 0.2);
+  background: var(--airport-airline-popover-bg);
 }
 
 .airport-option-card-head {
@@ -731,6 +733,8 @@ a {
 .airport-airline-logo {
   --airport-airline-logo-width: auto;
   --airport-airline-logo-height: 14px;
+  --airport-airline-logo-offset-y: 0px;
+  transform: translateY(var(--airport-airline-logo-offset-y));
   display: block;
   width: var(--airport-airline-logo-width);
   height: var(--airport-airline-logo-height);
@@ -744,6 +748,7 @@ a {
 }
 
 .airport-airline-logo--asiana-airlines {
+  --airport-airline-logo-offset-y: -3.5px;
   --airport-airline-logo-width: 92px;
   --airport-airline-logo-height: 20px;
 }
@@ -759,6 +764,7 @@ a {
 }
 
 .airport-airline-logo--air-seoul {
+  --airport-airline-logo-offset-y: 2px;
   --airport-airline-logo-width: 88px;
   --airport-airline-logo-height: 20px;
 }
@@ -797,7 +803,7 @@ a {
 .airport-airline-overflow-trigger {
   border: 1px solid #6d8fdd;
   border-radius: 10px;
-  background: #f7faff;
+  background: #f1f3f6;
   color: #2f60cf;
   font-size: clamp(13px, 0.95vw, 15px);
   line-height: 1;
@@ -821,7 +827,7 @@ a {
   width: min(300px, calc(100vw - 48px));
   border: 1px solid #d8dee9;
   border-radius: 16px;
-  background: #ffffff;
+  background: var(--airport-airline-popover-bg);
   box-shadow: 0 18px 34px rgba(14, 25, 45, 0.18);
   padding: 14px;
 }
@@ -836,7 +842,7 @@ a {
   transform: translateX(-50%) rotate(45deg);
   border-top: 1px solid #d8dee9;
   border-left: 1px solid #d8dee9;
-  background: #ffffff;
+  background: var(--airport-airline-popover-bg);
 }
 
 .airport-airline-popover-head {
