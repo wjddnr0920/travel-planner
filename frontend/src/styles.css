@@ -740,11 +740,14 @@ a {
 }
 
 .airport-airline-popover {
+  --airport-airline-popover-anchor: 75%;
+  --airport-airline-popover-shift: -75%;
   position: absolute;
-  right: 0;
+  left: 50%;
   top: calc(100% + 10px);
+  transform: translateX(var(--airport-airline-popover-shift));
   z-index: 6;
-  width: min(420px, calc(100vw - 72px));
+  width: min(300px, calc(100vw - 48px));
   border: 1px solid #d8dee9;
   border-radius: 16px;
   background: #ffffff;
@@ -756,10 +759,10 @@ a {
   content: "";
   position: absolute;
   top: -7px;
-  right: 20px;
+  left: var(--airport-airline-popover-anchor);
   width: 12px;
   height: 12px;
-  transform: rotate(45deg);
+  transform: translateX(-50%) rotate(45deg);
   border-top: 1px solid #d8dee9;
   border-left: 1px solid #d8dee9;
   background: #ffffff;
