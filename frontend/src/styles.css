@@ -788,11 +788,11 @@ a {
 }
 
 .airport-map-focus-button {
-  width: 28px;
-  height: 28px;
-  border: 1px solid #cfd7e5;
-  border-radius: 8px;
-  background: #eff3fa;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: #2d4066;
   display: inline-flex;
   align-items: center;
@@ -800,17 +800,17 @@ a {
   padding: 0;
   cursor: pointer;
   flex: 0 0 auto;
+  margin-right: -1px;
 }
 
 .airport-map-focus-button img {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   display: block;
 }
 
 .airport-map-focus-button:hover {
-  background: #e6edf8;
-  border-color: #bcc8dc;
+  background: transparent;
 }
 
 .airport-map-focus-button:focus-visible {
