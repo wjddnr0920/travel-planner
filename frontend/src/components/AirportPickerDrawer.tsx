@@ -11,7 +11,7 @@ import jinAirLogo from "../assets/airlines/jin_air.svg";
 import koreanAirLogo from "../assets/airlines/korean_air.svg";
 import parataAirLogo from "../assets/airlines/parata_air.svg";
 import tWayLogo from "../assets/airlines/t_way.svg";
-import airportIcon from "../assets/airport.svg";
+import airportIcon from "../assets/airport_panel.svg";
 
 export type AirportSelectionTarget = "arrival" | "departure";
 
