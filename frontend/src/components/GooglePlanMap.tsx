@@ -515,6 +515,9 @@ export default function GooglePlanMap({
   const mapRef = useRef<HTMLDivElement>(null);
   const searchCommunityPlacesRef = useRef<(() => void) | null>(null);
   const focusCommunityPlaceRef = useRef<((googlePlaceId: string) => void) | null>(null);
+  const syncAirportDirectoryMarkersRef = useRef<((airports: AirportDirectoryMapPoint[], visible: boolean) => void) | null>(
+    null
+  );
   const onAddPlaceFromMapRef = useRef<GooglePlanMapProps["onAddPlaceFromMap"]>(onAddPlaceFromMap);
   const [error, setError] = useState<string | null>(null);
   const [searchStatus, setSearchStatus] = useState<string | null>(null);
@@ -534,6 +537,10 @@ export default function GooglePlanMap({
     onAddPlaceFromMapRef.current = onAddPlaceFromMap;
   }, [onAddPlaceFromMap]);
 
+  useEffect(() => {
+    syncAirportDirectoryMarkersRef.current?.(normalizedAirportDirectoryPoints, showAirportDirectory);
+  }, [normalizedAirportDirectoryPoints, showAirportDirectory]);
+
   const handleSearchCommunityPlaces = () => {
     searchCommunityPlacesRef.current?.();
   };
@@ -546,6 +553,7 @@ export default function GooglePlanMap({
     let disposed = false;
     searchCommunityPlacesRef.current = null;
     focusCommunityPlaceRef.current = null;
+    syncAirportDirectoryMarkersRef.current = null;
 
     async function drawMap(): Promise<(() => void) | undefined> {
       if (!mapRef.current) {
@@ -774,9 +782,9 @@ export default function GooglePlanMap({
         communityClusterer.addMarkers(communityMarkers);
       };
 
-      const renderAirportDirectoryMarkers = (airports: AirportDirectoryMapPoint[]) => {
+      const renderAirportDirectoryMarkers = (airports: AirportDirectoryMapPoint[], visible: boolean) => {
         clearAirportDirectoryMarkers();
-        if (!showAirportDirectory || airports.length === 0) {
+        if (!visible || airports.length === 0) {
           return;
         }
 
@@ -806,6 +814,9 @@ export default function GooglePlanMap({
           });
           airportDirectoryMarkers.push(marker);
         }
+      };
+      syncAirportDirectoryMarkersRef.current = (airports, visible) => {
+        renderAirportDirectoryMarkers(airports, visible);
       };
       focusCommunityPlaceRef.current = (googlePlaceId: string) => {
         const marker = communityMarkerByPlaceId.get(googlePlaceId);
@@ -980,20 +991,14 @@ export default function GooglePlanMap({
         fallbackMarker = await centerByAddress(map, fallbackQuery || "Japan", viewportPadding);
       }
 
-      renderAirportDirectoryMarkers(normalizedAirportDirectoryPoints);
-      if (showAirportDirectory && normalizedAirportDirectoryPoints.length > 0) {
-        const airportBounds = new google.maps.LatLngBounds();
-        for (const airport of normalizedAirportDirectoryPoints) {
-          airportBounds.extend({ lat: airport.lat, lng: airport.lng });
-        }
-        map.fitBounds(airportBounds, viewportPadding);
-      }
+      renderAirportDirectoryMarkers(normalizedAirportDirectoryPoints, showAirportDirectory);
 
       return () => {
         communityAbortController?.abort();
         clearClusterZoomTimers();
         searchCommunityPlacesRef.current = null;
         focusCommunityPlaceRef.current = null;
+        syncAirportDirectoryMarkersRef.current = null;
         clearRouteMarkers();
         clearAirportDirectoryMarkers();
         clearCommunityMarkers();
@@ -1028,11 +1033,12 @@ export default function GooglePlanMap({
       disposed = true;
       searchCommunityPlacesRef.current = null;
       focusCommunityPlaceRef.current = null;
+      syncAirportDirectoryMarkersRef.current = null;
       if (detachMapListeners) {
         detachMapListeners();
       }
     };
-  }, [apiKey, fallbackQuery, normalizedPoints, normalizedAirportDirectoryPoints, selectedDayIndex, showAirportDirectory]);
+  }, [apiKey, fallbackQuery, normalizedPoints, selectedDayIndex]);
 
   return (
     <div className="map-canvas-wrap">
