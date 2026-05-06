@@ -288,21 +288,26 @@ a {
   gap: 8px;
 }
 
-.day-header-actions button {
+.day-fit-map-button {
   border: 1px solid #cfd8e8;
   border-radius: 12px;
   background: #eef2fa;
   color: #25385e;
-  padding: 7px 10px;
+  padding: 8px 12px;
   font-weight: 700;
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1;
   cursor: pointer;
 }
 
-.day-header-actions button:first-child {
-  font-size: 22px;
-  line-height: 1;
-  padding: 7px 14px;
+.day-fit-map-button:hover {
+  background: #e2eaf8;
+}
+
+.day-fit-map-button.is-active {
+  border-color: #98add5;
+  background: #d9e6ff;
+  color: #1f3f80;
 }
 
 .day-remove-button {

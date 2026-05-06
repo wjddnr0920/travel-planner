@@ -487,6 +487,7 @@ function PlanPage({
   onApplyAirportSelection
 }: PlanPageProps) {
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
+  const [routeFitRequestId, setRouteFitRequestId] = useState(0);
   const [draggingStop, setDraggingStop] = useState<{ dayIndex: number; placeIndex: number } | null>(null);
   const [dropTarget, setDropTarget] = useState<{ dayIndex: number; placeIndex: number } | null>(null);
   const [airportDrawerTarget, setAirportDrawerTarget] = useState<AirportSelectionTarget | null>(null);
@@ -673,7 +674,7 @@ function PlanPage({
     }
   ];
 
-  const selectedDayPoints = useMemo<PlanRoutePoint[]>(() => {
+  const mapDayPoints = useMemo<PlanRoutePoint[]>(() => {
     if (!selectedDay) {
       return [];
     }
@@ -770,6 +771,10 @@ function PlanPage({
     },
     [selectedDayNumber, onAddPlaceToDay]
   );
+  const handleFitDayOnMap = useCallback((dayIndex: number) => {
+    setSelectedDayIndex(dayIndex);
+    setRouteFitRequestId((prev) => prev + 1);
+  }, []);
   const handleRemoveDayWithAirportAnchors = useCallback(
     (dayIndex: number) => {
       if (editableDays.length <= 1) {
@@ -992,6 +997,15 @@ function PlanPage({
                         <span className="itinerary-caret">⌄</span>
                         <strong>{day.dayIndex}일차</strong>
                       </button>
+                      <div className="day-header-actions">
+                      <button
+                        type="button"
+                        className={`day-fit-map-button ${selectedDayIndex === day.dayIndex ? "is-active" : ""}`}
+                        onClick={() => handleFitDayOnMap(day.dayIndex)}
+                        aria-label={`Fit map to day ${day.dayIndex}`}
+                      >
+                        Fit
+                      </button>
                       <button
                         type="button"
                         className="day-remove-button"
@@ -1000,6 +1014,7 @@ function PlanPage({
                       >
                         일차 삭제
                       </button>
+                      </div>
                     </div>
 
                     <p className="itinerary-reason">{day.reason || "일차 자동 채우기 · 경로 최적화를 적용했습니다."}</p>
@@ -1181,9 +1196,10 @@ function PlanPage({
 
         <section className="map-stage map-stage-full">
           <GooglePlanMap
-            points={selectedDayPoints}
+            points={mapDayPoints}
             fallbackQuery={mapCenterQuery}
             selectedDayIndex={selectedDayNumber}
+            routeFitRequestId={routeFitRequestId}
             airportDirectoryPoints={airportDirectoryPoints}
             showAirportDirectory={airportDrawerTarget !== null}
             focusedAirport={focusedAirport}

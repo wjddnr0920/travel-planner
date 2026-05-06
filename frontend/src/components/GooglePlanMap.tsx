@@ -32,6 +32,7 @@ interface GooglePlanMapProps {
   points: PlanRoutePoint[];
   fallbackQuery: string;
   selectedDayIndex: number | null;
+  routeFitRequestId?: number;
   airportDirectoryPoints?: AirportDirectoryMapPoint[];
   showAirportDirectory?: boolean;
   focusedAirport?: AirportDirectoryFocusRequest | null;
@@ -514,6 +515,7 @@ export default function GooglePlanMap({
   points,
   fallbackQuery,
   selectedDayIndex,
+  routeFitRequestId = 0,
   airportDirectoryPoints = [],
   showAirportDirectory = false,
   focusedAirport = null,
@@ -527,7 +529,7 @@ export default function GooglePlanMap({
   const searchCommunityPlacesRef = useRef<(() => void) | null>(null);
   const focusCommunityPlaceRef = useRef<((googlePlaceId: string) => void) | null>(null);
   const focusAirportDirectoryRef = useRef<((airport: AirportDirectoryFocusRequest) => void) | null>(null);
-  const syncRouteMarkersRef = useRef<((points: PlanRoutePoint[], fallback: string) => void) | null>(null);
+  const syncRouteMarkersRef = useRef<((points: PlanRoutePoint[], fallback: string, shouldFit: boolean) => void) | null>(null);
   const syncAirportDirectoryMarkersRef = useRef<((airports: AirportDirectoryMapPoint[], visible: boolean) => void) | null>(
     null
   );
@@ -571,8 +573,12 @@ export default function GooglePlanMap({
   }, [onAddPlaceFromMap]);
 
   useEffect(() => {
-    syncRouteMarkersRef.current?.(normalizedPoints, fallbackQuery);
+    syncRouteMarkersRef.current?.(normalizedPoints, fallbackQuery, false);
   }, [normalizedPoints, fallbackQuery]);
+
+  useEffect(() => {
+    syncRouteMarkersRef.current?.(normalizedPointsRef.current, fallbackQueryRef.current, true);
+  }, [routeFitRequestId]);
 
   useEffect(() => {
     syncAirportDirectoryMarkersRef.current?.(normalizedAirportDirectoryPoints, showAirportDirectory);
@@ -995,7 +1001,11 @@ export default function GooglePlanMap({
       };
       setSearchStatus("지도를 이동/확대한 뒤 '식당 검색' 버튼을 눌러 주세요.");
 
-      const renderRouteMarkers = async (routePoints: PlanRoutePoint[], nextFallbackQuery: string) => {
+      const renderRouteMarkers = async (
+        routePoints: PlanRoutePoint[],
+        nextFallbackQuery: string,
+        shouldFit: boolean
+      ) => {
         const requestSeq = ++routeRenderSeq;
         clearRouteMarkers();
         clearFallbackMarker();
@@ -1059,11 +1069,17 @@ export default function GooglePlanMap({
             routeMarkers.push(marker);
           }
 
-          if (markerCount > 1) {
-            map.fitBounds(bounds, viewportPadding);
-          } else if (markerCount === 1) {
-            fitSinglePointWithPadding(map, bounds.getCenter(), viewportPadding, 13);
+          if (shouldFit) {
+            if (markerCount > 1) {
+              map.fitBounds(bounds, viewportPadding);
+            } else if (markerCount === 1) {
+              fitSinglePointWithPadding(map, bounds.getCenter(), viewportPadding, 13);
+            }
           }
+          return;
+        }
+
+        if (!shouldFit) {
           return;
         }
 
@@ -1074,10 +1090,10 @@ export default function GooglePlanMap({
           fallbackMarker = nextFallbackMarker;
         }
       };
-      syncRouteMarkersRef.current = (routePoints, nextFallbackQuery) => {
-        void renderRouteMarkers(routePoints, nextFallbackQuery);
+      syncRouteMarkersRef.current = (routePoints, nextFallbackQuery, shouldFit) => {
+        void renderRouteMarkers(routePoints, nextFallbackQuery, shouldFit);
       };
-      void renderRouteMarkers(normalizedPointsRef.current, fallbackQueryRef.current);
+      void renderRouteMarkers(normalizedPointsRef.current, fallbackQueryRef.current, true);
 
       renderAirportDirectoryMarkers(normalizedAirportDirectoryPoints, showAirportDirectory);
       if (focusedAirportRef.current) {
