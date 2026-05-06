@@ -1002,9 +1002,9 @@ function PlanPage({
                         type="button"
                         className={`day-fit-map-button ${selectedDayIndex === day.dayIndex ? "is-active" : ""}`}
                         onClick={() => handleFitDayOnMap(day.dayIndex)}
-                        aria-label={`Fit map to day ${day.dayIndex}`}
+                        aria-label={`${day.dayIndex}일차 전체 위치 보기`}
                       >
-                        Fit
+                        전체 위치 보기
                       </button>
                       <button
                         type="button"
