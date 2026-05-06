@@ -133,6 +133,10 @@ function toAirportOptions(rows: AirportDirectoryItem[], destination: string): Ai
       nameKo: row.airport_name,
       nameEn: "",
       locationHint: locationParts.length > 0 ? locationParts.join(" · ") : undefined,
+      googlePlaceId: (row.google_place_id ?? "").trim() || undefined,
+      lat: typeof row.lat === "number" ? row.lat : undefined,
+      lng: typeof row.lng === "number" ? row.lng : undefined,
+      address: (row.address ?? "").trim() || undefined,
       airlines,
       recommended
     };
@@ -462,6 +466,7 @@ interface PlanPageProps {
   onRemoveDayPlace: (dayIndex: number, placeIndex: number) => void;
   onReorderDayPlace: (dayIndex: number, fromIndex: number, toIndex: number) => void;
   onAddPlaceToDay: (dayIndex: number, placeName: string, placeId: string, lat?: number, lng?: number) => void;
+  onApplyAirportSelection: (target: AirportSelectionTarget, airport: AirportOption) => void;
 }
 
 function PlanPage({
@@ -477,7 +482,8 @@ function PlanPage({
   onRemoveDay,
   onRemoveDayPlace,
   onReorderDayPlace,
-  onAddPlaceToDay
+  onAddPlaceToDay,
+  onApplyAirportSelection
 }: PlanPageProps) {
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
   const [draggingStop, setDraggingStop] = useState<{ dayIndex: number; placeIndex: number } | null>(null);
@@ -1072,6 +1078,7 @@ function PlanPage({
                 ...prev,
                 [airportDrawerTarget]: airport
               }));
+              onApplyAirportSelection(airportDrawerTarget, airport);
               setAirportDrawerTarget(null);
             }}
           />
@@ -1279,6 +1286,65 @@ function AppShell() {
     );
   }
 
+  function applyAirportSelection(target: AirportSelectionTarget, airport: AirportOption) {
+    const placeId = (airport.googlePlaceId ?? "").trim();
+    const placeName = airport.nameKo.trim();
+    if (!placeId || !placeName) {
+      return;
+    }
+
+    setManualPlaceRegistry((prev) => {
+      const existing = prev[placeId];
+      const next: PlaceRegistryItem = {
+        ...(existing ?? {}),
+        place_id: placeId,
+        query: placeName,
+        display_name: placeName,
+        place_type: "airport",
+        type: "airport"
+      };
+
+      if (typeof airport.lat === "number" && typeof airport.lng === "number") {
+        next.lat = airport.lat;
+        next.lng = airport.lng;
+      }
+      return {
+        ...prev,
+        [placeId]: next
+      };
+    });
+
+    setEditableDays((prev) => {
+      if (prev.length === 0) {
+        return prev;
+      }
+      const lastDayIndex = prev.reduce((max, day) => Math.max(max, day.dayIndex), 0);
+      return prev.map((day) => {
+        if (target === "arrival" && day.dayIndex === 1) {
+          if (day.startPlaceId === placeId) {
+            return day;
+          }
+          return {
+            ...day,
+            startPlaceId: placeId
+          };
+        }
+
+        if (target === "departure" && day.dayIndex === lastDayIndex) {
+          if (day.endPlaceId === placeId) {
+            return day;
+          }
+          return {
+            ...day,
+            endPlaceId: placeId
+          };
+        }
+
+        return day;
+      });
+    });
+  }
+
   async function rerunFromEdits() {
     if (editableDays.length === 0) {
       return;
@@ -1328,6 +1394,7 @@ function AppShell() {
               onRemoveDayPlace={removeDayPlace}
               onReorderDayPlace={reorderDayPlace}
               onAddPlaceToDay={addPlaceToDay}
+              onApplyAirportSelection={applyAirportSelection}
             />
           }
         />

@@ -18,6 +18,10 @@ export interface AirportOption {
   nameKo: string;
   nameEn?: string;
   locationHint?: string;
+  googlePlaceId?: string;
+  lat?: number;
+  lng?: number;
+  address?: string;
   airlines: string[];
   recommended?: boolean;
 }
