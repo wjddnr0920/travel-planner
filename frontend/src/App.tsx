@@ -770,6 +770,30 @@ function PlanPage({
     },
     [selectedDayNumber, onAddPlaceToDay]
   );
+  const handleRemoveDayWithAirportAnchors = useCallback(
+    (dayIndex: number) => {
+      if (editableDays.length <= 1) {
+        return;
+      }
+      const isFirstDay = dayIndex === 1;
+      const isLastDay = dayIndex === lastDayIndex;
+      onRemoveDay(dayIndex);
+      if (isFirstDay && selectedArrivalAirport) {
+        onApplyAirportSelection("arrival", selectedArrivalAirport);
+      }
+      if (isLastDay && selectedDepartureAirport) {
+        onApplyAirportSelection("departure", selectedDepartureAirport);
+      }
+    },
+    [
+      editableDays.length,
+      lastDayIndex,
+      onApplyAirportSelection,
+      onRemoveDay,
+      selectedArrivalAirport,
+      selectedDepartureAirport
+    ]
+  );
 
   function getStopVisual(
     placeName: string,
@@ -971,7 +995,7 @@ function PlanPage({
                       <button
                         type="button"
                         className="day-remove-button"
-                        onClick={() => onRemoveDay(day.dayIndex)}
+                        onClick={() => handleRemoveDayWithAirportAnchors(day.dayIndex)}
                         disabled={editableDays.length <= 1}
                       >
                         일차 삭제
