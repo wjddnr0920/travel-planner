@@ -532,7 +532,7 @@ a {
   border-bottom: 1px solid #dfe2e7;
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 16px;
 }
 
@@ -568,10 +568,11 @@ a {
   padding: 0;
 }
 
-.airport-drawer-close svg {
-  width: 20px;
-  height: 20px;
+.airport-drawer-close-icon {
+  width: 18px;
+  height: 18px;
   display: block;
+  object-fit: contain;
 }
 
 .airport-drawer-close:hover {

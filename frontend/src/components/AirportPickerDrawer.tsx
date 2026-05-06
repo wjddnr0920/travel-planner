@@ -13,6 +13,7 @@ import parataAirLogo from "../assets/airlines/parata_air.svg";
 import tWayLogo from "../assets/airlines/t_way.svg";
 import airportIcon from "../assets/airport_panel.svg";
 import markerMapIcon from "../assets/marker-map.svg";
+import rightArrowIcon from "../assets/right-arrow.svg";
 
 export type AirportSelectionTarget = "arrival" | "departure";
 
@@ -330,16 +331,7 @@ export default function AirportPickerDrawer({
             <h3>공항 선택</h3>
           </div>
           <button type="button" className="airport-drawer-close" onClick={onClose} aria-label="닫기">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M9 6l6 6-6 6"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            <img className="airport-drawer-close-icon" src={rightArrowIcon} alt="" aria-hidden="true" />
           </button>
         </header>
 
