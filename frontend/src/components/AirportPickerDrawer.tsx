@@ -310,8 +310,7 @@ export default function AirportPickerDrawer({
     return null;
   }
 
-  const headerTitle = target === "departure" ? "출국 공항 선택" : "공항 선택";
-  const headerSubtitle = target === "departure" ? "출발 공항을 변경하세요" : "출발/도착 공항을 변경하세요";
+  const headerTitle = "공항 선택";
   const currentAirportLabel = (currentAirportName ?? "").trim() || "미선택";
   const selectedAirportDisplay = selectedAirport
     ? `${selectedAirport.nameKo}${selectedAirport.code ? ` · ${selectedAirport.code}` : ""}`
@@ -328,8 +327,7 @@ export default function AirportPickerDrawer({
       <aside className="airport-drawer-panel">
         <header className="airport-drawer-header">
           <div>
-            <h3>{headerTitle}</h3>
-            <p>{headerSubtitle}</p>
+            <h3>공항 선택</h3>
           </div>
           <button type="button" className="airport-drawer-close" onClick={onClose} aria-label="닫기">
             <svg viewBox="0 0 24 24" aria-hidden="true">
