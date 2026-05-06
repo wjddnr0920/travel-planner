@@ -33,6 +33,7 @@ interface AirportPickerDrawerProps {
   loading?: boolean;
   errorMessage?: string | null;
   selectedAirportCode?: string;
+  scrollOffset?: number;
   onClose: () => void;
   onConfirm: (airport: AirportOption) => void;
 }
@@ -114,6 +115,7 @@ export default function AirportPickerDrawer({
   loading = false,
   errorMessage = null,
   selectedAirportCode,
+  scrollOffset = 0,
   onClose,
   onConfirm
 }: AirportPickerDrawerProps) {
@@ -287,6 +289,7 @@ export default function AirportPickerDrawer({
       role="dialog"
       aria-modal="true"
       aria-label={headerTitle}
+      style={scrollOffset > 0 ? { transform: `translateY(${scrollOffset}px)` } : undefined}
     >
       <button type="button" className="airport-drawer-backdrop" onClick={onClose} aria-label="공항 선택 닫기" />
       <aside className="airport-drawer-panel">

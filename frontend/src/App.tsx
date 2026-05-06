@@ -1,4 +1,4 @@
-import { DragEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { DragEvent, FormEvent, UIEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { createDraftPlan, listAirports } from "./api";
@@ -493,6 +493,8 @@ function PlanPage({
   const [airportOptions, setAirportOptions] = useState<AirportOption[]>([]);
   const [isAirportLoading, setIsAirportLoading] = useState(false);
   const [airportLoadError, setAirportLoadError] = useState<string | null>(null);
+  const [sidebarScrollTop, setSidebarScrollTop] = useState(0);
+  const sidebarRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (editableDays.length === 0) {
@@ -508,6 +510,7 @@ function PlanPage({
     if (airportDrawerTarget === null) {
       return;
     }
+    setSidebarScrollTop(sidebarRef.current?.scrollTop ?? 0);
 
     const controller = new AbortController();
     let active = true;
@@ -540,6 +543,10 @@ function PlanPage({
       controller.abort();
     };
   }, [airportDrawerTarget, mapCenterQuery]);
+
+  function handleSidebarScroll(event: UIEvent<HTMLElement>) {
+    setSidebarScrollTop(event.currentTarget.scrollTop);
+  }
 
   const selectedDay = useMemo(
     () => editableDays.find((day) => day.dayIndex === selectedDayIndex) || null,
@@ -780,7 +787,7 @@ function PlanPage({
   return (
     <main className="page-stack plan-page">
       <div className="plan-layout">
-        <aside className="plan-sidebar plan-sidebar-overlay">
+        <aside ref={sidebarRef} className="plan-sidebar plan-sidebar-overlay" onScroll={handleSidebarScroll}>
           <div className="plan-sidebar-head">
             <div>
               <p className="plan-sidebar-brand">JOURNEY</p>
@@ -1069,6 +1076,7 @@ function PlanPage({
             loading={isAirportLoading}
             errorMessage={airportLoadError}
             selectedAirportCode={airportDrawerTarget ? selectedAirports[airportDrawerTarget]?.code : undefined}
+            scrollOffset={sidebarScrollTop}
             onClose={() => setAirportDrawerTarget(null)}
             onConfirm={(airport) => {
               if (!airportDrawerTarget) {
