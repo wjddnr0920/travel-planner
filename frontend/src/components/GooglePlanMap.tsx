@@ -513,8 +513,12 @@ export default function GooglePlanMap({
   onAddPlaceFromMap
 }: GooglePlanMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
+  const selectedDayIndexRef = useRef<number | null>(selectedDayIndex);
+  const normalizedPointsRef = useRef<PlanRoutePoint[]>([]);
+  const fallbackQueryRef = useRef<string>(fallbackQuery);
   const searchCommunityPlacesRef = useRef<(() => void) | null>(null);
   const focusCommunityPlaceRef = useRef<((googlePlaceId: string) => void) | null>(null);
+  const syncRouteMarkersRef = useRef<((points: PlanRoutePoint[], fallback: string) => void) | null>(null);
   const syncAirportDirectoryMarkersRef = useRef<((airports: AirportDirectoryMapPoint[], visible: boolean) => void) | null>(
     null
   );
@@ -534,8 +538,24 @@ export default function GooglePlanMap({
   );
 
   useEffect(() => {
+    selectedDayIndexRef.current = selectedDayIndex;
+  }, [selectedDayIndex]);
+
+  useEffect(() => {
+    normalizedPointsRef.current = normalizedPoints;
+  }, [normalizedPoints]);
+
+  useEffect(() => {
+    fallbackQueryRef.current = fallbackQuery;
+  }, [fallbackQuery]);
+
+  useEffect(() => {
     onAddPlaceFromMapRef.current = onAddPlaceFromMap;
   }, [onAddPlaceFromMap]);
+
+  useEffect(() => {
+    syncRouteMarkersRef.current?.(normalizedPoints, fallbackQuery);
+  }, [normalizedPoints, fallbackQuery]);
 
   useEffect(() => {
     syncAirportDirectoryMarkersRef.current?.(normalizedAirportDirectoryPoints, showAirportDirectory);
@@ -553,6 +573,7 @@ export default function GooglePlanMap({
     let disposed = false;
     searchCommunityPlacesRef.current = null;
     focusCommunityPlaceRef.current = null;
+    syncRouteMarkersRef.current = null;
     syncAirportDirectoryMarkersRef.current = null;
 
     async function drawMap(): Promise<(() => void) | undefined> {
@@ -649,6 +670,13 @@ export default function GooglePlanMap({
         }
       });
       let fallbackMarker: google.maps.Marker | null = null;
+      let routeRenderSeq = 0;
+      const clearFallbackMarker = () => {
+        if (fallbackMarker) {
+          fallbackMarker.setMap(null);
+          fallbackMarker = null;
+        }
+      };
 
       const clearRouteMarkers = () => {
         for (const marker of routeMarkers) {
@@ -707,12 +735,13 @@ export default function GooglePlanMap({
             const position = place.geometry?.location || iconEvent.latLng;
             const lat = position?.lat();
             const lng = position?.lng();
+            const currentSelectedDayIndex = selectedDayIndexRef.current;
             const content = buildPoiInfoContent({
               placeId,
               placeName: placeName || "Unknown place",
-              selectedDayIndex,
+              selectedDayIndex: currentSelectedDayIndex,
               onClickAdd:
-                placeName && selectedDayIndex !== null && onAddPlaceFromMapRef.current
+                placeName && currentSelectedDayIndex !== null && onAddPlaceFromMapRef.current
                   ? () => {
                       onAddPlaceFromMapRef.current?.({
                         placeName,
@@ -752,11 +781,12 @@ export default function GooglePlanMap({
 
           marker.addListener("click", () => {
             setActivePlaceId(place.google_place_id);
+            const currentSelectedDayIndex = selectedDayIndexRef.current;
             const content = buildCommunityPlaceInfoContent({
               place,
-              selectedDayIndex,
+              selectedDayIndex: currentSelectedDayIndex,
               onClickAdd:
-                selectedDayIndex !== null && onAddPlaceFromMapRef.current
+                currentSelectedDayIndex !== null && onAddPlaceFromMapRef.current
                   ? () => {
                     onAddPlaceFromMapRef.current?.({
                       placeName: place.display_name,
@@ -838,11 +868,12 @@ export default function GooglePlanMap({
         }
 
         highlightMarker(marker);
+        const currentSelectedDayIndex = selectedDayIndexRef.current;
         const content = buildCommunityPlaceInfoContent({
           place,
-          selectedDayIndex,
+          selectedDayIndex: currentSelectedDayIndex,
           onClickAdd:
-            selectedDayIndex !== null && onAddPlaceFromMapRef.current
+            currentSelectedDayIndex !== null && onAddPlaceFromMapRef.current
               ? () => {
                   onAddPlaceFromMapRef.current?.({
                     placeName: place.display_name,
@@ -920,76 +951,89 @@ export default function GooglePlanMap({
       };
       setSearchStatus("지도를 이동/확대한 뒤 '식당 검색' 버튼을 눌러 주세요.");
 
-      const viewportPadding = getOverlayAwareViewportPadding(map);
-
-      if (normalizedPoints.length > 0) {
+      const renderRouteMarkers = async (routePoints: PlanRoutePoint[], nextFallbackQuery: string) => {
+        const requestSeq = ++routeRenderSeq;
         clearRouteMarkers();
-        const bounds = new google.maps.LatLngBounds();
-        let markerCount = 0;
-        let attractionCount = 0;
+        clearFallbackMarker();
+        const viewportPadding = getOverlayAwareViewportPadding(map);
 
-        for (const point of normalizedPoints) {
-          markerCount += 1;
-          const location = new google.maps.LatLng(point.lat, point.lng);
-          bounds.extend(location);
-          const pointType = point.pointType ?? "attraction";
-          const isAttraction = pointType === "attraction";
-          if (isAttraction) {
-            attractionCount += 1;
-          }
-          const marker = new google.maps.Marker({
-            map,
-            position: location,
-            icon: createRouteMarkerIcon(pointType),
-            label: isAttraction
-              ? {
-                  text: String(attractionCount),
-                  color: "#ffffff",
-                  fontSize: "16px",
-                  fontWeight: "700"
-                }
-              : undefined,
-            title: point.placeName
-          });
-          marker.addListener("click", () => {
-            const placeName = point.placeName.trim() || "Unknown place";
-            const content = buildPoiInfoContent({
-              placeId: point.placeId,
-              placeName,
-              selectedDayIndex,
-              onClickAdd:
-                selectedDayIndex !== null && onAddPlaceFromMapRef.current
-                  ? () => {
-                      onAddPlaceFromMapRef.current?.({
-                        placeName,
-                        placeId: point.placeId,
-                        lat: point.lat,
-                        lng: point.lng
-                      });
-                      infoWindow.close();
-                    }
-                  : null
-            });
-            infoWindow.setContent(content);
-            const markerPosition = marker.getPosition();
-            if (markerPosition) {
-              infoWindow.setPosition(markerPosition);
+        if (routePoints.length > 0) {
+          const bounds = new google.maps.LatLngBounds();
+          let markerCount = 0;
+          let attractionCount = 0;
+
+          for (const point of routePoints) {
+            markerCount += 1;
+            const location = new google.maps.LatLng(point.lat, point.lng);
+            bounds.extend(location);
+            const pointType = point.pointType ?? "attraction";
+            const isAttraction = pointType === "attraction";
+            if (isAttraction) {
+              attractionCount += 1;
             }
-            infoWindow.open({ map, anchor: marker });
-          });
-          routeMarkers.push(marker);
+            const marker = new google.maps.Marker({
+              map,
+              position: location,
+              icon: createRouteMarkerIcon(pointType),
+              label: isAttraction
+                ? {
+                    text: String(attractionCount),
+                    color: "#ffffff",
+                    fontSize: "16px",
+                    fontWeight: "700"
+                  }
+                : undefined,
+              title: point.placeName
+            });
+            marker.addListener("click", () => {
+              const placeName = point.placeName.trim() || "Unknown place";
+              const currentSelectedDayIndex = selectedDayIndexRef.current;
+              const content = buildPoiInfoContent({
+                placeId: point.placeId,
+                placeName,
+                selectedDayIndex: currentSelectedDayIndex,
+                onClickAdd:
+                  currentSelectedDayIndex !== null && onAddPlaceFromMapRef.current
+                    ? () => {
+                        onAddPlaceFromMapRef.current?.({
+                          placeName,
+                          placeId: point.placeId,
+                          lat: point.lat,
+                          lng: point.lng
+                        });
+                        infoWindow.close();
+                      }
+                    : null
+              });
+              infoWindow.setContent(content);
+              const markerPosition = marker.getPosition();
+              if (markerPosition) {
+                infoWindow.setPosition(markerPosition);
+              }
+              infoWindow.open({ map, anchor: marker });
+            });
+            routeMarkers.push(marker);
+          }
+
+          if (markerCount > 1) {
+            map.fitBounds(bounds, viewportPadding);
+          } else if (markerCount === 1) {
+            fitSinglePointWithPadding(map, bounds.getCenter(), viewportPadding, 13);
+          }
+          return;
         }
 
-        if (markerCount > 1) {
-          map.fitBounds(bounds, viewportPadding);
-        } else if (markerCount === 1) {
-          fitSinglePointWithPadding(map, bounds.getCenter(), viewportPadding, 13);
+        const nextFallbackMarker = await centerByAddress(map, nextFallbackQuery || "Japan", viewportPadding);
+        if (disposed || requestSeq !== routeRenderSeq) {
+          nextFallbackMarker?.setMap(null);
         } else {
-          fallbackMarker = await centerByAddress(map, fallbackQuery || "Japan", viewportPadding);
+          fallbackMarker = nextFallbackMarker;
         }
-      } else {
-        fallbackMarker = await centerByAddress(map, fallbackQuery || "Japan", viewportPadding);
-      }
+      };
+      syncRouteMarkersRef.current = (routePoints, nextFallbackQuery) => {
+        void renderRouteMarkers(routePoints, nextFallbackQuery);
+      };
+      void renderRouteMarkers(normalizedPointsRef.current, fallbackQueryRef.current);
 
       renderAirportDirectoryMarkers(normalizedAirportDirectoryPoints, showAirportDirectory);
 
@@ -998,16 +1042,14 @@ export default function GooglePlanMap({
         clearClusterZoomTimers();
         searchCommunityPlacesRef.current = null;
         focusCommunityPlaceRef.current = null;
+        syncRouteMarkersRef.current = null;
         syncAirportDirectoryMarkersRef.current = null;
         clearRouteMarkers();
         clearAirportDirectoryMarkers();
         clearCommunityMarkers();
         clickListener.remove();
         infoWindow.close();
-        if (fallbackMarker) {
-          fallbackMarker.setMap(null);
-          fallbackMarker = null;
-        }
+        clearFallbackMarker();
       };
     }
 
@@ -1033,12 +1075,13 @@ export default function GooglePlanMap({
       disposed = true;
       searchCommunityPlacesRef.current = null;
       focusCommunityPlaceRef.current = null;
+      syncRouteMarkersRef.current = null;
       syncAirportDirectoryMarkersRef.current = null;
       if (detachMapListeners) {
         detachMapListeners();
       }
     };
-  }, [apiKey, fallbackQuery, normalizedPoints, selectedDayIndex]);
+  }, [apiKey]);
 
   return (
     <div className="map-canvas-wrap">
