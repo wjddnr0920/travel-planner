@@ -37,7 +37,7 @@ const PACE_OPTIONS = ["빼곡한 일정 선호", "여유로운 일정 선호"];
 
 const DEFAULT_FORM: TripFormRequest = {
   destination: "",
-  duration: "3박4일",
+  duration: "0박1일",
   styles: ["유명 관광지는 필수"],
   pace: "빼곡한 일정 선호",
   desired_places: [],
@@ -799,19 +799,6 @@ function PlanPage({
             <button type="button" className="secondary-button" onClick={onAddDay}>
               일차 추가
             </button>
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={selectedDayIndex === null || editableDays.length <= 1}
-              onClick={() => {
-                if (selectedDayIndex === null) {
-                  return;
-                }
-                onRemoveDay(selectedDayIndex);
-              }}
-            >
-              선택 일차 삭제
-            </button>
           </div>
 
           {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
@@ -913,15 +900,14 @@ function PlanPage({
                         <span className="itinerary-caret">⌄</span>
                         <strong>{day.dayIndex}일차</strong>
                       </button>
-                      <div className="day-header-actions">
-                        <button type="button">경로</button>
-                        <button type="button" aria-label="편집">
-                          ✎
-                        </button>
-                        <button type="button" aria-label="더보기">
-                          ⋯
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        className="day-remove-button"
+                        onClick={() => onRemoveDay(day.dayIndex)}
+                        disabled={editableDays.length <= 1}
+                      >
+                        일차 삭제
+                      </button>
                     </div>
 
                     <p className="itinerary-reason">{day.reason || "일차 자동 채우기 · 경로 최적화를 적용했습니다."}</p>
@@ -1175,7 +1161,7 @@ function AppShell() {
       return;
     }
 
-    const dayCount = parseDurationDays(form.duration) ?? 4;
+    const dayCount = parseDurationDays(form.duration) ?? 1;
     setResult(null);
     setManualPlaceRegistry({});
     setEditableDays(createEditableDays(dayCount));

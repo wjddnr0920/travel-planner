@@ -305,6 +305,26 @@ a {
   padding: 7px 14px;
 }
 
+.day-remove-button {
+  border: 1px solid #d5dcea;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #2f446c;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.day-remove-button:hover {
+  background: #f5f8ff;
+}
+
+.day-remove-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .itinerary-reason {
   margin: 6px 0 0;
   color: #4465cb;
