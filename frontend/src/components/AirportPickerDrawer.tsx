@@ -42,6 +42,7 @@ interface AirportPickerDrawerProps {
 
 const CLOSE_ANIMATION_MS = 220;
 const MAX_VISIBLE_AIRLINES = 3;
+
 const AIRLINE_LOGO_BY_KEY = new Map<string, string>([
   ["대한항공", koreanAirLogo],
   ["koreanair", koreanAirLogo],
@@ -121,6 +122,7 @@ export default function AirportPickerDrawer({
   const [isClosing, setIsClosing] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [draftCode, setDraftCode] = useState<string | null>(selectedAirportCode ?? null);
+  const [hasPickedAirport, setHasPickedAirport] = useState(false);
   const [openAirlinePopoverCode, setOpenAirlinePopoverCode] = useState<string | null>(null);
 
   useEffect(() => {
@@ -129,6 +131,7 @@ export default function AirportPickerDrawer({
       setIsClosing(false);
       setKeyword("");
       setDraftCode(selectedAirportCode ?? null);
+      setHasPickedAirport(false);
       setOpenAirlinePopoverCode(null);
       return;
     }
@@ -175,6 +178,7 @@ export default function AirportPickerDrawer({
 
   function selectAirport(code: string) {
     setDraftCode(code);
+    setHasPickedAirport(true);
     setOpenAirlinePopoverCode(null);
   }
 
@@ -293,7 +297,16 @@ export default function AirportPickerDrawer({
             <p>{headerSubtitle}</p>
           </div>
           <button type="button" className="airport-drawer-close" onClick={onClose} aria-label="닫기">
-            x
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M9 6l6 6-6 6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </button>
         </header>
 
@@ -412,28 +425,26 @@ export default function AirportPickerDrawer({
           ) : null}
         </div>
 
-        <footer className="airport-drawer-footer">
-          <div className="airport-drawer-selection-card">
-            <img className="airport-drawer-selection-icon" src={airportIcon} alt="" aria-hidden="true" />
-            <div className="airport-drawer-selection-body">
-              <p className="airport-drawer-selection-label">선택한 공항</p>
-              <p className="airport-drawer-selection-value">{selectedAirportDisplay}</p>
+        {selectedAirport && hasPickedAirport ? (
+          <footer className="airport-drawer-footer">
+            <div className="airport-drawer-selection-card">
+              <img className="airport-drawer-selection-icon" src={airportIcon} alt="" aria-hidden="true" />
+              <div className="airport-drawer-selection-body">
+                <p className="airport-drawer-selection-label">선택한 공항</p>
+                <p className="airport-drawer-selection-value">{selectedAirportDisplay}</p>
+              </div>
             </div>
-          </div>
-          <button
-            type="button"
-            className="airport-drawer-confirm"
-            disabled={!selectedAirport}
-            onClick={() => {
-              if (!selectedAirport) {
-                return;
-              }
-              onConfirm(selectedAirport);
-            }}
-          >
-            공항 변경하기
-          </button>
-        </footer>
+            <button
+              type="button"
+              className="airport-drawer-confirm"
+              onClick={() => {
+                onConfirm(selectedAirport);
+              }}
+            >
+              공항 변경하기
+            </button>
+          </footer>
+        ) : null}
       </aside>
     </div>
   );
