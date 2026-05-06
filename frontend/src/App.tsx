@@ -578,6 +578,22 @@ function PlanPage({
     () => editableDays.reduce((max, day) => Math.max(max, day.dayIndex), 0),
     [editableDays]
   );
+  const airportDirectoryPoints = useMemo(() => {
+    const out: Array<{ id: string; code: string; name: string; lat: number; lng: number }> = [];
+    for (const airport of airportOptions) {
+      if (typeof airport.lat !== "number" || typeof airport.lng !== "number") {
+        continue;
+      }
+      out.push({
+        id: airport.code,
+        code: airport.code,
+        name: airport.nameKo,
+        lat: airport.lat,
+        lng: airport.lng
+      });
+    }
+    return out;
+  }, [airportOptions]);
 
   const scheduleInfoRows = [
     {
@@ -1091,6 +1107,8 @@ function PlanPage({
             points={selectedDayPoints}
             fallbackQuery={mapCenterQuery}
             selectedDayIndex={selectedDayNumber}
+            airportDirectoryPoints={airportDirectoryPoints}
+            showAirportDirectory={airportDrawerTarget !== null}
             onAddPlaceFromMap={handleAddPlaceFromMap}
           />
         </section>
