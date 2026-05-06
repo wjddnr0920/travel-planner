@@ -509,7 +509,7 @@ a {
   border-right: 0;
   border-radius: 20px 0 0 20px;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   box-shadow: -14px 0 34px rgba(17, 27, 43, 0.24);
   pointer-events: auto;
   clip-path: inset(0 0 0 100%);
@@ -561,6 +561,39 @@ a {
   padding: 2px 4px;
 }
 
+.airport-drawer-current-airport {
+  margin: 12px 20px 0;
+  border: 1px solid #d8dde6;
+  border-radius: 12px;
+  background: #eceef2;
+  padding: 10px 12px;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.airport-drawer-current-airport-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  opacity: 0.85;
+}
+
+.airport-drawer-current-airport-text {
+  margin: 0;
+  color: #1f2b3f;
+  font-size: clamp(15px, 1.1vw, 17px);
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.airport-drawer-current-airport-text strong {
+  margin-left: 6px;
+  color: #111c2e;
+  font-weight: 800;
+}
+
 .airport-drawer-search-wrap {
   padding: 14px 20px 16px;
   border-bottom: 1px solid #dfe2e7;
@@ -608,7 +641,7 @@ a {
 }
 
 .airport-drawer-content {
-  padding: 0 20px 14px;
+  padding: 8px 20px 14px;
   overflow-y: auto;
   -ms-overflow-style: none;
   scrollbar-width: none;

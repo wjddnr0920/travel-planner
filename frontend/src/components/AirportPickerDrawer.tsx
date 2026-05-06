@@ -10,6 +10,7 @@ import jinAirLogo from "../assets/airlines/jin_air.svg";
 import koreanAirLogo from "../assets/airlines/korean_air.svg";
 import parataAirLogo from "../assets/airlines/parata_air.svg";
 import tWayLogo from "../assets/airlines/t_way.svg";
+import airportIcon from "../assets/airport.svg";
 
 export type AirportSelectionTarget = "arrival" | "departure";
 
@@ -33,6 +34,7 @@ interface AirportPickerDrawerProps {
   loading?: boolean;
   errorMessage?: string | null;
   selectedAirportCode?: string;
+  currentAirportName?: string;
   onClose: () => void;
   onConfirm: (airport: AirportOption) => void;
 }
@@ -81,15 +83,11 @@ const AIRLINE_LOGO_CLASS_BY_SRC = new Map<string, string>([
 ]);
 
 function normalizeAirlineKey(value: string): string {
-  return value.trim().toLowerCase().replace(/[^a-z0-9가-힣]+/g, "");
+  return value.trim().toLowerCase().replace(/[^a-z0-9가-힣]/g, "");
 }
 
-function resolveAirlineLogo(airline: string): string {
-  const logo = AIRLINE_LOGO_BY_KEY.get(normalizeAirlineKey(airline));
-  if (!logo) {
-    throw new Error(`Missing airline logo mapping: ${airline}`);
-  }
-  return logo;
+function resolveAirlineLogo(airline: string): string | null {
+  return AIRLINE_LOGO_BY_KEY.get(normalizeAirlineKey(airline)) ?? null;
 }
 
 function resolveAirlineLogoClassName(logoSrc: string): string {
@@ -101,7 +99,6 @@ function matchesKeyword(airport: AirportOption, keyword: string): boolean {
   if (!value) {
     return true;
   }
-
   return [airport.code, airport.nameKo, airport.nameEn ?? "", airport.locationHint ?? ""].some((field) =>
     field.toLowerCase().includes(value)
   );
@@ -114,6 +111,7 @@ export default function AirportPickerDrawer({
   loading = false,
   errorMessage = null,
   selectedAirportCode,
+  currentAirportName,
   onClose,
   onConfirm
 }: AirportPickerDrawerProps) {
@@ -142,7 +140,6 @@ export default function AirportPickerDrawer({
       setIsMounted(false);
       setIsClosing(false);
     }, CLOSE_ANIMATION_MS);
-
     return () => window.clearTimeout(timer);
   }, [open, selectedAirportCode, isMounted]);
 
@@ -152,11 +149,11 @@ export default function AirportPickerDrawer({
     }
 
     const handleOutsideClick = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (!target) {
+      const eventTarget = event.target as HTMLElement | null;
+      if (!eventTarget) {
         return;
       }
-      if (target.closest(`[data-airline-popover-code="${openAirlinePopoverCode}"]`)) {
+      if (eventTarget.closest(`[data-airline-popover-code="${openAirlinePopoverCode}"]`)) {
         return;
       }
       setOpenAirlinePopoverCode(null);
@@ -188,11 +185,18 @@ export default function AirportPickerDrawer({
 
   function renderAirlineChip(airportCode: string, airline: string, variant: "default" | "popover" = "default") {
     const logoSrc = resolveAirlineLogo(airline);
-    const logoClassName = resolveAirlineLogoClassName(logoSrc);
-    const imageClassName = logoClassName ? `airport-airline-logo ${logoClassName}` : "airport-airline-logo";
     const chipClassName = variant === "popover" ? "airport-airline-chip is-popover" : "airport-airline-chip";
     const key = variant === "popover" ? `${airportCode}-hidden-${airline}` : `${airportCode}-${airline}`;
+    if (!logoSrc) {
+      return (
+        <span className={chipClassName} key={key} title={airline}>
+          {airline}
+        </span>
+      );
+    }
 
+    const logoClassName = resolveAirlineLogoClassName(logoSrc);
+    const imageClassName = logoClassName ? `airport-airline-logo ${logoClassName}` : "airport-airline-logo";
     return (
       <span className={chipClassName} key={key} title={airline}>
         <img className={imageClassName} src={logoSrc} alt={airline} loading="lazy" decoding="async" />
@@ -224,7 +228,7 @@ export default function AirportPickerDrawer({
               onKeyDown={(event) => event.stopPropagation()}
               aria-haspopup="dialog"
               aria-expanded={isPopoverOpen}
-              aria-label={`추가 항공사 ${hiddenAirlines.length}개 보기`}
+              aria-label={`숨은 항공사 ${hiddenAirlines.length}개 보기`}
             >
               +{hiddenAirlines.length}
             </button>
@@ -232,7 +236,7 @@ export default function AirportPickerDrawer({
               <div
                 className="airport-airline-popover"
                 role="dialog"
-                aria-label="생략된 항공사"
+                aria-label="숨은 항공사"
                 onClick={(event) => event.stopPropagation()}
               >
                 <div className="airport-airline-popover-head">
@@ -266,6 +270,7 @@ export default function AirportPickerDrawer({
 
   const headerTitle = target === "departure" ? "출국 공항 선택" : "공항 선택";
   const headerSubtitle = target === "departure" ? "출발 공항을 변경하세요" : "출발/도착 공항을 변경하세요";
+  const currentAirportLabel = (currentAirportName ?? "").trim() || "미선택";
 
   return (
     <div
@@ -286,6 +291,13 @@ export default function AirportPickerDrawer({
           </button>
         </header>
 
+        <div className="airport-drawer-current-airport" aria-live="polite">
+          <img className="airport-drawer-current-airport-icon" src={airportIcon} alt="" aria-hidden="true" />
+          <p className="airport-drawer-current-airport-text">
+            현재 공항 <strong>{currentAirportLabel}</strong>
+          </p>
+        </div>
+
         <div className="airport-drawer-search-wrap">
           <label className="airport-drawer-search-field" aria-label="공항 검색">
             <span className="airport-drawer-search-icon" aria-hidden="true">
@@ -304,7 +316,7 @@ export default function AirportPickerDrawer({
               type="text"
               value={keyword}
               onChange={(event) => setKeyword(event.target.value)}
-              placeholder="공항명, 도시, 코드 검색..."
+              placeholder="공항명, 도시명, 지역명 검색"
             />
           </label>
         </div>

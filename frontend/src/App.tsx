@@ -1087,6 +1087,13 @@ function PlanPage({
             loading={isAirportLoading}
             errorMessage={airportLoadError}
             selectedAirportCode={airportDrawerTarget ? selectedAirports[airportDrawerTarget]?.code : undefined}
+            currentAirportName={
+              airportDrawerTarget === "arrival"
+                ? arrivalAnchorDisplay
+                : airportDrawerTarget === "departure"
+                ? departureAnchorDisplay
+                : ""
+            }
             onClose={() => setAirportDrawerTarget(null)}
             onConfirm={(airport) => {
               if (!airportDrawerTarget) {
