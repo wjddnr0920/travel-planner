@@ -961,6 +961,45 @@ a {
   border-top: 1px solid #dfe2e7;
   background: #f3f4f6;
   padding: 12px 20px 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.airport-drawer-selection-card {
+  border: 1px solid #d8dde6;
+  border-radius: 14px;
+  background: #eceff4;
+  padding: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.airport-drawer-selection-icon {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  opacity: 0.85;
+}
+
+.airport-drawer-selection-body {
+  min-width: 0;
+}
+
+.airport-drawer-selection-label {
+  margin: 0;
+  color: #5f6880;
+  font-size: 15px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+.airport-drawer-selection-value {
+  margin: 6px 0 0;
+  color: #111c2e;
+  font-size: clamp(17px, 1.75vw, 22px);
+  line-height: 1.08;
+  font-weight: 900;
 }
 
 .airport-drawer-confirm {

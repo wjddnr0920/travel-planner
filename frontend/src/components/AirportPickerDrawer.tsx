@@ -1,4 +1,5 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useState } from "react";
+
 import aeroKLogo from "../assets/airlines/aero_k.svg";
 import airBusanLogo from "../assets/airlines/air_busan.svg";
 import airPremiaLogo from "../assets/airlines/air_premia.svg";
@@ -68,6 +69,7 @@ const AIRLINE_LOGO_BY_KEY = new Map<string, string>([
   ["파라타항공", parataAirLogo],
   ["parataair", parataAirLogo]
 ]);
+
 const AIRLINE_LOGO_CLASS_BY_SRC = new Map<string, string>([
   [koreanAirLogo, "airport-airline-logo--korean-air"],
   [asianaAirlineLogo, "airport-airline-logo--asiana-airlines"],
@@ -187,6 +189,7 @@ export default function AirportPickerDrawer({
     const logoSrc = resolveAirlineLogo(airline);
     const chipClassName = variant === "popover" ? "airport-airline-chip is-popover" : "airport-airline-chip";
     const key = variant === "popover" ? `${airportCode}-hidden-${airline}` : `${airportCode}-${airline}`;
+
     if (!logoSrc) {
       return (
         <span className={chipClassName} key={key} title={airline}>
@@ -271,6 +274,9 @@ export default function AirportPickerDrawer({
   const headerTitle = target === "departure" ? "출국 공항 선택" : "공항 선택";
   const headerSubtitle = target === "departure" ? "출발 공항을 변경하세요" : "출발/도착 공항을 변경하세요";
   const currentAirportLabel = (currentAirportName ?? "").trim() || "미선택";
+  const selectedAirportDisplay = selectedAirport
+    ? `${selectedAirport.nameKo}${selectedAirport.code ? ` · ${selectedAirport.code}` : ""}`
+    : currentAirportLabel;
 
   return (
     <div
@@ -407,6 +413,13 @@ export default function AirportPickerDrawer({
         </div>
 
         <footer className="airport-drawer-footer">
+          <div className="airport-drawer-selection-card">
+            <img className="airport-drawer-selection-icon" src={airportIcon} alt="" aria-hidden="true" />
+            <div className="airport-drawer-selection-body">
+              <p className="airport-drawer-selection-label">선택한 공항</p>
+              <p className="airport-drawer-selection-value">{selectedAirportDisplay}</p>
+            </div>
+          </div>
           <button
             type="button"
             className="airport-drawer-confirm"
@@ -418,7 +431,7 @@ export default function AirportPickerDrawer({
               onConfirm(selectedAirport);
             }}
           >
-            {selectedAirport ? `${selectedAirport.nameKo} 선택` : "공항을 선택하세요"}
+            공항 변경하기
           </button>
         </footer>
       </aside>
