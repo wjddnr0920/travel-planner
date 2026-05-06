@@ -1,4 +1,4 @@
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import aeroKLogo from "../assets/airlines/aero_k.svg";
 import airBusanLogo from "../assets/airlines/air_busan.svg";
 import airPremiaLogo from "../assets/airlines/air_premia.svg";
@@ -33,7 +33,6 @@ interface AirportPickerDrawerProps {
   loading?: boolean;
   errorMessage?: string | null;
   selectedAirportCode?: string;
-  scrollOffset?: number;
   onClose: () => void;
   onConfirm: (airport: AirportOption) => void;
 }
@@ -115,7 +114,6 @@ export default function AirportPickerDrawer({
   loading = false,
   errorMessage = null,
   selectedAirportCode,
-  scrollOffset = 0,
   onClose,
   onConfirm
 }: AirportPickerDrawerProps) {
@@ -124,6 +122,7 @@ export default function AirportPickerDrawer({
   const [keyword, setKeyword] = useState("");
   const [draftCode, setDraftCode] = useState<string | null>(selectedAirportCode ?? null);
   const [openAirlinePopoverCode, setOpenAirlinePopoverCode] = useState<string | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -160,6 +159,26 @@ export default function AirportPickerDrawer({
 
     window.addEventListener("keydown", handleEsc);
     return () => window.removeEventListener("keydown", handleEsc);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) {
+        return;
+      }
+      if (panelRef.current?.contains(target)) {
+        return;
+      }
+      onClose();
+    };
+
+    window.addEventListener("pointerdown", handleOutsidePointerDown);
+    return () => window.removeEventListener("pointerdown", handleOutsidePointerDown);
   }, [open, onClose]);
 
   useEffect(() => {
@@ -289,10 +308,9 @@ export default function AirportPickerDrawer({
       role="dialog"
       aria-modal="true"
       aria-label={headerTitle}
-      style={scrollOffset > 0 ? { transform: `translateY(${scrollOffset}px)` } : undefined}
     >
       <button type="button" className="airport-drawer-backdrop" onClick={onClose} aria-label="공항 선택 닫기" />
-      <aside className="airport-drawer-panel">
+      <aside ref={panelRef} className="airport-drawer-panel">
         <header className="airport-drawer-header">
           <div>
             <h3>{headerTitle}</h3>
