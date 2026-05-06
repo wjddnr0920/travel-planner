@@ -2674,6 +2674,18 @@ a {
   font-weight: 600;
 }
 
+.plan-day-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.plan-day-controls .secondary-button {
+  padding: 10px 12px;
+  font-size: 14px;
+}
+
 .status-message {
   margin: 10px 0 16px;
   padding: 12px 14px;

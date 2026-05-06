@@ -65,6 +65,53 @@ function parsePlaces(rawText: string): string[] {
   return dedupe(rawText.split(/[\n,]/g));
 }
 
+function parseDurationDays(durationText: string): number | null {
+  const match = durationText.match(/^\s*(\d+)\s*박\s*(\d+)\s*일\s*$/);
+  if (!match) {
+    return null;
+  }
+
+  const nights = Number(match[1]);
+  const days = Number(match[2]);
+  if (!Number.isInteger(nights) || !Number.isInteger(days) || nights < 0 || days <= 0) {
+    return null;
+  }
+  if (days !== nights + 1) {
+    return null;
+  }
+  return days;
+}
+
+function toDurationFromDayCount(dayCount: number): string {
+  const safeDays = Math.max(1, Math.floor(dayCount));
+  const nights = Math.max(0, safeDays - 1);
+  return `${nights}박${safeDays}일`;
+}
+
+function createEmptyEditableDay(dayIndex: number): EditableDay {
+  return {
+    dayIndex,
+    reason: "",
+    places: [],
+    placeIds: [],
+    startPlaceId: "",
+    endPlaceId: "",
+    routePreview: []
+  };
+}
+
+function createEditableDays(dayCount: number): EditableDay[] {
+  const safeDayCount = Math.max(1, Math.floor(dayCount));
+  return Array.from({ length: safeDayCount }, (_, index) => createEmptyEditableDay(index + 1));
+}
+
+function reindexEditableDays(days: EditableDay[]): EditableDay[] {
+  return days.map((day, index) => ({
+    ...day,
+    dayIndex: index + 1
+  }));
+}
+
 function normalizeKeyword(value: string): string {
   return value.trim().toLowerCase();
 }
@@ -241,10 +288,17 @@ interface TripInfoPageProps {
   onChangeForm: (next: TripFormRequest) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   statusMessage: string | null;
-  onMoveToPlan: () => void;
+  onStartManualPlan: () => void;
 }
 
-function TripInfoPage({ form, isLoading, onChangeForm, onSubmit, statusMessage, onMoveToPlan }: TripInfoPageProps) {
+function TripInfoPage({
+  form,
+  isLoading,
+  onChangeForm,
+  onSubmit,
+  statusMessage,
+  onStartManualPlan
+}: TripInfoPageProps) {
   const desiredPlacesInput = form.desired_places.join(", ");
   const [stage, setStage] = useState<"destination" | "details">(form.destination.trim() ? "details" : "destination");
 
@@ -289,7 +343,7 @@ function TripInfoPage({ form, isLoading, onChangeForm, onSubmit, statusMessage, 
                     type="button"
                     className="trip-next-button secondary-button"
                     disabled={!form.destination.trim()}
-                    onClick={onMoveToPlan}
+                    onClick={onStartManualPlan}
                   >
                     <img className="trip-next-button-icon" src={mapIcon} alt="" aria-hidden="true" />
                     <span>직접 일정 만들기</span>
@@ -403,6 +457,8 @@ interface PlanPageProps {
   mapCenterQuery: string;
   onMoveToInfo: () => void;
   onRerunFromEdits: () => Promise<void>;
+  onAddDay: () => void;
+  onRemoveDay: (dayIndex: number) => void;
   onRemoveDayPlace: (dayIndex: number, placeIndex: number) => void;
   onReorderDayPlace: (dayIndex: number, fromIndex: number, toIndex: number) => void;
   onAddPlaceToDay: (dayIndex: number, placeName: string, placeId: string, lat?: number, lng?: number) => void;
@@ -417,6 +473,8 @@ function PlanPage({
   mapCenterQuery,
   onMoveToInfo,
   onRerunFromEdits,
+  onAddDay,
+  onRemoveDay,
   onRemoveDayPlace,
   onReorderDayPlace,
   onAddPlaceToDay
@@ -633,7 +691,7 @@ function PlanPage({
     const totalPlaces = editableDays.reduce((acc, day) => acc + day.places.length, 0);
     return { dayCount, totalPlaces };
   }, [editableDays]);
-  const showGeneratedPlan = result?.status !== "failed" && editableDays.length > 0;
+  const hasEditablePlan = editableDays.length > 0;
 
   const selectedDayNumber = selectedDay?.dayIndex ?? null;
   const handleAddPlaceFromMap = useCallback(
@@ -722,7 +780,12 @@ function PlanPage({
               <p className="plan-sidebar-brand">JOURNEY</p>
               <h2>일정 계획 및 수정</h2>
             </div>
-            <button type="button" className="secondary-button" onClick={onRerunFromEdits} disabled={isLoading}>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={onRerunFromEdits}
+              disabled={isLoading || editableDays.length === 0}
+            >
               재최적화
             </button>
           </div>
@@ -732,9 +795,28 @@ function PlanPage({
             <p>총 장소 수: {summary.totalPlaces}개</p>
           </div>
 
+          <div className="plan-day-controls">
+            <button type="button" className="secondary-button" onClick={onAddDay}>
+              일차 추가
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={selectedDayIndex === null || editableDays.length <= 1}
+              onClick={() => {
+                if (selectedDayIndex === null) {
+                  return;
+                }
+                onRemoveDay(selectedDayIndex);
+              }}
+            >
+              선택 일차 삭제
+            </button>
+          </div>
+
           {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
 
-          {showGeneratedPlan ? (
+          {hasEditablePlan ? (
             <section className="schedule-info-card" aria-label="일정 정보">
               <div className="schedule-info-head">
                 <h3>일정 정보</h3>
@@ -769,7 +851,7 @@ function PlanPage({
             </section>
           ) : null}
 
-          {showGeneratedPlan ? (
+          {hasEditablePlan ? (
             <div className="itinerary-stack">
               {editableDays.map((day) => {
                 const isSelected = selectedDayIndex === day.dayIndex;
@@ -858,7 +940,7 @@ function PlanPage({
                           </div>
                           <div className="anchor-card-content">
                             <p className="anchor-card-label">{startAnchorMeta.label}</p>
-                            <h4 className="anchor-card-title">{anchors.start}</h4>
+                            <h4 className="anchor-card-title">{anchors.start || emptyScheduleText}</h4>
                           </div>
                           <div className="anchor-card-actions">
                             <button
@@ -948,7 +1030,7 @@ function PlanPage({
                           </div>
                           <div className="anchor-card-content">
                             <p className="anchor-card-label">{endAnchorMeta.label}</p>
-                            <h4 className="anchor-card-title">{anchors.end}</h4>
+                            <h4 className="anchor-card-title">{anchors.end || emptyScheduleText}</h4>
                           </div>
                           <div className="anchor-card-actions">
                             <button
@@ -982,7 +1064,7 @@ function PlanPage({
             </div>
           ) : (
             <div className="empty-sidebar">
-              <p>아직 생성된 일정이 없습니다. 먼저 여행 기본 정보를 입력해 주세요.</p>
+              <p>아직 일정이 없습니다. 일차를 추가하거나 여행 기본 정보를 먼저 입력해 주세요.</p>
               <button type="button" className="secondary-button" onClick={onMoveToInfo}>
                 여행 기본 정보로 이동
               </button>
@@ -1037,6 +1119,14 @@ function AppShell() {
     [result?.place_registry, manualPlaceRegistry]
   );
 
+  useEffect(() => {
+    if (editableDays.length === 0) {
+      return;
+    }
+    const nextDuration = toDurationFromDayCount(editableDays.length);
+    setForm((prev) => (prev.duration === nextDuration ? prev : { ...prev, duration: nextDuration }));
+  }, [editableDays.length]);
+
   async function runPlanner(payload: TripFormRequest) {
     setIsLoading(true);
     setStatusMessage("일정 초안을 생성하고 있습니다...");
@@ -1077,6 +1167,37 @@ function AppShell() {
 
     navigate("/plan");
     await runPlanner(form);
+  }
+
+  function startManualPlanning() {
+    if (!form.destination.trim()) {
+      setStatusMessage("여행지를 선택해 주세요.");
+      return;
+    }
+
+    const dayCount = parseDurationDays(form.duration) ?? 4;
+    setResult(null);
+    setManualPlaceRegistry({});
+    setEditableDays(createEditableDays(dayCount));
+    setStatusMessage("직접 일정을 만들 수 있어요. 일차를 추가/삭제하고 장소를 배치해 보세요.");
+    navigate("/plan");
+  }
+
+  function addDay() {
+    setEditableDays((prev) => [...prev, createEmptyEditableDay(prev.length + 1)]);
+  }
+
+  function removeDay(dayIndex: number) {
+    setEditableDays((prev) => {
+      if (prev.length <= 1) {
+        return prev;
+      }
+      const filtered = prev.filter((day) => day.dayIndex !== dayIndex);
+      if (filtered.length === prev.length) {
+        return prev;
+      }
+      return reindexEditableDays(filtered);
+    });
   }
 
   function removeDayPlace(dayIndex: number, placeIndex: number) {
@@ -1200,7 +1321,7 @@ function AppShell() {
               onChangeForm={setForm}
               onSubmit={handleGenerate}
               statusMessage={statusMessage}
-              onMoveToPlan={() => navigate("/plan")}
+              onStartManualPlan={startManualPlanning}
             />
           }
         />
@@ -1216,6 +1337,8 @@ function AppShell() {
               mapCenterQuery={form.destination}
               onMoveToInfo={() => navigate("/trip-info")}
               onRerunFromEdits={rerunFromEdits}
+              onAddDay={addDay}
+              onRemoveDay={removeDay}
               onRemoveDayPlace={removeDayPlace}
               onReorderDayPlace={reorderDayPlace}
               onAddPlaceToDay={addPlaceToDay}
