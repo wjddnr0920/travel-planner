@@ -1,4 +1,4 @@
-import { DragEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { DragEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { createDraftPlan, listAirports } from "./api";
@@ -45,6 +45,7 @@ const DEFAULT_FORM: TripFormRequest = {
 };
 
 type AddedPlaceInput = { placeName: string; placeId: string; lat?: number; lng?: number };
+type FocusedAirportRequest = { requestId: number; id: string; code: string; name: string; lat: number; lng: number };
 
 function dedupe(values: string[]): string[] {
   const seen = new Set<string>();
@@ -493,6 +494,8 @@ function PlanPage({
   const [airportOptions, setAirportOptions] = useState<AirportOption[]>([]);
   const [isAirportLoading, setIsAirportLoading] = useState(false);
   const [airportLoadError, setAirportLoadError] = useState<string | null>(null);
+  const [focusedAirport, setFocusedAirport] = useState<FocusedAirportRequest | null>(null);
+  const focusedAirportRequestIdRef = useRef(0);
 
   useEffect(() => {
     if (editableDays.length === 0) {
@@ -594,6 +597,20 @@ function PlanPage({
     }
     return out;
   }, [airportOptions]);
+  const handleFocusAirportOnMap = useCallback((airport: AirportOption) => {
+    if (typeof airport.lat !== "number" || typeof airport.lng !== "number") {
+      return;
+    }
+    focusedAirportRequestIdRef.current += 1;
+    setFocusedAirport({
+      requestId: focusedAirportRequestIdRef.current,
+      id: airport.code,
+      code: airport.code,
+      name: airport.nameKo,
+      lat: airport.lat,
+      lng: airport.lng
+    });
+  }, []);
 
   const scheduleInfoRows = [
     {
@@ -1095,6 +1112,7 @@ function PlanPage({
                 : ""
             }
             onClose={() => setAirportDrawerTarget(null)}
+            onFocusAirportOnMap={handleFocusAirportOnMap}
             onConfirm={(airport) => {
               if (!airportDrawerTarget) {
                 return;
@@ -1116,6 +1134,7 @@ function PlanPage({
             selectedDayIndex={selectedDayNumber}
             airportDirectoryPoints={airportDirectoryPoints}
             showAirportDirectory={airportDrawerTarget !== null}
+            focusedAirport={focusedAirport}
             onAddPlaceFromMap={handleAddPlaceFromMap}
           />
         </section>

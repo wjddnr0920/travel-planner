@@ -12,6 +12,7 @@ import koreanAirLogo from "../assets/airlines/korean_air.svg";
 import parataAirLogo from "../assets/airlines/parata_air.svg";
 import tWayLogo from "../assets/airlines/t_way.svg";
 import airportIcon from "../assets/airport_panel.svg";
+import markerMapIcon from "../assets/marker-map.svg";
 
 export type AirportSelectionTarget = "arrival" | "departure";
 
@@ -38,6 +39,7 @@ interface AirportPickerDrawerProps {
   currentAirportName?: string;
   onClose: () => void;
   onConfirm: (airport: AirportOption) => void;
+  onFocusAirportOnMap?: (airport: AirportOption) => void;
 }
 
 const CLOSE_ANIMATION_MS = 220;
@@ -116,7 +118,8 @@ export default function AirportPickerDrawer({
   selectedAirportCode,
   currentAirportName,
   onClose,
-  onConfirm
+  onConfirm,
+  onFocusAirportOnMap
 }: AirportPickerDrawerProps) {
   const [isMounted, setIsMounted] = useState(open);
   const [isClosing, setIsClosing] = useState(false);
@@ -271,6 +274,38 @@ export default function AirportPickerDrawer({
     );
   }
 
+  function renderLocationHint(airport: AirportOption) {
+    const hasLocationHint = Boolean(airport.locationHint);
+    const canFocusOnMap =
+      typeof airport.lat === "number" && typeof airport.lng === "number" && Boolean(onFocusAirportOnMap);
+
+    if (!hasLocationHint && !canFocusOnMap) {
+      return null;
+    }
+
+    return (
+      <div className="airport-location-row">
+        {hasLocationHint ? <p className="airport-distance">{airport.locationHint}</p> : <span className="airport-distance" />}
+        {canFocusOnMap ? (
+          <button
+            type="button"
+            className="airport-map-focus-button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onFocusAirportOnMap?.(airport);
+            }}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+            }}
+            aria-label={`${airport.code} view on map`}
+          >
+            <img src={markerMapIcon} alt="" aria-hidden="true" loading="lazy" decoding="async" />
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
   if (!isMounted) {
     return null;
   }
@@ -376,7 +411,7 @@ export default function AirportPickerDrawer({
                         </div>
                         <h5>{airport.nameKo}</h5>
                         {airport.nameEn ? <p className="airport-name-en">{airport.nameEn}</p> : null}
-                        {airport.locationHint ? <p className="airport-distance">{airport.locationHint}</p> : null}
+                        {renderLocationHint(airport)}
                         {renderAirlines(airport)}
                       </div>
                     </li>
@@ -408,7 +443,7 @@ export default function AirportPickerDrawer({
                         </div>
                         <h5>{airport.nameKo}</h5>
                         {airport.nameEn ? <p className="airport-name-en">{airport.nameEn}</p> : null}
-                        {airport.locationHint ? <p className="airport-distance">{airport.locationHint}</p> : null}
+                        {renderLocationHint(airport)}
                         {renderAirlines(airport)}
                       </div>
                     </li>

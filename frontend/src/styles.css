@@ -772,11 +772,50 @@ a {
   line-height: 1.24;
 }
 
+.airport-location-row {
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .airport-distance {
-  margin: 7px 0 0;
+  margin: 0;
   color: #616c7e;
   font-size: clamp(14px, 1vw, 17px);
   line-height: 1.28;
+}
+
+.airport-map-focus-button {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #cfd7e5;
+  border-radius: 8px;
+  background: #eff3fa;
+  color: #2d4066;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.airport-map-focus-button img {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.airport-map-focus-button:hover {
+  background: #e6edf8;
+  border-color: #bcc8dc;
+}
+
+.airport-map-focus-button:focus-visible {
+  outline: 2px solid #4a74d8;
+  outline-offset: 2px;
 }
 
 .airport-airline-chips {

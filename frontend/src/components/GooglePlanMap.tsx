@@ -24,12 +24,17 @@ interface AirportDirectoryMapPoint {
   lng: number;
 }
 
+interface AirportDirectoryFocusRequest extends AirportDirectoryMapPoint {
+  requestId: number;
+}
+
 interface GooglePlanMapProps {
   points: PlanRoutePoint[];
   fallbackQuery: string;
   selectedDayIndex: number | null;
   airportDirectoryPoints?: AirportDirectoryMapPoint[];
   showAirportDirectory?: boolean;
+  focusedAirport?: AirportDirectoryFocusRequest | null;
   onAddPlaceFromMap?: (place: { placeName: string; placeId: string; lat?: number; lng?: number }) => void;
 }
 
@@ -510,14 +515,17 @@ export default function GooglePlanMap({
   selectedDayIndex,
   airportDirectoryPoints = [],
   showAirportDirectory = false,
+  focusedAirport = null,
   onAddPlaceFromMap
 }: GooglePlanMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const selectedDayIndexRef = useRef<number | null>(selectedDayIndex);
   const normalizedPointsRef = useRef<PlanRoutePoint[]>([]);
   const fallbackQueryRef = useRef<string>(fallbackQuery);
+  const focusedAirportRef = useRef<AirportDirectoryFocusRequest | null>(focusedAirport);
   const searchCommunityPlacesRef = useRef<(() => void) | null>(null);
   const focusCommunityPlaceRef = useRef<((googlePlaceId: string) => void) | null>(null);
+  const focusAirportDirectoryRef = useRef<((airport: AirportDirectoryFocusRequest) => void) | null>(null);
   const syncRouteMarkersRef = useRef<((points: PlanRoutePoint[], fallback: string) => void) | null>(null);
   const syncAirportDirectoryMarkersRef = useRef<((airports: AirportDirectoryMapPoint[], visible: boolean) => void) | null>(
     null
@@ -550,6 +558,14 @@ export default function GooglePlanMap({
   }, [fallbackQuery]);
 
   useEffect(() => {
+    focusedAirportRef.current = focusedAirport;
+    if (!focusedAirport) {
+      return;
+    }
+    focusAirportDirectoryRef.current?.(focusedAirport);
+  }, [focusedAirport]);
+
+  useEffect(() => {
     onAddPlaceFromMapRef.current = onAddPlaceFromMap;
   }, [onAddPlaceFromMap]);
 
@@ -573,6 +589,7 @@ export default function GooglePlanMap({
     let disposed = false;
     searchCommunityPlacesRef.current = null;
     focusCommunityPlaceRef.current = null;
+    focusAirportDirectoryRef.current = null;
     syncRouteMarkersRef.current = null;
     syncAirportDirectoryMarkersRef.current = null;
 
@@ -606,6 +623,7 @@ export default function GooglePlanMap({
 
       const routeMarkers: google.maps.Marker[] = [];
       const airportDirectoryMarkers: google.maps.Marker[] = [];
+      const airportDirectoryMarkerById = new Map<string, google.maps.Marker>();
       const communityMarkers: google.maps.Marker[] = [];
       const communityMarkerByPlaceId = new Map<string, google.maps.Marker>();
       const searchedPlaceById = new Map<string, CommunityPlaceMarker>();
@@ -692,6 +710,7 @@ export default function GooglePlanMap({
           marker.setMap(null);
         }
         airportDirectoryMarkers.length = 0;
+        airportDirectoryMarkerById.clear();
       };
 
       const clearCommunityMarkers = () => {
@@ -812,6 +831,36 @@ export default function GooglePlanMap({
         communityClusterer.addMarkers(communityMarkers);
       };
 
+      const buildAirportInfoContent = (airport: AirportDirectoryMapPoint): HTMLDivElement => {
+        const content = document.createElement("div");
+        content.className = "map-airport-info";
+        const title = document.createElement("strong");
+        title.textContent = airport.name;
+        const code = document.createElement("p");
+        code.textContent = airport.code;
+        content.appendChild(title);
+        content.appendChild(code);
+        return content;
+      };
+
+      const focusAirportDirectoryMarker = (airport: AirportDirectoryFocusRequest) => {
+        const marker = airportDirectoryMarkerById.get(airport.id);
+        const markerPosition = marker?.getPosition() ?? new google.maps.LatLng(airport.lat, airport.lng);
+        const currentZoom = map.getZoom() ?? 0;
+        const viewportPadding = getOverlayAwareViewportPadding(map);
+        const targetZoom =
+          currentZoom <= CLUSTER_ONLY_ZOOM_THRESHOLD ? CLUSTER_ONLY_ZOOM_THRESHOLD + 2 : Math.max(currentZoom, 12);
+        fitSinglePointWithPadding(map, markerPosition, viewportPadding, targetZoom);
+
+        infoWindow.setContent(buildAirportInfoContent(airport));
+        infoWindow.setPosition(markerPosition);
+        if (marker) {
+          infoWindow.open({ map, anchor: marker });
+          return;
+        }
+        infoWindow.open({ map });
+      };
+
       const renderAirportDirectoryMarkers = (airports: AirportDirectoryMapPoint[], visible: boolean) => {
         clearAirportDirectoryMarkers();
         if (!visible || airports.length === 0) {
@@ -826,27 +875,21 @@ export default function GooglePlanMap({
             icon: createAirportDirectoryMarkerIcon(),
             zIndex: 8
           });
+          airportDirectoryMarkerById.set(airport.id, marker);
           marker.addListener("click", () => {
-            const content = document.createElement("div");
-            content.className = "map-airport-info";
-            const title = document.createElement("strong");
-            title.textContent = airport.name;
-            const code = document.createElement("p");
-            code.textContent = airport.code;
-            content.appendChild(title);
-            content.appendChild(code);
-            infoWindow.setContent(content);
-            const markerPosition = marker.getPosition();
-            if (markerPosition) {
-              infoWindow.setPosition(markerPosition);
-            }
-            infoWindow.open({ map, anchor: marker });
+            focusAirportDirectoryMarker({
+              requestId: 0,
+              ...airport
+            });
           });
           airportDirectoryMarkers.push(marker);
         }
       };
       syncAirportDirectoryMarkersRef.current = (airports, visible) => {
         renderAirportDirectoryMarkers(airports, visible);
+      };
+      focusAirportDirectoryRef.current = (airport) => {
+        focusAirportDirectoryMarker(airport);
       };
       focusCommunityPlaceRef.current = (googlePlaceId: string) => {
         const marker = communityMarkerByPlaceId.get(googlePlaceId);
@@ -1036,12 +1079,16 @@ export default function GooglePlanMap({
       void renderRouteMarkers(normalizedPointsRef.current, fallbackQueryRef.current);
 
       renderAirportDirectoryMarkers(normalizedAirportDirectoryPoints, showAirportDirectory);
+      if (focusedAirportRef.current) {
+        focusAirportDirectoryMarker(focusedAirportRef.current);
+      }
 
       return () => {
         communityAbortController?.abort();
         clearClusterZoomTimers();
         searchCommunityPlacesRef.current = null;
         focusCommunityPlaceRef.current = null;
+        focusAirportDirectoryRef.current = null;
         syncRouteMarkersRef.current = null;
         syncAirportDirectoryMarkersRef.current = null;
         clearRouteMarkers();
@@ -1075,6 +1122,7 @@ export default function GooglePlanMap({
       disposed = true;
       searchCommunityPlacesRef.current = null;
       focusCommunityPlaceRef.current = null;
+      focusAirportDirectoryRef.current = null;
       syncRouteMarkersRef.current = null;
       syncAirportDirectoryMarkersRef.current = null;
       if (detachMapListeners) {
