@@ -13,7 +13,7 @@ import { getGoogleMapsLoader } from "../lib/googleMapsLoader";
 import markerAIcon from "../assets/marker-A.svg";
 import markerBaseIcon from "../assets/marker-base.svg";
 import markerHIcon from "../assets/marker-H.svg";
-import airportIcon from "../assets/airport.svg";
+import markerAirportIcon from "../assets/marker-airport.svg";
 import restaurantMarkerIcon from "../assets/restaurant.svg";
 
 interface AirportDirectoryMapPoint {
@@ -360,11 +360,12 @@ function createRouteMarkerIcon(type: PlanRoutePoint["pointType"]): google.maps.I
 }
 
 function createAirportDirectoryMarkerIcon(): google.maps.Icon {
-  const size = 26;
+  const width = 34;
+  const height = 46;
   return {
-    url: airportIcon,
-    scaledSize: new google.maps.Size(size, size),
-    anchor: new google.maps.Point(size / 2, size / 2)
+    url: markerAirportIcon,
+    scaledSize: new google.maps.Size(width, height),
+    anchor: new google.maps.Point(width / 2, height - 1)
   };
 }
 

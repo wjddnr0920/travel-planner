@@ -574,6 +574,16 @@ function PlanPage({
   const hotelAnchorDisplay = displayNameByQuery.get(hotelAnchor) || "";
   const arrivalAnchorDisplay = selectedArrivalAirport?.nameKo || displayNameByQuery.get(arrivalAnchor) || "";
   const departureAnchorDisplay = selectedDepartureAirport?.nameKo || displayNameByQuery.get(departureAnchor) || "";
+  const currentDrawerAirportCode = airportDrawerTarget ? (selectedAirports[airportDrawerTarget]?.code ?? "").trim() : "";
+  const currentDrawerAirportName = (
+    airportDrawerTarget === "arrival"
+      ? arrivalAnchorDisplay
+      : airportDrawerTarget === "departure"
+      ? departureAnchorDisplay
+      : ""
+  ).trim();
+  const normalizedCurrentDrawerAirportCode = normalizeKeyword(currentDrawerAirportCode);
+  const normalizedCurrentDrawerAirportName = normalizeKeyword(currentDrawerAirportName);
   const linkedHotelAnchor = hotelAnchorDisplay;
   const linkedArrivalAnchor = arrivalAnchorDisplay;
   const linkedDepartureAnchor = departureAnchorDisplay;
@@ -587,6 +597,19 @@ function PlanPage({
       if (typeof airport.lat !== "number" || typeof airport.lng !== "number") {
         continue;
       }
+      if (airportDrawerTarget !== null) {
+        const normalizedAirportCode = normalizeKeyword(airport.code);
+        const normalizedAirportName = normalizeKeyword(airport.nameKo);
+        const matchesCurrentByCode =
+          normalizedCurrentDrawerAirportCode.length > 0 && normalizedAirportCode === normalizedCurrentDrawerAirportCode;
+        const matchesCurrentByName =
+          normalizedCurrentDrawerAirportCode.length === 0 &&
+          normalizedCurrentDrawerAirportName.length > 0 &&
+          normalizedAirportName === normalizedCurrentDrawerAirportName;
+        if (matchesCurrentByCode || matchesCurrentByName) {
+          continue;
+        }
+      }
       out.push({
         id: airport.code,
         code: airport.code,
@@ -596,7 +619,12 @@ function PlanPage({
       });
     }
     return out;
-  }, [airportOptions]);
+  }, [
+    airportOptions,
+    airportDrawerTarget,
+    normalizedCurrentDrawerAirportCode,
+    normalizedCurrentDrawerAirportName
+  ]);
   const handleFocusAirportOnMap = useCallback((airport: AirportOption) => {
     if (typeof airport.lat !== "number" || typeof airport.lng !== "number") {
       return;
