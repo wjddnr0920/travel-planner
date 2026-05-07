@@ -117,39 +117,127 @@ function normalizeKeyword(value: string): string {
   return value.trim().toLowerCase();
 }
 
-function toAirportOptions(rows: AirportDirectoryItem[], destination: string): AirportOption[] {
-  const keyword = normalizeKeyword(destination);
+function normalizeLocationName(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, "");
+}
+
+function haversineDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRadians = (value: number) => (value * Math.PI) / 180;
+  const earthRadiusMeters = 6371000;
+  const dLat = toRadians(lat2 - lat1);
+  const dLng = toRadians(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return earthRadiusMeters * c;
+}
+
+async function geocodeDestinationCenter(
+  destination: string,
+  signal?: AbortSignal
+): Promise<{ lat: number; lng: number } | null> {
+  const query = destination.trim();
+  if (!query) {
+    return null;
+  }
+  if (typeof window === "undefined") {
+    return null;
+  }
+  const maps = window.google?.maps;
+  if (!maps?.Geocoder) {
+    return null;
+  }
+
+  return await new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve(null);
+      return;
+    }
+    const geocoder = new maps.Geocoder();
+    geocoder.geocode({ address: `${query} 일본` }, (results, status) => {
+      if (signal?.aborted) {
+        resolve(null);
+        return;
+      }
+      if (status !== "OK" || !results || results.length === 0) {
+        resolve(null);
+        return;
+      }
+      const location = results[0].geometry?.location;
+      if (!location) {
+        resolve(null);
+        return;
+      }
+      resolve({
+        lat: location.lat(),
+        lng: location.lng()
+      });
+    });
+  });
+}
+
+async function toAirportOptions(
+  rows: AirportDirectoryItem[],
+  destination: string,
+  signal?: AbortSignal
+): Promise<AirportOption[]> {
+  const destinationKey = normalizeLocationName(destination);
   const mapped = rows.map((row) => {
     const airlines = dedupe((row.airlines || []).map((value) => value.trim()).filter((value) => value.length > 0));
     const locationParts = [row.service_area, row.prefecture]
       .map((value) => (value ?? "").trim())
       .filter((value) => value.length > 0);
-    const haystack = [row.airport_code, row.airport_name, row.service_area ?? "", row.prefecture ?? ""].map((value) =>
-      value.toLowerCase()
-    );
-    const recommended = keyword ? haystack.some((value) => value.includes(keyword)) : false;
 
     return {
-      code: row.airport_code,
-      nameKo: row.airport_name,
-      nameEn: "",
-      locationHint: locationParts.length > 0 ? locationParts.join(" · ") : undefined,
-      googlePlaceId: (row.google_place_id ?? "").trim() || undefined,
-      lat: typeof row.lat === "number" ? row.lat : undefined,
-      lng: typeof row.lng === "number" ? row.lng : undefined,
-      address: (row.address ?? "").trim() || undefined,
-      airlines,
-      recommended
+      option: {
+        code: row.airport_code,
+        nameKo: row.airport_name,
+        nameEn: "",
+        locationHint: locationParts.length > 0 ? locationParts.join(" · ") : undefined,
+        googlePlaceId: (row.google_place_id ?? "").trim() || undefined,
+        lat: typeof row.lat === "number" ? row.lat : undefined,
+        lng: typeof row.lng === "number" ? row.lng : undefined,
+        address: (row.address ?? "").trim() || undefined,
+        airlines,
+        recommended: false
+      },
+      prefectureKey: normalizeLocationName(row.prefecture ?? ""),
+      serviceAreaKey: normalizeLocationName(row.service_area ?? "")
     };
   });
 
-  if (mapped.some((airport) => airport.recommended)) {
-    return mapped;
+  const recommendedCodes = new Set<string>();
+
+  if (destinationKey) {
+    const locationMatches = mapped.filter(
+      (airport) => airport.prefectureKey === destinationKey || airport.serviceAreaKey === destinationKey
+    );
+    if (locationMatches.length > 0) {
+      for (const airport of locationMatches) {
+        recommendedCodes.add(airport.option.code);
+      }
+    } else {
+      const center = await geocodeDestinationCenter(destination, signal);
+      if (center) {
+        const closestTwo = mapped
+          .filter((airport) => typeof airport.option.lat === "number" && typeof airport.option.lng === "number")
+          .map((airport) => ({
+            code: airport.option.code,
+            distanceMeters: haversineDistanceMeters(center.lat, center.lng, airport.option.lat!, airport.option.lng!)
+          }))
+          .sort((a, b) => a.distanceMeters - b.distanceMeters)
+          .slice(0, 2);
+        for (const airport of closestTwo) {
+          recommendedCodes.add(airport.code);
+        }
+      }
+    }
   }
 
-  return mapped.map((airport, index) => ({
-    ...airport,
-    recommended: index < 2
+  return mapped.map(({ option }) => ({
+    ...option,
+    recommended: recommendedCodes.has(option.code)
   }));
 }
 
@@ -519,11 +607,15 @@ function PlanPage({
     setAirportLoadError(null);
 
     listAirports({ limit: 500, signal: controller.signal })
-      .then((rows) => {
-        if (!active) {
+      .then(async (rows) => {
+        if (!active || controller.signal.aborted) {
           return;
         }
-        setAirportOptions(toAirportOptions(rows, mapCenterQuery));
+        const options = await toAirportOptions(rows, mapCenterQuery, controller.signal);
+        if (!active || controller.signal.aborted) {
+          return;
+        }
+        setAirportOptions(options);
       })
       .catch((error) => {
         if (!active || controller.signal.aborted) {
