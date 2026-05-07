@@ -121,6 +121,15 @@ function normalizeLocationName(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, "");
 }
 
+function toJapanDestinationQuery(destination: string): string {
+  const normalized = destination.trim();
+  if (!normalized) {
+    return "";
+  }
+  const scopedDestination = normalized === "시가" ? "시가현" : normalized;
+  return `일본 ${scopedDestination}`;
+}
+
 function haversineDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const toRadians = (value: number) => (value * Math.PI) / 180;
   const earthRadiusMeters = 6371000;
@@ -155,7 +164,7 @@ async function geocodeDestinationCenter(
       return;
     }
     const geocoder = new maps.Geocoder();
-    geocoder.geocode({ address: `${query} 일본` }, (results, status) => {
+    geocoder.geocode({ address: toJapanDestinationQuery(query) }, (results, status) => {
       if (signal?.aborted) {
         resolve(null);
         return;
@@ -1316,7 +1325,7 @@ function PlanPage({
         <section className="map-stage map-stage-full">
           <GooglePlanMap
             points={mapDayPoints}
-            fallbackQuery={mapCenterQuery}
+            fallbackQuery={toJapanDestinationQuery(mapCenterQuery)}
             selectedDayIndex={selectedDayNumber}
             routeFitRequestId={routeFitRequestId}
             airportDirectoryPoints={airportDirectoryPoints}
