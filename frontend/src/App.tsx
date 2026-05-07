@@ -1005,7 +1005,7 @@ function PlanPage({
                         onClick={() => handleRemoveDayWithAirportAnchors(day.dayIndex)}
                         disabled={editableDays.length <= 1}
                       >
-                        일차 삭제
+                        일정 삭제
                       </button>
                       </div>
                     </div>
@@ -1149,7 +1149,12 @@ function PlanPage({
               })}
               <div className="plan-add-schedule-row">
                 <button type="button" className="plan-add-schedule-button" onClick={onAddDay}>
-                  일정 추가
+                  <span className="plan-add-schedule-button-content">
+                    <span className="plan-add-schedule-icon" aria-hidden="true">
+                      +
+                    </span>
+                    <span className="plan-add-schedule-label">일정 추가</span>
+                  </span>
                 </button>
               </div>
             </div>

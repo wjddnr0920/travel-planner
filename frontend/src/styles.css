@@ -2848,27 +2848,52 @@ a {
 
 .plan-add-schedule-button {
   width: 100%;
-  border: 1px dashed #b7c9ec;
-  border-radius: 16px;
-  background: #f4f8ff;
+  border: 1.5px dashed #b8caf1;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #f8faff 0%, #f2f6fe 100%);
   color: #2f4f90;
-  padding: 18px 14px;
-  font-size: clamp(22px, 2.6vw, 34px);
+  padding: 20px 14px;
+  font-size: 22px;
   font-weight: 800;
   line-height: 1.1;
   cursor: pointer;
-  transition: transform 140ms ease, filter 140ms ease;
+  display: flex;
+  justify-content: center;
+  transition: border-color 140ms ease, background-color 140ms ease, filter 140ms ease;
+}
+
+.plan-add-schedule-button-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.plan-add-schedule-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: #4b6fd3;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1;
+  transform: translateY(-1px);
+}
+
+.plan-add-schedule-label {
+  line-height: 1.1;
 }
 
 .plan-add-schedule-button:hover {
-  transform: translateY(-1px);
-  filter: brightness(1.03);
+  border-color: #a8bfe9;
+  filter: brightness(1.01);
 }
 
 .plan-add-schedule-button:disabled {
   opacity: 0.7;
   cursor: not-allowed;
-  transform: none;
 }
 
 .status-message {
@@ -3079,6 +3104,16 @@ a {
 
   .stop-title {
     font-size: 18px;
+  }
+
+  .plan-add-schedule-button {
+    font-size: 18px;
+  }
+
+  .plan-add-schedule-icon {
+    width: 28px;
+    height: 28px;
+    font-size: 20px;
   }
 
   .anchor-card-title {
