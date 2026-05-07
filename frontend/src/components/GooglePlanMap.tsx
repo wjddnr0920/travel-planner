@@ -386,7 +386,7 @@ async function centerByAddress(
     return null;
   }
 
-  fitSinglePointWithPadding(map, location, padding, 13);
+  fitSinglePointWithPadding(map, location, padding, 10);
   return new google.maps.Marker({ map, position: location, title: target });
 }
 

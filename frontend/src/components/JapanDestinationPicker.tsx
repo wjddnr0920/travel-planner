@@ -45,88 +45,88 @@ const REGION_DATA: RegionOption[] = [
     id: "tohoku",
     label: "도호쿠",
     prefectures: [
-      { code: "02", label: "아오모리", value: "아오모리현", regionId: "tohoku" },
-      { code: "03", label: "아키타", value: "아키타현", regionId: "tohoku" },
-      { code: "04", label: "이와테", value: "이와테현", regionId: "tohoku" },
-      { code: "05", label: "야마가타", value: "야마가타현", regionId: "tohoku" },
-      { code: "06", label: "미야기", value: "미야기현", regionId: "tohoku" },
-      { code: "07", label: "후쿠시마", value: "후쿠시마현", regionId: "tohoku" }
+      { code: "02", label: "아오모리", value: "아오모리", regionId: "tohoku" },
+      { code: "03", label: "아키타", value: "아키타", regionId: "tohoku" },
+      { code: "04", label: "이와테", value: "이와테", regionId: "tohoku" },
+      { code: "05", label: "야마가타", value: "야마가타", regionId: "tohoku" },
+      { code: "06", label: "미야기", value: "미야기", regionId: "tohoku" },
+      { code: "07", label: "후쿠시마", value: "후쿠시마", regionId: "tohoku" }
     ]
   },
   {
     id: "kanto",
     label: "간토",
     prefectures: [
-      { code: "08", label: "군마", value: "군마현", regionId: "kanto" },
-      { code: "09", label: "도치기", value: "도치기현", regionId: "kanto" },
-      { code: "10", label: "이바라키", value: "이바라키현", regionId: "kanto" },
-      { code: "11", label: "사이타마", value: "사이타마현", regionId: "kanto" },
-      { code: "12", label: "도쿄", value: "도쿄도", regionId: "kanto" },
-      { code: "13", label: "가나가와", value: "가나가와현", regionId: "kanto" },
-      { code: "14", label: "치바", value: "치바현", regionId: "kanto" }
+      { code: "08", label: "군마", value: "군마", regionId: "kanto" },
+      { code: "09", label: "도치기", value: "도치기", regionId: "kanto" },
+      { code: "10", label: "이바라키", value: "이바라키", regionId: "kanto" },
+      { code: "11", label: "사이타마", value: "사이타마", regionId: "kanto" },
+      { code: "12", label: "도쿄", value: "도쿄", regionId: "kanto" },
+      { code: "13", label: "가나가와", value: "가나가와", regionId: "kanto" },
+      { code: "14", label: "치바", value: "치바", regionId: "kanto" }
     ]
   },
   {
     id: "chubu",
     label: "주부",
     prefectures: [
-      { code: "15", label: "니가타", value: "니가타현", regionId: "chubu" },
-      { code: "16", label: "이시카와", value: "이시카와현", regionId: "chubu" },
-      { code: "17", label: "도야마", value: "도야마현", regionId: "chubu" },
-      { code: "18", label: "후쿠이", value: "후쿠이현", regionId: "chubu" },
-      { code: "19", label: "기후", value: "기후현", regionId: "chubu" },
-      { code: "20", label: "나가노", value: "나가노현", regionId: "chubu" },
-      { code: "21", label: "아이치", value: "아이치현", regionId: "chubu" },
-      { code: "22", label: "시즈오카", value: "시즈오카현", regionId: "chubu" },
-      { code: "23", label: "야마나시", value: "야마나시현", regionId: "chubu" }
+      { code: "15", label: "니가타", value: "니가타", regionId: "chubu" },
+      { code: "16", label: "이시카와", value: "이시카와", regionId: "chubu" },
+      { code: "17", label: "도야마", value: "도야마", regionId: "chubu" },
+      { code: "18", label: "후쿠이", value: "후쿠이", regionId: "chubu" },
+      { code: "19", label: "기후", value: "기후", regionId: "chubu" },
+      { code: "20", label: "나가노", value: "나가노", regionId: "chubu" },
+      { code: "21", label: "아이치", value: "아이치", regionId: "chubu" },
+      { code: "22", label: "시즈오카", value: "시즈오카", regionId: "chubu" },
+      { code: "23", label: "야마나시", value: "야마나시", regionId: "chubu" }
     ]
   },
   {
     id: "kansai",
     label: "간사이",
     prefectures: [
-      { code: "24", label: "효고", value: "효고현", regionId: "kansai" },
-      { code: "25", label: "교토", value: "교토부", regionId: "kansai" },
-      { code: "26", label: "시가", value: "시가현", regionId: "kansai" },
-      { code: "27", label: "오사카", value: "오사카부", regionId: "kansai" },
-      { code: "28", label: "나라", value: "나라현", regionId: "kansai" },
-      { code: "29", label: "미에", value: "미에현", regionId: "kansai" },
-      { code: "30", label: "와카야마", value: "와카야마현", regionId: "kansai" }
+      { code: "24", label: "효고", value: "효고", regionId: "kansai" },
+      { code: "25", label: "교토", value: "교토", regionId: "kansai" },
+      { code: "26", label: "시가", value: "시가", regionId: "kansai" },
+      { code: "27", label: "오사카", value: "오사카", regionId: "kansai" },
+      { code: "28", label: "나라", value: "나라", regionId: "kansai" },
+      { code: "29", label: "미에", value: "미에", regionId: "kansai" },
+      { code: "30", label: "와카야마", value: "와카야마", regionId: "kansai" }
     ]
   },
   {
     id: "chugoku",
     label: "주고쿠",
     prefectures: [
-      { code: "31", label: "야마구치", value: "야마구치현", regionId: "chugoku" },
-      { code: "32", label: "시마네", value: "시마네현", regionId: "chugoku" },
-      { code: "33", label: "히로시마", value: "히로시마현", regionId: "chugoku" },
-      { code: "34", label: "돗토리", value: "돗토리현", regionId: "chugoku" },
-      { code: "35", label: "오카야마", value: "오카야마현", regionId: "chugoku" }
+      { code: "31", label: "야마구치", value: "야마구치", regionId: "chugoku" },
+      { code: "32", label: "시마네", value: "시마네", regionId: "chugoku" },
+      { code: "33", label: "히로시마", value: "히로시마", regionId: "chugoku" },
+      { code: "34", label: "돗토리", value: "돗토리", regionId: "chugoku" },
+      { code: "35", label: "오카야마", value: "오카야마", regionId: "chugoku" }
     ]
   },
   {
     id: "shikoku",
     label: "시코쿠",
     prefectures: [
-      { code: "36", label: "에히메", value: "에히메현", regionId: "shikoku" },
-      { code: "37", label: "고치", value: "고치현", regionId: "shikoku" },
-      { code: "38", label: "카가와", value: "카가와현", regionId: "shikoku" },
-      { code: "39", label: "도쿠시마", value: "도쿠시마현", regionId: "shikoku" }
+      { code: "36", label: "에히메", value: "에히메", regionId: "shikoku" },
+      { code: "37", label: "고치", value: "고치", regionId: "shikoku" },
+      { code: "38", label: "카가와", value: "카가와", regionId: "shikoku" },
+      { code: "39", label: "도쿠시마", value: "도쿠시마", regionId: "shikoku" }
     ]
   },
   {
     id: "kyushu_okinawa",
     label: "규슈/오키나와",
     prefectures: [
-      { code: "40", label: "나가사키", value: "나가사키현", regionId: "kyushu_okinawa" },
-      { code: "41", label: "사가", value: "사가현", regionId: "kyushu_okinawa" },
-      { code: "42", label: "후쿠오카", value: "후쿠오카현", regionId: "kyushu_okinawa" },
-      { code: "43", label: "구마모토", value: "구마모토현", regionId: "kyushu_okinawa" },
-      { code: "44", label: "오이타", value: "오이타현", regionId: "kyushu_okinawa" },
-      { code: "45", label: "가고시마", value: "가고시마현", regionId: "kyushu_okinawa" },
-      { code: "46", label: "미야자키", value: "미야자키현", regionId: "kyushu_okinawa" },
-      { code: "47", label: "오키나와", value: "오키나와현", regionId: "kyushu_okinawa" }
+      { code: "40", label: "나가사키", value: "나가사키", regionId: "kyushu_okinawa" },
+      { code: "41", label: "사가", value: "사가", regionId: "kyushu_okinawa" },
+      { code: "42", label: "후쿠오카", value: "후쿠오카", regionId: "kyushu_okinawa" },
+      { code: "43", label: "구마모토", value: "구마모토", regionId: "kyushu_okinawa" },
+      { code: "44", label: "오이타", value: "오이타", regionId: "kyushu_okinawa" },
+      { code: "45", label: "가고시마", value: "가고시마", regionId: "kyushu_okinawa" },
+      { code: "46", label: "미야자키", value: "미야자키", regionId: "kyushu_okinawa" },
+      { code: "47", label: "오키나와", value: "오키나와", regionId: "kyushu_okinawa" }
     ]
   }
 ];

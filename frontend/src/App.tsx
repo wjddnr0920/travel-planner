@@ -121,6 +121,28 @@ function normalizeLocationName(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, "");
 }
 
+const ADMIN_SUFFIX_REGEX = /(현|부|도)$/u;
+
+function toMapSearchDestination(value: string): string {
+  const normalized = value.trim();
+  if (!normalized) {
+    return "";
+  }
+  if (ADMIN_SUFFIX_REGEX.test(normalized)) {
+    return normalized;
+  }
+  if (normalized === "홋카이도") {
+    return normalized;
+  }
+  if (normalized === "도쿄") {
+    return `${normalized}도`;
+  }
+  if (normalized === "교토" || normalized === "오사카") {
+    return `${normalized}부`;
+  }
+  return `${normalized}현`;
+}
+
 function haversineDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const toRadians = (value: number) => (value * Math.PI) / 180;
   const earthRadiusMeters = 6371000;
@@ -133,11 +155,29 @@ function haversineDistanceMeters(lat1: number, lng1: number, lat2: number, lng2:
   return earthRadiusMeters * c;
 }
 
+const HANEDA_AIRPORT_CODE = "HND";
+const NARITA_AIRPORT_CODE = "NRT";
+const KOBE_AIRPORT_CODE = "UKB";
+const KANSAI_AIRPORT_CODE = "KIX";
+const HOKKAIDO_PREFECTURE_KEY = normalizeLocationName("홋카이도");
+const NAGANO_DESTINATION_KEYS = new Set([
+  normalizeLocationName("나가노"),
+  normalizeLocationName("나가노현"),
+  "nagano"
+]);
+
+function isLikelyHokkaidoDestination(destinationKey: string, center: { lat: number; lng: number }): boolean {
+  if (destinationKey.includes(HOKKAIDO_PREFECTURE_KEY)) {
+    return true;
+  }
+  return center.lat >= 41 && center.lat <= 46.5 && center.lng >= 139 && center.lng <= 146.5;
+}
+
 async function geocodeDestinationCenter(
   destination: string,
   signal?: AbortSignal
 ): Promise<{ lat: number; lng: number } | null> {
-  const query = destination.trim();
+  const query = toMapSearchDestination(destination);
   if (!query) {
     return null;
   }
@@ -208,6 +248,12 @@ async function toAirportOptions(
   });
 
   const recommendedCodes = new Set<string>();
+  const availableAirportCodes = new Set(mapped.map((airport) => airport.option.code));
+  const addRecommendedIfAvailable = (code: string) => {
+    if (availableAirportCodes.has(code)) {
+      recommendedCodes.add(code);
+    }
+  };
 
   if (destinationKey) {
     const locationMatches = mapped.filter(
@@ -220,16 +266,32 @@ async function toAirportOptions(
     } else {
       const center = await geocodeDestinationCenter(destination, signal);
       if (center) {
-        const closestTwo = mapped
-          .filter((airport) => typeof airport.option.lat === "number" && typeof airport.option.lng === "number")
+        const includeHokkaidoAirports = isLikelyHokkaidoDestination(destinationKey, center);
+        const allGeoCandidates = mapped.filter(
+          (airport) => typeof airport.option.lat === "number" && typeof airport.option.lng === "number"
+        );
+        const distanceCandidates = allGeoCandidates
+          .filter((airport) => includeHokkaidoAirports || airport.prefectureKey !== HOKKAIDO_PREFECTURE_KEY);
+        const rankedCandidates = (distanceCandidates.length > 0 ? distanceCandidates : allGeoCandidates)
           .map((airport) => ({
             code: airport.option.code,
             distanceMeters: haversineDistanceMeters(center.lat, center.lng, airport.option.lat!, airport.option.lng!)
           }))
-          .sort((a, b) => a.distanceMeters - b.distanceMeters)
-          .slice(0, 2);
+          .sort((a, b) => a.distanceMeters - b.distanceMeters);
+        const closestTwo = rankedCandidates.slice(0, 2);
         for (const airport of closestTwo) {
           recommendedCodes.add(airport.code);
+        }
+
+        if (NAGANO_DESTINATION_KEYS.has(destinationKey)) {
+          addRecommendedIfAvailable(HANEDA_AIRPORT_CODE);
+          addRecommendedIfAvailable(NARITA_AIRPORT_CODE);
+        }
+        if (recommendedCodes.has(HANEDA_AIRPORT_CODE)) {
+          addRecommendedIfAvailable(NARITA_AIRPORT_CODE);
+        }
+        if (recommendedCodes.has(KOBE_AIRPORT_CODE)) {
+          addRecommendedIfAvailable(KANSAI_AIRPORT_CODE);
         }
       }
     }
@@ -1316,7 +1378,7 @@ function PlanPage({
         <section className="map-stage map-stage-full">
           <GooglePlanMap
             points={mapDayPoints}
-            fallbackQuery={mapCenterQuery.trim() ? `일본 ${mapCenterQuery.trim()}` : mapCenterQuery}
+            fallbackQuery={mapCenterQuery.trim() ? `일본 ${toMapSearchDestination(mapCenterQuery)}` : mapCenterQuery}
             selectedDayIndex={selectedDayNumber}
             routeFitRequestId={routeFitRequestId}
             airportDirectoryPoints={airportDirectoryPoints}
