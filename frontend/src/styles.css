@@ -1337,6 +1337,21 @@ a {
   padding: 6px 8px;
 }
 
+.place-autocomplete-shell.is-widget {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.place-autocomplete-widget-host {
+  width: 100%;
+}
+
+.place-autocomplete-widget {
+  width: 100%;
+  display: block;
+}
+
 .place-autocomplete-native-input {
   width: 100%;
   border: 1px solid #dde4ef;
