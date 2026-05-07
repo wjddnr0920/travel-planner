@@ -128,6 +128,7 @@ export default function AirportPickerDrawer({
   const [draftCode, setDraftCode] = useState<string | null>(selectedAirportCode ?? null);
   const [hasPickedAirport, setHasPickedAirport] = useState(false);
   const [openAirlinePopoverCode, setOpenAirlinePopoverCode] = useState<string | null>(null);
+  const [cachedCurrentAirportName, setCachedCurrentAirportName] = useState((currentAirportName ?? "").trim());
 
   useEffect(() => {
     if (open) {
@@ -137,6 +138,7 @@ export default function AirportPickerDrawer({
       setDraftCode(selectedAirportCode ?? null);
       setHasPickedAirport(false);
       setOpenAirlinePopoverCode(null);
+      setCachedCurrentAirportName((currentAirportName ?? "").trim());
       return;
     }
 
@@ -151,6 +153,13 @@ export default function AirportPickerDrawer({
     }, CLOSE_ANIMATION_MS);
     return () => window.clearTimeout(timer);
   }, [open, selectedAirportCode, isMounted]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    setCachedCurrentAirportName((currentAirportName ?? "").trim());
+  }, [open, currentAirportName]);
 
   useEffect(() => {
     if (!openAirlinePopoverCode) {
@@ -312,7 +321,7 @@ export default function AirportPickerDrawer({
   }
 
   const headerTitle = "공항 선택";
-  const currentAirportLabel = (currentAirportName ?? "").trim() || "미선택";
+  const currentAirportLabel = cachedCurrentAirportName || "미선택";
   const selectedAirportDisplay = selectedAirport
     ? `${selectedAirport.nameKo}${selectedAirport.code ? ` · ${selectedAirport.code}` : ""}`
     : currentAirportLabel;
