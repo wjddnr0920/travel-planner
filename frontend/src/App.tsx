@@ -392,8 +392,18 @@ function TripInfoPage({
   statusMessage,
   onStartManualPlan
 }: TripInfoPageProps) {
+  const location = useLocation();
+  const requestedStage = (location.state as { stage?: "destination" | "details" } | null)?.stage;
   const desiredPlacesInput = form.desired_places.join(", ");
-  const [stage, setStage] = useState<"destination" | "details">(form.destination.trim() ? "details" : "destination");
+  const [stage, setStage] = useState<"destination" | "details">(() =>
+    requestedStage === "destination" ? "destination" : form.destination.trim() ? "details" : "destination"
+  );
+
+  useEffect(() => {
+    if (requestedStage === "destination") {
+      setStage("destination");
+    }
+  }, [requestedStage]);
 
   useEffect(() => {
     if (!form.destination.trim()) {
@@ -548,6 +558,7 @@ interface PlanPageProps {
   editableDays: EditableDay[];
   placeRegistry: Record<string, PlaceRegistryItem>;
   mapCenterQuery: string;
+  onMoveToDestinationSelection: () => void;
   onMoveToInfo: () => void;
   onRerunFromEdits: () => Promise<void>;
   onAddDay: () => void;
@@ -565,6 +576,7 @@ function PlanPage({
   editableDays,
   placeRegistry,
   mapCenterQuery,
+  onMoveToDestinationSelection,
   onMoveToInfo,
   onRerunFromEdits,
   onAddDay,
@@ -976,14 +988,19 @@ function PlanPage({
               <p className="plan-sidebar-brand">JOURNEY</p>
               <h2>일정 계획 및 수정</h2>
             </div>
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={onRerunFromEdits}
-              disabled={isLoading || editableDays.length === 0}
-            >
+            <div className="plan-sidebar-head-actions">
+              <button type="button" className="secondary-button" onClick={onMoveToDestinationSelection}>
+                여행지 선택으로
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={onRerunFromEdits}
+                disabled={isLoading || editableDays.length === 0}
+              >
               재최적화
-            </button>
+              </button>
+            </div>
           </div>
 
           <div className="board-summary">
@@ -1575,6 +1592,10 @@ function AppShell() {
     await runPlanner(nextForm);
   }
 
+  function moveToDestinationSelection() {
+    navigate("/trip-info", { state: { stage: "destination" as const } });
+  }
+
   return (
     <div className={`page ${isPlanPage ? "page--plan" : ""}`}>
       {!isPlanPage ? <TopNav isPlanPage={isPlanPage} /> : null}
@@ -1603,6 +1624,7 @@ function AppShell() {
               editableDays={editableDays}
               placeRegistry={mergedPlaceRegistry}
               mapCenterQuery={form.destination}
+              onMoveToDestinationSelection={moveToDestinationSelection}
               onMoveToInfo={() => navigate("/trip-info")}
               onRerunFromEdits={rerunFromEdits}
               onAddDay={addDay}

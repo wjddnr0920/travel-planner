@@ -103,6 +103,14 @@ a {
   margin-bottom: 10px;
 }
 
+.plan-sidebar-head-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .plan-sidebar-brand {
   margin: 0 0 8px;
   color: #2c4168;
