@@ -554,7 +554,11 @@ function PlanPage({
   const hotelAnchor = (draftPlan?.hotel_query || "").trim();
   const arrivalAnchor = (draftPlan?.arrival_airport_query || "").trim();
   const departureAnchor = (draftPlan?.departure_airport_query || "").trim();
-  const emptyScheduleText = "일정을 추가하세요.";
+  const emptyGuideTextByType = {
+    hotel: "여행 중 머무를 숙소를 추가하세요.",
+    arrival: "일본에 도착하는 공항을 추가하세요.",
+    departure: "한국으로 돌아가는 공항을 추가하세요."
+  } as const;
   const displayNameByQuery = useMemo(() => {
     const out = new Map<string, string>();
     for (const record of Object.values(placeRegistry || {})) {
@@ -650,6 +654,7 @@ function PlanPage({
       label: "숙소",
       value: hotelAnchorDisplay,
       isEmpty: !hotelAnchorDisplay,
+      emptyGuide: emptyGuideTextByType.hotel,
       changeTarget: null
     },
     {
@@ -660,6 +665,7 @@ function PlanPage({
       label: "입국 공항",
       value: arrivalAnchorDisplay,
       isEmpty: !arrivalAnchorDisplay,
+      emptyGuide: emptyGuideTextByType.arrival,
       changeTarget: "arrival" as const
     },
     {
@@ -670,6 +676,7 @@ function PlanPage({
       label: "출국 공항",
       value: departureAnchorDisplay,
       isEmpty: !departureAnchorDisplay,
+      emptyGuide: emptyGuideTextByType.departure,
       changeTarget: "departure" as const
     }
   ];
@@ -907,7 +914,7 @@ function PlanPage({
                       </span>
                       <p className="schedule-info-label">{row.label}</p>
                       <p className={`schedule-info-value ${row.isEmpty ? "is-empty" : ""}`}>
-                        {row.isEmpty ? emptyScheduleText : row.value}
+                        {row.isEmpty ? row.emptyGuide : row.value}
                       </p>
                     </div>
                     <button
@@ -1026,7 +1033,7 @@ function PlanPage({
                           </div>
                           <div className="anchor-card-content">
                             <p className="anchor-card-label">{startAnchorMeta.label}</p>
-                            <h4 className="anchor-card-title">{anchors.start || emptyScheduleText}</h4>
+                            {anchors.start ? <h4 className="anchor-card-title">{anchors.start}</h4> : null}
                           </div>
                           <div className="anchor-card-actions">
                             <button
@@ -1116,7 +1123,7 @@ function PlanPage({
                           </div>
                           <div className="anchor-card-content">
                             <p className="anchor-card-label">{endAnchorMeta.label}</p>
-                            <h4 className="anchor-card-title">{anchors.end || emptyScheduleText}</h4>
+                            {anchors.end ? <h4 className="anchor-card-title">{anchors.end}</h4> : null}
                           </div>
                           <div className="anchor-card-actions">
                             <button
