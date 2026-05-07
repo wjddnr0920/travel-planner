@@ -121,26 +121,62 @@ function normalizeLocationName(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, "");
 }
 
-const ADMIN_SUFFIX_REGEX = /(현|부|도)$/u;
+const MAP_SEARCH_DESTINATION_BY_PREFECTURE = new Map<string, string>([
+  ["홋카이도", "삿포로시"],
+  ["아오모리", "아오모리시"],
+  ["이와테", "모리오카시"],
+  ["미야기", "센다이시"],
+  ["아키타", "아키타시"],
+  ["야마가타", "야마가타시"],
+  ["후쿠시마", "후쿠시마시"],
+  ["이바라키", "미토시"],
+  ["도치기", "우쓰노미야시"],
+  ["군마", "마에바시시"],
+  ["사이타마", "사이타마시"],
+  ["치바", "지바시"],
+  ["도쿄", "신주쿠구"],
+  ["가나가와", "요코하마시"],
+  ["니가타", "니가타시"],
+  ["도야마", "도야마시"],
+  ["이시카와", "가나자와시"],
+  ["후쿠이", "후쿠이시"],
+  ["야마나시", "고후시"],
+  ["나가노", "나가노시"],
+  ["기후", "기후시"],
+  ["시즈오카", "시즈오카시"],
+  ["아이치", "나고야시"],
+  ["미에", "쓰시"],
+  ["시가", "오츠시"],
+  ["교토", "교토시"],
+  ["오사카", "오사카시"],
+  ["효고", "고베시"],
+  ["나라", "나라시"],
+  ["와카야마", "와카야마시"],
+  ["돗토리", "돗토리시"],
+  ["시마네", "마쓰에시"],
+  ["오카야마", "오카야마시"],
+  ["히로시마", "히로시마시"],
+  ["야마구치", "야마구치시"],
+  ["도쿠시마", "도쿠시마시"],
+  ["카가와", "다카마쓰시"],
+  ["에히메", "마쓰야마시"],
+  ["고치", "고치시"],
+  ["후쿠오카", "후쿠오카시"],
+  ["사가", "사가시"],
+  ["나가사키", "나가사키시"],
+  ["구마모토", "구마모토시"],
+  ["오이타", "오이타시"],
+  ["미야자키", "미야자키시"],
+  ["가고시마", "가고시마시"],
+  ["오키나와", "나하시"]
+]);
 
 function toMapSearchDestination(value: string): string {
-  const normalized = value.trim();
-  if (!normalized) {
+  const prefecture = value.trim();
+  if (!prefecture) {
     return "";
   }
-  if (ADMIN_SUFFIX_REGEX.test(normalized)) {
-    return normalized;
-  }
-  if (normalized === "홋카이도") {
-    return normalized;
-  }
-  if (normalized === "도쿄") {
-    return `${normalized}도`;
-  }
-  if (normalized === "교토" || normalized === "오사카") {
-    return `${normalized}부`;
-  }
-  return `${normalized}현`;
+  return MAP_SEARCH_DESTINATION_BY_PREFECTURE.get(prefecture) ?? prefecture;
 }
 
 function haversineDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
