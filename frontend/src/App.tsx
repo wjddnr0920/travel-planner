@@ -9,6 +9,7 @@ import planeDepartureIcon from "./assets/plane-departure.svg";
 import sparklingIcon from "./assets/sparkling.svg";
 import AirportPickerDrawer, { type AirportOption, type AirportSelectionTarget } from "./components/AirportPickerDrawer";
 import GooglePlanMap from "./components/GooglePlanMap";
+import HotelPickerDrawer, { type HotelOption } from "./components/HotelPickerDrawer";
 import JapanDestinationPicker from "./components/JapanDestinationPicker";
 import PlaceAutocompleteInput from "./components/PlaceAutocompleteInput";
 import { usePlaceVisuals } from "./hooks/usePlaceVisuals";
@@ -46,6 +47,7 @@ const DEFAULT_FORM: TripFormRequest = {
 
 type AddedPlaceInput = { placeName: string; placeId: string; lat?: number; lng?: number };
 type FocusedAirportRequest = { requestId: number; id: string; code: string; name: string; lat: number; lng: number };
+type AnchorSelectionTarget = AirportSelectionTarget | "hotel";
 
 function dedupe(values: string[]): string[] {
   const seen = new Set<string>();
@@ -359,9 +361,8 @@ function resolveDayAnchors(
   arrivalAnchor: string,
   departureAnchor: string
 ): { start: string; end: string } {
-  const defaultAnchor = hotelAnchor;
-  const start = day.dayIndex === 1 ? arrivalAnchor || defaultAnchor : defaultAnchor;
-  const end = day.dayIndex === lastDayIndex ? departureAnchor || defaultAnchor : defaultAnchor;
+  const start = day.dayIndex === 1 ? arrivalAnchor : hotelAnchor;
+  const end = day.dayIndex === lastDayIndex ? departureAnchor : hotelAnchor;
   return {
     start,
     end
@@ -678,6 +679,7 @@ interface PlanPageProps {
   onReorderDayPlace: (dayIndex: number, fromIndex: number, toIndex: number) => void;
   onAddPlaceToDay: (dayIndex: number, placeName: string, placeId: string, lat?: number, lng?: number) => void;
   onApplyAirportSelection: (target: AirportSelectionTarget, airport: AirportOption) => void;
+  onApplyHotelSelection: (hotel: HotelOption) => void;
 }
 
 function PlanPage({
@@ -695,14 +697,17 @@ function PlanPage({
   onRemoveDayPlace,
   onReorderDayPlace,
   onAddPlaceToDay,
-  onApplyAirportSelection
+  onApplyAirportSelection,
+  onApplyHotelSelection
 }: PlanPageProps) {
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
   const [routeFitRequestId, setRouteFitRequestId] = useState(0);
   const [draggingStop, setDraggingStop] = useState<{ dayIndex: number; placeIndex: number } | null>(null);
   const [dropTarget, setDropTarget] = useState<{ dayIndex: number; placeIndex: number } | null>(null);
   const [airportDrawerTarget, setAirportDrawerTarget] = useState<AirportSelectionTarget | null>(null);
+  const [isHotelDrawerOpen, setIsHotelDrawerOpen] = useState(false);
   const [selectedAirports, setSelectedAirports] = useState<Partial<Record<AirportSelectionTarget, AirportOption>>>({});
+  const [selectedHotel, setSelectedHotel] = useState<HotelOption | null>(null);
   const [airportOptions, setAirportOptions] = useState<AirportOption[]>([]);
   const [isAirportLoading, setIsAirportLoading] = useState(false);
   const [airportLoadError, setAirportLoadError] = useState<string | null>(null);
@@ -718,6 +723,29 @@ function PlanPage({
       prev && editableDays.some((day) => day.dayIndex === prev) ? prev : editableDays[0].dayIndex
     );
   }, [editableDays]);
+
+  const openAirportDrawer = useCallback((target: AirportSelectionTarget) => {
+    setIsHotelDrawerOpen(false);
+    setAirportDrawerTarget(target);
+  }, []);
+
+  const openHotelDrawer = useCallback(() => {
+    setAirportDrawerTarget(null);
+    setIsHotelDrawerOpen(true);
+  }, []);
+
+  const openAnchorPicker = useCallback(
+    (target: AnchorSelectionTarget | null) => {
+      if (target === "hotel") {
+        openHotelDrawer();
+        return;
+      }
+      if (target) {
+        openAirportDrawer(target);
+      }
+    },
+    [openAirportDrawer, openHotelDrawer]
+  );
 
   useEffect(() => {
     if (airportDrawerTarget === null) {
@@ -791,9 +819,11 @@ function PlanPage({
   }, [placeRegistry]);
   const selectedArrivalAirport = selectedAirports.arrival;
   const selectedDepartureAirport = selectedAirports.departure;
-  const hotelAnchorDisplay = displayNameByQuery.get(hotelAnchor) || "";
-  const arrivalAnchorDisplay = selectedArrivalAirport?.nameKo || displayNameByQuery.get(arrivalAnchor) || "";
-  const departureAnchorDisplay = selectedDepartureAirport?.nameKo || displayNameByQuery.get(departureAnchor) || "";
+  const hotelAnchorDisplay = selectedHotel?.name || displayNameByQuery.get(hotelAnchor) || hotelAnchor || "";
+  const arrivalAnchorDisplay =
+    selectedArrivalAirport?.nameKo || displayNameByQuery.get(arrivalAnchor) || arrivalAnchor || "";
+  const departureAnchorDisplay =
+    selectedDepartureAirport?.nameKo || displayNameByQuery.get(departureAnchor) || departureAnchor || "";
   const currentDrawerAirportCode = airportDrawerTarget ? (selectedAirports[airportDrawerTarget]?.code ?? "").trim() : "";
   const currentDrawerAirportName = (
     airportDrawerTarget === "arrival"
@@ -870,7 +900,7 @@ function PlanPage({
       value: hotelAnchorDisplay,
       isEmpty: !hotelAnchorDisplay,
       emptyGuide: emptyGuideTextByType.hotel,
-      changeTarget: null
+      changeTarget: "hotel" as const
     },
     {
       key: "arrival",
@@ -1141,9 +1171,7 @@ function PlanPage({
                       type="button"
                       className="schedule-info-change-button"
                       onClick={() => {
-                        if (row.changeTarget) {
-                          setAirportDrawerTarget(row.changeTarget);
-                        }
+                        openAnchorPicker(row.changeTarget);
                       }}
                       disabled={!row.changeTarget}
                     >
@@ -1182,7 +1210,7 @@ function PlanPage({
                       }
                     : {
                         type: "hotel" as const,
-                        changeTarget: null,
+                        changeTarget: "hotel" as const,
                         label: "숙소",
                         buttonLabel: "숙소 변경",
                         iconSrc: hotelIcon,
@@ -1200,7 +1228,7 @@ function PlanPage({
                       }
                     : {
                         type: "hotel" as const,
-                        changeTarget: null,
+                        changeTarget: "hotel" as const,
                         label: "숙소",
                         buttonLabel: "숙소 변경",
                         iconSrc: hotelIcon,
@@ -1259,11 +1287,7 @@ function PlanPage({
                             <button
                               type="button"
                               className="anchor-change-button"
-                              onClick={() => {
-                                if (startAnchorMeta.changeTarget) {
-                                  setAirportDrawerTarget(startAnchorMeta.changeTarget);
-                                }
-                              }}
+                              onClick={() => openAnchorPicker(startAnchorMeta.changeTarget)}
                               disabled={!startAnchorMeta.changeTarget}
                             >
                               {startAnchorMeta.buttonLabel}
@@ -1349,11 +1373,7 @@ function PlanPage({
                             <button
                               type="button"
                               className="anchor-change-button"
-                              onClick={() => {
-                                if (endAnchorMeta.changeTarget) {
-                                  setAirportDrawerTarget(endAnchorMeta.changeTarget);
-                                }
-                              }}
+                              onClick={() => openAnchorPicker(endAnchorMeta.changeTarget)}
                               disabled={!endAnchorMeta.changeTarget}
                             >
                               {endAnchorMeta.buttonLabel}
@@ -1420,6 +1440,17 @@ function PlanPage({
               }));
               onApplyAirportSelection(airportDrawerTarget, airport);
               setAirportDrawerTarget(null);
+            }}
+          />
+          <HotelPickerDrawer
+            open={isHotelDrawerOpen}
+            selectedHotel={selectedHotel}
+            currentHotelName={hotelAnchorDisplay}
+            onClose={() => setIsHotelDrawerOpen(false)}
+            onConfirm={(hotel) => {
+              setSelectedHotel(hotel);
+              onApplyHotelSelection(hotel);
+              setIsHotelDrawerOpen(false);
             }}
           />
         </div>
@@ -1689,6 +1720,61 @@ function AppShell() {
     });
   }
 
+  function applyHotelSelection(hotel: HotelOption) {
+    const placeId = hotel.placeId.trim();
+    const placeName = hotel.name.trim();
+    if (!placeId || !placeName) {
+      return;
+    }
+
+    setForm((prev) => (prev.hotel === placeName ? prev : { ...prev, hotel: placeName }));
+
+    setManualPlaceRegistry((prev) => {
+      const existing = prev[placeId];
+      const next: PlaceRegistryItem = {
+        ...(existing ?? {}),
+        place_id: placeId,
+        query: placeName,
+        display_name: placeName,
+        place_type: "hotel",
+        type: "hotel"
+      };
+
+      if (typeof hotel.lat === "number" && typeof hotel.lng === "number") {
+        next.lat = hotel.lat;
+        next.lng = hotel.lng;
+      }
+
+      return {
+        ...prev,
+        [placeId]: next
+      };
+    });
+
+    setEditableDays((prev) => {
+      if (prev.length === 0) {
+        return prev;
+      }
+      const lastDayIndex = prev.reduce((max, day) => Math.max(max, day.dayIndex), 0);
+      return prev.map((day) => {
+        const isFirstDay = day.dayIndex === 1;
+        const isLastDay = day.dayIndex === lastDayIndex;
+        const shouldReplaceStart = !isFirstDay && day.startPlaceId !== placeId;
+        const shouldReplaceEnd = !isLastDay && day.endPlaceId !== placeId;
+
+        if (!shouldReplaceStart && !shouldReplaceEnd) {
+          return day;
+        }
+
+        return {
+          ...day,
+          startPlaceId: shouldReplaceStart ? placeId : day.startPlaceId,
+          endPlaceId: shouldReplaceEnd ? placeId : day.endPlaceId
+        };
+      });
+    });
+  }
+
   async function rerunFromEdits() {
     if (editableDays.length === 0) {
       return;
@@ -1744,6 +1830,7 @@ function AppShell() {
               onReorderDayPlace={reorderDayPlace}
               onAddPlaceToDay={addPlaceToDay}
               onApplyAirportSelection={applyAirportSelection}
+              onApplyHotelSelection={applyHotelSelection}
             />
           }
         />

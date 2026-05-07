@@ -5,12 +5,14 @@ import { getGoogleMapsLoader } from "../lib/googleMapsLoader";
 interface PlaceAutocompleteInputProps {
   className?: string;
   placeholder?: string;
+  placeTypes?: string[];
   onSelectPlace: (place: { placeName: string; placeId: string; lat?: number; lng?: number }) => void;
 }
 
 export default function PlaceAutocompleteInput({
   className,
   placeholder = "장소 검색 후 선택",
+  placeTypes = ["establishment"],
   onSelectPlace
 }: PlaceAutocompleteInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -50,7 +52,7 @@ export default function PlaceAutocompleteInput({
 
       const autocomplete = new google.maps.places.Autocomplete(inputRef.current, {
         fields: ["name", "formatted_address", "place_id", "geometry"],
-        types: ["establishment"]
+        types: placeTypes
       });
       placeChangedListener = autocomplete.addListener("place_changed", () => {
         const place = autocomplete.getPlace();
@@ -99,7 +101,7 @@ export default function PlaceAutocompleteInput({
         placeChangedListener.remove();
       }
     };
-  }, [apiKey]);
+  }, [apiKey, placeTypes]);
 
   return (
     <div className={`place-autocomplete-shell ${className || ""}`}>
