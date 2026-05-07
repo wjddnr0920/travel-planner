@@ -195,11 +195,18 @@ const HANEDA_AIRPORT_CODE = "HND";
 const NARITA_AIRPORT_CODE = "NRT";
 const KOBE_AIRPORT_CODE = "UKB";
 const KANSAI_AIRPORT_CODE = "KIX";
+const KITAKYUSHU_AIRPORT_CODE = "KKJ";
+const HIROSHIMA_AIRPORT_CODE = "HIJ";
 const HOKKAIDO_PREFECTURE_KEY = normalizeLocationName("홋카이도");
 const NAGANO_DESTINATION_KEYS = new Set([
   normalizeLocationName("나가노"),
   normalizeLocationName("나가노현"),
   "nagano"
+]);
+const YAMAGUCHI_DESTINATION_KEYS = new Set([
+  normalizeLocationName("야마구치"),
+  normalizeLocationName("야마구치현"),
+  "yamaguchi"
 ]);
 
 function isLikelyHokkaidoDestination(destinationKey: string, center: { lat: number; lng: number }): boolean {
@@ -319,15 +326,21 @@ async function toAirportOptions(
           recommendedCodes.add(airport.code);
         }
 
-        if (NAGANO_DESTINATION_KEYS.has(destinationKey)) {
-          addRecommendedIfAvailable(HANEDA_AIRPORT_CODE);
-          addRecommendedIfAvailable(NARITA_AIRPORT_CODE);
-        }
-        if (recommendedCodes.has(HANEDA_AIRPORT_CODE)) {
-          addRecommendedIfAvailable(NARITA_AIRPORT_CODE);
-        }
-        if (recommendedCodes.has(KOBE_AIRPORT_CODE)) {
-          addRecommendedIfAvailable(KANSAI_AIRPORT_CODE);
+        if (YAMAGUCHI_DESTINATION_KEYS.has(destinationKey)) {
+          recommendedCodes.clear();
+          addRecommendedIfAvailable(KITAKYUSHU_AIRPORT_CODE);
+          addRecommendedIfAvailable(HIROSHIMA_AIRPORT_CODE);
+        } else {
+          if (NAGANO_DESTINATION_KEYS.has(destinationKey)) {
+            addRecommendedIfAvailable(HANEDA_AIRPORT_CODE);
+            addRecommendedIfAvailable(NARITA_AIRPORT_CODE);
+          }
+          if (recommendedCodes.has(HANEDA_AIRPORT_CODE)) {
+            addRecommendedIfAvailable(NARITA_AIRPORT_CODE);
+          }
+          if (recommendedCodes.has(KOBE_AIRPORT_CODE)) {
+            addRecommendedIfAvailable(KANSAI_AIRPORT_CODE);
+          }
         }
       }
     }
