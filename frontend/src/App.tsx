@@ -891,13 +891,6 @@ function PlanPage({
             <p>일정 일수: {summary.dayCount}일</p>
             <p>총 장소 수: {summary.totalPlaces}개</p>
           </div>
-
-          <div className="plan-day-controls">
-            <button type="button" className="secondary-button" onClick={onAddDay}>
-              일차 추가
-            </button>
-          </div>
-
           {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
 
           {hasEditablePlan ? (
@@ -1154,6 +1147,11 @@ function PlanPage({
                   </article>
                 );
               })}
+              <div className="plan-add-schedule-row">
+                <button type="button" className="plan-add-schedule-button" onClick={onAddDay}>
+                  일정 추가
+                </button>
+              </div>
             </div>
           ) : (
             <div className="empty-sidebar">
@@ -1527,3 +1525,4 @@ function App() {
 }
 
 export default App;
+
