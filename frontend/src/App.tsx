@@ -1385,6 +1385,7 @@ function PlanPage({
 
                     <div className="add-stop-row">
                       <PlaceAutocompleteInput
+                        className="place-autocomplete-shell--day-stop"
                         variant="placeWidget"
                         placeholder="장소 추가"
                         onSelectPlace={({ placeName, placeId, lat, lng }) =>

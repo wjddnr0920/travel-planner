@@ -88,6 +88,7 @@ export default function HotelPickerDrawer({
 
         <div className="airport-drawer-search-wrap">
           <PlaceAutocompleteInput
+            className="place-autocomplete-shell--hotel"
             variant="placeWidget"
             placeTypes={HOTEL_PLACE_TYPES}
             placeholder="숙소 이름 또는 호텔명을 검색하세요"

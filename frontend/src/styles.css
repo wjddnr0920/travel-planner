@@ -1331,10 +1331,19 @@ a {
 }
 
 .place-autocomplete-shell {
+  --place-autocomplete-height: 44px;
   border: 1px solid #dde4ef;
   border-radius: 14px;
   background: #eceef2;
   padding: 6px 8px;
+}
+
+.place-autocomplete-shell--hotel {
+  --place-autocomplete-height: 44px;
+}
+
+.place-autocomplete-shell--day-stop {
+  --place-autocomplete-height: 54px;
 }
 
 .place-autocomplete-shell.is-widget {
@@ -1345,8 +1354,8 @@ a {
 
 .place-autocomplete-widget {
   width: 100%;
-  height: 44px;
-  min-height: 44px;
+  height: var(--place-autocomplete-height);
+  min-height: var(--place-autocomplete-height);
   display: block;
   background-color: #eceef2;
   color-scheme: light;
@@ -1357,6 +1366,7 @@ a {
 
 .place-autocomplete-native-input {
   width: 100%;
+  min-height: var(--place-autocomplete-height);
   border: 1px solid #dde4ef;
   border-radius: 12px;
   background: #e8eaee;
@@ -1364,6 +1374,7 @@ a {
   font: inherit;
   font-size: 14px;
   padding: 10px 12px;
+  box-sizing: border-box;
 }
 
 .place-autocomplete-native-input::placeholder {
