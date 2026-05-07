@@ -1333,7 +1333,7 @@ a {
 .place-autocomplete-shell {
   border: 1px solid #dde4ef;
   border-radius: 14px;
-  background: #e8eaee;
+  background: #eceef2;
   padding: 6px 8px;
 }
 
@@ -1343,13 +1343,13 @@ a {
   padding: 0;
 }
 
-.place-autocomplete-widget-host {
-  width: 100%;
-}
-
 .place-autocomplete-widget {
   width: 100%;
   display: block;
+  background-color: #eceef2;
+  color-scheme: light;
+  border: 1px solid #d8dde6;
+  border-radius: 12px;
 }
 
 .place-autocomplete-native-input {
