@@ -1,0 +1,144 @@
+import { centerByAddress, fitSinglePointWithPadding, getOverlayAwareViewportPadding } from "./geometry";
+import { buildPoiInfoContent } from "./infoContent";
+import { createRouteMarkerIcon } from "./markerIcons";
+import type { GooglePlanMapProps } from "./types";
+import type { PlanRoutePoint } from "../../types";
+
+interface CreateRouteMarkerServiceParams {
+  map: google.maps.Map;
+  infoWindow: google.maps.InfoWindow;
+  getSelectedDayIndex: () => number | null;
+  getOnAddPlaceFromMap: () => GooglePlanMapProps["onAddPlaceFromMap"];
+  isDisposed: () => boolean;
+}
+
+interface RouteMarkerService {
+  sync: (routePoints: PlanRoutePoint[], fallbackQuery: string, shouldFit: boolean) => Promise<void>;
+  dispose: () => void;
+}
+
+export function createRouteMarkerService({
+  map,
+  infoWindow,
+  getSelectedDayIndex,
+  getOnAddPlaceFromMap,
+  isDisposed
+}: CreateRouteMarkerServiceParams): RouteMarkerService {
+  const routeMarkers: google.maps.Marker[] = [];
+  let fallbackMarker: google.maps.Marker | null = null;
+  let routeRenderSeq = 0;
+
+  const clearRouteMarkers = () => {
+    for (const marker of routeMarkers) {
+      google.maps.event.clearInstanceListeners(marker);
+      marker.setMap(null);
+    }
+    routeMarkers.length = 0;
+  };
+
+  const clearFallbackMarker = () => {
+    if (fallbackMarker) {
+      fallbackMarker.setMap(null);
+      fallbackMarker = null;
+    }
+  };
+
+  const sync = async (routePoints: PlanRoutePoint[], fallbackQuery: string, shouldFit: boolean): Promise<void> => {
+    const requestSeq = ++routeRenderSeq;
+    clearRouteMarkers();
+    clearFallbackMarker();
+    const viewportPadding = getOverlayAwareViewportPadding(map);
+
+    if (routePoints.length > 0) {
+      const bounds = new google.maps.LatLngBounds();
+      let markerCount = 0;
+      let attractionCount = 0;
+
+      for (const point of routePoints) {
+        markerCount += 1;
+        const location = new google.maps.LatLng(point.lat, point.lng);
+        bounds.extend(location);
+        const pointType = point.pointType ?? "attraction";
+        const isAttraction = pointType === "attraction";
+        if (isAttraction) {
+          attractionCount += 1;
+        }
+        const marker = new google.maps.Marker({
+          map,
+          position: location,
+          icon: createRouteMarkerIcon(pointType),
+          label: isAttraction
+            ? {
+                text: String(attractionCount),
+                color: "#ffffff",
+                fontSize: "16px",
+                fontWeight: "700"
+              }
+            : undefined,
+          title: point.placeName
+        });
+        marker.addListener("click", () => {
+          const placeName = point.placeName.trim() || "Unknown place";
+          const currentSelectedDayIndex = getSelectedDayIndex();
+          const onAddPlaceFromMap = getOnAddPlaceFromMap();
+          const content = buildPoiInfoContent({
+            placeId: point.placeId,
+            placeName,
+            selectedDayIndex: currentSelectedDayIndex,
+            onClickAdd:
+              currentSelectedDayIndex !== null && onAddPlaceFromMap
+                ? () => {
+                    onAddPlaceFromMap({
+                      placeName,
+                      placeId: point.placeId,
+                      lat: point.lat,
+                      lng: point.lng
+                    });
+                    infoWindow.close();
+                  }
+                : null
+          });
+          infoWindow.setContent(content);
+          const markerPosition = marker.getPosition();
+          if (markerPosition) {
+            infoWindow.setPosition(markerPosition);
+          }
+          infoWindow.open({ map, anchor: marker });
+        });
+        routeMarkers.push(marker);
+      }
+
+      if (shouldFit) {
+        if (markerCount > 1) {
+          map.fitBounds(bounds, viewportPadding);
+        } else if (markerCount === 1) {
+          fitSinglePointWithPadding(map, bounds.getCenter(), viewportPadding, 13);
+        }
+      }
+      return;
+    }
+
+    if (!shouldFit) {
+      return;
+    }
+
+    const nextFallbackMarker = await centerByAddress(map, fallbackQuery || "Japan", viewportPadding);
+    if (isDisposed() || requestSeq !== routeRenderSeq) {
+      nextFallbackMarker?.setMap(null);
+    } else {
+      fallbackMarker = nextFallbackMarker;
+    }
+  };
+
+  const dispose = () => {
+    routeRenderSeq += 1;
+    clearRouteMarkers();
+    clearFallbackMarker();
+  };
+
+  return {
+    sync,
+    dispose
+  };
+}
+
