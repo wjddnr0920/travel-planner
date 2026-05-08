@@ -4,14 +4,24 @@ import { getGoogleMapsLoader } from "../../lib/googleMapsLoader";
 import type { CommunityPlaceMarker, PlanRoutePoint } from "../../types";
 import { createAirportDirectoryService } from "./airportDirectoryService";
 import { createCommunityPlacesService } from "./communityPlacesService";
+import { fitSinglePointWithPadding, getOverlayAwareViewportPadding } from "./geometry";
 import { buildPoiInfoContent } from "./infoContent";
+import { createRouteMarkerIcon } from "./markerIcons";
 import { createRouteMarkerService } from "./routeMarkerService";
-import type { AirportDirectoryFocusRequest, AirportDirectoryMapPoint, GooglePlanMapProps } from "./types";
+import type {
+  AirportDirectoryFocusRequest,
+  AirportDirectoryMapPoint,
+  FocusedHotelRequest,
+  GooglePlanMapProps,
+  SelectedHotelMapPoint
+} from "./types";
 
 type SyncRouteMarkersFn = (points: PlanRoutePoint[], fallback: string, shouldFit: boolean) => void;
 type SyncAirportDirectoryMarkersFn = (airports: AirportDirectoryMapPoint[], visible: boolean) => void;
+type SyncSelectedHotelMarkerFn = (hotel: SelectedHotelMapPoint | null) => void;
 type FocusCommunityPlaceFn = (googlePlaceId: string) => void;
 type FocusAirportDirectoryFn = (airport: AirportDirectoryFocusRequest) => void;
+type FocusSelectedHotelFn = (hotel: FocusedHotelRequest) => void;
 
 interface UseGooglePlanMapEngineParams {
   mapRef: RefObject<HTMLDivElement | null>;
@@ -22,6 +32,8 @@ interface UseGooglePlanMapEngineParams {
   airportDirectoryPoints: AirportDirectoryMapPoint[];
   showAirportDirectory: boolean;
   focusedAirport: AirportDirectoryFocusRequest | null;
+  selectedHotelPoint: SelectedHotelMapPoint | null;
+  focusedHotel: FocusedHotelRequest | null;
   selectedDayIndex: number | null;
   onAddPlaceFromMap?: GooglePlanMapProps["onAddPlaceFromMap"];
   setError: Dispatch<SetStateAction<string | null>>;
@@ -46,6 +58,8 @@ export function useGooglePlanMapEngine({
   airportDirectoryPoints,
   showAirportDirectory,
   focusedAirport,
+  selectedHotelPoint,
+  focusedHotel,
   selectedDayIndex,
   onAddPlaceFromMap,
   setError,
@@ -59,13 +73,17 @@ export function useGooglePlanMapEngine({
   const pointsRef = useRef<PlanRoutePoint[]>(points);
   const fallbackQueryRef = useRef<string>(fallbackQuery);
   const focusedAirportRef = useRef<AirportDirectoryFocusRequest | null>(focusedAirport);
+  const focusedHotelRef = useRef<FocusedHotelRequest | null>(focusedHotel);
+  const selectedHotelPointRef = useRef<SelectedHotelMapPoint | null>(selectedHotelPoint);
   const airportDirectoryPointsRef = useRef<AirportDirectoryMapPoint[]>(airportDirectoryPoints);
   const showAirportDirectoryRef = useRef<boolean>(showAirportDirectory);
   const searchCommunityPlacesRef = useRef<(() => void) | null>(null);
   const focusCommunityPlaceRef = useRef<FocusCommunityPlaceFn | null>(null);
   const focusAirportDirectoryRef = useRef<FocusAirportDirectoryFn | null>(null);
+  const focusSelectedHotelRef = useRef<FocusSelectedHotelFn | null>(null);
   const syncRouteMarkersRef = useRef<SyncRouteMarkersFn | null>(null);
   const syncAirportDirectoryMarkersRef = useRef<SyncAirportDirectoryMarkersFn | null>(null);
+  const syncSelectedHotelMarkerRef = useRef<SyncSelectedHotelMarkerFn | null>(null);
   const onAddPlaceFromMapRef = useRef<GooglePlanMapProps["onAddPlaceFromMap"]>(onAddPlaceFromMap);
 
   useEffect(() => {
@@ -97,6 +115,19 @@ export function useGooglePlanMapEngine({
   }, [focusedAirport]);
 
   useEffect(() => {
+    selectedHotelPointRef.current = selectedHotelPoint;
+    syncSelectedHotelMarkerRef.current?.(selectedHotelPoint);
+  }, [selectedHotelPoint]);
+
+  useEffect(() => {
+    focusedHotelRef.current = focusedHotel;
+    if (!focusedHotel) {
+      return;
+    }
+    focusSelectedHotelRef.current?.(focusedHotel);
+  }, [focusedHotel]);
+
+  useEffect(() => {
     onAddPlaceFromMapRef.current = onAddPlaceFromMap;
   }, [onAddPlaceFromMap]);
 
@@ -117,8 +148,10 @@ export function useGooglePlanMapEngine({
     searchCommunityPlacesRef.current = null;
     focusCommunityPlaceRef.current = null;
     focusAirportDirectoryRef.current = null;
+    focusSelectedHotelRef.current = null;
     syncRouteMarkersRef.current = null;
     syncAirportDirectoryMarkersRef.current = null;
+    syncSelectedHotelMarkerRef.current = null;
 
     async function drawMap(): Promise<(() => void) | undefined> {
       if (!mapRef.current) {
@@ -177,6 +210,92 @@ export function useGooglePlanMapEngine({
         setSearchedPlaces: (places) => setSearchedPlaces(places),
         setActivePlaceId: (placeId) => setActivePlaceId(placeId)
       });
+
+      const selectedHotelDefaultIcon = createRouteMarkerIcon("attraction");
+      const selectedHotelHoverIcon = createRouteMarkerIcon("attraction", 38);
+      const selectedHotelBaseZIndex = 26;
+      const selectedHotelHoverZIndex = 36;
+      let selectedHotelMarker: google.maps.Marker | null = null;
+
+      const clearSelectedHotelMarker = () => {
+        if (!selectedHotelMarker) {
+          return;
+        }
+        google.maps.event.clearInstanceListeners(selectedHotelMarker);
+        selectedHotelMarker.setMap(null);
+        selectedHotelMarker = null;
+      };
+
+      const buildSelectedHotelContent = (hotel: { placeId: string; placeName: string; lat: number; lng: number }) => {
+        const currentSelectedDayIndex = selectedDayIndexRef.current;
+        const onAddPlaceFromMapCurrent = onAddPlaceFromMapRef.current;
+        return buildPoiInfoContent({
+          placeId: hotel.placeId,
+          placeName: hotel.placeName,
+          selectedDayIndex: currentSelectedDayIndex,
+          onClickAdd:
+            currentSelectedDayIndex !== null && onAddPlaceFromMapCurrent
+              ? () => {
+                  onAddPlaceFromMapCurrent({
+                    placeName: hotel.placeName,
+                    placeId: hotel.placeId,
+                    lat: hotel.lat,
+                    lng: hotel.lng
+                  });
+                  infoWindow.close();
+                }
+              : null
+        });
+      };
+
+      const syncSelectedHotelMarker = (hotel: SelectedHotelMapPoint | null) => {
+        clearSelectedHotelMarker();
+        if (!hotel) {
+          return;
+        }
+
+        const marker = new google.maps.Marker({
+          map,
+          position: { lat: hotel.lat, lng: hotel.lng },
+          title: hotel.placeName,
+          icon: selectedHotelDefaultIcon,
+          zIndex: selectedHotelBaseZIndex
+        });
+
+        marker.addListener("mouseover", () => {
+          marker.setIcon(selectedHotelHoverIcon);
+          marker.setZIndex(selectedHotelHoverZIndex);
+        });
+        marker.addListener("mouseout", () => {
+          marker.setIcon(selectedHotelDefaultIcon);
+          marker.setZIndex(selectedHotelBaseZIndex);
+        });
+        marker.addListener("click", () => {
+          const markerPosition = marker.getPosition();
+          infoWindow.setContent(buildSelectedHotelContent(hotel));
+          if (markerPosition) {
+            infoWindow.setPosition(markerPosition);
+          }
+          infoWindow.open({ map, anchor: marker });
+        });
+
+        selectedHotelMarker = marker;
+      };
+
+      const focusSelectedHotel = (hotel: FocusedHotelRequest) => {
+        const markerPosition = selectedHotelMarker?.getPosition() ?? new google.maps.LatLng(hotel.lat, hotel.lng);
+        const currentZoom = map.getZoom() ?? 0;
+        const targetZoom = currentZoom > 0 ? Math.max(currentZoom, 13) : 13;
+        const viewportPadding = getOverlayAwareViewportPadding(map);
+        fitSinglePointWithPadding(map, markerPosition, viewportPadding, targetZoom);
+        infoWindow.setContent(buildSelectedHotelContent(hotel));
+        infoWindow.setPosition(markerPosition);
+        if (selectedHotelMarker) {
+          infoWindow.open({ map, anchor: selectedHotelMarker });
+          return;
+        }
+        infoWindow.open({ map });
+      };
 
       const placesService = new google.maps.places.PlacesService(map);
       const clickListener = map.addListener("click", (event: google.maps.MapMouseEvent) => {
@@ -241,6 +360,12 @@ export function useGooglePlanMapEngine({
       focusAirportDirectoryRef.current = (airport) => {
         airportDirectoryService.focus(airport);
       };
+      syncSelectedHotelMarkerRef.current = (hotel) => {
+        syncSelectedHotelMarker(hotel);
+      };
+      focusSelectedHotelRef.current = (hotel) => {
+        focusSelectedHotel(hotel);
+      };
       focusCommunityPlaceRef.current = (googlePlaceId: string) => {
         communityService.focusPlace(googlePlaceId);
       };
@@ -251,19 +376,26 @@ export function useGooglePlanMapEngine({
 
       void routeService.sync(pointsRef.current, fallbackQueryRef.current, true);
       airportDirectoryService.render(airportDirectoryPointsRef.current, showAirportDirectoryRef.current);
+      syncSelectedHotelMarker(selectedHotelPointRef.current);
       if (focusedAirportRef.current) {
         airportDirectoryService.focus(focusedAirportRef.current);
+      }
+      if (focusedHotelRef.current) {
+        focusSelectedHotel(focusedHotelRef.current);
       }
 
       return () => {
         searchCommunityPlacesRef.current = null;
         focusCommunityPlaceRef.current = null;
         focusAirportDirectoryRef.current = null;
+        focusSelectedHotelRef.current = null;
         syncRouteMarkersRef.current = null;
         syncAirportDirectoryMarkersRef.current = null;
+        syncSelectedHotelMarkerRef.current = null;
         communityService.dispose();
         routeService.dispose();
         airportDirectoryService.dispose();
+        clearSelectedHotelMarker();
         clickListener.remove();
         infoWindow.close();
       };
@@ -292,8 +424,10 @@ export function useGooglePlanMapEngine({
       searchCommunityPlacesRef.current = null;
       focusCommunityPlaceRef.current = null;
       focusAirportDirectoryRef.current = null;
+      focusSelectedHotelRef.current = null;
       syncRouteMarkersRef.current = null;
       syncAirportDirectoryMarkersRef.current = null;
+      syncSelectedHotelMarkerRef.current = null;
       if (detachMapListeners) {
         detachMapListeners();
       }
@@ -322,4 +456,3 @@ export function useGooglePlanMapEngine({
     focusCommunityPlace
   };
 }
-

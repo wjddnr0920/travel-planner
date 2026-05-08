@@ -13,6 +13,17 @@ export interface AirportDirectoryFocusRequest extends AirportDirectoryMapPoint {
   requestId: number;
 }
 
+export interface SelectedHotelMapPoint {
+  placeId: string;
+  placeName: string;
+  lat: number;
+  lng: number;
+}
+
+export interface FocusedHotelRequest extends SelectedHotelMapPoint {
+  requestId: number;
+}
+
 export interface GooglePlanMapProps {
   points: PlanRoutePoint[];
   fallbackQuery: string;
@@ -21,8 +32,9 @@ export interface GooglePlanMapProps {
   airportDirectoryPoints?: AirportDirectoryMapPoint[];
   showAirportDirectory?: boolean;
   focusedAirport?: AirportDirectoryFocusRequest | null;
+  selectedHotelPoint?: SelectedHotelMapPoint | null;
+  focusedHotel?: FocusedHotelRequest | null;
   onAddPlaceFromMap?: (place: { placeName: string; placeId: string; lat?: number; lng?: number }) => void;
 }
 
 export type RequiredPadding = { top: number; right: number; bottom: number; left: number };
-

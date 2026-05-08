@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useState } from "react";
 
 import hotelIcon from "../assets/hotel.svg";
+import markerMapIcon from "../assets/marker-map.svg";
 import rightArrowIcon from "../assets/right-arrow.svg";
 import PlaceAutocompleteInput from "./PlaceAutocompleteInput";
 
@@ -17,17 +18,23 @@ interface HotelPickerDrawerProps {
   currentHotelName?: string;
   onClose: () => void;
   onConfirm: (hotel: HotelOption) => void;
+  onFocusHotelOnMap?: (hotel: HotelOption) => void;
 }
 
 const CLOSE_ANIMATION_MS = 220;
 const HOTEL_PLACE_TYPES = ["lodging"];
+
+function canFocusOnMap(hotel: HotelOption | null, onFocusHotelOnMap?: (hotel: HotelOption) => void): boolean {
+  return hotel !== null && typeof hotel.lat === "number" && typeof hotel.lng === "number" && Boolean(onFocusHotelOnMap);
+}
 
 export default function HotelPickerDrawer({
   open,
   selectedHotel = null,
   currentHotelName,
   onClose,
-  onConfirm
+  onConfirm,
+  onFocusHotelOnMap
 }: HotelPickerDrawerProps) {
   const [isMounted, setIsMounted] = useState(open);
   const [isClosing, setIsClosing] = useState(false);
@@ -60,14 +67,25 @@ export default function HotelPickerDrawer({
   }
 
   const currentHotelLabel = (currentHotelName ?? "").trim() || "아직 선택된 숙소 없음";
+  const canFocusDraftHotelOnMap = canFocusOnMap(draftHotel, onFocusHotelOnMap);
+
+  function focusDraftHotel() {
+    if (!draftHotel || !canFocusDraftHotelOnMap) {
+      return;
+    }
+    onFocusHotelOnMap?.(draftHotel);
+  }
+
+  function handleHotelCardKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Enter" && event.key !== " ") {
+      return;
+    }
+    event.preventDefault();
+    focusDraftHotel();
+  }
 
   return (
-    <div
-      className={`airport-drawer-root ${isClosing ? "is-closing" : "is-open"}`}
-      role="dialog"
-      aria-modal="true"
-      aria-label="숙소 선택"
-    >
+    <div className={`airport-drawer-root ${isClosing ? "is-closing" : "is-open"}`} role="dialog" aria-modal="true" aria-label="숙소 선택">
       <button type="button" className="airport-drawer-backdrop" onClick={onClose} aria-label="숙소 선택 닫기" />
       <aside className="airport-drawer-panel">
         <header className="airport-drawer-header">
@@ -93,21 +111,65 @@ export default function HotelPickerDrawer({
             placeTypes={HOTEL_PLACE_TYPES}
             placeholder="숙소 이름 또는 호텔명을 검색하세요"
             onSelectPlace={({ placeName, placeId, lat, lng }) => {
-              setDraftHotel({
+              const nextHotel: HotelOption = {
                 placeId: placeId.trim(),
                 name: placeName.trim(),
                 lat,
                 lng
-              });
+              };
+              setDraftHotel(nextHotel);
               setHasPickedHotel(true);
+              onFocusHotelOnMap?.(nextHotel);
             }}
           />
         </div>
 
         <div className="airport-drawer-content">
-          <section className="airport-drawer-empty">
-            <p>검색 결과에서 숙소를 선택하면 아래 확인 버튼으로 반영됩니다.</p>
-          </section>
+          {draftHotel && hasPickedHotel ? (
+            <section className="airport-drawer-section" aria-label="선택한 숙소">
+              <h4>선택한 숙소</h4>
+              <ul className="airport-option-list">
+                <li>
+                  <div
+                    role={canFocusDraftHotelOnMap ? "button" : undefined}
+                    tabIndex={canFocusDraftHotelOnMap ? 0 : undefined}
+                    className="airport-option-card is-selected"
+                    onClick={focusDraftHotel}
+                    onKeyDown={handleHotelCardKeyDown}
+                  >
+                    <div className="airport-option-card-head">
+                      <div className="airport-code-chip">HOTEL</div>
+                      <span className="airport-radio is-selected" aria-hidden="true" />
+                    </div>
+                    <h5>{draftHotel.name}</h5>
+                    {canFocusDraftHotelOnMap ? (
+                      <div className="airport-location-row">
+                        <p className="airport-distance">지도에서 위치 보기</p>
+                        <button
+                          type="button"
+                          className="airport-map-focus-button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            focusDraftHotel();
+                          }}
+                          onKeyDown={(event) => {
+                            event.stopPropagation();
+                          }}
+                          aria-label={`${draftHotel.name} view on map`}
+                        >
+                          <img src={markerMapIcon} alt="" aria-hidden="true" loading="lazy" decoding="async" />
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                </li>
+              </ul>
+            </section>
+          ) : (
+            <section className="airport-drawer-empty">
+              <p>검색 결과에서 숙소를 선택하면 아래 확인 버튼으로 반영됩니다.</p>
+            </section>
+          )}
         </div>
 
         {draftHotel && hasPickedHotel ? (

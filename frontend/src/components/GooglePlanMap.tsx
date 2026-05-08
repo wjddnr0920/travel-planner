@@ -13,6 +13,8 @@ export default function GooglePlanMap({
   airportDirectoryPoints = [],
   showAirportDirectory = false,
   focusedAirport = null,
+  selectedHotelPoint = null,
+  focusedHotel = null,
   onAddPlaceFromMap
 }: GooglePlanMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
@@ -29,6 +31,39 @@ export default function GooglePlanMap({
     () => normalizeAirportDirectoryPoints(airportDirectoryPoints),
     [airportDirectoryPoints]
   );
+  const normalizedSelectedHotelPoint = useMemo(() => {
+    if (!selectedHotelPoint) {
+      return null;
+    }
+    const placeId = selectedHotelPoint.placeId.trim();
+    const placeName = selectedHotelPoint.placeName.trim();
+    if (!placeId || !placeName || !Number.isFinite(selectedHotelPoint.lat) || !Number.isFinite(selectedHotelPoint.lng)) {
+      return null;
+    }
+    return {
+      placeId,
+      placeName,
+      lat: selectedHotelPoint.lat,
+      lng: selectedHotelPoint.lng
+    };
+  }, [selectedHotelPoint]);
+  const normalizedFocusedHotel = useMemo(() => {
+    if (!focusedHotel) {
+      return null;
+    }
+    const placeId = focusedHotel.placeId.trim();
+    const placeName = focusedHotel.placeName.trim();
+    if (!placeId || !placeName || !Number.isFinite(focusedHotel.lat) || !Number.isFinite(focusedHotel.lng)) {
+      return null;
+    }
+    return {
+      requestId: focusedHotel.requestId,
+      placeId,
+      placeName,
+      lat: focusedHotel.lat,
+      lng: focusedHotel.lng
+    };
+  }, [focusedHotel]);
 
   const { searchCommunityPlaces, focusCommunityPlace } = useGooglePlanMapEngine({
     mapRef,
@@ -39,6 +74,8 @@ export default function GooglePlanMap({
     airportDirectoryPoints: normalizedAirportDirectoryPoints,
     showAirportDirectory,
     focusedAirport,
+    selectedHotelPoint: normalizedSelectedHotelPoint,
+    focusedHotel: normalizedFocusedHotel,
     selectedDayIndex,
     onAddPlaceFromMap,
     setError,
@@ -107,4 +144,3 @@ export default function GooglePlanMap({
     </div>
   );
 }
-

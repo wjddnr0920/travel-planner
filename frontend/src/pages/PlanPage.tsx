@@ -7,6 +7,7 @@ import { listAirports } from "../api";
 import AirportPickerDrawer, { type AirportOption, type AirportSelectionTarget } from "../components/AirportPickerDrawer";
 import GooglePlanMap from "../components/GooglePlanMap";
 import HotelPickerDrawer, { type HotelOption } from "../components/HotelPickerDrawer";
+import type { FocusedHotelRequest, SelectedHotelMapPoint } from "../components/googlePlanMap/types";
 import PlaceAutocompleteInput from "../components/PlaceAutocompleteInput";
 import { usePlaceVisuals } from "../hooks/usePlaceVisuals";
 import { dedupe, normalizeKeyword, resolveDayAnchors, toAirportOptions, toMapSearchDestination } from "../lib/plannerHelpers";
@@ -65,7 +66,10 @@ export default function PlanPage({
   const [isAirportLoading, setIsAirportLoading] = useState(false);
   const [airportLoadError, setAirportLoadError] = useState<string | null>(null);
   const [focusedAirport, setFocusedAirport] = useState<FocusedAirportRequest | null>(null);
+  const [previewHotel, setPreviewHotel] = useState<HotelOption | null>(null);
+  const [focusedHotel, setFocusedHotel] = useState<FocusedHotelRequest | null>(null);
   const focusedAirportRequestIdRef = useRef(0);
+  const focusedHotelRequestIdRef = useRef(0);
 
   useEffect(() => {
     if (editableDays.length === 0) {
@@ -84,8 +88,9 @@ export default function PlanPage({
 
   const openHotelDrawer = useCallback(() => {
     setAirportDrawerTarget(null);
+    setPreviewHotel(selectedHotel);
     setIsHotelDrawerOpen(true);
-  }, []);
+  }, [selectedHotel]);
 
   const openAnchorPicker = useCallback(
     (target: AnchorSelectionTarget | null) => {
@@ -241,6 +246,45 @@ export default function PlanPage({
       name: airport.nameKo,
       lat: airport.lat,
       lng: airport.lng
+    });
+  }, []);
+  const activeHotelForMap = isHotelDrawerOpen ? (previewHotel ?? selectedHotel) : selectedHotel;
+  const selectedHotelPoint = useMemo<SelectedHotelMapPoint | null>(() => {
+    if (!activeHotelForMap) {
+      return null;
+    }
+    if (typeof activeHotelForMap.lat !== "number" || typeof activeHotelForMap.lng !== "number") {
+      return null;
+    }
+    const placeId = activeHotelForMap.placeId.trim();
+    const placeName = activeHotelForMap.name.trim();
+    if (!placeId || !placeName) {
+      return null;
+    }
+    return {
+      placeId,
+      placeName,
+      lat: activeHotelForMap.lat,
+      lng: activeHotelForMap.lng
+    };
+  }, [activeHotelForMap]);
+  const handleFocusHotelOnMap = useCallback((hotel: HotelOption) => {
+    if (typeof hotel.lat !== "number" || typeof hotel.lng !== "number") {
+      return;
+    }
+    const placeId = hotel.placeId.trim();
+    const placeName = hotel.name.trim();
+    if (!placeId || !placeName) {
+      return;
+    }
+    setPreviewHotel(hotel);
+    focusedHotelRequestIdRef.current += 1;
+    setFocusedHotel({
+      requestId: focusedHotelRequestIdRef.current,
+      placeId,
+      placeName,
+      lat: hotel.lat,
+      lng: hotel.lng
     });
   }, []);
 
@@ -802,9 +846,15 @@ export default function PlanPage({
             open={isHotelDrawerOpen}
             selectedHotel={selectedHotel}
             currentHotelName={hotelAnchorDisplay}
-            onClose={() => setIsHotelDrawerOpen(false)}
+            onClose={() => {
+              setPreviewHotel(selectedHotel);
+              setIsHotelDrawerOpen(false);
+            }}
+            onFocusHotelOnMap={handleFocusHotelOnMap}
             onConfirm={(hotel) => {
               setSelectedHotel(hotel);
+              setPreviewHotel(hotel);
+              handleFocusHotelOnMap(hotel);
               onApplyHotelSelection(hotel);
               setIsHotelDrawerOpen(false);
             }}
@@ -820,6 +870,8 @@ export default function PlanPage({
             airportDirectoryPoints={airportDirectoryPoints}
             showAirportDirectory={airportDrawerTarget !== null}
             focusedAirport={focusedAirport}
+            selectedHotelPoint={selectedHotelPoint}
+            focusedHotel={focusedHotel}
             onAddPlaceFromMap={handleAddPlaceFromMap}
           />
         </section>
