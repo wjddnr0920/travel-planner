@@ -15,7 +15,7 @@ import markerBaseIcon from "../assets/marker-base.svg";
 import markerHIcon from "../assets/marker-H.svg";
 import markerAirportIcon from "../assets/marker-airport.svg";
 import markerAirportRecommendIcon from "../assets/marker-airport-recommend.svg";
-import restaurantMarkerIcon from "../assets/restaurant.svg";
+import restaurantMarkerIcon from "../assets/marker-restaurant.svg";
 
 interface AirportDirectoryMapPoint {
   id: string;
@@ -344,10 +344,12 @@ function fitSinglePointWithPadding(
 }
 
 function createRestaurantMarkerIcon(size: number): google.maps.Icon {
+  const width = size;
+  const height = size * (46 / 34);
   return {
     url: restaurantMarkerIcon,
-    scaledSize: new google.maps.Size(size, size),
-    anchor: new google.maps.Point(size / 2, size / 2)
+    scaledSize: new google.maps.Size(width, height),
+    anchor: new google.maps.Point(width / 2, height - 1)
   };
 }
 
