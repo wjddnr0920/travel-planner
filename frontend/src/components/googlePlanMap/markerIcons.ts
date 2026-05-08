@@ -3,6 +3,7 @@ import markerBaseIcon from "../../assets/marker-base.svg";
 import markerHIcon from "../../assets/marker-H.svg";
 import markerAirportIcon from "../../assets/marker-airport.svg";
 import markerAirportRecommendIcon from "../../assets/marker-airport-recommend.svg";
+import markerHotelIcon from "../../assets/marker-hotel.svg";
 import restaurantMarkerIcon from "../../assets/marker-restaurant.svg";
 import type { PlanRoutePoint } from "../../types";
 
@@ -42,6 +43,16 @@ export function createAirportDirectoryMarkerIcon(recommended?: boolean, size = R
   const height = size * (ROUTE_MARKER_BASE_HEIGHT / ROUTE_MARKER_BASE_WIDTH);
   return {
     url: recommended ? markerAirportRecommendIcon : markerAirportIcon,
+    scaledSize: new google.maps.Size(width, height),
+    anchor: new google.maps.Point(width / 2, height - PIN_TIP_OFFSET)
+  };
+}
+
+export function createSelectedHotelMarkerIcon(size = ROUTE_MARKER_BASE_WIDTH): google.maps.Icon {
+  const width = size;
+  const height = size * (ROUTE_MARKER_BASE_HEIGHT / ROUTE_MARKER_BASE_WIDTH);
+  return {
+    url: markerHotelIcon,
     scaledSize: new google.maps.Size(width, height),
     anchor: new google.maps.Point(width / 2, height - PIN_TIP_OFFSET)
   };

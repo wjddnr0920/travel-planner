@@ -6,7 +6,7 @@ import { createAirportDirectoryService } from "./airportDirectoryService";
 import { createCommunityPlacesService } from "./communityPlacesService";
 import { fitSinglePointWithPadding, getOverlayAwareViewportPadding } from "./geometry";
 import { buildPoiInfoContent } from "./infoContent";
-import { createRouteMarkerIcon } from "./markerIcons";
+import { createSelectedHotelMarkerIcon } from "./markerIcons";
 import { createRouteMarkerService } from "./routeMarkerService";
 import type {
   AirportDirectoryFocusRequest,
@@ -211,8 +211,8 @@ export function useGooglePlanMapEngine({
         setActivePlaceId: (placeId) => setActivePlaceId(placeId)
       });
 
-      const selectedHotelDefaultIcon = createRouteMarkerIcon("attraction");
-      const selectedHotelHoverIcon = createRouteMarkerIcon("attraction", 38);
+      const selectedHotelDefaultIcon = createSelectedHotelMarkerIcon();
+      const selectedHotelHoverIcon = createSelectedHotelMarkerIcon(38);
       const selectedHotelBaseZIndex = 26;
       const selectedHotelHoverZIndex = 36;
       let selectedHotelMarker: google.maps.Marker | null = null;
