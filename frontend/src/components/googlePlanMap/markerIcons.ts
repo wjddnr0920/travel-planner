@@ -6,35 +6,43 @@ import markerAirportRecommendIcon from "../../assets/marker-airport-recommend.sv
 import restaurantMarkerIcon from "../../assets/marker-restaurant.svg";
 import type { PlanRoutePoint } from "../../types";
 
+const ROUTE_MARKER_BASE_WIDTH = 34;
+const ROUTE_MARKER_BASE_HEIGHT = 46;
+const ROUTE_MARKER_LABEL_ORIGIN_Y = 18.5;
+const PIN_TIP_OFFSET = 1;
+
+const RESTAURANT_MARKER_BASE_WIDTH = 34;
+const RESTAURANT_MARKER_BASE_HEIGHT = 46;
+
 export function createRestaurantMarkerIcon(size: number): google.maps.Icon {
   const width = size;
-  const height = size * (46 / 34);
+  const height = size * (RESTAURANT_MARKER_BASE_HEIGHT / RESTAURANT_MARKER_BASE_WIDTH);
   return {
     url: restaurantMarkerIcon,
     scaledSize: new google.maps.Size(width, height),
-    anchor: new google.maps.Point(width / 2, height - 1)
+    anchor: new google.maps.Point(width / 2, height - PIN_TIP_OFFSET)
   };
 }
 
-export function createRouteMarkerIcon(type: PlanRoutePoint["pointType"]): google.maps.Icon {
-  const width = 34;
-  const height = 46;
+export function createRouteMarkerIcon(type: PlanRoutePoint["pointType"], size = ROUTE_MARKER_BASE_WIDTH): google.maps.Icon {
+  const width = size;
+  const height = size * (ROUTE_MARKER_BASE_HEIGHT / ROUTE_MARKER_BASE_WIDTH);
+  const labelOriginY = size * (ROUTE_MARKER_LABEL_ORIGIN_Y / ROUTE_MARKER_BASE_WIDTH);
   const url = type === "airport" ? markerAIcon : type === "hotel" ? markerHIcon : markerBaseIcon;
   return {
     url,
     scaledSize: new google.maps.Size(width, height),
-    anchor: new google.maps.Point(width / 2, height - 1),
-    labelOrigin: new google.maps.Point(width / 2, 18.5)
+    anchor: new google.maps.Point(width / 2, height - PIN_TIP_OFFSET),
+    labelOrigin: new google.maps.Point(width / 2, labelOriginY)
   };
 }
 
-export function createAirportDirectoryMarkerIcon(recommended?: boolean): google.maps.Icon {
-  const width = 34;
-  const height = 46;
+export function createAirportDirectoryMarkerIcon(recommended?: boolean, size = ROUTE_MARKER_BASE_WIDTH): google.maps.Icon {
+  const width = size;
+  const height = size * (ROUTE_MARKER_BASE_HEIGHT / ROUTE_MARKER_BASE_WIDTH);
   return {
     url: recommended ? markerAirportRecommendIcon : markerAirportIcon,
     scaledSize: new google.maps.Size(width, height),
-    anchor: new google.maps.Point(width / 2, height - 1)
+    anchor: new google.maps.Point(width / 2, height - PIN_TIP_OFFSET)
   };
 }
-

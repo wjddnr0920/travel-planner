@@ -4,6 +4,10 @@ import { buildAirportInfoContent } from "./infoContent";
 import { createAirportDirectoryMarkerIcon } from "./markerIcons";
 import type { AirportDirectoryFocusRequest, AirportDirectoryMapPoint } from "./types";
 
+const AIRPORT_DIRECTORY_MARKER_HOVER_SIZE = 38;
+const AIRPORT_DIRECTORY_MARKER_BASE_Z_INDEX = 8;
+const AIRPORT_DIRECTORY_MARKER_HOVER_Z_INDEX = 28;
+
 interface CreateAirportDirectoryServiceParams {
   map: google.maps.Map;
   infoWindow: google.maps.InfoWindow;
@@ -56,12 +60,22 @@ export function createAirportDirectoryService({
     }
 
     for (const airport of airports) {
+      const defaultIcon = createAirportDirectoryMarkerIcon(airport.recommended);
+      const hoverIcon = createAirportDirectoryMarkerIcon(airport.recommended, AIRPORT_DIRECTORY_MARKER_HOVER_SIZE);
       const marker = new google.maps.Marker({
         map,
         position: { lat: airport.lat, lng: airport.lng },
         title: `${airport.name} (${airport.code})`,
-        icon: createAirportDirectoryMarkerIcon(airport.recommended),
-        zIndex: 8
+        icon: defaultIcon,
+        zIndex: AIRPORT_DIRECTORY_MARKER_BASE_Z_INDEX
+      });
+      marker.addListener("mouseover", () => {
+        marker.setIcon(hoverIcon);
+        marker.setZIndex(AIRPORT_DIRECTORY_MARKER_HOVER_Z_INDEX);
+      });
+      marker.addListener("mouseout", () => {
+        marker.setIcon(defaultIcon);
+        marker.setZIndex(AIRPORT_DIRECTORY_MARKER_BASE_Z_INDEX);
       });
       airportDirectoryMarkerById.set(airport.id, marker);
       marker.addListener("click", () => {
@@ -84,4 +98,3 @@ export function createAirportDirectoryService({
     dispose
   };
 }
-

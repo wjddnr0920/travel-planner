@@ -4,6 +4,10 @@ import { createRouteMarkerIcon } from "./markerIcons";
 import type { GooglePlanMapProps } from "./types";
 import type { PlanRoutePoint } from "../../types";
 
+const ROUTE_MARKER_HOVER_SIZE = 38;
+const ROUTE_MARKER_BASE_Z_INDEX = 12;
+const ROUTE_MARKER_HOVER_Z_INDEX_OFFSET = 20;
+
 interface CreateRouteMarkerServiceParams {
   map: google.maps.Map;
   infoWindow: google.maps.InfoWindow;
@@ -63,10 +67,14 @@ export function createRouteMarkerService({
         if (isAttraction) {
           attractionCount += 1;
         }
+        const defaultIcon = createRouteMarkerIcon(pointType);
+        const hoverIcon = createRouteMarkerIcon(pointType, ROUTE_MARKER_HOVER_SIZE);
+        const defaultZIndex = ROUTE_MARKER_BASE_Z_INDEX + markerCount;
+        const hoverZIndex = defaultZIndex + ROUTE_MARKER_HOVER_Z_INDEX_OFFSET;
         const marker = new google.maps.Marker({
           map,
           position: location,
-          icon: createRouteMarkerIcon(pointType),
+          icon: defaultIcon,
           label: isAttraction
             ? {
                 text: String(attractionCount),
@@ -75,7 +83,16 @@ export function createRouteMarkerService({
                 fontWeight: "700"
               }
             : undefined,
-          title: point.placeName
+          title: point.placeName,
+          zIndex: defaultZIndex
+        });
+        marker.addListener("mouseover", () => {
+          marker.setIcon(hoverIcon);
+          marker.setZIndex(hoverZIndex);
+        });
+        marker.addListener("mouseout", () => {
+          marker.setIcon(defaultIcon);
+          marker.setZIndex(defaultZIndex);
         });
         marker.addListener("click", () => {
           const placeName = point.placeName.trim() || "Unknown place";
@@ -141,4 +158,3 @@ export function createRouteMarkerService({
     dispose
   };
 }
-

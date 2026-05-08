@@ -8,6 +8,13 @@ import { buildCommunityPlaceInfoContent } from "./infoContent";
 import { createRestaurantMarkerIcon } from "./markerIcons";
 import type { GooglePlanMapProps } from "./types";
 
+const COMMUNITY_MARKER_BASE_SIZE = 38;
+const COMMUNITY_MARKER_HOVER_SIZE = 42;
+const COMMUNITY_MARKER_HIGHLIGHT_SIZE = 46;
+const COMMUNITY_MARKER_BASE_Z_INDEX = 10;
+const COMMUNITY_MARKER_HOVER_Z_INDEX = 30;
+const COMMUNITY_MARKER_HIGHLIGHT_Z_INDEX = 40;
+
 interface CreateCommunityPlacesServiceParams {
   map: google.maps.Map;
   infoWindow: google.maps.InfoWindow;
@@ -45,6 +52,7 @@ export function createCommunityPlacesService({
   const clusterZoomTimerIds: number[] = [];
   let markerHighlightTimerId: number | null = null;
   let highlightedMarker: google.maps.Marker | null = null;
+  let hoveredMarker: google.maps.Marker | null = null;
   let communityAbortController: AbortController | null = null;
   let communityRequestSeq = 0;
 
@@ -57,8 +65,13 @@ export function createCommunityPlacesService({
 
   const clearMarkerHighlight = () => {
     if (highlightedMarker) {
-      highlightedMarker.setIcon(createRestaurantMarkerIcon(38));
-      highlightedMarker.setZIndex(10);
+      if (highlightedMarker === hoveredMarker) {
+        highlightedMarker.setIcon(createRestaurantMarkerIcon(COMMUNITY_MARKER_HOVER_SIZE));
+        highlightedMarker.setZIndex(COMMUNITY_MARKER_HOVER_Z_INDEX);
+      } else {
+        highlightedMarker.setIcon(createRestaurantMarkerIcon(COMMUNITY_MARKER_BASE_SIZE));
+        highlightedMarker.setZIndex(COMMUNITY_MARKER_BASE_Z_INDEX);
+      }
       highlightedMarker = null;
     }
   };
@@ -73,13 +86,43 @@ export function createCommunityPlacesService({
   const highlightMarker = (marker: google.maps.Marker) => {
     clearMarkerHighlightTimer();
     clearMarkerHighlight();
-    marker.setIcon(createRestaurantMarkerIcon(46));
-    marker.setZIndex(40);
+    marker.setIcon(createRestaurantMarkerIcon(COMMUNITY_MARKER_HIGHLIGHT_SIZE));
+    marker.setZIndex(COMMUNITY_MARKER_HIGHLIGHT_Z_INDEX);
     highlightedMarker = marker;
     markerHighlightTimerId = window.setTimeout(() => {
       clearMarkerHighlight();
       markerHighlightTimerId = null;
     }, 1200);
+  };
+
+  const setMarkerHover = (marker: google.maps.Marker) => {
+    if (hoveredMarker === marker) {
+      return;
+    }
+    if (hoveredMarker && hoveredMarker !== highlightedMarker) {
+      hoveredMarker.setIcon(createRestaurantMarkerIcon(COMMUNITY_MARKER_BASE_SIZE));
+      hoveredMarker.setZIndex(COMMUNITY_MARKER_BASE_Z_INDEX);
+    }
+    hoveredMarker = marker;
+    if (marker === highlightedMarker) {
+      return;
+    }
+    marker.setIcon(createRestaurantMarkerIcon(COMMUNITY_MARKER_HOVER_SIZE));
+    marker.setZIndex(COMMUNITY_MARKER_HOVER_Z_INDEX);
+  };
+
+  const clearMarkerHover = (marker: google.maps.Marker) => {
+    if (hoveredMarker !== marker) {
+      return;
+    }
+    hoveredMarker = null;
+    if (marker === highlightedMarker) {
+      marker.setIcon(createRestaurantMarkerIcon(COMMUNITY_MARKER_HIGHLIGHT_SIZE));
+      marker.setZIndex(COMMUNITY_MARKER_HIGHLIGHT_Z_INDEX);
+      return;
+    }
+    marker.setIcon(createRestaurantMarkerIcon(COMMUNITY_MARKER_BASE_SIZE));
+    marker.setZIndex(COMMUNITY_MARKER_BASE_Z_INDEX);
   };
 
   const smoothZoomToCluster = (cluster: Cluster, targetMap: google.maps.Map) => {
@@ -116,7 +159,8 @@ export function createCommunityPlacesService({
     communityMarkerByPlaceId.clear();
     searchedPlaceById.clear();
     clearMarkerHighlightTimer();
-    clearMarkerHighlight();
+    highlightedMarker = null;
+    hoveredMarker = null;
     for (const marker of communityMarkers) {
       google.maps.event.clearInstanceListeners(marker);
       marker.setMap(null);
@@ -132,8 +176,16 @@ export function createCommunityPlacesService({
       const marker = new google.maps.Marker({
         position: { lat: place.lat, lng: place.lng },
         title: place.display_name,
-        icon: createRestaurantMarkerIcon(38),
-        zIndex: 10
+        icon: createRestaurantMarkerIcon(COMMUNITY_MARKER_BASE_SIZE),
+        zIndex: COMMUNITY_MARKER_BASE_Z_INDEX
+      });
+
+      marker.addListener("mouseover", () => {
+        setMarkerHover(marker);
+      });
+
+      marker.addListener("mouseout", () => {
+        clearMarkerHover(marker);
       });
 
       marker.addListener("click", () => {
@@ -283,4 +335,3 @@ export function createCommunityPlacesService({
     dispose
   };
 }
-
