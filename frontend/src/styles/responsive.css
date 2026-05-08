@@ -1,0 +1,353 @@
+@media (max-width: 1080px) {
+  .page {
+    width: min(1160px, calc(100vw - 28px));
+    margin-top: 16px;
+  }
+
+  .planner-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .plan-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .plan-sidebar {
+    max-height: none;
+  }
+
+  .map-stage,
+  .map-canvas,
+  .map-canvas-wrap {
+    min-height: 520px;
+  }
+
+  .page--plan .plan-sidebar-overlay {
+    top: auto;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    width: auto;
+    max-height: 58vh;
+  }
+
+  .schedule-info-main {
+    grid-template-columns: 32px 72px minmax(0, 1fr);
+  }
+
+  .schedule-info-value {
+    font-size: 15px;
+  }
+
+  .stop-main-row {
+    grid-template-columns: 1fr;
+  }
+
+  .anchor-card {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+
+  .anchor-card-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .stop-card-body {
+    grid-template-columns: minmax(0, 1fr) 180px;
+  }
+
+  .stop-actions {
+    width: auto;
+    margin-top: 0;
+    flex-direction: row;
+    justify-content: flex-start;
+  }
+
+  .stop-actions-static .stop-anchor-chip {
+    width: auto;
+    padding: 6px 10px;
+  }
+
+  .stop-title {
+    font-size: 18px;
+  }
+
+  .plan-add-schedule-button {
+    font-size: 18px;
+  }
+
+  .plan-add-schedule-icon {
+    width: 28px;
+    height: 28px;
+    font-size: 20px;
+  }
+
+  .anchor-card-title {
+    font-size: 19px;
+  }
+
+  .stop-memo {
+    font-size: 12px;
+  }
+
+  .stop-meta {
+    font-size: 11px;
+  }
+
+  .itinerary-subtitle {
+    font-size: 20px;
+  }
+
+  .itinerary-reason {
+    font-size: 15px;
+  }
+
+  .day-select-button strong {
+    font-size: 28px;
+  }
+
+  .page--plan .map-overlay-card {
+    top: 76px;
+    right: 10px;
+  }
+
+  .airport-drawer-panel {
+    width: 100%;
+    border-right: 1px solid #d6d9df;
+    border-radius: inherit;
+  }
+}
+
+@media (max-width: 740px) {
+  .top-links {
+    display: none;
+  }
+
+  .hero {
+    min-height: 440px;
+  }
+
+  .hero h1 {
+    font-size: clamp(34px, 8.8vw, 54px);
+  }
+
+  .panel {
+    padding: 20px;
+  }
+
+  .panel h2 {
+    font-size: 25px;
+  }
+
+  .pace-wrap {
+    grid-template-columns: 1fr;
+  }
+
+  .trip-next-panel {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .trip-next-title {
+    font-size: 15px;
+  }
+
+  .trip-next-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .trip-next-button {
+    flex: 1 1 170px;
+  }
+
+  .jp-region-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .jp-region-intro-body {
+    grid-template-columns: 1fr;
+  }
+
+  .jp-region-intro-image {
+    height: 152px;
+  }
+
+  .jp-region-intro-heading {
+    font-size: 16px;
+  }
+
+  .jp-region-intro-description {
+    font-size: 13px;
+  }
+
+  .jp-prefecture-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .jp-selection-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .jp-map-svg-wrap {
+    min-height: 360px;
+    height: 52vh;
+  }
+
+  .jp-map-svg-wrap--region {
+    min-height: 460px;
+    height: 58vh;
+  }
+
+  .jp-map-svg-wrap--detail {
+    min-height: 230px;
+    height: 31vh;
+    transform: translateY(-8px);
+  }
+
+  .jp-detail-selection-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .jp-detail-selection-name {
+    font-size: 15px;
+  }
+
+  .jp-detail-selection-guide {
+    white-space: normal;
+  }
+
+  .jp-map-board {
+    --jp-okinawa-inset-size: clamp(102px, 30vw, 132px);
+  }
+
+  .jp-map-board::before {
+    font-size: 13px;
+  }
+
+  .jp-map-legend {
+    border-radius: 14px;
+    justify-content: flex-start;
+    gap: 8px 12px;
+  }
+
+  .jp-region-focus-badge {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+
+  .jp-region-focus-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 11px;
+  }
+
+  .trip-info-panel {
+    min-height: auto;
+  }
+
+  .destination-summary-card,
+  .destination-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .schedule-info-head h3 {
+    font-size: 18px;
+  }
+
+  .schedule-info-item {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .schedule-info-main {
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .schedule-info-icon-wrap {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+  }
+
+  .schedule-info-icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  .schedule-info-label {
+    font-size: 13px;
+  }
+
+  .schedule-info-value {
+    grid-column: 2 / -1;
+    font-size: 14px;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .schedule-info-change-button {
+    justify-self: flex-end;
+    font-size: 13px;
+    padding: 8px 12px;
+  }
+
+  .anchor-card {
+    grid-template-columns: 38px minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .anchor-card-icon-wrap {
+    width: 38px;
+    height: 38px;
+  }
+
+  .anchor-card-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .anchor-card-title {
+    font-size: 17px;
+  }
+
+  .anchor-card-hint {
+    font-size: 12px;
+  }
+
+  .anchor-change-button {
+    font-size: 14px;
+    padding: 9px 12px;
+  }
+
+  .stop-card-body {
+    grid-template-columns: minmax(0, 1fr) 150px;
+    gap: 12px;
+  }
+
+  .stop-thumb {
+    height: 120px;
+    min-height: 120px;
+    max-height: 120px;
+  }
+}
+
+@media (min-width: 980px) {
+  .jp-destination-picker {
+    grid-template-columns: minmax(0, 1.18fr) minmax(420px, 0.82fr);
+    align-items: start;
+    gap: 18px;
+  }
+
+  .jp-right-column {
+    grid-template-rows: auto auto 1fr;
+    min-height: clamp(760px, 78vh, 1040px);
+  }
+}
