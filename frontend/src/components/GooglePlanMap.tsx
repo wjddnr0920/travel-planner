@@ -14,6 +14,7 @@ import markerAIcon from "../assets/marker-A.svg";
 import markerBaseIcon from "../assets/marker-base.svg";
 import markerHIcon from "../assets/marker-H.svg";
 import markerAirportIcon from "../assets/marker-airport.svg";
+import markerAirportRecommendIcon from "../assets/marker-airport-recommend.svg";
 import restaurantMarkerIcon from "../assets/restaurant.svg";
 
 interface AirportDirectoryMapPoint {
@@ -22,6 +23,7 @@ interface AirportDirectoryMapPoint {
   name: string;
   lat: number;
   lng: number;
+  recommended?: boolean;
 }
 
 interface AirportDirectoryFocusRequest extends AirportDirectoryMapPoint {
@@ -102,7 +104,8 @@ function normalizeAirportDirectoryPoints(values: AirportDirectoryMapPoint[]): Ai
       code: value.code.trim(),
       name: value.name.trim(),
       lat: value.lat,
-      lng: value.lng
+      lng: value.lng,
+      recommended: value.recommended === true
     });
   }
   return out;
@@ -360,11 +363,11 @@ function createRouteMarkerIcon(type: PlanRoutePoint["pointType"]): google.maps.I
   };
 }
 
-function createAirportDirectoryMarkerIcon(): google.maps.Icon {
+function createAirportDirectoryMarkerIcon(recommended?: boolean): google.maps.Icon {
   const width = 34;
   const height = 46;
   return {
-    url: markerAirportIcon,
+    url: recommended ? markerAirportRecommendIcon : markerAirportIcon,
     scaledSize: new google.maps.Size(width, height),
     anchor: new google.maps.Point(width / 2, height - 1)
   };
@@ -879,7 +882,7 @@ export default function GooglePlanMap({
             map,
             position: { lat: airport.lat, lng: airport.lng },
             title: `${airport.name} (${airport.code})`,
-            icon: createAirportDirectoryMarkerIcon(),
+            icon: createAirportDirectoryMarkerIcon(airport.recommended),
             zIndex: 8
           });
           airportDirectoryMarkerById.set(airport.id, marker);

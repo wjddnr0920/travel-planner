@@ -842,7 +842,7 @@ function PlanPage({
     [editableDays]
   );
   const airportDirectoryPoints = useMemo(() => {
-    const out: Array<{ id: string; code: string; name: string; lat: number; lng: number }> = [];
+    const out: Array<{ id: string; code: string; name: string; lat: number; lng: number; recommended: boolean }> = [];
     for (const airport of airportOptions) {
       if (typeof airport.lat !== "number" || typeof airport.lng !== "number") {
         continue;
@@ -865,7 +865,8 @@ function PlanPage({
         code: airport.code,
         name: airport.nameKo,
         lat: airport.lat,
-        lng: airport.lng
+        lng: airport.lng,
+        recommended: airport.recommended === true
       });
     }
     return out;
