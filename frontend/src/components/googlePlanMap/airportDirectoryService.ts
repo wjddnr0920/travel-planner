@@ -7,6 +7,7 @@ import type { AirportDirectoryFocusRequest, AirportDirectoryMapPoint } from "./t
 const AIRPORT_DIRECTORY_MARKER_HOVER_SIZE = 38;
 const AIRPORT_DIRECTORY_MARKER_BASE_Z_INDEX = 8;
 const AIRPORT_DIRECTORY_MARKER_HOVER_Z_INDEX = 28;
+const AIRPORT_DIRECTORY_OPEN_ZOOM = 8;
 
 interface CreateAirportDirectoryServiceParams {
   map: google.maps.Map;
@@ -25,6 +26,7 @@ export function createAirportDirectoryService({
 }: CreateAirportDirectoryServiceParams): AirportDirectoryService {
   const airportDirectoryMarkers: google.maps.Marker[] = [];
   const airportDirectoryMarkerById = new Map<string, google.maps.Marker>();
+  let wasVisible = false;
 
   const clearAirportDirectoryMarkers = () => {
     for (const marker of airportDirectoryMarkers) {
@@ -55,7 +57,15 @@ export function createAirportDirectoryService({
 
   const render = (airports: AirportDirectoryMapPoint[], visible: boolean) => {
     clearAirportDirectoryMarkers();
-    if (!visible || airports.length === 0) {
+    if (!visible) {
+      wasVisible = false;
+      return;
+    }
+    if (!wasVisible) {
+      map.setZoom(AIRPORT_DIRECTORY_OPEN_ZOOM);
+    }
+    wasVisible = true;
+    if (airports.length === 0) {
       return;
     }
 
