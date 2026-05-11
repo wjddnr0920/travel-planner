@@ -1,4 +1,4 @@
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import aeroKLogo from "../assets/airlines/aero_k.svg";
 import airBusanLogo from "../assets/airlines/air_busan.svg";
@@ -132,6 +132,8 @@ export default function AirportPickerDrawer({
   const [openAirlinePopoverCode, setOpenAirlinePopoverCode] = useState<string | null>(null);
   const [cachedCurrentAirportName, setCachedCurrentAirportName] = useState((currentAirportName ?? "").trim());
   const [syncBothAirports, setSyncBothAirports] = useState(true);
+  const drawerContentRef = useRef<HTMLDivElement | null>(null);
+  const selectedAirportCardRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -173,10 +175,29 @@ export default function AirportPickerDrawer({
     if (!nextCode) {
       return;
     }
+    setKeyword("");
     setDraftCode(nextCode);
     setHasPickedAirport(true);
     setOpenAirlinePopoverCode(null);
   }, [open, mapSelectedAirport]);
+
+  useEffect(() => {
+    if (!open || !mapSelectedAirport || loading) {
+      return;
+    }
+    const selectedCard = selectedAirportCardRef.current;
+    const scrollContainer = drawerContentRef.current;
+    if (!selectedCard || !scrollContainer) {
+      return;
+    }
+    const cardOffsetTop = selectedCard.offsetTop;
+    const cardHeight = selectedCard.offsetHeight;
+    const containerHeight = scrollContainer.clientHeight;
+    const targetScrollTop = cardOffsetTop - (containerHeight / 2 - cardHeight / 2);
+    const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - containerHeight);
+    const nextScrollTop = Math.min(maxScrollTop, Math.max(0, targetScrollTop));
+    scrollContainer.scrollTo({ top: nextScrollTop, behavior: "smooth" });
+  }, [open, mapSelectedAirport, loading, airports.length, keyword, draftCode]);
 
   useEffect(() => {
     if (!openAirlinePopoverCode) {
@@ -397,7 +418,7 @@ export default function AirportPickerDrawer({
           </label>
         </div>
 
-        <div className="airport-drawer-content">
+        <div className="airport-drawer-content" ref={drawerContentRef}>
           {loading ? (
             <section className="airport-drawer-empty">
               <p>공항 목록을 불러오는 중입니다...</p>
@@ -419,6 +440,7 @@ export default function AirportPickerDrawer({
                   return (
                     <li key={airport.code}>
                       <div
+                        ref={isSelected ? selectedAirportCardRef : undefined}
                         role="button"
                         tabIndex={0}
                         aria-pressed={isSelected}
@@ -452,6 +474,7 @@ export default function AirportPickerDrawer({
                   return (
                     <li key={airport.code}>
                       <div
+                        ref={isSelected ? selectedAirportCardRef : undefined}
                         role="button"
                         tabIndex={0}
                         aria-pressed={isSelected}
