@@ -227,28 +227,7 @@
   gap: 8px;
 }
 
-.day-fit-map-button {
-  border: 1px solid #cfd8e8;
-  border-radius: 12px;
-  background: #eef2fa;
-  color: #25385e;
-  padding: 8px 12px;
-  font-weight: 700;
-  font-size: 13px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.day-fit-map-button:hover {
-  background: #e2eaf8;
-}
-
-.day-fit-map-button.is-active {
-  border-color: #98add5;
-  background: #d9e6ff;
-  color: #1f3f80;
-}
-
+.day-fit-map-button,
 .day-remove-button {
   border: 1px solid #d5dcea;
   border-radius: 12px;
@@ -257,13 +236,16 @@
   padding: 8px 12px;
   font-size: 13px;
   font-weight: 700;
+  line-height: 1;
   cursor: pointer;
 }
 
+.day-fit-map-button:hover,
 .day-remove-button:hover {
   background: #f5f8ff;
 }
 
+.day-fit-map-button:disabled,
 .day-remove-button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
