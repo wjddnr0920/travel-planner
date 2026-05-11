@@ -37,6 +37,7 @@ interface AirportPickerDrawerProps {
   loading?: boolean;
   errorMessage?: string | null;
   selectedAirportCode?: string;
+  mapSelectedAirport?: { requestId: number; code: string } | null;
   currentAirportName?: string;
   onClose: () => void;
   onConfirm: (airport: AirportOption, options: { syncBothAirports: boolean }) => void;
@@ -117,6 +118,7 @@ export default function AirportPickerDrawer({
   loading = false,
   errorMessage = null,
   selectedAirportCode,
+  mapSelectedAirport = null,
   currentAirportName,
   onClose,
   onConfirm,
@@ -162,6 +164,19 @@ export default function AirportPickerDrawer({
     }
     setCachedCurrentAirportName((currentAirportName ?? "").trim());
   }, [open, currentAirportName]);
+
+  useEffect(() => {
+    if (!open || !mapSelectedAirport) {
+      return;
+    }
+    const nextCode = mapSelectedAirport.code.trim();
+    if (!nextCode) {
+      return;
+    }
+    setDraftCode(nextCode);
+    setHasPickedAirport(true);
+    setOpenAirlinePopoverCode(null);
+  }, [open, mapSelectedAirport]);
 
   useEffect(() => {
     if (!openAirlinePopoverCode) {

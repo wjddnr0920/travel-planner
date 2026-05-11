@@ -15,6 +15,7 @@ import type { DraftPlanResponse, EditableDay, PlaceRegistryItem, PlanRoutePoint 
 
 type AddedPlaceInput = { placeName: string; placeId: string; lat?: number; lng?: number };
 type FocusedAirportRequest = { requestId: number; id: string; code: string; name: string; lat: number; lng: number };
+type MapSelectedAirportRequest = { requestId: number; code: string };
 type AnchorSelectionTarget = AirportSelectionTarget | "hotel";
 
 export interface PlanPageProps {
@@ -66,9 +67,11 @@ export default function PlanPage({
   const [isAirportLoading, setIsAirportLoading] = useState(false);
   const [airportLoadError, setAirportLoadError] = useState<string | null>(null);
   const [focusedAirport, setFocusedAirport] = useState<FocusedAirportRequest | null>(null);
+  const [mapSelectedAirport, setMapSelectedAirport] = useState<MapSelectedAirportRequest | null>(null);
   const [previewHotel, setPreviewHotel] = useState<HotelOption | null>(null);
   const [focusedHotel, setFocusedHotel] = useState<FocusedHotelRequest | null>(null);
   const focusedAirportRequestIdRef = useRef(0);
+  const mapSelectedAirportRequestIdRef = useRef(0);
   const focusedHotelRequestIdRef = useRef(0);
 
   useEffect(() => {
@@ -83,10 +86,12 @@ export default function PlanPage({
 
   const openAirportDrawer = useCallback((target: AirportSelectionTarget) => {
     setIsHotelDrawerOpen(false);
+    setMapSelectedAirport(null);
     setAirportDrawerTarget(target);
   }, []);
 
   const openHotelDrawer = useCallback(() => {
+    setMapSelectedAirport(null);
     setAirportDrawerTarget(null);
     setPreviewHotel(selectedHotel);
     setIsHotelDrawerOpen(true);
@@ -248,6 +253,23 @@ export default function PlanPage({
       lng: airport.lng
     });
   }, []);
+  const handleSelectAirportFromMap = useCallback(
+    (airportCode: string) => {
+      if (!airportDrawerTarget) {
+        return;
+      }
+      const nextCode = airportCode.trim();
+      if (!nextCode) {
+        return;
+      }
+      mapSelectedAirportRequestIdRef.current += 1;
+      setMapSelectedAirport({
+        requestId: mapSelectedAirportRequestIdRef.current,
+        code: nextCode
+      });
+    },
+    [airportDrawerTarget]
+  );
   const activeHotelForMap = isHotelDrawerOpen ? (previewHotel ?? selectedHotel) : selectedHotel;
   const selectedHotelPoint = useMemo<SelectedHotelMapPoint | null>(() => {
     if (!activeHotelForMap) {
@@ -821,6 +843,7 @@ export default function PlanPage({
             loading={isAirportLoading}
             errorMessage={airportLoadError}
             selectedAirportCode={airportDrawerTarget ? selectedAirports[airportDrawerTarget]?.code : undefined}
+            mapSelectedAirport={mapSelectedAirport}
             currentAirportName={
               airportDrawerTarget === "arrival"
                 ? arrivalAnchorDisplay
@@ -828,7 +851,10 @@ export default function PlanPage({
                 ? departureAnchorDisplay
                 : ""
             }
-            onClose={() => setAirportDrawerTarget(null)}
+            onClose={() => {
+              setMapSelectedAirport(null);
+              setAirportDrawerTarget(null);
+            }}
             onFocusAirportOnMap={handleFocusAirportOnMap}
             onConfirm={(airport, options) => {
               if (!airportDrawerTarget) {
@@ -846,6 +872,7 @@ export default function PlanPage({
               if (shouldSyncBothAirports) {
                 onApplyAirportSelection(otherAirportTarget, airport);
               }
+              setMapSelectedAirport(null);
               setAirportDrawerTarget(null);
             }}
           />
@@ -881,6 +908,7 @@ export default function PlanPage({
             selectedHotelPoint={selectedHotelPoint}
             focusedHotel={focusedHotel}
             onAddPlaceFromMap={handleAddPlaceFromMap}
+            onSelectAirportFromMap={handleSelectAirportFromMap}
           />
         </section>
       </div>

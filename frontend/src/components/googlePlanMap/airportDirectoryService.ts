@@ -12,6 +12,7 @@ const AIRPORT_DIRECTORY_OPEN_ZOOM = 8;
 interface CreateAirportDirectoryServiceParams {
   map: google.maps.Map;
   infoWindow: google.maps.InfoWindow;
+  onSelectAirportFromMap?: (airportCode: string) => void;
 }
 
 interface AirportDirectoryService {
@@ -22,7 +23,8 @@ interface AirportDirectoryService {
 
 export function createAirportDirectoryService({
   map,
-  infoWindow
+  infoWindow,
+  onSelectAirportFromMap
 }: CreateAirportDirectoryServiceParams): AirportDirectoryService {
   const airportDirectoryMarkers: google.maps.Marker[] = [];
   const airportDirectoryMarkerById = new Map<string, google.maps.Marker>();
@@ -89,6 +91,10 @@ export function createAirportDirectoryService({
       });
       airportDirectoryMarkerById.set(airport.id, marker);
       marker.addListener("click", () => {
+        const airportCode = airport.code.trim();
+        if (airportCode) {
+          onSelectAirportFromMap?.(airportCode);
+        }
         focus({
           requestId: 0,
           ...airport

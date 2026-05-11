@@ -35,6 +35,7 @@ export interface GooglePlanMapProps {
   selectedHotelPoint?: SelectedHotelMapPoint | null;
   focusedHotel?: FocusedHotelRequest | null;
   onAddPlaceFromMap?: (place: { placeName: string; placeId: string; lat?: number; lng?: number }) => void;
+  onSelectAirportFromMap?: (airportCode: string) => void;
 }
 
 export type RequiredPadding = { top: number; right: number; bottom: number; left: number };

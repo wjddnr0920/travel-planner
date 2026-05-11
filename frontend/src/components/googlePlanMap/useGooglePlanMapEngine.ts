@@ -36,6 +36,7 @@ interface UseGooglePlanMapEngineParams {
   focusedHotel: FocusedHotelRequest | null;
   selectedDayIndex: number | null;
   onAddPlaceFromMap?: GooglePlanMapProps["onAddPlaceFromMap"];
+  onSelectAirportFromMap?: GooglePlanMapProps["onSelectAirportFromMap"];
   setError: Dispatch<SetStateAction<string | null>>;
   setSearchStatus: Dispatch<SetStateAction<string | null>>;
   setHasSearchedPlaces: Dispatch<SetStateAction<boolean>>;
@@ -62,6 +63,7 @@ export function useGooglePlanMapEngine({
   focusedHotel,
   selectedDayIndex,
   onAddPlaceFromMap,
+  onSelectAirportFromMap,
   setError,
   setSearchStatus,
   setHasSearchedPlaces,
@@ -85,6 +87,7 @@ export function useGooglePlanMapEngine({
   const syncAirportDirectoryMarkersRef = useRef<SyncAirportDirectoryMarkersFn | null>(null);
   const syncSelectedHotelMarkerRef = useRef<SyncSelectedHotelMarkerFn | null>(null);
   const onAddPlaceFromMapRef = useRef<GooglePlanMapProps["onAddPlaceFromMap"]>(onAddPlaceFromMap);
+  const onSelectAirportFromMapRef = useRef<GooglePlanMapProps["onSelectAirportFromMap"]>(onSelectAirportFromMap);
 
   useEffect(() => {
     selectedDayIndexRef.current = selectedDayIndex;
@@ -130,6 +133,10 @@ export function useGooglePlanMapEngine({
   useEffect(() => {
     onAddPlaceFromMapRef.current = onAddPlaceFromMap;
   }, [onAddPlaceFromMap]);
+
+  useEffect(() => {
+    onSelectAirportFromMapRef.current = onSelectAirportFromMap;
+  }, [onSelectAirportFromMap]);
 
   useEffect(() => {
     syncRouteMarkersRef.current?.(points, fallbackQuery, false);
@@ -195,7 +202,10 @@ export function useGooglePlanMapEngine({
 
       const airportDirectoryService = createAirportDirectoryService({
         map,
-        infoWindow
+        infoWindow,
+        onSelectAirportFromMap: (airportCode) => {
+          onSelectAirportFromMapRef.current?.(airportCode);
+        }
       });
 
       const communityService = createCommunityPlacesService({
