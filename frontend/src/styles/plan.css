@@ -311,7 +311,7 @@
   align-items: center;
   border: 1px solid #cfdcf2;
   border-radius: 14px;
-  background: #eef3fb;
+  background: #eef5ff;
   box-shadow: 0 5px 16px rgba(31, 55, 107, 0.08);
   padding: 28px 16px;
 }
@@ -323,7 +323,7 @@
 
 .anchor-card-departure {
   border-color: #cfd7f7;
-  background: #f2f5ff;
+  background: #eef5ff;
 }
 
 .anchor-card-icon-wrap {
