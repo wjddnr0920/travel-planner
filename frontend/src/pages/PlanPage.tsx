@@ -784,7 +784,7 @@ export default function PlanPage({
                     <div className="add-stop-row">
                       <PlaceAutocompleteInput
                         className="place-autocomplete-shell--day-stop"
-                        variant="placeWidget"
+                        locationBiasQuery={mapCenterQuery}
                         placeholder="장소 추가"
                         onSelectPlace={({ placeName, placeId, lat, lng }) =>
                           onAddPlaceToDay(day.dayIndex, placeName, placeId, lat, lng)
@@ -853,6 +853,7 @@ export default function PlanPage({
             open={isHotelDrawerOpen}
             selectedHotel={selectedHotel}
             currentHotelName={hotelAnchorDisplay}
+            locationBiasQuery={mapCenterQuery}
             onClose={() => {
               setPreviewHotel(selectedHotel);
               setIsHotelDrawerOpen(false);

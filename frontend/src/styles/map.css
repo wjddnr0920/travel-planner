@@ -32,29 +32,6 @@
   box-sizing: border-box;
 }
 
-.place-autocomplete-native-input {
-  width: 100%;
-  min-height: var(--place-autocomplete-height);
-  border: 1px solid #dde4ef;
-  border-radius: 12px;
-  background: #e8eaee;
-  color: #1f2735;
-  font: inherit;
-  font-size: 14px;
-  padding: 10px 12px;
-  box-sizing: border-box;
-}
-
-.place-autocomplete-native-input::placeholder {
-  color: #6a7281;
-}
-
-.place-autocomplete-native-input:focus {
-  outline: none;
-  border-color: #7898ca;
-  box-shadow: 0 0 0 3px rgba(91, 120, 170, 0.16);
-}
-
 .place-autocomplete-error {
   margin: 6px 2px 2px;
   color: #8e3636;

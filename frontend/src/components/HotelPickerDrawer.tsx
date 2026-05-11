@@ -16,6 +16,7 @@ interface HotelPickerDrawerProps {
   open: boolean;
   selectedHotel?: HotelOption | null;
   currentHotelName?: string;
+  locationBiasQuery?: string;
   onClose: () => void;
   onConfirm: (hotel: HotelOption) => void;
   onFocusHotelOnMap?: (hotel: HotelOption) => void;
@@ -32,6 +33,7 @@ export default function HotelPickerDrawer({
   open,
   selectedHotel = null,
   currentHotelName,
+  locationBiasQuery = "",
   onClose,
   onConfirm,
   onFocusHotelOnMap
@@ -107,8 +109,8 @@ export default function HotelPickerDrawer({
         <div className="airport-drawer-search-wrap">
           <PlaceAutocompleteInput
             className="place-autocomplete-shell--hotel"
-            variant="placeWidget"
             placeTypes={HOTEL_PLACE_TYPES}
+            locationBiasQuery={locationBiasQuery}
             placeholder="숙소 이름 또는 호텔명을 검색하세요"
             onSelectPlace={({ placeName, placeId, lat, lng }) => {
               const nextHotel: HotelOption = {

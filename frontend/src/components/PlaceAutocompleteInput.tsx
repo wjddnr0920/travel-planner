@@ -1,22 +1,33 @@
 import { useEffect, useRef, useState } from "react";
 
 import { getGoogleMapsLoader } from "../lib/googleMapsLoader";
+import { toMapSearchDestination } from "../lib/plannerHelpers";
 
 interface PlaceAutocompleteInputProps {
   className?: string;
   placeholder?: string;
   placeTypes?: string[];
-  variant?: "legacy" | "placeWidget";
+  locationBiasQuery?: string;
   onSelectPlace: (place: { placeName: string; placeId: string; lat?: number; lng?: number }) => void;
 }
 
 type PlaceLike = {
-  id?: string;
-  displayName?: string;
-  formattedAddress?: string;
+  id?: string | null;
+  displayName?: string | null;
+  formattedAddress?: string | null;
   location?: google.maps.LatLng | google.maps.LatLngLiteral | null;
-  fetchFields?: (request: { fields: string[] }) => Promise<void>;
+  fetchFields?: (request: { fields: string[] }) => Promise<unknown>;
 };
+
+type PlaceAutocompleteWidgetElement = HTMLElement & {
+  value?: string | null;
+  includedPrimaryTypes?: string[] | null;
+  locationBias?: google.maps.places.LocationBias | null;
+  requestedLanguage?: string | null;
+  requestedRegion?: string | null;
+};
+
+const LOCATION_BIAS_RADIUS_METERS = 50_000;
 
 function extractLatLng(location: PlaceLike["location"]): { lat?: number; lng?: number } {
   if (!location) {
@@ -44,33 +55,88 @@ function extractPlaceName(place: PlaceLike): string {
   return String(place.formattedAddress ?? place.id ?? "").trim();
 }
 
+function resolveAutocompleteInputValue(
+  widget: PlaceAutocompleteWidgetElement,
+  event?: KeyboardEvent
+): string {
+  const widgetValue = String(widget.value ?? "").trim();
+  if (widgetValue) {
+    return widgetValue;
+  }
+
+  if (event && typeof event.composedPath === "function") {
+    const path = event.composedPath();
+    for (const node of path) {
+      if (!(node instanceof HTMLInputElement)) {
+        continue;
+      }
+      const value = node.value.trim();
+      if (value) {
+        return value;
+      }
+    }
+  }
+
+  return "";
+}
+
+async function resolveLocationBiasCenter(query: string): Promise<google.maps.LatLngLiteral | undefined> {
+  const normalizedQuery = toMapSearchDestination(query).trim();
+  if (!normalizedQuery) {
+    return undefined;
+  }
+  if (typeof window === "undefined") {
+    return undefined;
+  }
+
+  const maps = window.google?.maps;
+  if (!maps?.Geocoder) {
+    return undefined;
+  }
+
+  const center = await new Promise<google.maps.LatLngLiteral | null>((resolve) => {
+    const geocoder = new maps.Geocoder();
+    geocoder.geocode({ address: `일본 ${normalizedQuery}` }, (results, status) => {
+      if (status !== "OK" || !results || results.length === 0) {
+        resolve(null);
+        return;
+      }
+      const location = results[0].geometry?.location;
+      if (!location) {
+        resolve(null);
+        return;
+      }
+      resolve({
+        lat: location.lat(),
+        lng: location.lng()
+      });
+    });
+  });
+
+  if (!center) {
+    return undefined;
+  }
+
+  return center;
+}
+
 export default function PlaceAutocompleteInput({
   className,
   placeholder = "장소 검색 후 선택",
   placeTypes = ["establishment"],
-  variant = "legacy",
+  locationBiasQuery = "",
   onSelectPlace
 }: PlaceAutocompleteInputProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
   const widgetHostRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const [useLegacyFallback, setUseLegacyFallback] = useState(false);
   const lastSelectionRef = useRef<{ name: string; timestamp: number } | null>(null);
   const onSelectPlaceRef = useRef(onSelectPlace);
 
   const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim();
-  const useLegacy = variant === "legacy" || useLegacyFallback;
 
   useEffect(() => {
     onSelectPlaceRef.current = onSelectPlace;
   }, [onSelectPlace]);
-
-  useEffect(() => {
-    if (variant === "legacy") {
-      return;
-    }
-    setUseLegacyFallback(false);
-  }, [variant]);
 
   async function emitSelectedPlace(place: PlaceLike) {
     const placeId = String(place.id ?? "").trim();
@@ -112,14 +178,12 @@ export default function PlaceAutocompleteInput({
   }
 
   useEffect(() => {
-    if (useLegacy) {
-      return;
-    }
-
     let disposed = false;
     let widgetElement: HTMLElement | null = null;
     let selectHandler: ((event: Event) => void) | null = null;
     let errorHandler: (() => void) | null = null;
+    let keydownHandler: ((event: KeyboardEvent) => void) | null = null;
+    let enterSelectionInFlight = false;
 
     async function mountWidgetAutocomplete() {
       if (!widgetHostRef.current) {
@@ -138,30 +202,52 @@ export default function PlaceAutocompleteInput({
       if (disposed || !widgetHostRef.current) {
         return;
       }
+      const biasCenter = await resolveLocationBiasCenter(locationBiasQuery);
+      if (disposed || !widgetHostRef.current) {
+        return;
+      }
+      const locationBias = biasCenter
+        ? ({
+            center: biasCenter,
+            radius: LOCATION_BIAS_RADIUS_METERS
+          } satisfies google.maps.CircleLiteral)
+        : undefined;
 
       const PlaceAutocompleteCtor = (
         placesLibrary as unknown as {
           PlaceAutocompleteElement?: new (options?: {
             placeholder?: string;
             includedPrimaryTypes?: string[];
+            locationBias?: google.maps.CircleLiteral;
             requestedLanguage?: string;
           }) => HTMLElement;
         }
       ).PlaceAutocompleteElement;
 
       if (!PlaceAutocompleteCtor) {
-        setUseLegacyFallback(true);
+        setError("Google place widget is unavailable in this browser.");
         return;
       }
 
       const widget = new PlaceAutocompleteCtor({
         placeholder,
         includedPrimaryTypes: placeTypes,
+        locationBias,
         requestedLanguage: "ko"
       });
       widget.classList.add("place-autocomplete-widget");
       widgetHostRef.current.appendChild(widget);
       widgetElement = widget;
+      const widgetWithApi = widget as PlaceAutocompleteWidgetElement;
+      const AutocompleteSuggestion = (
+        placesLibrary as unknown as {
+          AutocompleteSuggestion?: {
+            fetchAutocompleteSuggestions: (
+              autocompleteRequest: google.maps.places.AutocompleteRequest
+            ) => Promise<{ suggestions: google.maps.places.AutocompleteSuggestion[] }>;
+          };
+        }
+      ).AutocompleteSuggestion;
 
       selectHandler = (event: Event) => {
         const placePrediction = (event as Event & { placePrediction?: { toPlace?: () => PlaceLike } }).placePrediction;
@@ -176,15 +262,73 @@ export default function PlaceAutocompleteInput({
         setError("Google place widget request failed.");
       };
 
+      const selectFirstSuggestionByEnter = async (event: KeyboardEvent) => {
+        const inputValue = resolveAutocompleteInputValue(widgetWithApi, event);
+        if (!inputValue || enterSelectionInFlight) {
+          return;
+        }
+        if (!AutocompleteSuggestion?.fetchAutocompleteSuggestions) {
+          return;
+        }
+
+        enterSelectionInFlight = true;
+        try {
+          const request: google.maps.places.AutocompleteRequest = {
+            input: inputValue,
+            language: widgetWithApi.requestedLanguage ?? "ko"
+          };
+          const includedPrimaryTypes = (widgetWithApi.includedPrimaryTypes ?? []).filter(
+            (type) => type.trim().length > 0
+          );
+          if (includedPrimaryTypes.length > 0) {
+            request.includedPrimaryTypes = includedPrimaryTypes;
+          }
+          if (widgetWithApi.locationBias) {
+            request.locationBias = widgetWithApi.locationBias;
+          }
+          const requestedRegion = (widgetWithApi.requestedRegion ?? "").trim();
+          if (requestedRegion) {
+            request.region = requestedRegion;
+          }
+
+          const response = await AutocompleteSuggestion.fetchAutocompleteSuggestions(request);
+          const firstPrediction = response.suggestions[0]?.placePrediction;
+          if (!firstPrediction) {
+            return;
+          }
+          const place = firstPrediction.toPlace();
+          await emitSelectedPlace(place);
+        } catch {
+          // Keep native behavior if fetching first suggestion fails.
+        } finally {
+          enterSelectionInFlight = false;
+        }
+      };
+
+      keydownHandler = (event: KeyboardEvent) => {
+        if (event.key !== "Enter") {
+          return;
+        }
+        if (event.defaultPrevented || event.isComposing) {
+          return;
+        }
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+          return;
+        }
+        event.preventDefault();
+        void selectFirstSuggestionByEnter(event);
+      };
+
       widget.addEventListener("gmp-select", selectHandler);
       widget.addEventListener("gmp-error", errorHandler);
+      widget.addEventListener("keydown", keydownHandler);
     }
 
     void mountWidgetAutocomplete().catch(() => {
       if (disposed) {
         return;
       }
-      setUseLegacyFallback(true);
+      setError("Failed to initialize place autocomplete.");
     });
 
     return () => {
@@ -195,6 +339,9 @@ export default function PlaceAutocompleteInput({
       if (widgetElement && errorHandler) {
         widgetElement.removeEventListener("gmp-error", errorHandler);
       }
+      if (widgetElement && keydownHandler) {
+        widgetElement.removeEventListener("keydown", keydownHandler);
+      }
       if (widgetElement?.parentNode) {
         widgetElement.parentNode.removeChild(widgetElement);
       }
@@ -202,104 +349,11 @@ export default function PlaceAutocompleteInput({
         widgetHostRef.current.innerHTML = "";
       }
     };
-  }, [apiKey, placeholder, placeTypes, useLegacy]);
-
-  useEffect(() => {
-    if (!useLegacy) {
-      return;
-    }
-
-    let disposed = false;
-    let placeChangedListener: google.maps.MapsEventListener | null = null;
-
-    async function mountLegacyAutocomplete() {
-      if (!inputRef.current) {
-        return;
-      }
-
-      if (!apiKey) {
-        setError("VITE_GOOGLE_MAPS_API_KEY is missing.");
-        return;
-      }
-
-      setError(null);
-      const loader = getGoogleMapsLoader(apiKey);
-      await loader.load();
-      await google.maps.importLibrary("places");
-
-      if (disposed || !inputRef.current) {
-        return;
-      }
-
-      const autocomplete = new google.maps.places.Autocomplete(inputRef.current, {
-        fields: ["name", "formatted_address", "place_id", "geometry"],
-        types: placeTypes
-      });
-      placeChangedListener = autocomplete.addListener("place_changed", () => {
-        const place = autocomplete.getPlace();
-        const placeName = (place.name || place.formatted_address || "").trim();
-        const placeId = (place.place_id || "").trim();
-        if (!placeName || !placeId) {
-          return;
-        }
-
-        const now = Date.now();
-        if (
-          lastSelectionRef.current &&
-          lastSelectionRef.current.name === placeName &&
-          now - lastSelectionRef.current.timestamp < 400
-        ) {
-          return;
-        }
-        lastSelectionRef.current = { name: placeName, timestamp: now };
-        const location = place.geometry?.location;
-        const lat = location?.lat();
-        const lng = location?.lng();
-        onSelectPlaceRef.current({
-          placeName,
-          placeId,
-          lat: typeof lat === "number" ? lat : undefined,
-          lng: typeof lng === "number" ? lng : undefined
-        });
-
-        if (inputRef.current) {
-          inputRef.current.value = "";
-        }
-      });
-    }
-
-    void mountLegacyAutocomplete().catch((err: unknown) => {
-      if (disposed) {
-        return;
-      }
-      const message = err instanceof Error ? err.message : "Failed to initialize place autocomplete.";
-      setError(message);
-    });
-
-    return () => {
-      disposed = true;
-      if (placeChangedListener) {
-        placeChangedListener.remove();
-      }
-    };
-  }, [apiKey, placeTypes, useLegacy]);
-
-  const modeClassName = useLegacy ? "is-legacy" : "is-widget";
+  }, [apiKey, locationBiasQuery, placeholder, placeTypes]);
 
   return (
-    <div className={`place-autocomplete-shell ${modeClassName} ${className || ""}`}>
-      {useLegacy ? (
-        <input
-          ref={inputRef}
-          className="place-autocomplete-native-input"
-          type="text"
-          placeholder={placeholder}
-          aria-label="장소 추가 입력"
-          autoComplete="off"
-        />
-      ) : (
-        <div ref={widgetHostRef} className="place-autocomplete-widget-host" />
-      )}
+    <div className={`place-autocomplete-shell is-widget ${className || ""}`}>
+      <div ref={widgetHostRef} className="place-autocomplete-widget-host" />
       {error ? <p className="place-autocomplete-error">{error}</p> : null}
     </div>
   );
