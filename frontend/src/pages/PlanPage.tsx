@@ -830,15 +830,22 @@ export default function PlanPage({
             }
             onClose={() => setAirportDrawerTarget(null)}
             onFocusAirportOnMap={handleFocusAirportOnMap}
-            onConfirm={(airport) => {
+            onConfirm={(airport, options) => {
               if (!airportDrawerTarget) {
                 return;
               }
+              const shouldSyncBothAirports = options.syncBothAirports;
+              const otherAirportTarget: AirportSelectionTarget =
+                airportDrawerTarget === "arrival" ? "departure" : "arrival";
               setSelectedAirports((prev) => ({
                 ...prev,
-                [airportDrawerTarget]: airport
+                [airportDrawerTarget]: airport,
+                ...(shouldSyncBothAirports ? { [otherAirportTarget]: airport } : {})
               }));
               onApplyAirportSelection(airportDrawerTarget, airport);
+              if (shouldSyncBothAirports) {
+                onApplyAirportSelection(otherAirportTarget, airport);
+              }
               setAirportDrawerTarget(null);
             }}
           />

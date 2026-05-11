@@ -39,7 +39,7 @@ interface AirportPickerDrawerProps {
   selectedAirportCode?: string;
   currentAirportName?: string;
   onClose: () => void;
-  onConfirm: (airport: AirportOption) => void;
+  onConfirm: (airport: AirportOption, options: { syncBothAirports: boolean }) => void;
   onFocusAirportOnMap?: (airport: AirportOption) => void;
 }
 
@@ -129,6 +129,7 @@ export default function AirportPickerDrawer({
   const [hasPickedAirport, setHasPickedAirport] = useState(false);
   const [openAirlinePopoverCode, setOpenAirlinePopoverCode] = useState<string | null>(null);
   const [cachedCurrentAirportName, setCachedCurrentAirportName] = useState((currentAirportName ?? "").trim());
+  const [syncBothAirports, setSyncBothAirports] = useState(true);
 
   useEffect(() => {
     if (open) {
@@ -139,6 +140,7 @@ export default function AirportPickerDrawer({
       setHasPickedAirport(false);
       setOpenAirlinePopoverCode(null);
       setCachedCurrentAirportName((currentAirportName ?? "").trim());
+      setSyncBothAirports(true);
       return;
     }
 
@@ -325,6 +327,12 @@ export default function AirportPickerDrawer({
   const selectedAirportDisplay = selectedAirport
     ? `${selectedAirport.nameKo}${selectedAirport.code ? ` · ${selectedAirport.code}` : ""}`
     : currentAirportLabel;
+  const syncBothAirportsLabel =
+    target === "arrival"
+      ? "출국 공항도 같은 공항으로 변경"
+      : target === "departure"
+      ? "입국 공항도 같은 공항으로 변경"
+      : "입/출국 공항도 같은 공항으로 변경";
 
   return (
     <div
@@ -468,11 +476,19 @@ export default function AirportPickerDrawer({
                 <p className="airport-drawer-selection-value">{selectedAirportDisplay}</p>
               </div>
             </div>
+            <label className="airport-drawer-sync-checkbox">
+              <input
+                type="checkbox"
+                checked={syncBothAirports}
+                onChange={(event) => setSyncBothAirports(event.target.checked)}
+              />
+              <span>{syncBothAirportsLabel}</span>
+            </label>
             <button
               type="button"
               className="airport-drawer-confirm"
               onClick={() => {
-                onConfirm(selectedAirport);
+                onConfirm(selectedAirport, { syncBothAirports });
               }}
             >
               공항 변경하기
