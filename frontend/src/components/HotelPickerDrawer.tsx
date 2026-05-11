@@ -1,7 +1,7 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useState } from "react";
 
-import hotelIcon from "../assets/hotel.svg";
-import markerMapIcon from "../assets/marker-map.svg";
+import hotelIcon from "../assets/hotel-panel.svg";
+import markerMapIcon from "../assets/marker/marker-map.svg";
 import rightArrowIcon from "../assets/right-arrow.svg";
 import PlaceAutocompleteInput from "./PlaceAutocompleteInput";
 
@@ -68,7 +68,7 @@ export default function HotelPickerDrawer({
     return null;
   }
 
-  const currentHotelLabel = (currentHotelName ?? "").trim() || "아직 선택된 숙소 없음";
+  const currentHotelLabel = (currentHotelName ?? "").trim() || "미선택";
   const canFocusDraftHotelOnMap = canFocusOnMap(draftHotel, onFocusHotelOnMap);
 
   function focusDraftHotel() {

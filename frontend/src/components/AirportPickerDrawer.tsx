@@ -12,7 +12,7 @@ import koreanAirLogo from "../assets/airlines/korean_air.svg";
 import parataAirLogo from "../assets/airlines/parata_air.svg";
 import tWayLogo from "../assets/airlines/t_way.svg";
 import airportIcon from "../assets/airport_panel.svg";
-import markerMapIcon from "../assets/marker-map.svg";
+import markerMapIcon from "../assets/marker/marker-map.svg";
 import rightArrowIcon from "../assets/right-arrow.svg";
 
 export type AirportSelectionTarget = "arrival" | "departure";

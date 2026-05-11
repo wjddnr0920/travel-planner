@@ -1,10 +1,10 @@
-import markerAIcon from "../../assets/marker-A.svg";
-import markerBaseIcon from "../../assets/marker-base.svg";
-import markerHIcon from "../../assets/marker-H.svg";
-import markerAirportIcon from "../../assets/marker-airport.svg";
-import markerAirportRecommendIcon from "../../assets/marker-airport-recommend.svg";
-import markerHotelIcon from "../../assets/marker-hotel.svg";
-import restaurantMarkerIcon from "../../assets/marker-restaurant.svg";
+import markerAIcon from "../../assets/marker/marker-A.svg";
+import markerBaseIcon from "../../assets/marker/marker-base.svg";
+import markerHIcon from "../../assets/marker/marker-H.svg";
+import markerAirportIcon from "../../assets/marker/marker-airport.svg";
+import markerAirportRecommendIcon from "../../assets/marker/marker-airport-recommend.svg";
+import markerHotelIcon from "../../assets/marker/marker-hotel.svg";
+import restaurantMarkerIcon from "../../assets/marker/marker-restaurant.svg";
 import type { PlanRoutePoint } from "../../types";
 
 const ROUTE_MARKER_BASE_WIDTH = 34;
