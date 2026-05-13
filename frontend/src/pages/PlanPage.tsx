@@ -10,7 +10,17 @@ import HotelPickerDrawer, { type HotelOption } from "../components/HotelPickerDr
 import type { FocusedHotelRequest, SelectedHotelMapPoint } from "../components/googlePlanMap/types";
 import PlaceAutocompleteInput from "../components/PlaceAutocompleteInput";
 import { usePlaceVisuals } from "../hooks/usePlaceVisuals";
-import { dedupe, normalizeKeyword, resolveDayAnchors, toAirportOptions, toMapSearchDestination } from "../lib/plannerHelpers";
+import {
+  createEditableDays,
+  createEmptyEditableDay,
+  dedupe,
+  normalizeKeyword,
+  reindexEditableDays,
+  resolveDayAnchors,
+  toAirportOptions,
+  toEditableDays,
+  toMapSearchDestination
+} from "../lib/plannerHelpers";
 import type { DraftPlanResponse, EditableDay, PlaceRegistryItem, PlanRoutePoint } from "../types";
 
 type AddedPlaceInput = { placeName: string; placeId: string; lat?: number; lng?: number };
@@ -22,39 +32,38 @@ export interface PlanPageProps {
   isLoading: boolean;
   statusMessage: string | null;
   result: DraftPlanResponse | null;
-  editableDays: EditableDay[];
-  placeRegistry: Record<string, PlaceRegistryItem>;
+  basePlaceRegistry: Record<string, PlaceRegistryItem>;
   mapCenterQuery: string;
   onMoveToDestinationSelection: () => void;
   onMoveToInfo: () => void;
-  onRerunFromEdits: () => Promise<void>;
-  onAddDay: () => void;
-  onRemoveDay: (dayIndex: number) => void;
-  onRemoveDayPlace: (dayIndex: number, placeIndex: number) => void;
-  onReorderDayPlace: (dayIndex: number, fromIndex: number, toIndex: number) => void;
-  onAddPlaceToDay: (dayIndex: number, placeName: string, placeId: string, lat?: number, lng?: number) => void;
-  onApplyAirportSelection: (target: AirportSelectionTarget, airport: AirportOption) => void;
-  onApplyHotelSelection: (hotel: HotelOption) => void;
+  onRerunFromEdits: (editableDays: EditableDay[]) => Promise<DraftPlanResponse | null>;
+  onSyncDurationFromDays: (dayCount: number) => void;
+  onSyncHotelFromPlan: (hotelName: string) => void;
 }
 
 export default function PlanPage({
   isLoading,
   statusMessage,
   result,
-  editableDays,
-  placeRegistry,
+  basePlaceRegistry,
   mapCenterQuery,
   onMoveToDestinationSelection,
   onMoveToInfo,
   onRerunFromEdits,
-  onAddDay,
-  onRemoveDay,
-  onRemoveDayPlace,
-  onReorderDayPlace,
-  onAddPlaceToDay,
-  onApplyAirportSelection,
-  onApplyHotelSelection
+  onSyncDurationFromDays,
+  onSyncHotelFromPlan
 }: PlanPageProps) {
+  const [editableDays, setEditableDays] = useState<EditableDay[]>(() => {
+    if (result) {
+      return toEditableDays(result);
+    }
+    return mapCenterQuery.trim() ? createEditableDays(1) : [];
+  });
+  const [manualPlaceRegistry, setManualPlaceRegistry] = useState<Record<string, PlaceRegistryItem>>({});
+  const placeRegistry = useMemo(
+    () => ({ ...basePlaceRegistry, ...manualPlaceRegistry }),
+    [basePlaceRegistry, manualPlaceRegistry]
+  );
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
   const [routeFitRequestId, setRouteFitRequestId] = useState(0);
   const [draggingStop, setDraggingStop] = useState<{ dayIndex: number; placeIndex: number } | null>(null);
@@ -73,6 +82,20 @@ export default function PlanPage({
   const focusedAirportRequestIdRef = useRef(0);
   const mapSelectedAirportRequestIdRef = useRef(0);
   const focusedHotelRequestIdRef = useRef(0);
+
+  useEffect(() => {
+    if (!result) {
+      return;
+    }
+    setEditableDays(toEditableDays(result));
+  }, [result]);
+
+  useEffect(() => {
+    if (editableDays.length === 0) {
+      return;
+    }
+    onSyncDurationFromDays(editableDays.length);
+  }, [editableDays.length, onSyncDurationFromDays]);
 
   useEffect(() => {
     if (editableDays.length === 0) {
@@ -433,15 +456,251 @@ export default function PlanPage({
   }, [editableDays]);
   const hasEditablePlan = editableDays.length > 0;
 
+  function addDay() {
+    setEditableDays((prev) => [...prev, createEmptyEditableDay(prev.length + 1)]);
+  }
+
+  function removeDay(dayIndex: number) {
+    setEditableDays((prev) => {
+      if (prev.length <= 1) {
+        return prev;
+      }
+      const filtered = prev.filter((day) => day.dayIndex !== dayIndex);
+      if (filtered.length === prev.length) {
+        return prev;
+      }
+      return reindexEditableDays(filtered);
+    });
+  }
+
+  function removeDayPlace(dayIndex: number, placeIndex: number) {
+    setEditableDays((prev) =>
+      prev.map((day) => {
+        if (day.dayIndex !== dayIndex) {
+          return day;
+        }
+        return {
+          ...day,
+          places: day.places.filter((_, index) => index !== placeIndex),
+          placeIds: day.placeIds.filter((_, index) => index !== placeIndex)
+        };
+      })
+    );
+  }
+
+  function reorderDayPlace(dayIndex: number, fromIndex: number, toIndex: number) {
+    setEditableDays((prev) =>
+      prev.map((day) => {
+        if (day.dayIndex !== dayIndex) {
+          return day;
+        }
+        if (
+          fromIndex < 0 ||
+          fromIndex >= day.places.length ||
+          toIndex < 0 ||
+          toIndex > day.places.length ||
+          fromIndex === toIndex
+        ) {
+          return day;
+        }
+
+        const nextPlaces = day.places.slice();
+        const nextPlaceIds = day.placeIds.slice();
+        const [moved] = nextPlaces.splice(fromIndex, 1);
+        const [movedPlaceId] = nextPlaceIds.splice(fromIndex, 1);
+        if (moved === undefined || movedPlaceId === undefined) {
+          return day;
+        }
+        nextPlaces.splice(toIndex, 0, moved);
+        nextPlaceIds.splice(toIndex, 0, movedPlaceId);
+        return { ...day, places: nextPlaces, placeIds: nextPlaceIds };
+      })
+    );
+  }
+
+  function addPlaceToDay(dayIndex: number, placeName: string, placeId: string, lat?: number, lng?: number) {
+    const candidateName = placeName.trim();
+    const candidatePlaceId = placeId.trim();
+    if (!candidateName || !candidatePlaceId) {
+      return;
+    }
+
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      const safeLat = Number(lat);
+      const safeLng = Number(lng);
+      setManualPlaceRegistry((prev) => {
+        const existing = prev[candidatePlaceId];
+        if (existing && existing.lat === safeLat && existing.lng === safeLng && existing.display_name === candidateName) {
+          return prev;
+        }
+        return {
+          ...prev,
+          [candidatePlaceId]: {
+            ...(existing ?? {}),
+            place_id: candidatePlaceId,
+            query: candidateName,
+            display_name: candidateName,
+            lat: safeLat,
+            lng: safeLng,
+            place_type: "attraction",
+            type: "attraction"
+          }
+        };
+      });
+    }
+
+    setEditableDays((prev) =>
+      prev.map((day) => {
+        if (day.dayIndex !== dayIndex) {
+          return day;
+        }
+        if (day.placeIds.includes(candidatePlaceId)) {
+          return day;
+        }
+        return {
+          ...day,
+          places: [...day.places, candidateName],
+          placeIds: [...day.placeIds, candidatePlaceId]
+        };
+      })
+    );
+  }
+
+  function applyAirportSelection(target: AirportSelectionTarget, airport: AirportOption) {
+    const placeId = (airport.googlePlaceId ?? "").trim();
+    const placeName = airport.nameKo.trim();
+    if (!placeId || !placeName) {
+      return;
+    }
+
+    setManualPlaceRegistry((prev) => {
+      const existing = prev[placeId];
+      const next: PlaceRegistryItem = {
+        ...(existing ?? {}),
+        place_id: placeId,
+        query: placeName,
+        display_name: placeName,
+        place_type: "airport",
+        type: "airport"
+      };
+
+      if (typeof airport.lat === "number" && typeof airport.lng === "number") {
+        next.lat = airport.lat;
+        next.lng = airport.lng;
+      }
+      return {
+        ...prev,
+        [placeId]: next
+      };
+    });
+
+    setEditableDays((prev) => {
+      if (prev.length === 0) {
+        return prev;
+      }
+      const nextLastDayIndex = prev.reduce((max, day) => Math.max(max, day.dayIndex), 0);
+      return prev.map((day) => {
+        if (target === "arrival" && day.dayIndex === 1) {
+          if (day.startPlaceId === placeId) {
+            return day;
+          }
+          return {
+            ...day,
+            startPlaceId: placeId
+          };
+        }
+
+        if (target === "departure" && day.dayIndex === nextLastDayIndex) {
+          if (day.endPlaceId === placeId) {
+            return day;
+          }
+          return {
+            ...day,
+            endPlaceId: placeId
+          };
+        }
+
+        return day;
+      });
+    });
+  }
+
+  function applyHotelSelection(hotel: HotelOption) {
+    const placeId = hotel.placeId.trim();
+    const placeName = hotel.name.trim();
+    if (!placeId || !placeName) {
+      return;
+    }
+
+    onSyncHotelFromPlan(placeName);
+
+    setManualPlaceRegistry((prev) => {
+      const existing = prev[placeId];
+      const next: PlaceRegistryItem = {
+        ...(existing ?? {}),
+        place_id: placeId,
+        query: placeName,
+        display_name: placeName,
+        place_type: "hotel",
+        type: "hotel"
+      };
+
+      if (typeof hotel.lat === "number" && typeof hotel.lng === "number") {
+        next.lat = hotel.lat;
+        next.lng = hotel.lng;
+      }
+
+      return {
+        ...prev,
+        [placeId]: next
+      };
+    });
+
+    setEditableDays((prev) => {
+      if (prev.length === 0) {
+        return prev;
+      }
+      const nextLastDayIndex = prev.reduce((max, day) => Math.max(max, day.dayIndex), 0);
+      return prev.map((day) => {
+        const isFirstDay = day.dayIndex === 1;
+        const isLastDay = day.dayIndex === nextLastDayIndex;
+        const shouldReplaceStart = !isFirstDay && day.startPlaceId !== placeId;
+        const shouldReplaceEnd = !isLastDay && day.endPlaceId !== placeId;
+
+        if (!shouldReplaceStart && !shouldReplaceEnd) {
+          return day;
+        }
+
+        return {
+          ...day,
+          startPlaceId: shouldReplaceStart ? placeId : day.startPlaceId,
+          endPlaceId: shouldReplaceEnd ? placeId : day.endPlaceId
+        };
+      });
+    });
+  }
+
+  const handleRerunFromEdits = useCallback(async () => {
+    if (editableDays.length === 0) {
+      return;
+    }
+    const data = await onRerunFromEdits(editableDays);
+    if (data) {
+      setEditableDays(toEditableDays(data));
+      return;
+    }
+    setEditableDays([]);
+  }, [editableDays, onRerunFromEdits]);
+
   const selectedDayNumber = selectedDay?.dayIndex ?? null;
   const handleAddPlaceFromMap = useCallback(
     ({ placeName, placeId, lat, lng }: AddedPlaceInput) => {
       if (selectedDayNumber === null) {
         return;
       }
-      onAddPlaceToDay(selectedDayNumber, placeName, placeId, lat, lng);
+      addPlaceToDay(selectedDayNumber, placeName, placeId, lat, lng);
     },
-    [selectedDayNumber, onAddPlaceToDay]
+    [selectedDayNumber]
   );
   const handleFitDayOnMap = useCallback((dayIndex: number) => {
     setSelectedDayIndex(dayIndex);
@@ -454,22 +713,15 @@ export default function PlanPage({
       }
       const isFirstDay = dayIndex === 1;
       const isLastDay = dayIndex === lastDayIndex;
-      onRemoveDay(dayIndex);
+      removeDay(dayIndex);
       if (isFirstDay && selectedArrivalAirport) {
-        onApplyAirportSelection("arrival", selectedArrivalAirport);
+        applyAirportSelection("arrival", selectedArrivalAirport);
       }
       if (isLastDay && selectedDepartureAirport) {
-        onApplyAirportSelection("departure", selectedDepartureAirport);
+        applyAirportSelection("departure", selectedDepartureAirport);
       }
     },
-    [
-      editableDays.length,
-      lastDayIndex,
-      onApplyAirportSelection,
-      onRemoveDay,
-      selectedArrivalAirport,
-      selectedDepartureAirport
-    ]
+    [editableDays.length, lastDayIndex, selectedArrivalAirport, selectedDepartureAirport]
   );
 
   function getStopVisual(
@@ -528,7 +780,7 @@ export default function PlanPage({
     }
     event.preventDefault();
     if (draggingStop.placeIndex !== toIndex) {
-      onReorderDayPlace(dayIndex, draggingStop.placeIndex, toIndex);
+      reorderDayPlace(dayIndex, draggingStop.placeIndex, toIndex);
     }
     setDraggingStop(null);
     setDropTarget(null);
@@ -556,7 +808,7 @@ export default function PlanPage({
               <button
                 type="button"
                 className="secondary-button"
-                onClick={onRerunFromEdits}
+                onClick={handleRerunFromEdits}
                 disabled={isLoading || editableDays.length === 0}
               >
               재최적화
@@ -763,7 +1015,7 @@ export default function PlanPage({
                             <div className="stop-actions">
                               <button
                                 type="button"
-                                onClick={() => onRemoveDayPlace(day.dayIndex, placeIndex)}
+                                onClick={() => removeDayPlace(day.dayIndex, placeIndex)}
                                 aria-label="삭제"
                               >
                                 🗑
@@ -809,7 +1061,7 @@ export default function PlanPage({
                         locationBiasQuery={mapCenterQuery}
                         placeholder="장소 추가"
                         onSelectPlace={({ placeName, placeId, lat, lng }) =>
-                          onAddPlaceToDay(day.dayIndex, placeName, placeId, lat, lng)
+                          addPlaceToDay(day.dayIndex, placeName, placeId, lat, lng)
                         }
                       />
                     </div>
@@ -817,7 +1069,7 @@ export default function PlanPage({
                 );
               })}
               <div className="plan-add-schedule-row">
-                <button type="button" className="plan-add-schedule-button" onClick={onAddDay}>
+                <button type="button" className="plan-add-schedule-button" onClick={addDay}>
                   <span className="plan-add-schedule-button-content">
                     <span className="plan-add-schedule-icon" aria-hidden="true">
                       +
@@ -868,9 +1120,9 @@ export default function PlanPage({
                 [airportDrawerTarget]: airport,
                 ...(shouldSyncBothAirports ? { [otherAirportTarget]: airport } : {})
               }));
-              onApplyAirportSelection(airportDrawerTarget, airport);
+              applyAirportSelection(airportDrawerTarget, airport);
               if (shouldSyncBothAirports) {
-                onApplyAirportSelection(otherAirportTarget, airport);
+                applyAirportSelection(otherAirportTarget, airport);
               }
               setMapSelectedAirport(null);
               setAirportDrawerTarget(null);
@@ -890,7 +1142,7 @@ export default function PlanPage({
               setSelectedHotel(hotel);
               setPreviewHotel(hotel);
               handleFocusHotelOnMap(hotel);
-              onApplyHotelSelection(hotel);
+              applyHotelSelection(hotel);
               setIsHotelDrawerOpen(false);
             }}
           />
