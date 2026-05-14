@@ -429,6 +429,61 @@
   gap: 10px;
 }
 
+.jp-selector-card--region-step {
+  gap: 12px;
+  align-content: start;
+}
+
+.jp-region-step-label {
+  margin-bottom: 0;
+}
+
+.jp-region-step-name {
+  margin: -2px 0 0;
+  color: #73839b;
+  font-size: clamp(40px, 5.1vw, 68px);
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+}
+
+.jp-region-step-name.is-selected {
+  color: #11284b;
+}
+
+.jp-region-step-prefectures {
+  border-top: 1px solid #dce4f0;
+  padding-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.jp-region-step-prefecture-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.jp-prefecture-chip--static {
+  cursor: default;
+  pointer-events: none;
+}
+
+.jp-prefecture-chip--static:hover {
+  transform: none;
+  background: #f3f7ff;
+}
+
+.jp-region-step-next {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin-top: 4px;
+}
+
 .jp-region-intro-title {
   font-weight: 900;
 }

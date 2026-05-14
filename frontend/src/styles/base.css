@@ -202,6 +202,70 @@ a {
   line-height: 1.1;
 }
 
+.trip-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.trip-stepper-track {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.trip-stepper-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #697790;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.trip-stepper-index {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid #cad6ea;
+  background: #f1f5fc;
+  color: #5b6a84;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.trip-stepper-item.is-active {
+  color: #2459d2;
+}
+
+.trip-stepper-item.is-active .trip-stepper-index {
+  border-color: #3268e1;
+  background: #3268e1;
+  color: #ffffff;
+  box-shadow: 0 8px 14px rgba(30, 82, 194, 0.24);
+}
+
+.trip-stepper-divider {
+  width: 84px;
+  height: 2px;
+  border-radius: 999px;
+  background: #cfd9eb;
+}
+
+.trip-stepper-progress {
+  margin: 0;
+  color: #2e5dd4;
+  font-size: 17px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
 .trip-form {
   display: grid;
   gap: 16px;
@@ -236,6 +300,10 @@ a {
 .trip-form-field {
   display: grid;
   gap: 8px;
+}
+
+.trip-form-field--destination {
+  gap: 0;
 }
 
 .destination-summary-card {

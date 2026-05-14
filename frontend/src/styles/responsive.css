@@ -143,6 +143,35 @@
     grid-template-columns: 1fr;
   }
 
+  .trip-stepper {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .trip-stepper-track {
+    width: 100%;
+  }
+
+  .trip-stepper-item {
+    font-size: 14px;
+  }
+
+  .trip-stepper-index {
+    width: 28px;
+    height: 28px;
+    font-size: 14px;
+  }
+
+  .trip-stepper-divider {
+    width: 46px;
+  }
+
+  .trip-stepper-progress {
+    align-self: flex-end;
+    font-size: 14px;
+  }
+
   .trip-next-panel {
     flex-direction: column;
     align-items: flex-start;
@@ -183,6 +212,19 @@
 
   .jp-prefecture-grid {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .jp-region-step-name {
+    font-size: clamp(32px, 10vw, 48px);
+  }
+
+  .jp-region-step-prefecture-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .jp-region-step-next {
+    padding: 14px 16px;
   }
 
   .jp-selection-row {
@@ -349,5 +391,10 @@
   .jp-right-column {
     grid-template-rows: auto auto 1fr;
     min-height: clamp(760px, 78vh, 1040px);
+  }
+
+  .jp-destination-picker--region-step .jp-right-column {
+    grid-template-rows: 1fr;
+    min-height: auto;
   }
 }

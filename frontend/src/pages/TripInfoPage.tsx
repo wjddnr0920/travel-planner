@@ -30,6 +30,7 @@ export default function TripInfoPage({
   const [stage, setStage] = useState<"destination" | "details">(() =>
     requestedStage === "destination" ? "destination" : form.destination.trim() ? "details" : "destination"
   );
+  const isDestinationStage = stage === "destination";
 
   useEffect(() => {
     if (requestedStage === "destination") {
@@ -55,19 +56,38 @@ export default function TripInfoPage({
       <section className="panel form-panel single-panel trip-info-panel">
         <div className="panel-head">
           <p className="section-label">Trip Brief</p>
-          <h2>{stage === "destination" ? "여행지 선택" : "여행 기본 정보"}</h2>
+          <h2>{isDestinationStage ? "여행지 선택" : "여행 기본 정보"}</h2>
         </div>
 
         <form className="trip-form" onSubmit={onSubmit}>
-          {stage === "destination" ? (
+          {isDestinationStage ? (
             <>
-              <div className="trip-form-field">
-                <p className="input-title">여행지</p>
+              <div className="trip-stepper" aria-label="여행지 선택 단계">
+                <div className="trip-stepper-track">
+                  <div className="trip-stepper-item is-active">
+                    <span className="trip-stepper-index">1</span>
+                    <span className="trip-stepper-label">권역 선택</span>
+                  </div>
+                  <span className="trip-stepper-divider" aria-hidden="true" />
+                  <div className="trip-stepper-item">
+                    <span className="trip-stepper-index">2</span>
+                    <span className="trip-stepper-label">도도부현 선택</span>
+                  </div>
+                </div>
+                <p className="trip-stepper-progress">Step 1 / 2</p>
+              </div>
+
+              <div className="trip-form-field trip-form-field--destination">
                 <JapanDestinationPicker
                   value={form.destination}
                   onChange={(destination) => onChangeForm({ ...form, destination })}
+                  mode="region"
+                  onProceedToPrefectureStep={() => setStage("details")}
                 />
               </div>
+            </>
+          ) : (
+            <>
               <section className="trip-next-panel" aria-label="다음 단계 안내">
                 <div className="trip-next-copy">
                   <p className="trip-next-title">어디로 갈지 고민되시나요?</p>
@@ -83,27 +103,20 @@ export default function TripInfoPage({
                     <img className="trip-next-button-icon" src={mapIcon} alt="" aria-hidden="true" />
                     <span>직접 일정 만들기</span>
                   </button>
-                  <button
-                    type="button"
-                    className="trip-next-button secondary-button"
-                    disabled={!form.destination.trim()}
-                    onClick={() => setStage("details")}
-                  >
+                  <button type="submit" className="trip-next-button secondary-button" disabled={isLoading}>
                     <img className="trip-next-button-icon" src={sparklingIcon} alt="" aria-hidden="true" />
                     <span>AI 추천 코스 보기</span>
                   </button>
                 </div>
               </section>
-            </>
-          ) : (
-            <>
+
               <div className="destination-summary-card">
                 <div>
-                  <p className="destination-summary-label">선택된 여행지</p>
+                  <p className="destination-summary-label">선택한 권역</p>
                   <p className="destination-summary-value is-selected">{form.destination}</p>
                 </div>
                 <button type="button" className="secondary-button" onClick={() => setStage("destination")}>
-                  여행지 다시 선택
+                  권역 다시 선택
                 </button>
               </div>
 
@@ -112,7 +125,7 @@ export default function TripInfoPage({
                 <input
                   value={form.duration}
                   onChange={(event) => onChangeForm({ ...form, duration: event.target.value })}
-                  placeholder="예: 3박4일"
+                  placeholder="예: 3박 4일"
                   required
                 />
               </label>
