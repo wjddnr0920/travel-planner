@@ -1155,9 +1155,57 @@
   margin: 0;
   color: #111c2f;
   font-size: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   line-height: 1.05;
   font-weight: 900;
   letter-spacing: -0.01em;
+}
+
+.jp-prefecture-stage-region-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #58ace6;
+  box-shadow: 0 2px 6px rgba(18, 36, 62, 0.2);
+  flex-shrink: 0;
+}
+
+.jp-prefecture-stage-region-dot--default {
+  background: #58ace6;
+}
+
+.jp-prefecture-stage-region-dot--hokkaido {
+  background: var(--jp-region-hokkaido);
+}
+
+.jp-prefecture-stage-region-dot--tohoku {
+  background: var(--jp-region-tohoku);
+}
+
+.jp-prefecture-stage-region-dot--kanto {
+  background: var(--jp-region-kanto);
+}
+
+.jp-prefecture-stage-region-dot--chubu {
+  background: var(--jp-region-chubu);
+}
+
+.jp-prefecture-stage-region-dot--kansai {
+  background: var(--jp-region-kansai);
+}
+
+.jp-prefecture-stage-region-dot--chugoku {
+  background: var(--jp-region-chugoku);
+}
+
+.jp-prefecture-stage-region-dot--shikoku {
+  background: var(--jp-region-shikoku);
+}
+
+.jp-prefecture-stage-region-dot--kyushu-okinawa {
+  background: var(--jp-region-kyushu-okinawa);
 }
 
 .jp-prefecture-stage-guide {
@@ -1350,7 +1398,7 @@
 .jp-prefecture-summary-title {
   margin: 0;
   color: #141f30;
-  font-size: 32px;
+  font-size: 20px;
   line-height: 1.05;
   font-weight: 900;
   letter-spacing: -0.01em;

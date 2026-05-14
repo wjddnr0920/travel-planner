@@ -256,6 +256,12 @@
 
   .jp-prefecture-stage-region {
     font-size: 18px;
+    gap: 8px;
+  }
+
+  .jp-prefecture-stage-region-dot {
+    width: 11px;
+    height: 11px;
   }
 
   .jp-prefecture-stage-guide {
@@ -283,7 +289,7 @@
   }
 
   .jp-prefecture-summary-title {
-    font-size: 23px;
+    font-size: 18px;
   }
 
   .jp-prefecture-summary-body {

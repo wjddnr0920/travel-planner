@@ -396,6 +396,9 @@ export default function JapanDestinationPicker({
   const activePrefectures = activeRegion?.prefectures ?? [];
   const hasPrefectureSelection = selectedPrefecture !== null;
   const selectedPrefectureCardData = selectedPrefecture ? toPrefectureCardData(selectedPrefecture) : null;
+  const activeRegionDotClass = activeRegion
+    ? `jp-prefecture-stage-region-dot--${activeRegion.id.replace("_", "-")}`
+    : "jp-prefecture-stage-region-dot--default";
 
   function toPrefectureCardData(prefecture: PrefectureOption): PrefectureCardData {
     const regionIntro = REGION_INTRO_DATA[prefecture.regionId];
@@ -500,7 +503,10 @@ export default function JapanDestinationPicker({
             <span aria-hidden="true">{"\u2039"}</span>
           </button>
           <div className="jp-prefecture-stage-copy">
-            <p className="jp-prefecture-stage-region">{activeRegion?.label ?? "도도부현"}</p>
+            <p className="jp-prefecture-stage-region">
+              <span className={`jp-prefecture-stage-region-dot ${activeRegionDotClass}`} aria-hidden="true" />
+              <span>{activeRegion?.label ?? "도도부현"}</span>
+            </p>
             <p className="jp-prefecture-stage-guide">방문할 도도부현을 선택해 주세요</p>
           </div>
         </header>
