@@ -238,8 +238,8 @@
   }
 
   .jp-map-svg-wrap--region {
-    min-height: 460px;
-    height: 58vh;
+    min-height: 420px;
+    height: 50vh;
   }
 
   .jp-map-svg-wrap--detail {

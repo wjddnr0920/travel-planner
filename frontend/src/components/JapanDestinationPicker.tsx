@@ -292,7 +292,7 @@ export default function JapanDestinationPicker({
     }
 
     const paths = Array.from(mapSvg.querySelectorAll<SVGPathElement>("path[id^='JP-']"));
-    fitViewBox(mapSvg, paths, 18);
+    fitViewBox(mapSvg, paths, 6);
 
     mapSvg.setAttribute("width", "100%");
     mapSvg.setAttribute("height", "100%");
