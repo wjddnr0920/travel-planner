@@ -59,7 +59,9 @@
 .jp-map-board {
   position: relative;
   background: var(--jp-map-surface);
-  --jp-okinawa-inset-size: clamp(128px, 18vw, 164px);
+  --jp-okinawa-inset-width: clamp(90px, 9.5vw, 114px);
+  --jp-okinawa-inset-height: clamp(104px, 11vw, 132px);
+  --jp-okinawa-label-offset: clamp(26px, 2.8vw, 34px);
   --jp-okinawa-center-x: 86%;
   --jp-okinawa-center-y: 84%;
 }
@@ -69,11 +71,11 @@
   position: absolute;
   left: var(--jp-okinawa-center-x);
   top: var(--jp-okinawa-center-y);
-  width: var(--jp-okinawa-inset-size);
-  height: var(--jp-okinawa-inset-size);
-  transform: translate(-50%, -42%);
+  width: var(--jp-okinawa-inset-width);
+  height: var(--jp-okinawa-inset-height);
+  transform: translate(-50%, -50%);
   border: 1px solid #d1d9e6;
-  border-radius: 18px;
+  border-radius: 16px;
   background: #fefefe;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
   pointer-events: none;
@@ -84,13 +86,14 @@
   content: "오키나와";
   position: absolute;
   left: var(--jp-okinawa-center-x);
-  top: calc(var(--jp-okinawa-center-y) + (var(--jp-okinawa-inset-size) * 0.33));
-  width: var(--jp-okinawa-inset-size);
+  top: calc(var(--jp-okinawa-center-y) + var(--jp-okinawa-label-offset));
+  width: var(--jp-okinawa-inset-width);
   transform: translateX(-50%);
   text-align: center;
   color: #5f6e86;
-  font-size: 14px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.15;
   letter-spacing: 0.01em;
   pointer-events: none;
   z-index: 2;
@@ -866,14 +869,6 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-}
-
-.jp-map-select-hint {
-  margin: 2px 0 0;
-  color: #7a869a;
-  font-size: 14px;
-  font-weight: 700;
-  white-space: nowrap;
 }
 
 .jp-destination-picker--region-step .jp-map-title {

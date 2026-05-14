@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import japanMapSvgMarkup from "../assets/japan.svg?raw";
+import japanMapSvgMarkup from "../assets/japan_resize.svg?raw";
 import sapporoIntroImage from "../assets/sapporo.jpg";
 
 type RegionId =
@@ -427,7 +427,6 @@ export default function JapanDestinationPicker({
                 : "선택한 권역에서 여행할 도도부현을 선택해 주세요."}
             </p>
           </div>
-          {isRegionMode ? <p className="jp-map-select-hint">{"\ud074\ub9ad\ud558\uc5ec \uc120\ud0dd"}</p> : null}
         </div>
 
         <div className="jp-map-board" ref={regionMapBoardRef}>
