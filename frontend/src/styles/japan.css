@@ -487,6 +487,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  align-items: flex-start;
+  align-content: flex-start;
 }
 
 .jp-prefecture-chip--static {
@@ -596,6 +598,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  align-items: flex-start;
+  align-content: flex-start;
 }
 
 .jp-region-intro-tag {
@@ -990,6 +994,7 @@
   display: grid;
   gap: 12px;
   padding: 18px 20px 16px;
+  align-content: start;
 }
 
 .jp-selector-card--region-preview .jp-region-intro-heading {
