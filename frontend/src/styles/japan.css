@@ -1271,18 +1271,6 @@
   pointer-events: none;
 }
 
-.jp-prefecture-card-status-dot {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  width: 16px;
-  height: 16px;
-  border-radius: 999px;
-  background: #f3b622;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5);
-  z-index: 2;
-}
-
 .jp-prefecture-card-check {
   position: absolute;
   top: 12px;
@@ -1320,7 +1308,7 @@
 .jp-prefecture-card-name {
   margin: 0;
   color: #ffffff;
-  font-size: 38px;
+  font-size: 18px;
   line-height: 1.02;
   font-weight: 900;
   letter-spacing: -0.01em;

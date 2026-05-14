@@ -529,7 +529,6 @@ export default function JapanDestinationPicker({
                     >
                       <div className="jp-prefecture-card-media">
                         <img className="jp-prefecture-card-image" src={cardData.imageSrc} alt={cardData.imageAlt} loading="lazy" />
-                        <span className="jp-prefecture-card-status-dot" aria-hidden="true" />
                         <span className={`jp-prefecture-card-check ${isSelected ? "is-selected" : ""}`} aria-hidden="true">
                           {isSelected ? "\u2713" : ""}
                         </span>
