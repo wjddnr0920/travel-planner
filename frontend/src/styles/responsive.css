@@ -255,25 +255,11 @@
   }
 
   .jp-prefecture-stage-region {
-    font-size: clamp(27px, 9vw, 34px);
+    font-size: 18px;
   }
 
   .jp-prefecture-stage-guide {
     font-size: 14px;
-  }
-
-  .jp-prefecture-stage-count {
-    margin-left: 0;
-    font-size: 14px;
-    padding: 10px 14px;
-  }
-
-  .jp-prefecture-catalog-title {
-    font-size: 24px;
-  }
-
-  .jp-prefecture-catalog-note {
-    font-size: 16px;
   }
 
   .jp-prefecture-card-grid {

@@ -394,10 +394,8 @@ export default function JapanDestinationPicker({
   const regionTags = previewIntro?.tags ?? [];
   const canProceedToPrefectureStep = activeRegion !== null;
   const activePrefectures = activeRegion?.prefectures ?? [];
-  const selectedPrefectureCount = selectedPrefecture ? 1 : 0;
   const hasPrefectureSelection = selectedPrefecture !== null;
   const selectedPrefectureCardData = selectedPrefecture ? toPrefectureCardData(selectedPrefecture) : null;
-  const prefectureSelectionCountLabel = `${selectedPrefectureCount} / ${activePrefectures.length} 선택됨`;
 
   function toPrefectureCardData(prefecture: PrefectureOption): PrefectureCardData {
     const regionIntro = REGION_INTRO_DATA[prefecture.regionId];
@@ -505,17 +503,12 @@ export default function JapanDestinationPicker({
             <p className="jp-prefecture-stage-region">{activeRegion?.label ?? "도도부현"}</p>
             <p className="jp-prefecture-stage-guide">방문할 도도부현을 선택해 주세요</p>
           </div>
-          <p className="jp-prefecture-stage-count">{prefectureSelectionCountLabel}</p>
         </header>
 
         <div className="jp-prefecture-stage-layout">
           <section className="jp-prefecture-catalog">
-            <div className="jp-prefecture-catalog-head">
-              <p className="jp-prefecture-catalog-title">도도부현 목록</p>
-              <p className="jp-prefecture-catalog-note">단일 선택</p>
-            </div>
             {activePrefectures.length > 0 ? (
-              <div className="jp-prefecture-card-grid" role="list" aria-label={`${activeRegion?.label ?? "선택"} 도도부현 목록`}>
+              <div className="jp-prefecture-card-grid" role="list" aria-label={`${activeRegion?.label ?? "선택"} 선택 가능한 도도부현`}>
                 {activePrefectures.map((prefecture) => {
                   const cardData = toPrefectureCardData(prefecture);
                   const isSelected = selectedCode === prefecture.code;
