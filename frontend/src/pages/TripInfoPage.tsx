@@ -13,6 +13,7 @@ export interface TripInfoPageProps {
   onChangeForm: (next: TripFormRequest) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   statusMessage: string | null;
+  onStartManualPlan: () => void;
 }
 
 export default function TripInfoPage({
@@ -20,7 +21,8 @@ export default function TripInfoPage({
   isLoading,
   onChangeForm,
   onSubmit,
-  statusMessage
+  statusMessage,
+  onStartManualPlan
 }: TripInfoPageProps) {
   const location = useLocation();
   const requestedStage = (location.state as { stage?: TripInfoStage } | null)?.stage;
@@ -115,6 +117,7 @@ export default function TripInfoPage({
                   mode="prefecture"
                   onBackToRegionStep={() => setStage("destination")}
                   onProceedToDetailsStep={() => setStage("details")}
+                  onStartManualPlan={onStartManualPlan}
                 />
               </div>
             </>

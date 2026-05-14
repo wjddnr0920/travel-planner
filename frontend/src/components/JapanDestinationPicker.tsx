@@ -289,6 +289,7 @@ interface JapanDestinationPickerProps {
   onProceedToPrefectureStep?: () => void;
   onBackToRegionStep?: () => void;
   onProceedToDetailsStep?: () => void;
+  onStartManualPlan?: () => void;
 }
 
 function fitViewBox(mapSvg: SVGSVGElement, pathElements: SVGPathElement[], padding: number) {
@@ -346,12 +347,14 @@ export default function JapanDestinationPicker({
   mode = "region",
   onProceedToPrefectureStep,
   onBackToRegionStep,
-  onProceedToDetailsStep
+  onProceedToDetailsStep,
+  onStartManualPlan
 }: JapanDestinationPickerProps) {
   const isRegionMode = mode === "region";
   const isPrefectureMode = mode === "prefecture";
   const [openedRegionId, setOpenedRegionId] = useState<RegionId | null>(null);
   const [hoveredCode, setHoveredCode] = useState<string | null>(null);
+  const [showCreateStartPanel, setShowCreateStartPanel] = useState(false);
   const regionMapBoardRef = useRef<HTMLDivElement | null>(null);
   const regionMapContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -399,6 +402,7 @@ export default function JapanDestinationPicker({
   const activeRegionDotClass = activeRegion
     ? `jp-prefecture-stage-region-dot--${activeRegion.id.replace("_", "-")}`
     : "jp-prefecture-stage-region-dot--default";
+  const startPanelTitle = selectedPrefecture ? `${selectedPrefecture.label} 여행을 어떻게 시작할까요?` : "여행을 어떻게 시작할까요?";
 
   function toPrefectureCardData(prefecture: PrefectureOption): PrefectureCardData {
     const regionIntro = REGION_INTRO_DATA[prefecture.regionId];
@@ -500,6 +504,16 @@ export default function JapanDestinationPicker({
     };
   }, [activeRegionId, isRegionMode]);
 
+  useEffect(() => {
+    if (!isPrefectureMode) {
+      setShowCreateStartPanel(false);
+      return;
+    }
+    if (!hasPrefectureSelection) {
+      setShowCreateStartPanel(false);
+    }
+  }, [hasPrefectureSelection, isPrefectureMode, selectedCode]);
+
   if (isPrefectureMode) {
     return (
       <section className="jp-prefecture-stage">
@@ -558,56 +572,86 @@ export default function JapanDestinationPicker({
             )}
           </section>
 
-          <aside className="jp-prefecture-summary-panel" aria-label="선택한 도도부현">
-            <header className="jp-prefecture-summary-head">
-              <span className="jp-prefecture-summary-pin" aria-hidden="true">
-                <svg viewBox="0 0 24 24" role="presentation" focusable="false">
-                  <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Zm0-7.8a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z" />
-                </svg>
-              </span>
-              <p className="jp-prefecture-summary-title">선택한 도도부현</p>
-            </header>
-
-            <div className="jp-prefecture-summary-body">
-              {selectedPrefecture && selectedPrefectureCardData ? (
-                <div className="jp-prefecture-summary-item">
-                  <img
-                    className="jp-prefecture-summary-thumb"
-                    src={selectedPrefectureCardData.imageSrc}
-                    alt={selectedPrefectureCardData.imageAlt}
-                    loading="lazy"
-                  />
-                  <div className="jp-prefecture-summary-copy">
-                    <p className="jp-prefecture-summary-name">{selectedPrefecture.label}</p>
-                    <p className="jp-prefecture-summary-meta">{selectedPrefectureCardData.highlights.join(", ")}</p>
+          <aside className={`jp-prefecture-summary-panel ${showCreateStartPanel ? "is-start-mode" : ""}`} aria-label="선택한 도도부현">
+            {showCreateStartPanel && hasPrefectureSelection ? (
+              <section className="jp-prefecture-start-panel">
+                <div className="jp-prefecture-start-main">
+                  <div className="jp-prefecture-start-copy">
+                    <p className="jp-prefecture-start-title">{startPanelTitle}</p>
+                    <p className="jp-prefecture-start-description">
+                      아직 어디로 갈지 고민된다면
+                      <br />
+                      인기 여행지와 AI 추천 코스를 먼저 확인해보세요.
+                    </p>
                   </div>
                 </div>
-              ) : (
-                <div className="jp-prefecture-summary-empty">
-                  <span className="jp-prefecture-summary-empty-icon" aria-hidden="true">
+
+                <div className="jp-prefecture-start-actions">
+                  <button type="button" className="primary-button jp-prefecture-start-ai-button" onClick={onProceedToDetailsStep}>
+                    AI 추천 코스 보기
+                  </button>
+                  <button type="button" className="secondary-button jp-prefecture-start-manual-button" onClick={onStartManualPlan}>
+                    직접 일정 만들기
+                  </button>
+                </div>
+
+                <button type="button" className="jp-prefecture-start-reset-button" onClick={() => setShowCreateStartPanel(false)}>
+                  {"\u2190 도도부현 다시 선택하기"}
+                </button>
+              </section>
+            ) : (
+              <>
+                <header className="jp-prefecture-summary-head">
+                  <span className="jp-prefecture-summary-pin" aria-hidden="true">
                     <svg viewBox="0 0 24 24" role="presentation" focusable="false">
                       <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Zm0-7.8a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z" />
                     </svg>
                   </span>
-                  <p className="jp-prefecture-summary-empty-title">아직 선택된 도도부현이 없습니다</p>
-                  <p className="jp-prefecture-summary-empty-description">카드를 클릭하여 선택하세요</p>
-                </div>
-              )}
-            </div>
+                  <p className="jp-prefecture-summary-title">선택한 도도부현</p>
+                </header>
 
-            <footer className="jp-prefecture-summary-foot">
-              <button
-                type="button"
-                className="primary-button jp-prefecture-summary-action"
-                disabled={!hasPrefectureSelection}
-                onClick={onProceedToDetailsStep}
-              >
-                <span>일정 만들기</span>
-              </button>
-              {!hasPrefectureSelection ? (
-                <p className="jp-prefecture-summary-hint">도도부현 1개를 선택해야 다음 단계로 이동할 수 있습니다.</p>
-              ) : null}
-            </footer>
+                <div className="jp-prefecture-summary-body">
+                  {selectedPrefecture && selectedPrefectureCardData ? (
+                    <div className="jp-prefecture-summary-item">
+                      <img
+                        className="jp-prefecture-summary-thumb"
+                        src={selectedPrefectureCardData.imageSrc}
+                        alt={selectedPrefectureCardData.imageAlt}
+                        loading="lazy"
+                      />
+                      <div className="jp-prefecture-summary-copy">
+                        <p className="jp-prefecture-summary-name">{selectedPrefecture.label}</p>
+                        <p className="jp-prefecture-summary-meta">{selectedPrefectureCardData.highlights.join(", ")}</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="jp-prefecture-summary-empty">
+                      <span className="jp-prefecture-summary-empty-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" role="presentation" focusable="false">
+                          <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Zm0-7.8a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z" />
+                        </svg>
+                      </span>
+                      <p className="jp-prefecture-summary-empty-title">아직 선택된 도도부현이 없습니다</p>
+                      <p className="jp-prefecture-summary-empty-description">카드를 클릭하여 선택하세요</p>
+                    </div>
+                  )}
+                </div>
+
+                <footer className="jp-prefecture-summary-foot">
+                  <button
+                    type="button"
+                    className="primary-button jp-prefecture-summary-action"
+                    disabled={!hasPrefectureSelection}
+                    onClick={() => setShowCreateStartPanel(true)}
+                  >
+                    <span>일정 만들기</span>
+                  </button>
+                  {!hasPrefectureSelection ? (
+                    <p className="jp-prefecture-summary-hint">도도부현 1개를 선택해야 다음 단계로 이동할 수 있습니다.</p>
+                  ) : null}
+                </footer>
+              </>
+            )}
           </aside>
         </div>
       </section>

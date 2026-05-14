@@ -1517,3 +1517,77 @@
   font-weight: 700;
   text-align: center;
 }
+
+.jp-prefecture-summary-panel.is-start-mode {
+  border-color: #dce3ee;
+  background: #f3f5f9;
+}
+
+.jp-prefecture-start-panel {
+  padding: 22px 24px 20px;
+  display: grid;
+  gap: 16px;
+}
+
+.jp-prefecture-start-main {
+  display: block;
+}
+
+.jp-prefecture-start-copy {
+  min-width: 0;
+}
+
+.jp-prefecture-start-title {
+  margin: 0;
+  color: #121a2b;
+  font-size: 48px;
+  line-height: 1.08;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+.jp-prefecture-start-description {
+  margin: 14px 0 0;
+  color: #6f7789;
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 700;
+}
+
+.jp-prefecture-start-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.jp-prefecture-start-ai-button {
+  border-radius: 18px;
+  padding: 16px 18px;
+  background: linear-gradient(135deg, #2b67ea 0%, #245bdd 100%);
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.jp-prefecture-start-manual-button {
+  border-radius: 18px;
+  padding: 14px 18px;
+  border: 2px solid #d9dee8;
+  background: #fefefe;
+  color: #1f2d46;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.jp-prefecture-start-reset-button {
+  border: 0;
+  background: transparent;
+  color: #65758f;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+  padding: 6px 10px 2px;
+  cursor: pointer;
+}
+
+.jp-prefecture-start-reset-button:hover {
+  color: #4b5e7f;
+}
