@@ -107,8 +107,8 @@
 }
 
 .jp-map-svg-wrap--region {
-  min-height: 560px;
-  height: clamp(560px, 64vh, 820px);
+  min-height: 460px;
+  height: clamp(460px, 52vh, 640px);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -118,8 +118,8 @@
 }
 
 .jp-map-svg-wrap--prefecture {
-  min-height: 440px;
-  height: clamp(440px, 56vh, 700px);
+  min-height: 360px;
+  height: clamp(360px, 44vh, 560px);
   border: 1px solid #d2dbea;
   border-radius: 16px;
   background: linear-gradient(180deg, #f0f4fb 0%, #e9eef7 100%);
@@ -840,12 +840,12 @@
 }
 
 .jp-destination-picker--region-step {
-  grid-template-columns: minmax(0, 1.32fr) minmax(420px, 0.88fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(360px, 0.65fr);
   gap: 18px;
 }
 
 .jp-destination-picker--region-step .jp-right-column {
-  min-height: clamp(760px, 78vh, 980px);
+  min-height: clamp(600px, 62vh, 800px);
 }
 
 .jp-destination-picker--region-step .jp-map-card--region {
@@ -891,8 +891,8 @@
 }
 
 .jp-destination-picker--region-step .jp-map-svg-wrap--region {
-  min-height: 520px;
-  height: clamp(520px, 62vh, 760px);
+  min-height: 400px;
+  height: clamp(400px, 46vh, 580px);
 }
 
 .jp-destination-picker--region-step .jp-map-legend {
@@ -935,7 +935,7 @@
 
 .jp-region-preview-hero {
   position: relative;
-  height: clamp(250px, 30vh, 330px);
+  height: clamp(200px, 22vh, 260px);
   overflow: hidden;
 }
 

@@ -16,7 +16,7 @@ a {
 }
 
 .page {
-  width: min(1180px, calc(100vw - 48px));
+  width: min(1320px, calc(100vw - 40px));
   margin: 28px auto 56px;
   position: relative;
 }
@@ -38,7 +38,7 @@ a {
 }
 
 .trip-info-panel {
-  min-height: min(90vh, 1080px);
+  min-height: min(78vh, 920px);
 }
 
 .trip-info-panel .section-label {
