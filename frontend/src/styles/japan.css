@@ -1577,6 +1577,34 @@
   font-weight: 900;
 }
 
+.jp-prefecture-start-ai-button,
+.jp-prefecture-start-manual-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.jp-prefecture-start-ai-button::before,
+.jp-prefecture-start-manual-button::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+
+.jp-prefecture-start-ai-button::before {
+  background-image: url("../assets/sparkling.svg");
+  filter: brightness(0) invert(1);
+}
+
+.jp-prefecture-start-manual-button::before {
+  background-image: url("../assets/map.svg");
+}
+
 .jp-prefecture-start-reset-button {
   border: 0;
   background: transparent;
