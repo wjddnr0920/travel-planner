@@ -434,6 +434,15 @@
   align-content: start;
 }
 
+.jp-selector-card--region-step .jp-region-intro-body {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.jp-selector-card--region-step .jp-region-intro-image {
+  height: clamp(210px, 26vh, 300px);
+}
+
 .jp-region-step-label {
   display: none;
 }

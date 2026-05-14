@@ -202,6 +202,10 @@
     height: 152px;
   }
 
+  .jp-selector-card--region-step .jp-region-intro-image {
+    height: 188px;
+  }
+
   .jp-region-intro-heading {
     font-size: 16px;
   }
