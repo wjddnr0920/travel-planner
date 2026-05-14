@@ -579,9 +579,7 @@ export default function JapanDestinationPicker({
                   <div className="jp-prefecture-start-copy">
                     <p className="jp-prefecture-start-title">{startPanelTitle}</p>
                     <p className="jp-prefecture-start-description">
-                      아직 어디로 갈지 고민된다면
-                      <br />
-                      인기 여행지와 AI 추천 코스를 먼저 확인해보세요.
+                      아직 어디로 갈지 고민된다면 AI로 일정을 만들어보세요.
                     </p>
                   </div>
                 </div>

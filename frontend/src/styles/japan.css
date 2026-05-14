@@ -1519,8 +1519,8 @@
 }
 
 .jp-prefecture-summary-panel.is-start-mode {
-  border-color: #dce3ee;
-  background: #f3f5f9;
+  border-color: #d5dde9;
+  background: #ffffff;
 }
 
 .jp-prefecture-start-panel {
@@ -1540,7 +1540,7 @@
 .jp-prefecture-start-title {
   margin: 0;
   color: #121a2b;
-  font-size: 48px;
+  font-size: 24px;
   line-height: 1.08;
   font-weight: 900;
   letter-spacing: -0.01em;
