@@ -910,11 +910,10 @@
   background: transparent;
   box-shadow: none;
   padding: 14px 0 0;
-  display: grid;
-  grid-template-columns: repeat(4, max-content);
-  justify-content: space-between;
-  column-gap: 8px;
-  row-gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 12px;
 }
 
 .jp-destination-picker--region-step .jp-map-legend-item {
