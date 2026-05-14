@@ -834,3 +834,264 @@
 .jp-clear-button:hover {
   background: #e6efff;
 }
+
+.jp-destination-picker--region-step {
+  grid-template-columns: minmax(0, 1.32fr) minmax(420px, 0.88fr);
+  gap: 18px;
+}
+
+.jp-destination-picker--region-step .jp-right-column {
+  min-height: clamp(760px, 78vh, 980px);
+}
+
+.jp-destination-picker--region-step .jp-map-card--region {
+  border: 1px solid #d9e1ec;
+  border-radius: 20px;
+  background: #ffffff;
+  padding: 20px 22px 18px;
+  box-shadow: 0 14px 28px rgba(23, 34, 53, 0.08);
+}
+
+.jp-map-card-header-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.jp-destination-picker--region-step .jp-map-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.jp-map-select-hint {
+  margin: 2px 0 0;
+  color: #7a869a;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.jp-destination-picker--region-step .jp-map-title {
+  margin: 0;
+  color: #131f31;
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.jp-destination-picker--region-step .jp-map-subtitle {
+  margin: 0;
+  color: #67748c;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.jp-destination-picker--region-step .jp-map-svg-wrap--region {
+  min-height: 520px;
+  height: clamp(520px, 62vh, 760px);
+}
+
+.jp-destination-picker--region-step .jp-map-legend {
+  margin-top: 8px;
+  border: 0;
+  border-top: 1px solid #dde4ef;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 14px 0 0;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.jp-destination-picker--region-step .jp-map-legend-item {
+  border: 1px solid #d7dfeb;
+  border-radius: 999px;
+  background: #f8faff;
+  color: #5e6b82;
+  padding: 8px 14px;
+}
+
+.jp-destination-picker--region-step .jp-map-legend-item.is-active {
+  background: #0f2348;
+  border-color: #0f2348;
+  color: #ffffff;
+}
+
+.jp-selector-card--region-preview {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100%;
+  border: 1px solid #d8e0ec;
+  border-radius: 20px;
+  background: #ffffff;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 14px 30px rgba(22, 34, 55, 0.1);
+}
+
+.jp-region-preview-hero {
+  position: relative;
+  height: clamp(250px, 30vh, 330px);
+  overflow: hidden;
+}
+
+.jp-region-preview-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.jp-region-preview-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(5, 14, 28, 0.02) 45%, rgba(5, 14, 28, 0.68) 100%);
+  pointer-events: none;
+}
+
+.jp-region-preview-overlay {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 16px;
+  z-index: 1;
+}
+
+.jp-region-preview-en {
+  margin: 0;
+  color: rgba(248, 251, 255, 0.96);
+  font-size: 30px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jp-region-preview-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #ef6b78;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28);
+}
+
+.jp-region-preview-title {
+  margin: 8px 0 0;
+  color: #ffffff;
+  font-size: clamp(40px, 4.4vw, 56px);
+  line-height: 1.02;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  text-shadow: 0 4px 12px rgba(12, 21, 36, 0.42);
+}
+
+.jp-region-preview-body {
+  display: grid;
+  gap: 12px;
+  padding: 18px 20px 16px;
+}
+
+.jp-selector-card--region-preview .jp-region-intro-heading {
+  margin: 0;
+  color: #1b263d;
+  font-size: 17px;
+  line-height: 1.52;
+  font-weight: 800;
+}
+
+.jp-selector-card--region-preview .jp-region-intro-description {
+  margin: 0;
+  color: #606f87;
+  font-size: 14px;
+  line-height: 1.56;
+  font-weight: 700;
+}
+
+.jp-selector-card--region-preview .jp-region-intro-tags {
+  gap: 8px;
+}
+
+.jp-selector-card--region-preview .jp-region-intro-tag {
+  border: 1px solid #cfe0ff;
+  border-radius: 999px;
+  background: #edf3ff;
+  color: #2f65cb;
+  padding: 7px 14px;
+  font-size: 13px;
+}
+
+.jp-selector-card--region-preview .jp-region-intro-tag::before {
+  border-color: #a9c5ff;
+  color: #2f65cb;
+}
+
+.jp-selector-card--region-preview .jp-region-intro-tag:nth-child(n) {
+  border-color: #cfe0ff;
+  background: #edf3ff;
+  color: #2f65cb;
+}
+
+.jp-region-include-title {
+  margin: 0;
+  color: #4f5f79;
+  font-size: 15px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jp-region-include-icon {
+  width: 17px;
+  height: 17px;
+  color: #75849c;
+}
+
+.jp-region-include-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  fill: currentColor;
+}
+
+.jp-selector-card--region-preview .jp-region-step-prefectures {
+  border-top: 1px solid #dde4ef;
+  padding-top: 12px;
+  margin-top: 2px;
+}
+
+.jp-selector-card--region-preview .jp-prefecture-chip--static {
+  background: #f5f7fb;
+  border-color: #d8dfeb;
+  color: #3d4f6c;
+}
+
+.jp-selector-card--region-preview .jp-empty-text {
+  margin: 0;
+  color: #6a7891;
+}
+
+.jp-selector-card--region-preview .jp-region-step-next {
+  width: calc(100% - 40px);
+  margin: 0 20px 20px;
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: linear-gradient(135deg, #0f2a5b 0%, #091833 100%);
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.jp-selector-card--region-preview .jp-region-step-next > span:first-child {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.jp-region-step-next-arrow {
+  font-size: 19px;
+  line-height: 1;
+}

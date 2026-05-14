@@ -139,6 +139,15 @@
     font-size: 25px;
   }
 
+  .trip-info-panel .section-label {
+    font-size: 12px;
+  }
+
+  .trip-info-panel .panel-head h2 {
+    font-size: 34px;
+    line-height: 1.08;
+  }
+
   .pace-wrap {
     grid-template-columns: 1fr;
   }
@@ -147,6 +156,16 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
+    padding: 14px;
+  }
+
+  .trip-destination-meta {
+    justify-content: flex-start;
+  }
+
+  .trip-destination-count {
+    font-size: 13px;
+    padding: 10px 14px;
   }
 
   .trip-stepper-track {
@@ -216,6 +235,58 @@
 
   .jp-region-intro-description {
     font-size: 13px;
+  }
+
+  .jp-destination-picker--region-step .jp-map-title {
+    font-size: 24px;
+  }
+
+  .jp-destination-picker--region-step .jp-map-subtitle {
+    font-size: 14px;
+  }
+
+  .jp-map-select-hint {
+    font-size: 12px;
+  }
+
+  .jp-destination-picker--region-step .jp-map-svg-wrap--region {
+    min-height: 400px;
+    height: 50vh;
+  }
+
+  .jp-selector-card--region-preview .jp-region-preview-hero {
+    height: 220px;
+  }
+
+  .jp-region-preview-en {
+    font-size: 14px;
+  }
+
+  .jp-region-preview-title {
+    font-size: 34px;
+  }
+
+  .jp-selector-card--region-preview .jp-region-preview-body {
+    padding: 14px 16px 14px;
+  }
+
+  .jp-selector-card--region-preview .jp-region-intro-heading {
+    font-size: 16px;
+  }
+
+  .jp-selector-card--region-preview .jp-region-intro-description {
+    font-size: 13px;
+  }
+
+  .jp-selector-card--region-preview .jp-region-step-prefecture-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .jp-selector-card--region-preview .jp-region-step-next {
+    width: calc(100% - 32px);
+    margin: 0 16px 16px;
+    padding: 14px 16px;
   }
 
   .jp-prefecture-grid {
@@ -409,6 +480,11 @@
     gap: 18px;
   }
 
+  .jp-destination-picker--region-step {
+    grid-template-columns: minmax(0, 1.32fr) minmax(420px, 0.88fr);
+    gap: 20px;
+  }
+
   .jp-right-column {
     grid-template-rows: auto auto 1fr;
     min-height: clamp(760px, 78vh, 1040px);
@@ -416,7 +492,7 @@
 
   .jp-destination-picker--region-step .jp-right-column {
     grid-template-rows: 1fr;
-    min-height: auto;
+    min-height: clamp(760px, 78vh, 980px);
   }
 
   .jp-destination-picker--prefecture-step .jp-right-column {
