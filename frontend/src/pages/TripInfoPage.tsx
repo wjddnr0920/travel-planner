@@ -1,8 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 
-import mapIcon from "../assets/map.svg";
-import sparklingIcon from "../assets/sparkling.svg";
 import JapanDestinationPicker from "../components/JapanDestinationPicker";
 import { PACE_OPTIONS, STYLE_OPTIONS, parsePlaces } from "../lib/plannerHelpers";
 import type { TripFormRequest } from "../types";
@@ -15,7 +13,6 @@ export interface TripInfoPageProps {
   onChangeForm: (next: TripFormRequest) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   statusMessage: string | null;
-  onStartManualPlan: () => void;
 }
 
 export default function TripInfoPage({
@@ -23,8 +20,7 @@ export default function TripInfoPage({
   isLoading,
   onChangeForm,
   onSubmit,
-  statusMessage,
-  onStartManualPlan
+  statusMessage
 }: TripInfoPageProps) {
   const location = useLocation();
   const requestedStage = (location.state as { stage?: TripInfoStage } | null)?.stage;
@@ -100,7 +96,7 @@ export default function TripInfoPage({
               <div className="trip-stepper" aria-label="여행지 선택 단계">
                 <div className="trip-stepper-track">
                   <div className="trip-stepper-item is-completed">
-                    <span className="trip-stepper-index">✓</span>
+                    <span className="trip-stepper-index">{"\u2713"}</span>
                     <span className="trip-stepper-label">권역 선택</span>
                   </div>
                   <span className="trip-stepper-divider" aria-hidden="true" />
@@ -118,35 +114,9 @@ export default function TripInfoPage({
                   onChange={(destination) => onChangeForm({ ...form, destination })}
                   mode="prefecture"
                   onBackToRegionStep={() => setStage("destination")}
+                  onProceedToDetailsStep={() => setStage("details")}
                 />
               </div>
-
-              <section className="trip-next-panel" aria-label="다음 단계 안내">
-                <div className="trip-next-copy">
-                  <p className="trip-next-title">어디로 갈지 고민되시나요?</p>
-                  <p className="trip-next-description">각 권역의 특징을 참고하여 나에게 맞는 여행지를 선택해보세요.</p>
-                </div>
-                <div className="trip-next-actions">
-                  <button
-                    type="button"
-                    className="trip-next-button secondary-button"
-                    disabled={!form.destination.trim()}
-                    onClick={onStartManualPlan}
-                  >
-                    <img className="trip-next-button-icon" src={mapIcon} alt="" aria-hidden="true" />
-                    <span>직접 일정 만들기</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="trip-next-button secondary-button"
-                    disabled={!form.destination.trim()}
-                    onClick={() => setStage("details")}
-                  >
-                    <img className="trip-next-button-icon" src={sparklingIcon} alt="" aria-hidden="true" />
-                    <span>AI 추천 코스 보기</span>
-                  </button>
-                </div>
-              </section>
             </>
           ) : null}
 
@@ -237,3 +207,4 @@ export default function TripInfoPage({
     </main>
   );
 }
+

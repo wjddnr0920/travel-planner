@@ -60,17 +60,6 @@ function AppShell() {
     await runPlanner(form);
   }
 
-  function startManualPlanning() {
-    if (!form.destination.trim()) {
-      setStatusMessage("여행지를 선택해 주세요.");
-      return;
-    }
-
-    setResult(null);
-    setStatusMessage("직접 일정을 만들 수 있어요. 일차를 추가/삭제하고 장소를 배치해 보세요.");
-    navigate("/plan");
-  }
-
   async function rerunFromEdits(editableDays: EditableDay[]) {
     const flattenedPlaces = dedupe(editableDays.flatMap((day) => day.places));
     const nextForm: TripFormRequest = {
@@ -108,7 +97,6 @@ function AppShell() {
               onChangeForm={setForm}
               onSubmit={handleGenerate}
               statusMessage={statusMessage}
-              onStartManualPlan={startManualPlanning}
             />
           }
         />

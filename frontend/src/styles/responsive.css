@@ -116,6 +116,18 @@
     border-right: 1px solid #d6d9df;
     border-radius: inherit;
   }
+
+  .jp-prefecture-stage-header {
+    padding: 16px;
+  }
+
+  .jp-prefecture-stage-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .jp-prefecture-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 740px) {
@@ -227,6 +239,101 @@
 
   .jp-selector-card--prefecture-step .jp-region-intro-image {
     height: 172px;
+  }
+
+  .jp-prefecture-stage-header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .jp-prefecture-back-button {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    font-size: 30px;
+  }
+
+  .jp-prefecture-stage-region {
+    font-size: clamp(27px, 9vw, 34px);
+  }
+
+  .jp-prefecture-stage-guide {
+    font-size: 14px;
+  }
+
+  .jp-prefecture-stage-count {
+    margin-left: 0;
+    font-size: 14px;
+    padding: 10px 14px;
+  }
+
+  .jp-prefecture-catalog-title {
+    font-size: 24px;
+  }
+
+  .jp-prefecture-catalog-note {
+    font-size: 16px;
+  }
+
+  .jp-prefecture-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .jp-prefecture-card-media {
+    height: 154px;
+  }
+
+  .jp-prefecture-card-name {
+    font-size: 30px;
+  }
+
+  .jp-prefecture-card-english {
+    font-size: 14px;
+  }
+
+  .jp-prefecture-summary-head {
+    padding: 18px 18px 16px;
+  }
+
+  .jp-prefecture-summary-title {
+    font-size: 23px;
+  }
+
+  .jp-prefecture-summary-body {
+    min-height: 220px;
+    padding: 20px 18px;
+  }
+
+  .jp-prefecture-summary-item {
+    grid-template-columns: 64px minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .jp-prefecture-summary-thumb {
+    width: 64px;
+    height: 64px;
+  }
+
+  .jp-prefecture-summary-name {
+    font-size: 22px;
+  }
+
+  .jp-prefecture-summary-meta {
+    font-size: 13px;
+  }
+
+  .jp-prefecture-summary-foot {
+    padding: 18px;
+  }
+
+  .jp-prefecture-summary-action {
+    padding: 14px 16px;
+    font-size: 16px;
+  }
+
+  .jp-prefecture-summary-hint {
+    font-size: 13px;
   }
 
   .jp-region-intro-heading {

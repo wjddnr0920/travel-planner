@@ -34,6 +34,14 @@ interface RegionIntro {
   imageAlt: string;
 }
 
+interface PrefectureCardData {
+  english: string;
+  description: string;
+  highlights: readonly string[];
+  imageSrc: string;
+  imageAlt: string;
+}
+
 const REGION_DATA: RegionOption[] = [
   {
     id: "hokkaido",
@@ -215,12 +223,72 @@ const REGION_INTRO_DATA: Record<RegionId, RegionIntro> = {
   }
 };
 
+const PREFECTURE_ENGLISH_BY_CODE: Record<string, string> = {
+  "01": "Hokkaido",
+  "02": "Aomori",
+  "03": "Iwate",
+  "04": "Miyagi",
+  "05": "Akita",
+  "06": "Yamagata",
+  "07": "Fukushima",
+  "08": "Ibaraki",
+  "09": "Tochigi",
+  "10": "Gunma",
+  "11": "Saitama",
+  "12": "Chiba",
+  "13": "Tokyo",
+  "14": "Kanagawa",
+  "15": "Niigata",
+  "16": "Toyama",
+  "17": "Ishikawa",
+  "18": "Fukui",
+  "19": "Yamanashi",
+  "20": "Nagano",
+  "21": "Gifu",
+  "22": "Shizuoka",
+  "23": "Aichi",
+  "24": "Mie",
+  "25": "Shiga",
+  "26": "Kyoto",
+  "27": "Osaka",
+  "28": "Hyogo",
+  "29": "Nara",
+  "30": "Wakayama",
+  "31": "Tottori",
+  "32": "Shimane",
+  "33": "Okayama",
+  "34": "Hiroshima",
+  "35": "Yamaguchi",
+  "36": "Tokushima",
+  "37": "Kagawa",
+  "38": "Ehime",
+  "39": "Kochi",
+  "40": "Fukuoka",
+  "41": "Saga",
+  "42": "Nagasaki",
+  "43": "Kumamoto",
+  "44": "Oita",
+  "45": "Miyazaki",
+  "46": "Kagoshima",
+  "47": "Okinawa"
+};
+
+const PREFECTURE_FEATURE_BY_CODE: Record<string, { description: string; highlights: readonly [string, string] }> = {
+  "02": { description: "일본 최대의 사과 산지", highlights: ["네부타 축제", "히로사키 성"] },
+  "03": { description: "역사와 자연이 조화로운 곳", highlights: ["츄손지", "모리오카"] },
+  "04": { description: "다테 마사무네의 고향", highlights: ["센다이", "마츠시마"] },
+  "05": { description: "온천과 전통 마을의 보고", highlights: ["뉴토온천", "가쿠노다테"] },
+  "06": { description: "체리와 온천의 고향", highlights: ["자오온천", "야마데라"] },
+  "07": { description: "사무라이 역사의 중심지", highlights: ["아이즈와카마츠", "반다이산"] }
+};
+
 interface JapanDestinationPickerProps {
   value: string;
   onChange: (destination: string) => void;
   mode?: "region" | "prefecture";
   onProceedToPrefectureStep?: () => void;
   onBackToRegionStep?: () => void;
+  onProceedToDetailsStep?: () => void;
 }
 
 function fitViewBox(mapSvg: SVGSVGElement, pathElements: SVGPathElement[], padding: number) {
@@ -277,7 +345,8 @@ export default function JapanDestinationPicker({
   onChange,
   mode = "region",
   onProceedToPrefectureStep,
-  onBackToRegionStep
+  onBackToRegionStep,
+  onProceedToDetailsStep
 }: JapanDestinationPickerProps) {
   const isRegionMode = mode === "region";
   const isPrefectureMode = mode === "prefecture";
@@ -312,7 +381,6 @@ export default function JapanDestinationPicker({
   const activeRegionId = openedRegionId ?? selectedPrefecture?.regionId ?? selectedRegionFromValue?.id ?? null;
   const activeRegion = activeRegionId ? REGION_BY_ID.get(activeRegionId) ?? null : null;
   const selectedCode = selectedPrefecture?.code ?? null;
-  const selectedPrefectureLabel = selectedPrefecture?.label ?? "";
   const hoveredPrefecture = hoveredCode ? PREFECTURE_BY_CODE.get(hoveredCode) ?? null : null;
   const hoveredRegion = hoveredPrefecture ? REGION_BY_ID.get(hoveredPrefecture.regionId) ?? null : null;
   const focusedRegion = hoveredRegion ?? activeRegion;
@@ -325,6 +393,26 @@ export default function JapanDestinationPicker({
   const regionDescriptionBody = previewIntro?.description ?? "";
   const regionTags = previewIntro?.tags ?? [];
   const canProceedToPrefectureStep = activeRegion !== null;
+  const activePrefectures = activeRegion?.prefectures ?? [];
+  const selectedPrefectureCount = selectedPrefecture ? 1 : 0;
+  const hasPrefectureSelection = selectedPrefecture !== null;
+  const selectedPrefectureCardData = selectedPrefecture ? toPrefectureCardData(selectedPrefecture) : null;
+  const prefectureSelectionCountLabel = `${selectedPrefectureCount} / ${activePrefectures.length} 선택됨`;
+
+  function toPrefectureCardData(prefecture: PrefectureOption): PrefectureCardData {
+    const regionIntro = REGION_INTRO_DATA[prefecture.regionId];
+    const preset = PREFECTURE_FEATURE_BY_CODE[prefecture.code];
+    const english = PREFECTURE_ENGLISH_BY_CODE[prefecture.code] ?? prefecture.label;
+    const defaultHighlightA = regionIntro?.tags[0] ?? "여행";
+    const defaultHighlightB = regionIntro?.tags[1] ?? "명소";
+    return {
+      english,
+      description: preset?.description ?? `${prefecture.label}만의 매력을 발견해 보세요`,
+      highlights: preset?.highlights ?? [defaultHighlightA, defaultHighlightB],
+      imageSrc: regionIntro?.imageSrc ?? sapporoIntroImage,
+      imageAlt: `${prefecture.label} 풍경`
+    };
+  }
 
   function handleSelectPrefecture(prefecture: PrefectureOption) {
     setOpenedRegionId(prefecture.regionId);
@@ -347,6 +435,10 @@ export default function JapanDestinationPicker({
   }
 
   useEffect(() => {
+    if (!isRegionMode) {
+      return;
+    }
+
     const board = regionMapBoardRef.current;
     const container = regionMapContainerRef.current;
     if (!board || !container) {
@@ -359,7 +451,7 @@ export default function JapanDestinationPicker({
     }
 
     const paths = Array.from(mapSvg.querySelectorAll<SVGPathElement>("path[id^='JP-']"));
-    fitViewBox(mapSvg, paths, isPrefectureMode ? 10 : 6);
+    fitViewBox(mapSvg, paths, 6);
     mapSvg.setAttribute("width", "100%");
     mapSvg.setAttribute("height", "100%");
     mapSvg.setAttribute("preserveAspectRatio", "xMidYMid meet");
@@ -382,24 +474,11 @@ export default function JapanDestinationPicker({
 
       path.classList.add(`jp-region-${prefecture.regionId.replace("_", "-")}`);
 
-      if (isRegionMode) {
-        path.classList.add("jp-map-prefecture--region");
-        if (activeRegionId && prefecture.regionId === activeRegionId) {
-          path.classList.add("is-region-active");
-        }
-        path.onclick = () => handleSelectRegion(prefecture.regionId);
-      } else {
-        path.classList.add("jp-map-prefecture--detail");
-        if (!activeRegionId || prefecture.regionId !== activeRegionId) {
-          path.classList.add("is-detail-muted");
-          continue;
-        }
-        path.classList.add("is-detail-candidate");
-        if (selectedCode === normalizedCode) {
-          path.classList.add("is-selected");
-        }
-        path.onclick = () => handleSelectPrefecture(prefecture);
+      path.classList.add("jp-map-prefecture--region");
+      if (activeRegionId && prefecture.regionId === activeRegionId) {
+        path.classList.add("is-region-active");
       }
+      path.onclick = () => handleSelectRegion(prefecture.regionId);
 
       path.onmouseenter = () => setHoveredCode(normalizedCode);
       path.onmouseleave = () => setHoveredCode((prev) => (prev === normalizedCode ? null : prev));
@@ -413,26 +492,147 @@ export default function JapanDestinationPicker({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", syncInset);
     };
-  }, [activeRegionId, isPrefectureMode, isRegionMode, selectedCode, selectedPrefecture]);
+  }, [activeRegionId, isRegionMode]);
+
+  if (isPrefectureMode) {
+    return (
+      <section className="jp-prefecture-stage">
+        <header className="jp-prefecture-stage-header">
+          <button type="button" className="jp-prefecture-back-button" onClick={onBackToRegionStep} aria-label="권역 선택으로 돌아가기">
+            <span aria-hidden="true">{"\u2039"}</span>
+          </button>
+          <div className="jp-prefecture-stage-copy">
+            <p className="jp-prefecture-stage-region">{activeRegion?.label ?? "도도부현"}</p>
+            <p className="jp-prefecture-stage-guide">방문할 도도부현을 선택해 주세요</p>
+          </div>
+          <p className="jp-prefecture-stage-count">{prefectureSelectionCountLabel}</p>
+        </header>
+
+        <div className="jp-prefecture-stage-layout">
+          <section className="jp-prefecture-catalog">
+            <div className="jp-prefecture-catalog-head">
+              <p className="jp-prefecture-catalog-title">도도부현 목록</p>
+              <p className="jp-prefecture-catalog-note">단일 선택</p>
+            </div>
+            {activePrefectures.length > 0 ? (
+              <div className="jp-prefecture-card-grid" role="list" aria-label={`${activeRegion?.label ?? "선택"} 도도부현 목록`}>
+                {activePrefectures.map((prefecture) => {
+                  const cardData = toPrefectureCardData(prefecture);
+                  const isSelected = selectedCode === prefecture.code;
+                  return (
+                    <button
+                      key={prefecture.code}
+                      type="button"
+                      className={`jp-prefecture-card ${isSelected ? "is-selected" : ""}`}
+                      onClick={() => handleSelectPrefecture(prefecture)}
+                      role="listitem"
+                    >
+                      <div className="jp-prefecture-card-media">
+                        <img className="jp-prefecture-card-image" src={cardData.imageSrc} alt={cardData.imageAlt} loading="lazy" />
+                        <span className="jp-prefecture-card-status-dot" aria-hidden="true" />
+                        <span className={`jp-prefecture-card-check ${isSelected ? "is-selected" : ""}`} aria-hidden="true">
+                          {isSelected ? "\u2713" : ""}
+                        </span>
+                        <div className="jp-prefecture-card-overlay">
+                          <p className="jp-prefecture-card-name">{prefecture.label}</p>
+                          <p className="jp-prefecture-card-english">{cardData.english}</p>
+                        </div>
+                      </div>
+                      <div className="jp-prefecture-card-body">
+                        <p className="jp-prefecture-card-description">{cardData.description}</p>
+                        <div className="jp-prefecture-card-tags">
+                          {cardData.highlights.map((highlight) => (
+                            <span key={highlight} className="jp-prefecture-card-tag">
+                              {highlight}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="jp-empty-text">권역을 다시 선택해 주세요.</p>
+            )}
+          </section>
+
+          <aside className="jp-prefecture-summary-panel" aria-label="선택한 도도부현">
+            <header className="jp-prefecture-summary-head">
+              <span className="jp-prefecture-summary-pin" aria-hidden="true">
+                <svg viewBox="0 0 24 24" role="presentation" focusable="false">
+                  <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Zm0-7.8a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z" />
+                </svg>
+              </span>
+              <p className="jp-prefecture-summary-title">선택한 도도부현</p>
+            </header>
+
+            <div className="jp-prefecture-summary-body">
+              {selectedPrefecture && selectedPrefectureCardData ? (
+                <div className="jp-prefecture-summary-item">
+                  <img
+                    className="jp-prefecture-summary-thumb"
+                    src={selectedPrefectureCardData.imageSrc}
+                    alt={selectedPrefectureCardData.imageAlt}
+                    loading="lazy"
+                  />
+                  <div className="jp-prefecture-summary-copy">
+                    <p className="jp-prefecture-summary-name">{selectedPrefecture.label}</p>
+                    <p className="jp-prefecture-summary-meta">{selectedPrefectureCardData.highlights.join(", ")}</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="jp-prefecture-summary-empty">
+                  <span className="jp-prefecture-summary-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" role="presentation" focusable="false">
+                      <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Zm0-7.8a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z" />
+                    </svg>
+                  </span>
+                  <p className="jp-prefecture-summary-empty-title">아직 선택된 도도부현이 없습니다</p>
+                  <p className="jp-prefecture-summary-empty-description">카드를 클릭하여 선택하세요</p>
+                </div>
+              )}
+            </div>
+
+            <footer className="jp-prefecture-summary-foot">
+              <button
+                type="button"
+                className="primary-button jp-prefecture-summary-action"
+                disabled={!hasPrefectureSelection}
+                onClick={onProceedToDetailsStep}
+              >
+                <span className="jp-prefecture-summary-action-icon" aria-hidden="true">
+                  {"\u2727"}
+                </span>
+                <span>여행 정보 입력하기</span>
+                <span className="jp-prefecture-summary-action-arrow" aria-hidden="true">
+                  {"\u203a"}
+                </span>
+              </button>
+              <p className="jp-prefecture-summary-hint">
+                {hasPrefectureSelection ? "1개 도도부현으로 다음 단계를 진행합니다." : "도도부현 1개를 선택해야 다음 단계로 이동할 수 있습니다."}
+              </p>
+            </footer>
+          </aside>
+        </div>
+      </section>
+    );
+  }
 
   return (
-    <div className={`jp-destination-picker ${isRegionMode ? "jp-destination-picker--region-step" : "jp-destination-picker--prefecture-step"}`}>
-      <section className={`jp-map-card jp-map-card--region ${isPrefectureMode ? "jp-map-card--prefecture-step" : ""}`}>
+    <div className="jp-destination-picker jp-destination-picker--region-step">
+      <section className="jp-map-card jp-map-card--region">
         <div className="jp-map-card-header">
           <div className="jp-map-card-header-copy">
-            <p className="input-title jp-map-title">{isRegionMode ? "권역 선택" : "도도부현 선택"}</p>
-            <p className="jp-map-subtitle">
-              {isRegionMode
-                ? "먼저 여행할 권역을 선택해 주세요."
-                : "선택한 권역에서 여행할 도도부현을 선택해 주세요."}
-            </p>
+            <p className="input-title jp-map-title">권역 선택</p>
+            <p className="jp-map-subtitle">먼저 여행할 권역을 선택해 주세요.</p>
           </div>
         </div>
 
         <div className="jp-map-board" ref={regionMapBoardRef}>
           <div
             ref={regionMapContainerRef}
-            className={`jp-map-svg-wrap ${isPrefectureMode ? "jp-map-svg-wrap--prefecture" : "jp-map-svg-wrap--region"}`}
+            className="jp-map-svg-wrap jp-map-svg-wrap--region"
             dangerouslySetInnerHTML={{ __html: japanMapSvgMarkup }}
           />
           {focusedRegion && focusedRegionPosition ? (
@@ -445,128 +645,76 @@ export default function JapanDestinationPicker({
           ) : null}
         </div>
 
-        {isRegionMode ? (
-          <div className="jp-map-legend" role="list" aria-label="일본 권역 범례">
-            {REGION_DATA.map((region) => (
-              <span key={region.id} className={`jp-map-legend-item ${activeRegionId === region.id ? "is-active" : ""}`} role="listitem">
-                <span className={`jp-map-legend-dot jp-map-legend-dot--${region.id.replace("_", "-")}`} aria-hidden="true" />
-                {region.label}
-              </span>
-            ))}
-          </div>
-        ) : null}
+        <div className="jp-map-legend" role="list" aria-label="일본 권역 범례">
+          {REGION_DATA.map((region) => (
+            <span key={region.id} className={`jp-map-legend-item ${activeRegionId === region.id ? "is-active" : ""}`} role="listitem">
+              <span className={`jp-map-legend-dot jp-map-legend-dot--${region.id.replace("_", "-")}`} aria-hidden="true" />
+              {region.label}
+            </span>
+          ))}
+        </div>
       </section>
 
       <div className="jp-right-column">
-        {isRegionMode ? (
-          <section className="jp-selector-card jp-selector-card--region-preview">
-            <div className="jp-region-preview-hero">
-              <img className="jp-region-preview-image" src={previewIntro?.imageSrc ?? sapporoIntroImage} alt={previewIntro?.imageAlt ?? "Region"} />
-              <div className="jp-region-preview-overlay">
-                <p className="jp-region-preview-en">
-                  <span className="jp-region-preview-dot" aria-hidden="true" />
-                  {regionPreviewEnglish}
-                </p>
-                <p className={`jp-region-preview-title ${activeRegion ? "is-selected" : ""}`}>{regionPreviewTitle}</p>
-              </div>
+        <section className="jp-selector-card jp-selector-card--region-preview">
+          <div className="jp-region-preview-hero">
+            <img className="jp-region-preview-image" src={previewIntro?.imageSrc ?? sapporoIntroImage} alt={previewIntro?.imageAlt ?? "Region"} />
+            <div className="jp-region-preview-overlay">
+              <p className="jp-region-preview-en">
+                <span className="jp-region-preview-dot" aria-hidden="true" />
+                {regionPreviewEnglish}
+              </p>
+              <p className={`jp-region-preview-title ${activeRegion ? "is-selected" : ""}`}>{regionPreviewTitle}</p>
+            </div>
+          </div>
+
+          <div className="jp-region-preview-body">
+            <p className="jp-region-intro-heading">{regionDescriptionHeading}</p>
+            <p className="jp-region-intro-description">{regionDescriptionBody}</p>
+
+            <div className="jp-region-intro-tags" role="list" aria-label="여행 키워드">
+              {regionTags.map((tag) => (
+                <span key={tag} className="jp-region-intro-tag" role="listitem">
+                  {tag}
+                </span>
+              ))}
             </div>
 
-            <div className="jp-region-preview-body">
-              <p className="jp-region-intro-heading">{regionDescriptionHeading}</p>
-              <p className="jp-region-intro-description">{regionDescriptionBody}</p>
-
-              <div className="jp-region-intro-tags" role="list" aria-label="여행 키워드">
-                {regionTags.map((tag) => (
-                  <span key={tag} className="jp-region-intro-tag" role="listitem">
-                    {tag}
-                  </span>
-                ))}
-              </div>
-
-              <div className="jp-region-step-prefectures">
-                <p className="jp-region-include-title">
-                  <span className="jp-region-include-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" role="presentation" focusable="false">
-                      <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Zm0-7.8a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z" />
-                    </svg>
-                  </span>
-                  {"\ud3ec\ud568 \ub3c4\ub3c4\ubd80\ud604"}
-                </p>
-                {activeRegion ? (
-                  <div className="jp-region-step-prefecture-list" role="list" aria-label="포함 도도부현 목록">
-                    {activeRegion.prefectures.map((prefecture) => (
-                      <span key={prefecture.code} className="jp-prefecture-chip jp-prefecture-chip--static" role="listitem">
-                        {prefecture.label}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="jp-empty-text">{"\uba3c\uc800 \uc9c0\ub3c4\uc5d0\uc11c \uad8c\uc5ed\uc744 \uc120\ud0dd\ud574 \uc8fc\uc138\uc694."}</p>
-                )}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="primary-button jp-region-step-next"
-              disabled={!canProceedToPrefectureStep}
-              onClick={onProceedToPrefectureStep}
-            >
-              <span>{"\ub2e4\uc74c: \ub3c4\ub3c4\ubd80\ud604 \uc120\ud0dd"}</span>
-              <span className="jp-region-step-next-arrow" aria-hidden="true">
-                {"\u2192"}
-              </span>
-            </button>
-          </section>
-        ) : (
-          <section className="jp-selector-card jp-selector-card--meta jp-selector-card--prefecture-step">
-            <p className="input-title jp-prefecture-step-label">선택한 도도부현</p>
-            <p className={`jp-prefecture-step-name ${selectedPrefecture ? "is-selected" : ""}`}>
-              {selectedPrefectureLabel || "도도부현을 선택해 주세요"}
-            </p>
-
-            {previewIntro ? (
-              <>
-                <div className="jp-region-intro-body">
-                  <img className="jp-region-intro-image" src={previewIntro.imageSrc} alt={previewIntro.imageAlt} loading="lazy" />
-                  <div className="jp-region-intro-copy">
-                    <p className="jp-region-intro-heading">{previewIntro.heading}</p>
-                    <p className="jp-region-intro-description">{previewIntro.description}</p>
-                  </div>
-                </div>
-                <div className="jp-region-intro-tags" role="list" aria-label="여행 키워드">
-                  {previewIntro.tags.map((tag) => (
-                    <span key={tag} className="jp-region-intro-tag" role="listitem">
-                      {tag}
+            <div className="jp-region-step-prefectures">
+              <p className="jp-region-include-title">
+                <span className="jp-region-include-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" role="presentation" focusable="false">
+                    <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Zm0-7.8a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z" />
+                  </svg>
+                </span>
+                {"\ud3ec\ud568 \ub3c4\ub3c4\ubd80\ud604"}
+              </p>
+              {activeRegion ? (
+                <div className="jp-region-step-prefecture-list" role="list" aria-label="포함 도도부현 목록">
+                  {activeRegion.prefectures.map((prefecture) => (
+                    <span key={prefecture.code} className="jp-prefecture-chip jp-prefecture-chip--static" role="listitem">
+                      {prefecture.label}
                     </span>
                   ))}
                 </div>
-              </>
-            ) : null}
-
-            <div className="jp-prefecture-step-picked">
-              <p className="input-title">선택한 여행지</p>
-              {selectedPrefecture ? (
-                <div className="jp-region-step-prefecture-list" role="list" aria-label="선택 여행지">
-                  <span className="jp-prefecture-chip jp-prefecture-chip--static" role="listitem">
-                    {selectedPrefecture.label}
-                  </span>
-                </div>
               ) : (
-                <p className="jp-empty-text">왼쪽 지도에서 도도부현을 선택해 주세요.</p>
+                <p className="jp-empty-text">{"\uba3c\uc800 \uc9c0\ub3c4\uc5d0\uc11c \uad8c\uc5ed\uc744 \uc120\ud0dd\ud574 \uc8fc\uc138\uc694."}</p>
               )}
             </div>
+          </div>
 
-            <div className="jp-prefecture-step-actions">
-              <button type="button" className="secondary-button jp-prefecture-step-button" onClick={onBackToRegionStep}>
-                이전: 권역 선택
-              </button>
-              <button type="button" className="primary-button jp-prefecture-step-button" disabled={!selectedPrefecture}>
-                선택 완료
-              </button>
-            </div>
-          </section>
-        )}
+          <button
+            type="button"
+            className="primary-button jp-region-step-next"
+            disabled={!canProceedToPrefectureStep}
+            onClick={onProceedToPrefectureStep}
+          >
+            <span>{"\ub2e4\uc74c: \ub3c4\ub3c4\ubd80\ud604 \uc120\ud0dd"}</span>
+            <span className="jp-region-step-next-arrow" aria-hidden="true">
+              {"\u2192"}
+            </span>
+          </button>
+        </section>
       </div>
     </div>
   );
