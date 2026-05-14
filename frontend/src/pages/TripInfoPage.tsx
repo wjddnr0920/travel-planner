@@ -69,9 +69,6 @@ export default function TripInfoPage({
         <form className="trip-form" onSubmit={onSubmit}>
           {stage === "destination" ? (
             <>
-              <div className="trip-destination-meta">
-                <p className="trip-destination-count">{"\uc77c\ubcf8 \uc804\uc5ed 8\uac1c \uad8c\uc5ed"}</p>
-              </div>
               <div className="trip-stepper" aria-label="여행지 선택 단계">
                 <div className="trip-stepper-track">
                   <div className="trip-stepper-item is-active">

@@ -246,11 +246,11 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 10px;
   border: 1px solid #d7dde8;
-  border-radius: 18px;
+  border-radius: 16px;
   background: #f7f8fb;
-  padding: 18px 20px;
+  padding: 14px 16px;
   box-shadow: 0 7px 16px rgba(31, 45, 68, 0.05);
 }
 
@@ -258,21 +258,21 @@ a {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
 }
 
 .trip-stepper-item {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   color: #6e7d96;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 800;
 }
 
 .trip-stepper-index {
-  width: 42px;
-  height: 42px;
+  width: 36px;
+  height: 36px;
   border-radius: 999px;
   border: 1px solid #d8deea;
   background: #eff2f8;
@@ -281,7 +281,7 @@ a {
   align-items: center;
   justify-content: center;
   line-height: 1;
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 900;
 }
 
@@ -308,7 +308,7 @@ a {
 }
 
 .trip-stepper-divider {
-  width: 84px;
+  width: 72px;
   height: 2px;
   border-radius: 999px;
   background: #d4dceb;
@@ -320,10 +320,10 @@ a {
   border-radius: 999px;
   background: #f2f6ff;
   color: #2b5ed4;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 900;
   white-space: nowrap;
-  padding: 12px 18px;
+  padding: 8px 14px;
 }
 
 .trip-form {
