@@ -256,12 +256,16 @@
 
   .jp-prefecture-stage-region {
     font-size: 18px;
-    gap: 8px;
+  }
+
+  .jp-prefecture-stage-copy {
+    padding-left: 18px;
   }
 
   .jp-prefecture-stage-region-dot {
-    width: 11px;
-    height: 11px;
+    left: -5px;
+    width: 17px;
+    height: 17px;
   }
 
   .jp-prefecture-stage-guide {
