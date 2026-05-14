@@ -215,7 +215,7 @@
   }
 
   .jp-region-step-name {
-    font-size: clamp(32px, 10vw, 48px);
+    font-size: 25px;
   }
 
   .jp-region-step-prefecture-list {

@@ -435,13 +435,13 @@
 }
 
 .jp-region-step-label {
-  margin-bottom: 0;
+  display: none;
 }
 
 .jp-region-step-name {
   margin: -2px 0 0;
   color: #73839b;
-  font-size: clamp(40px, 5.1vw, 68px);
+  font-size: 31px;
   font-weight: 900;
   line-height: 1.02;
   letter-spacing: -0.01em;
