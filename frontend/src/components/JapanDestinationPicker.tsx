@@ -602,13 +602,7 @@ export default function JapanDestinationPicker({
                 disabled={!hasPrefectureSelection}
                 onClick={onProceedToDetailsStep}
               >
-                <span className="jp-prefecture-summary-action-icon" aria-hidden="true">
-                  {"\u2727"}
-                </span>
-                <span>여행 정보 입력하기</span>
-                <span className="jp-prefecture-summary-action-arrow" aria-hidden="true">
-                  {"\u203a"}
-                </span>
+                <span>일정 만들기</span>
               </button>
               {!hasPrefectureSelection ? (
                 <p className="jp-prefecture-summary-hint">도도부현 1개를 선택해야 다음 단계로 이동할 수 있습니다.</p>
