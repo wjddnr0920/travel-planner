@@ -59,7 +59,7 @@ a {
 
 .trip-info-panel .panel-head h2 {
   margin-top: 6px;
-  font-size: clamp(42px, 4.4vw, 54px);
+  font-size: clamp(29.4px, 3.08vw, 37.8px);
   line-height: 1.04;
   letter-spacing: -0.01em;
 }
