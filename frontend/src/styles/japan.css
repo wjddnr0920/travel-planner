@@ -118,6 +118,7 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+  overflow: visible;
   position: relative;
   z-index: 1;
 }
@@ -155,6 +156,7 @@
 }
 
 .jp-map-svg-wrap--region svg {
+  overflow: visible;
   filter: drop-shadow(0 16px 16px rgba(33, 52, 86, 0.16));
 }
 
