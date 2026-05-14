@@ -417,6 +417,11 @@ export default function JapanDestinationPicker({
 
   function handleSelectPrefecture(prefecture: PrefectureOption) {
     setOpenedRegionId(prefecture.regionId);
+    if (selectedCode === prefecture.code) {
+      const region = REGION_BY_ID.get(prefecture.regionId);
+      onChange(region?.label ?? "");
+      return;
+    }
     onChange(prefecture.value);
   }
 
@@ -605,9 +610,9 @@ export default function JapanDestinationPicker({
                   {"\u203a"}
                 </span>
               </button>
-              <p className="jp-prefecture-summary-hint">
-                {hasPrefectureSelection ? "1개 도도부현으로 다음 단계를 진행합니다." : "도도부현 1개를 선택해야 다음 단계로 이동할 수 있습니다."}
-              </p>
+              {!hasPrefectureSelection ? (
+                <p className="jp-prefecture-summary-hint">도도부현 1개를 선택해야 다음 단계로 이동할 수 있습니다.</p>
+              ) : null}
             </footer>
           </aside>
         </div>
