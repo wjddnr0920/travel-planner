@@ -206,6 +206,10 @@
     height: 188px;
   }
 
+  .jp-selector-card--prefecture-step .jp-region-intro-image {
+    height: 172px;
+  }
+
   .jp-region-intro-heading {
     font-size: 16px;
   }
@@ -231,6 +235,14 @@
     padding: 14px 16px;
   }
 
+  .jp-prefecture-step-name {
+    font-size: 30px;
+  }
+
+  .jp-prefecture-step-actions {
+    grid-template-columns: 1fr;
+  }
+
   .jp-selection-row {
     flex-direction: column;
     align-items: flex-start;
@@ -244,6 +256,11 @@
   .jp-map-svg-wrap--region {
     min-height: 420px;
     height: 50vh;
+  }
+
+  .jp-map-svg-wrap--prefecture {
+    min-height: 360px;
+    height: 46vh;
   }
 
   .jp-map-svg-wrap--detail {
@@ -398,6 +415,11 @@
   }
 
   .jp-destination-picker--region-step .jp-right-column {
+    grid-template-rows: 1fr;
+    min-height: auto;
+  }
+
+  .jp-destination-picker--prefecture-step .jp-right-column {
     grid-template-rows: 1fr;
     min-height: auto;
   }

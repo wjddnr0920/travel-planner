@@ -251,6 +251,17 @@ a {
   box-shadow: 0 8px 14px rgba(30, 82, 194, 0.24);
 }
 
+.trip-stepper-item.is-completed {
+  color: #3d6f58;
+}
+
+.trip-stepper-item.is-completed .trip-stepper-index {
+  border-color: #4fbf84;
+  background: #4fbf84;
+  color: #ffffff;
+  box-shadow: 0 8px 14px rgba(43, 140, 88, 0.2);
+}
+
 .trip-stepper-divider {
   width: 84px;
   height: 2px;

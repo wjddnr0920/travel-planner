@@ -35,6 +35,11 @@
   align-content: start;
 }
 
+.jp-map-card--prefecture-step .jp-map-board::before,
+.jp-map-card--prefecture-step .jp-map-board::after {
+  display: none;
+}
+
 .jp-map-card-header {
   display: grid;
   gap: 4px;
@@ -110,6 +115,17 @@
   box-shadow: none;
   position: relative;
   z-index: 1;
+}
+
+.jp-map-svg-wrap--prefecture {
+  min-height: 440px;
+  height: clamp(440px, 56vh, 700px);
+  border: 1px solid #d2dbea;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #f0f4fb 0%, #e9eef7 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    0 8px 16px rgba(34, 52, 84, 0.12);
 }
 
 .jp-map-svg-wrap--region svg #path5492 {
@@ -491,6 +507,47 @@
   border-radius: 14px;
   padding: 16px 18px;
   margin-top: 4px;
+}
+
+.jp-selector-card--prefecture-step {
+  gap: 12px;
+  align-content: start;
+}
+
+.jp-prefecture-step-label {
+  margin-bottom: 0;
+}
+
+.jp-prefecture-step-name {
+  margin: -2px 0 0;
+  color: #7788a0;
+  font-size: clamp(36px, 4.4vw, 64px);
+  line-height: 1.02;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+.jp-prefecture-step-name.is-selected {
+  color: #10284b;
+}
+
+.jp-prefecture-step-picked {
+  border-top: 1px solid #dce4f0;
+  padding-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.jp-prefecture-step-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.jp-prefecture-step-button {
+  width: 100%;
+  justify-content: center;
 }
 
 .jp-region-intro-title {

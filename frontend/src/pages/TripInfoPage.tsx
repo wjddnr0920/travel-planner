@@ -7,6 +7,8 @@ import JapanDestinationPicker from "../components/JapanDestinationPicker";
 import { PACE_OPTIONS, STYLE_OPTIONS, parsePlaces } from "../lib/plannerHelpers";
 import type { TripFormRequest } from "../types";
 
+type TripInfoStage = "destination" | "prefecture" | "details";
+
 export interface TripInfoPageProps {
   form: TripFormRequest;
   isLoading: boolean;
@@ -25,16 +27,21 @@ export default function TripInfoPage({
   onStartManualPlan
 }: TripInfoPageProps) {
   const location = useLocation();
-  const requestedStage = (location.state as { stage?: "destination" | "details" } | null)?.stage;
+  const requestedStage = (location.state as { stage?: TripInfoStage } | null)?.stage;
   const desiredPlacesInput = form.desired_places.join(", ");
-  const [stage, setStage] = useState<"destination" | "details">(() =>
-    requestedStage === "destination" ? "destination" : form.destination.trim() ? "details" : "destination"
-  );
-  const isDestinationStage = stage === "destination";
+  const [stage, setStage] = useState<TripInfoStage>(() => {
+    if (requestedStage === "destination") {
+      return "destination";
+    }
+    if (requestedStage === "details") {
+      return "details";
+    }
+    return form.destination.trim() ? "prefecture" : "destination";
+  });
 
   useEffect(() => {
-    if (requestedStage === "destination") {
-      setStage("destination");
+    if (requestedStage === "destination" || requestedStage === "prefecture" || requestedStage === "details") {
+      setStage(requestedStage);
     }
   }, [requestedStage]);
 
@@ -56,11 +63,11 @@ export default function TripInfoPage({
       <section className="panel form-panel single-panel trip-info-panel">
         <div className="panel-head">
           <p className="section-label">Trip Brief</p>
-          <h2>{isDestinationStage ? "여행지 선택" : "여행 기본 정보"}</h2>
+          <h2>{stage === "details" ? "여행 기본 정보" : "여행지 선택"}</h2>
         </div>
 
         <form className="trip-form" onSubmit={onSubmit}>
-          {isDestinationStage ? (
+          {stage === "destination" ? (
             <>
               <div className="trip-stepper" aria-label="여행지 선택 단계">
                 <div className="trip-stepper-track">
@@ -82,16 +89,42 @@ export default function TripInfoPage({
                   value={form.destination}
                   onChange={(destination) => onChangeForm({ ...form, destination })}
                   mode="region"
-                  onProceedToPrefectureStep={() => setStage("details")}
+                  onProceedToPrefectureStep={() => setStage("prefecture")}
                 />
               </div>
             </>
-          ) : (
+          ) : null}
+
+          {stage === "prefecture" ? (
             <>
+              <div className="trip-stepper" aria-label="여행지 선택 단계">
+                <div className="trip-stepper-track">
+                  <div className="trip-stepper-item is-completed">
+                    <span className="trip-stepper-index">✓</span>
+                    <span className="trip-stepper-label">권역 선택</span>
+                  </div>
+                  <span className="trip-stepper-divider" aria-hidden="true" />
+                  <div className="trip-stepper-item is-active">
+                    <span className="trip-stepper-index">2</span>
+                    <span className="trip-stepper-label">도도부현 선택</span>
+                  </div>
+                </div>
+                <p className="trip-stepper-progress">Step 2 / 2</p>
+              </div>
+
+              <div className="trip-form-field trip-form-field--destination">
+                <JapanDestinationPicker
+                  value={form.destination}
+                  onChange={(destination) => onChangeForm({ ...form, destination })}
+                  mode="prefecture"
+                  onBackToRegionStep={() => setStage("destination")}
+                />
+              </div>
+
               <section className="trip-next-panel" aria-label="다음 단계 안내">
                 <div className="trip-next-copy">
                   <p className="trip-next-title">어디로 갈지 고민되시나요?</p>
-                  <p className="trip-next-description">인기 여행지와 추천 코스를 확인해 보세요.</p>
+                  <p className="trip-next-description">각 권역의 특징을 참고하여 나에게 맞는 여행지를 선택해보세요.</p>
                 </div>
                 <div className="trip-next-actions">
                   <button
@@ -103,20 +136,29 @@ export default function TripInfoPage({
                     <img className="trip-next-button-icon" src={mapIcon} alt="" aria-hidden="true" />
                     <span>직접 일정 만들기</span>
                   </button>
-                  <button type="submit" className="trip-next-button secondary-button" disabled={isLoading}>
+                  <button
+                    type="button"
+                    className="trip-next-button secondary-button"
+                    disabled={!form.destination.trim()}
+                    onClick={() => setStage("details")}
+                  >
                     <img className="trip-next-button-icon" src={sparklingIcon} alt="" aria-hidden="true" />
                     <span>AI 추천 코스 보기</span>
                   </button>
                 </div>
               </section>
+            </>
+          ) : null}
 
+          {stage === "details" ? (
+            <>
               <div className="destination-summary-card">
                 <div>
-                  <p className="destination-summary-label">선택한 권역</p>
+                  <p className="destination-summary-label">선택한 여행지</p>
                   <p className="destination-summary-value is-selected">{form.destination}</p>
                 </div>
-                <button type="button" className="secondary-button" onClick={() => setStage("destination")}>
-                  권역 다시 선택
+                <button type="button" className="secondary-button" onClick={() => setStage("prefecture")}>
+                  도도부현 다시 선택
                 </button>
               </div>
 
@@ -187,7 +229,7 @@ export default function TripInfoPage({
                 {isLoading ? "생성 중..." : "일정 초안 생성"}
               </button>
             </>
-          )}
+          ) : null}
         </form>
 
         {statusMessage ? <p className="status-message inline">{statusMessage}</p> : null}
