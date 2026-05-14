@@ -368,6 +368,11 @@
     gap: 8px 12px;
   }
 
+  .jp-destination-picker--region-step .jp-map-legend {
+    display: flex;
+    justify-content: flex-start;
+  }
+
   .jp-region-focus-badge {
     padding: 8px 12px;
     font-size: 12px;
@@ -481,7 +486,7 @@
   }
 
   .jp-destination-picker--region-step {
-    grid-template-columns: minmax(0, 1.35fr) minmax(360px, 0.65fr);
+    grid-template-columns: minmax(0, 1.16fr) minmax(360px, 0.84fr);
     gap: 20px;
   }
 

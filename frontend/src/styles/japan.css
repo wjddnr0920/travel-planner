@@ -845,7 +845,7 @@
 }
 
 .jp-destination-picker--region-step {
-  grid-template-columns: minmax(0, 1.35fr) minmax(360px, 0.65fr);
+  grid-template-columns: minmax(0, 1.16fr) minmax(360px, 0.84fr);
   gap: 18px;
 }
 
@@ -859,6 +859,14 @@
   background: #ffffff;
   padding: 20px 22px 18px;
   box-shadow: 0 14px 28px rgba(23, 34, 53, 0.08);
+}
+
+.jp-destination-picker--region-step .jp-map-board {
+  --jp-okinawa-inset-width: clamp(86px, 8.9vw, 108px);
+  --jp-okinawa-inset-height: clamp(98px, 10.2vw, 116px);
+  --jp-okinawa-box-offset-x: clamp(-15px, -1.2vw, -11px);
+  --jp-okinawa-box-offset-y: clamp(8px, 0.9vw, 11px);
+  --jp-okinawa-label-offset: clamp(24px, 2.5vw, 29px);
 }
 
 .jp-map-card-header-copy {
@@ -900,8 +908,11 @@
   background: transparent;
   box-shadow: none;
   padding: 14px 0 0;
-  justify-content: flex-start;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(4, max-content);
+  justify-content: space-between;
+  column-gap: 8px;
+  row-gap: 8px;
 }
 
 .jp-destination-picker--region-step .jp-map-legend-item {
