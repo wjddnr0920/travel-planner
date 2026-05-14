@@ -60,8 +60,9 @@
   position: relative;
   background: var(--jp-map-surface);
   --jp-okinawa-inset-width: clamp(90px, 9.5vw, 114px);
-  --jp-okinawa-inset-height: clamp(104px, 11vw, 132px);
-  --jp-okinawa-label-offset: clamp(26px, 2.8vw, 34px);
+  --jp-okinawa-inset-height: clamp(104px, 11vw, 120px);
+  --jp-okinawa-box-offset-y: clamp(9px, 1vw, 12px);
+  --jp-okinawa-label-offset: clamp(26px, 2.8vw, 30px);
   --jp-okinawa-center-x: 86%;
   --jp-okinawa-center-y: 84%;
 }
@@ -70,7 +71,7 @@
   content: "";
   position: absolute;
   left: var(--jp-okinawa-center-x);
-  top: var(--jp-okinawa-center-y);
+  top: calc(var(--jp-okinawa-center-y) + var(--jp-okinawa-box-offset-y));
   width: var(--jp-okinawa-inset-width);
   height: var(--jp-okinawa-inset-height);
   transform: translate(-50%, -50%);
@@ -86,7 +87,7 @@
   content: "오키나와";
   position: absolute;
   left: var(--jp-okinawa-center-x);
-  top: calc(var(--jp-okinawa-center-y) + var(--jp-okinawa-label-offset));
+  top: calc(var(--jp-okinawa-center-y) + var(--jp-okinawa-box-offset-y) + var(--jp-okinawa-label-offset));
   width: var(--jp-okinawa-inset-width);
   transform: translateX(-50%);
   text-align: center;

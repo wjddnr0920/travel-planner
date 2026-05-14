@@ -352,8 +352,9 @@
 
   .jp-map-board {
     --jp-okinawa-inset-width: clamp(78px, 24vw, 96px);
-    --jp-okinawa-inset-height: clamp(90px, 28vw, 112px);
-    --jp-okinawa-label-offset: clamp(22px, 8vw, 30px);
+    --jp-okinawa-inset-height: clamp(90px, 28vw, 102px);
+    --jp-okinawa-box-offset-y: clamp(6px, 2.4vw, 9px);
+    --jp-okinawa-label-offset: clamp(20px, 7vw, 26px);
   }
 
   .jp-map-board::before {
