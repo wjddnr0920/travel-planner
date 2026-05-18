@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { useLocation } from "react-router-dom";
 
@@ -38,6 +38,7 @@ export default function TripInfoPage({
     return form.destination.trim() ? "prefecture" : "destination";
   });
   const [isStepperDividerFilled, setIsStepperDividerFilled] = useState(false);
+  const prevStageRef = useRef<TripInfoStage | null>(null);
 
   useEffect(() => {
     if (requestedStage === "destination" || requestedStage === "prefecture" || requestedStage === "details") {
@@ -52,15 +53,29 @@ export default function TripInfoPage({
   }, [form.destination]);
 
   useEffect(() => {
-    if (stage !== "prefecture") {
+    const previousStage = prevStageRef.current;
+    let rafId: number | null = null;
+
+    if (stage === "prefecture") {
       setIsStepperDividerFilled(false);
-      return;
-    }
-    setIsStepperDividerFilled(false);
-    const rafId = window.requestAnimationFrame(() => {
+      rafId = window.requestAnimationFrame(() => {
+        setIsStepperDividerFilled(true);
+      });
+    } else if (stage === "destination" && previousStage === "prefecture") {
       setIsStepperDividerFilled(true);
-    });
-    return () => window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        setIsStepperDividerFilled(false);
+      });
+    } else {
+      setIsStepperDividerFilled(false);
+    }
+
+    prevStageRef.current = stage;
+    return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
   }, [stage]);
 
   function toggleStyle(style: string) {
@@ -87,7 +102,10 @@ export default function TripInfoPage({
                     <span className="trip-stepper-index">1</span>
                     <span className="trip-stepper-label">권역 선택</span>
                   </div>
-                  <span className="trip-stepper-divider" aria-hidden="true" />
+                  <span
+                    className={`trip-stepper-divider ${isStepperDividerFilled ? "trip-stepper-divider--filled" : ""}`}
+                    aria-hidden="true"
+                  />
                   <div className="trip-stepper-item">
                     <span className="trip-stepper-index">2</span>
                     <span className="trip-stepper-label">도도부현 선택</span>
