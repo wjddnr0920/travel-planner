@@ -1515,14 +1515,6 @@
   font-weight: 900;
 }
 
-.jp-prefecture-summary-hint {
-  margin: 0;
-  color: #71809a;
-  font-size: 15px;
-  font-weight: 700;
-  text-align: center;
-}
-
 .jp-prefecture-summary-panel.is-start-mode {
   border-color: #d5dde9;
   background: #ffffff;

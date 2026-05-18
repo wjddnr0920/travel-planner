@@ -645,9 +645,6 @@ export default function JapanDestinationPicker({
                   >
                     <span>일정 만들기</span>
                   </button>
-                  {!hasPrefectureSelection ? (
-                    <p className="jp-prefecture-summary-hint">도도부현 1개를 선택해야 다음 단계로 이동할 수 있습니다.</p>
-                  ) : null}
                 </footer>
               </>
             )}
