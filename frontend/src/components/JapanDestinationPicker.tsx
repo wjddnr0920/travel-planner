@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Check } from "lucide-react";
 
 import japanMapSvgMarkup from "../assets/japan_resize.svg?raw";
 import sapporoIntroImage from "../assets/sapporo.jpg";
@@ -546,7 +547,7 @@ export default function JapanDestinationPicker({
                       <div className="jp-prefecture-card-media">
                         <img className="jp-prefecture-card-image" src={cardData.imageSrc} alt={cardData.imageAlt} loading="lazy" />
                         <span className={`jp-prefecture-card-check ${isSelected ? "is-selected" : ""}`} aria-hidden="true">
-                          {isSelected ? "\u2713" : ""}
+                          <Check className="jp-prefecture-card-check-icon" aria-hidden="true" />
                         </span>
                         <div className="jp-prefecture-card-overlay">
                           <p className="jp-prefecture-card-name">{prefecture.label}</p>
@@ -675,7 +676,7 @@ export default function JapanDestinationPicker({
           {focusedRegion && focusedRegionPosition ? (
             <div className="jp-region-focus-badge" style={{ left: focusedRegionPosition.left, top: focusedRegionPosition.top }}>
               <span className="jp-region-focus-icon" aria-hidden="true">
-                {"\u2713"}
+                <Check className="jp-region-focus-icon-svg" aria-hidden="true" />
               </span>
               <span>{focusedRegion.label}</span>
             </div>
@@ -712,6 +713,7 @@ export default function JapanDestinationPicker({
             <div className="jp-region-intro-tags" role="list" aria-label="여행 키워드">
               {regionTags.map((tag) => (
                 <span key={tag} className="jp-region-intro-tag" role="listitem">
+                  <Check className="jp-region-intro-tag-icon" aria-hidden="true" />
                   {tag}
                 </span>
               ))}

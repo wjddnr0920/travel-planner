@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
+import { Check } from "lucide-react";
 import { useLocation } from "react-router-dom";
 
 import JapanDestinationPicker from "../components/JapanDestinationPicker";
@@ -98,7 +99,9 @@ export default function TripInfoPage({
               <div className="trip-stepper" aria-label="여행지 선택 단계">
                 <div className="trip-stepper-track">
                   <div className="trip-stepper-item is-completed">
-                    <span className="trip-stepper-index">{"\u2713"}</span>
+                    <span className="trip-stepper-index">
+                      <Check className="trip-stepper-check-icon" aria-hidden="true" />
+                    </span>
                     <span className="trip-stepper-label">권역 선택</span>
                   </div>
                   <span className="trip-stepper-divider" aria-hidden="true" />

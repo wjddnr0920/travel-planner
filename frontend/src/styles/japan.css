@@ -195,6 +195,12 @@
   font-weight: 900;
 }
 
+.jp-region-focus-icon-svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.8;
+}
+
 .jp-map-prefecture {
   stroke: #3a4658;
   stroke-width: 0.55;
@@ -622,18 +628,17 @@
   gap: 7px;
 }
 
-.jp-region-intro-tag::before {
-  content: "\2713";
+.jp-region-intro-tag-icon {
   width: 16px;
   height: 16px;
   border-radius: 999px;
   border: 1px solid currentColor;
   background: #ffffff;
-  display: grid;
-  place-items: center;
-  font-size: 10px;
-  font-weight: 900;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  stroke-width: 2.8;
+  flex: 0 0 auto;
 }
 
 .jp-region-intro-tag:nth-child(1) {
@@ -780,24 +785,6 @@
   color: #ffffff;
   padding-left: 34px;
   padding-right: 34px;
-}
-
-.jp-prefecture-chip.active::after {
-  content: "\2713";
-  position: absolute;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  background: #ffffff;
-  color: color-mix(in oklab, var(--jp-prefecture-chip-active-bg) 70%, #1f3557);
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  font-weight: 900;
-  line-height: 1;
 }
 
 .jp-selected-region {
@@ -1035,7 +1022,7 @@
   font-size: 13px;
 }
 
-.jp-selector-card--region-preview .jp-region-intro-tag::before {
+.jp-selector-card--region-preview .jp-region-intro-tag-icon {
   border-color: #a9c5ff;
   color: #2f65cb;
 }
@@ -1304,6 +1291,12 @@
   font-weight: 900;
   line-height: 1;
   z-index: 2;
+}
+
+.jp-prefecture-card-check-icon {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.8;
 }
 
 .jp-prefecture-card-check.is-selected {

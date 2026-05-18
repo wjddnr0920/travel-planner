@@ -285,6 +285,12 @@ a {
   font-weight: 900;
 }
 
+.trip-stepper-check-icon {
+  width: 0.95em;
+  height: 0.95em;
+  stroke-width: 2.8;
+}
+
 .trip-stepper-item.is-active {
   color: #1f53ce;
 }
