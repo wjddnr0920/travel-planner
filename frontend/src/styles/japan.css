@@ -297,12 +297,24 @@
 }
 
 .jp-map-legend-item {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   color: #475875;
   font-size: 13px;
   font-weight: 700;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.jp-map-legend-item:focus-visible {
+  outline: 2px solid #7ca6ff;
+  outline-offset: 2px;
 }
 
 .jp-map-legend-dot {

@@ -682,10 +682,16 @@ export default function JapanDestinationPicker({
 
         <div className="jp-map-legend" role="list" aria-label="일본 권역 범례">
           {REGION_DATA.map((region) => (
-            <span key={region.id} className={`jp-map-legend-item ${activeRegionId === region.id ? "is-active" : ""}`} role="listitem">
+            <button
+              key={region.id}
+              type="button"
+              className={`jp-map-legend-item ${activeRegionId === region.id ? "is-active" : ""}`}
+              role="listitem"
+              onClick={() => handleSelectRegion(region.id)}
+            >
               <span className={`jp-map-legend-dot jp-map-legend-dot--${region.id.replace("_", "-")}`} aria-hidden="true" />
               {region.label}
-            </span>
+            </button>
           ))}
         </div>
       </section>
