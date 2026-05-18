@@ -248,10 +248,14 @@
   }
 
   .jp-prefecture-back-button {
-    width: 48px;
-    height: 48px;
-    border-radius: 14px;
-    font-size: 30px;
+    width: 38px;
+    height: 38px;
+    border-radius: 999px;
+  }
+
+  .jp-prefecture-back-icon {
+    width: 18px;
+    height: 18px;
   }
 
   .jp-prefecture-stage-region {

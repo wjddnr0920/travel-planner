@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { Check, ChevronLeft } from "lucide-react";
 
 import japanMapSvgMarkup from "../assets/japan_resize.svg?raw";
 import sapporoIntroImage from "../assets/sapporo.jpg";
@@ -520,7 +520,7 @@ export default function JapanDestinationPicker({
       <section className="jp-prefecture-stage">
         <header className="jp-prefecture-stage-header">
           <button type="button" className="jp-prefecture-back-button" onClick={onBackToRegionStep} aria-label="권역 선택으로 돌아가기">
-            <span aria-hidden="true">{"\u2039"}</span>
+            <ChevronLeft className="jp-prefecture-back-icon" aria-hidden="true" />
           </button>
           <div className="jp-prefecture-stage-copy">
             <span className={`jp-prefecture-stage-region-dot ${activeRegionDotClass}`} aria-hidden="true" />
