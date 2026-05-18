@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { createDraftPlan } from "./api";
@@ -17,6 +17,12 @@ function AppShell() {
   const [isLoading, setIsLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [result, setResult] = useState<DraftPlanResponse | null>(null);
+
+  useEffect(() => {
+    if (location.pathname !== "/plan") {
+      setStatusMessage(null);
+    }
+  }, [location.pathname]);
 
   async function runPlanner(payload: TripFormRequest): Promise<DraftPlanResponse | null> {
     setIsLoading(true);
