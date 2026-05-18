@@ -631,9 +631,6 @@
 .jp-region-intro-tag-icon {
   width: 16px;
   height: 16px;
-  border-radius: 999px;
-  border: 1px solid currentColor;
-  background: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1023,7 +1020,6 @@
 }
 
 .jp-selector-card--region-preview .jp-region-intro-tag-icon {
-  border-color: #a9c5ff;
   color: #2f65cb;
 }
 
