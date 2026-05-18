@@ -1576,11 +1576,27 @@
 }
 
 .jp-prefecture-start-main {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(116px, 32%, 176px);
+  align-items: center;
+  gap: 14px;
 }
 
 .jp-prefecture-start-copy {
   min-width: 0;
+}
+
+.jp-prefecture-start-visual {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.jp-prefecture-start-illust {
+  width: 100%;
+  max-width: 172px;
+  max-height: 168px;
+  height: auto;
+  object-fit: contain;
 }
 
 .jp-prefecture-start-title {

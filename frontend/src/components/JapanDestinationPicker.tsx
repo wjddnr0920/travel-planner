@@ -3,6 +3,7 @@ import { Check, ChevronLeft } from "lucide-react";
 
 import japanMapSvgMarkup from "../assets/japan_resize.svg?raw";
 import sapporoIntroImage from "../assets/sapporo.jpg";
+import travelSelectIllust from "../assets/travel_select_illust.png";
 
 type RegionId =
   | "hokkaido"
@@ -581,8 +582,13 @@ export default function JapanDestinationPicker({
                   <div className="jp-prefecture-start-copy">
                     <p className="jp-prefecture-start-title">{startPanelTitle}</p>
                     <p className="jp-prefecture-start-description">
-                      아직 어디로 갈지 고민된다면 AI로 일정을 만들어보세요.
+                      아직 어디로 갈지 고민된다면
+                      <br />
+                      AI로 일정을 만들어보세요.
                     </p>
+                  </div>
+                  <div className="jp-prefecture-start-visual">
+                    <img className="jp-prefecture-start-illust" src={travelSelectIllust} alt="" loading="lazy" />
                   </div>
                 </div>
 
