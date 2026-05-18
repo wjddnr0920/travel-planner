@@ -634,15 +634,16 @@
   color: #4b5c79;
   font-size: 13px;
   font-weight: 800;
-  padding: 9px 14px;
+  padding: 6px 12px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  line-height: 1.2;
 }
 
 .jp-region-intro-tag-icon {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -917,7 +918,8 @@
   border-radius: 999px;
   background: #f8faff;
   color: #5e6b82;
-  padding: 8px 14px;
+  padding: 5px 14px;
+  line-height: 1.2;
 }
 
 .jp-destination-picker--region-step .jp-map-legend-item.is-active {
@@ -1027,7 +1029,7 @@
   border-radius: 999px;
   background: #edf3ff;
   color: #2f65cb;
-  padding: 7px 14px;
+  padding: 5px 12px;
   font-size: 13px;
 }
 
@@ -1074,6 +1076,8 @@
   background: #f5f7fb;
   border-color: #d8dfeb;
   color: #3d4f6c;
+  padding: 5px 12px;
+  line-height: 1.2;
 }
 
 .jp-selector-card--region-preview .jp-empty-text {
@@ -1382,7 +1386,8 @@
   color: #5a687f;
   font-size: 13px;
   font-weight: 700;
-  padding: 7px 12px;
+  padding: 5px 12px;
+  line-height: 1.2;
 }
 
 .jp-prefecture-summary-panel {
