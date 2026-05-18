@@ -393,6 +393,7 @@ export default function JapanDestinationPicker({
   const previewIntro = previewRegion ? REGION_INTRO_DATA[previewRegion.id] : null;
   const regionPreviewTitle = activeRegion?.label ?? "권역을 선택해 주세요";
   const regionPreviewEnglish = previewRegion ? REGION_ENGLISH_LABEL[previewRegion.id] : "Japan Region";
+  const regionPreviewDotClass = previewRegion ? `jp-region-preview-dot--${previewRegion.id.replace("_", "-")}` : "";
   const regionDescriptionHeading = previewIntro?.heading ?? "권역 정보를 불러오지 못했습니다.";
   const regionDescriptionBody = previewIntro?.description ?? "";
   const regionTags = previewIntro?.tags ?? [];
@@ -702,7 +703,7 @@ export default function JapanDestinationPicker({
             <img className="jp-region-preview-image" src={previewIntro?.imageSrc ?? sapporoIntroImage} alt={previewIntro?.imageAlt ?? "Region"} />
             <div className="jp-region-preview-overlay">
               <p className="jp-region-preview-en">
-                <span className="jp-region-preview-dot" aria-hidden="true" />
+                <span className={`jp-region-preview-dot ${regionPreviewDotClass}`} aria-hidden="true" />
                 {regionPreviewEnglish}
               </p>
               <p className={`jp-region-preview-title ${activeRegion ? "is-selected" : ""}`}>{regionPreviewTitle}</p>

@@ -987,6 +987,38 @@
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28);
 }
 
+.jp-region-preview-dot--hokkaido {
+  background: var(--jp-region-hokkaido);
+}
+
+.jp-region-preview-dot--tohoku {
+  background: var(--jp-region-tohoku);
+}
+
+.jp-region-preview-dot--kanto {
+  background: var(--jp-region-kanto);
+}
+
+.jp-region-preview-dot--chubu {
+  background: var(--jp-region-chubu);
+}
+
+.jp-region-preview-dot--kansai {
+  background: var(--jp-region-kansai);
+}
+
+.jp-region-preview-dot--chugoku {
+  background: var(--jp-region-chugoku);
+}
+
+.jp-region-preview-dot--shikoku {
+  background: var(--jp-region-shikoku);
+}
+
+.jp-region-preview-dot--kyushu-okinawa {
+  background: var(--jp-region-kyushu-okinawa);
+}
+
 .jp-region-preview-title {
   margin: 8px 0 0;
   color: #ffffff;
