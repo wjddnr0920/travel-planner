@@ -1612,29 +1612,49 @@
   margin: 14px 0 0;
   color: #6f7789;
   font-size: 16px;
-  line-height: 1.5;
+  line-height: 1.45;
   font-weight: 700;
 }
 
 .jp-prefecture-start-actions {
   display: grid;
-  gap: 10px;
+  gap: 14px;
+}
+
+.jp-prefecture-start-action-card {
+  border-radius: 22px;
+  border: 1px solid #dfe6f2;
+  padding: 22px 22px 18px;
+}
+
+.jp-prefecture-start-action-card.is-ai {
+  border-color: #cddcf7;
+  background: #edf3ff;
+}
+
+.jp-prefecture-start-action-card.is-manual {
+  border-color: #e6e9ef;
+  background: #f8f8fb;
 }
 
 .jp-prefecture-start-ai-button {
-  border-radius: 18px;
-  padding: 16px 18px;
+  width: 100%;
+  border-radius: 20px;
+  padding: 17px 18px;
   background: linear-gradient(135deg, #2b67ea 0%, #245bdd 100%);
+  box-shadow: 0 12px 22px rgba(36, 91, 221, 0.26);
   font-size: 18px;
   font-weight: 900;
 }
 
 .jp-prefecture-start-manual-button {
-  border-radius: 18px;
-  padding: 14px 18px;
-  border: 2px solid #d9dee8;
-  background: #fefefe;
-  color: #1f2d46;
+  width: 100%;
+  border-radius: 20px;
+  padding: 15px 18px;
+  border: 3px solid #dcdfe8;
+  background: #ffffff;
+  color: #131d31;
+  box-shadow: 0 1px 0 rgba(19, 29, 49, 0.06), 0 8px 14px rgba(19, 29, 49, 0.08);
   font-size: 18px;
   font-weight: 900;
 }
@@ -1667,6 +1687,54 @@
   background-image: url("../assets/map.svg");
 }
 
+.jp-prefecture-start-helper {
+  margin: 13px 0 0;
+  text-align: center;
+  color: #6d7587;
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 700;
+}
+
+.jp-prefecture-start-helper-highlight {
+  color: #2b60df;
+  font-weight: 900;
+}
+
+.jp-prefecture-start-helper--manual {
+  color: #7e8596;
+}
+
+.jp-prefecture-start-helper-muted {
+  color: #9ea6b6;
+}
+
+.jp-prefecture-start-helper--manual strong {
+  color: #121a2b;
+  font-weight: 900;
+}
+
+.jp-prefecture-start-or-divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #939bae;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.jp-prefecture-start-or-divider::before,
+.jp-prefecture-start-or-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #dce2ed;
+}
+
+.jp-prefecture-start-or-divider span {
+  flex-shrink: 0;
+}
+
 .jp-prefecture-start-reset-button {
   border: 0;
   background: transparent;
@@ -1674,7 +1742,7 @@
   font-size: 16px;
   font-weight: 700;
   text-align: center;
-  padding: 6px 10px 2px;
+  padding: 8px 10px 2px;
   cursor: pointer;
 }
 

@@ -369,9 +369,24 @@
     font-size: 14px;
   }
 
+  .jp-prefecture-start-action-card {
+    padding: 16px 16px 14px;
+  }
+
+  .jp-prefecture-start-or-divider {
+    gap: 10px;
+    font-size: 13px;
+  }
+
   .jp-prefecture-start-ai-button,
   .jp-prefecture-start-manual-button {
+    padding: 14px 14px;
     font-size: 16px;
+  }
+
+  .jp-prefecture-start-helper {
+    margin-top: 10px;
+    font-size: 13px;
   }
 
   .jp-prefecture-start-reset-button {

@@ -584,7 +584,9 @@ export default function JapanDestinationPicker({
                     <p className="jp-prefecture-start-description">
                       아직 어디로 갈지 고민된다면
                       <br />
-                      AI로 일정을 만들어보세요.
+                      인기 여행지와 AI 추천 코스를 먼저
+                      <br />
+                      확인해보세요.
                     </p>
                   </div>
                   <div className="jp-prefecture-start-visual">
@@ -593,12 +595,31 @@ export default function JapanDestinationPicker({
                 </div>
 
                 <div className="jp-prefecture-start-actions">
-                  <button type="button" className="primary-button jp-prefecture-start-ai-button" onClick={onProceedToDetailsStep}>
-                    AI 추천 코스 보기
-                  </button>
-                  <button type="button" className="secondary-button jp-prefecture-start-manual-button" onClick={onStartManualPlan}>
-                    직접 일정 만들기
-                  </button>
+                  <div className="jp-prefecture-start-action-card is-ai">
+                    <button type="button" className="primary-button jp-prefecture-start-ai-button" onClick={onProceedToDetailsStep}>
+                      AI 추천 코스 보기
+                    </button>
+                    <p className="jp-prefecture-start-helper">
+                      여행 스타일과 선호도를 입력하면
+                      <br />
+                      <span className="jp-prefecture-start-helper-highlight">AI가 맞춤 일정을 추천</span>해 드려요
+                    </p>
+                  </div>
+
+                  <div className="jp-prefecture-start-or-divider" aria-hidden="true">
+                    <span>또는</span>
+                  </div>
+
+                  <div className="jp-prefecture-start-action-card is-manual">
+                    <button type="button" className="secondary-button jp-prefecture-start-manual-button" onClick={onStartManualPlan}>
+                      직접 일정 만들기
+                    </button>
+                    <p className="jp-prefecture-start-helper jp-prefecture-start-helper--manual">
+                      <span className="jp-prefecture-start-helper-muted">추가 정보 입력 없이</span>
+                      <br />
+                      <strong>바로 일정을 직접 구성</strong>할 수 있어요
+                    </p>
+                  </div>
                 </div>
 
                 <button type="button" className="jp-prefecture-start-reset-button" onClick={() => setShowCreateStartPanel(false)}>
