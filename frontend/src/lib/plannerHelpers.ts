@@ -10,6 +10,8 @@ export const STYLE_OPTIONS = [
   "근교 위주"
 ];
 
+export const DURATION_OPTIONS = ["1박2일", "2박3일", "3박4일", "4박5일", "5박6일", "6박7일", "7박8일"];
+
 export const PACE_OPTIONS = ["빼곡한 일정 선호", "여유로운 일정 선호"];
 
 export const DEFAULT_FORM: TripFormRequest = {

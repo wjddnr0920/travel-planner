@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 import { useLocation } from "react-router-dom";
 
 import JapanDestinationPicker from "../components/JapanDestinationPicker";
-import { PACE_OPTIONS, STYLE_OPTIONS, parsePlaces } from "../lib/plannerHelpers";
+import { DURATION_OPTIONS, PACE_OPTIONS, STYLE_OPTIONS, parsePlaces } from "../lib/plannerHelpers";
 import type { TripFormRequest } from "../types";
 
 type TripInfoStage = "destination" | "prefecture" | "details";
@@ -79,9 +79,7 @@ export default function TripInfoPage({
   }, [stage]);
 
   function toggleStyle(style: string) {
-    const selected = form.styles.includes(style)
-      ? form.styles.filter((item) => item !== style)
-      : [...form.styles, style];
+    const selected = form.styles.includes(style) ? [] : [style];
     onChangeForm({ ...form, styles: selected });
   }
 
@@ -172,15 +170,21 @@ export default function TripInfoPage({
                 </button>
               </div>
 
-              <label>
-                여행 기간
-                <input
-                  value={form.duration}
-                  onChange={(event) => onChangeForm({ ...form, duration: event.target.value })}
-                  placeholder="예: 3박 4일"
-                  required
-                />
-              </label>
+              <div>
+                <p className="input-title">여행 기간</p>
+                <div className="chip-wrap">
+                  {DURATION_OPTIONS.map((duration) => (
+                    <button
+                      key={duration}
+                      type="button"
+                      className={`chip ${form.duration === duration ? "active" : ""}`}
+                      onClick={() => onChangeForm({ ...form, duration })}
+                    >
+                      {duration}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <label>
                 원하는 장소 (쉼표로 구분)

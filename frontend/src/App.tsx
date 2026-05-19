@@ -55,11 +55,11 @@ function AppShell() {
     }
 
     if (!payload.duration.trim()) {
-      return "여행 기간을 입력해 주세요.";
+      return "여행 기간을 선택해 주세요.";
     }
 
     if (payload.styles.length === 0) {
-      return "여행 스타일은 최소 1개 이상 선택해 주세요.";
+      return "여행 스타일을 선택해 주세요.";
     }
 
     if (!payload.pace.trim()) {
