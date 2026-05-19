@@ -182,10 +182,19 @@
 
   .trip-stepper-track {
     width: 100%;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .trip-stepper-track::-webkit-scrollbar {
+    display: none;
   }
 
   .trip-stepper-item {
-    font-size: 14px;
+    flex: 0 0 auto;
+    gap: 6px;
+    font-size: 13px;
   }
 
   .trip-stepper-index {
@@ -195,7 +204,7 @@
   }
 
   .trip-stepper-divider {
-    width: 46px;
+    width: 28px;
   }
 
   .trip-stepper-progress {

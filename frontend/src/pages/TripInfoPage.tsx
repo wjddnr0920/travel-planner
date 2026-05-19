@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { Fragment, type FormEvent, useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { useLocation } from "react-router-dom";
 
@@ -7,6 +7,11 @@ import { DURATION_OPTIONS, PACE_OPTIONS, STYLE_OPTIONS, parsePlaces } from "../l
 import type { TripFormRequest } from "../types";
 
 type TripInfoStage = "destination" | "prefecture" | "details";
+const TRIP_INFO_STEPS: Array<{ stage: TripInfoStage; label: string }> = [
+  { stage: "destination", label: "권역 선택" },
+  { stage: "prefecture", label: "도도부현 선택" },
+  { stage: "details", label: "여행 정보 입력" }
+];
 
 export interface TripInfoPageProps {
   form: TripFormRequest;
@@ -37,8 +42,7 @@ export default function TripInfoPage({
     }
     return form.destination.trim() ? "prefecture" : "destination";
   });
-  const [isStepperDividerFilled, setIsStepperDividerFilled] = useState(false);
-  const prevStageRef = useRef<TripInfoStage | null>(null);
+  const currentStepIndex = TRIP_INFO_STEPS.findIndex((item) => item.stage === stage);
 
   useEffect(() => {
     if (requestedStage === "destination" || requestedStage === "prefecture" || requestedStage === "details") {
@@ -51,32 +55,6 @@ export default function TripInfoPage({
       setStage("destination");
     }
   }, [form.destination]);
-
-  useEffect(() => {
-    const previousStage = prevStageRef.current;
-    let rafId: number | null = null;
-
-    if (stage === "prefecture") {
-      setIsStepperDividerFilled(false);
-      rafId = window.requestAnimationFrame(() => {
-        setIsStepperDividerFilled(true);
-      });
-    } else if (stage === "destination" && previousStage === "prefecture") {
-      setIsStepperDividerFilled(true);
-      rafId = window.requestAnimationFrame(() => {
-        setIsStepperDividerFilled(false);
-      });
-    } else {
-      setIsStepperDividerFilled(false);
-    }
-
-    prevStageRef.current = stage;
-    return () => {
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-      }
-    };
-  }, [stage]);
 
   function toggleStyle(style: string) {
     const selected = form.styles.includes(style) ? [] : [style];
@@ -92,26 +70,38 @@ export default function TripInfoPage({
         </div>
 
         <form className="trip-form" onSubmit={onSubmit}>
+          <div className="trip-stepper" aria-label="여행 준비 단계">
+            <div className="trip-stepper-track">
+              {TRIP_INFO_STEPS.map((tripStep, index) => {
+                const isCompleted = index < currentStepIndex;
+                const isActive = index === currentStepIndex;
+                return (
+                  <Fragment key={tripStep.stage}>
+                    <div
+                      className={`trip-stepper-item ${isCompleted ? "is-completed" : ""} ${isActive ? "is-active" : ""}`.trim()}
+                    >
+                      <span className="trip-stepper-index">
+                        {isCompleted ? <Check className="trip-stepper-check-icon" aria-hidden="true" /> : index + 1}
+                      </span>
+                      <span className="trip-stepper-label">{tripStep.label}</span>
+                    </div>
+                    {index < TRIP_INFO_STEPS.length - 1 ? (
+                      <span
+                        className={`trip-stepper-divider ${index < currentStepIndex ? "trip-stepper-divider--filled" : ""}`}
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                  </Fragment>
+                );
+              })}
+            </div>
+            <p className="trip-stepper-progress">
+              Step {currentStepIndex + 1} / {TRIP_INFO_STEPS.length}
+            </p>
+          </div>
+
           {stage === "destination" ? (
             <>
-              <div className="trip-stepper" aria-label="여행지 선택 단계">
-                <div className="trip-stepper-track">
-                  <div className="trip-stepper-item is-active">
-                    <span className="trip-stepper-index">1</span>
-                    <span className="trip-stepper-label">권역 선택</span>
-                  </div>
-                  <span
-                    className={`trip-stepper-divider ${isStepperDividerFilled ? "trip-stepper-divider--filled" : ""}`}
-                    aria-hidden="true"
-                  />
-                  <div className="trip-stepper-item">
-                    <span className="trip-stepper-index">2</span>
-                    <span className="trip-stepper-label">도도부현 선택</span>
-                  </div>
-                </div>
-                <p className="trip-stepper-progress">Step 1 / 2</p>
-              </div>
-
               <div className="trip-form-field trip-form-field--destination">
                 <JapanDestinationPicker
                   value={form.destination}
@@ -125,26 +115,6 @@ export default function TripInfoPage({
 
           {stage === "prefecture" ? (
             <>
-              <div className="trip-stepper" aria-label="여행지 선택 단계">
-                <div className="trip-stepper-track">
-                  <div className="trip-stepper-item is-completed">
-                    <span className="trip-stepper-index">
-                      <Check className="trip-stepper-check-icon" aria-hidden="true" />
-                    </span>
-                    <span className="trip-stepper-label">권역 선택</span>
-                  </div>
-                  <span
-                    className={`trip-stepper-divider ${isStepperDividerFilled ? "trip-stepper-divider--filled" : ""}`}
-                    aria-hidden="true"
-                  />
-                  <div className="trip-stepper-item is-active">
-                    <span className="trip-stepper-index">2</span>
-                    <span className="trip-stepper-label">도도부현 선택</span>
-                  </div>
-                </div>
-                <p className="trip-stepper-progress">Step 2 / 2</p>
-              </div>
-
               <div className="trip-form-field trip-form-field--destination">
                 <JapanDestinationPicker
                   value={form.destination}

@@ -255,19 +255,25 @@ a {
 }
 
 .trip-stepper-track {
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .trip-stepper-item {
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   color: #6e7d96;
   font-size: 16px;
   font-weight: 800;
+}
+
+.trip-stepper-label {
+  white-space: nowrap;
 }
 
 .trip-stepper-index {
@@ -318,7 +324,7 @@ a {
   flex: 0 0 auto;
   position: relative;
   overflow: hidden;
-  width: 72px;
+  width: clamp(24px, 4.6vw, 56px);
   height: 2px;
   border-radius: 999px;
   background: #d4dceb;
