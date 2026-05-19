@@ -49,16 +49,32 @@ function AppShell() {
     }
   }
 
+  function validateFormBeforeGenerate(payload: TripFormRequest): string | null {
+    if (!payload.destination.trim()) {
+      return "여행지를 선택해 주세요.";
+    }
+
+    if (!payload.duration.trim()) {
+      return "여행 기간을 입력해 주세요.";
+    }
+
+    if (payload.styles.length === 0) {
+      return "여행 스타일은 최소 1개 이상 선택해 주세요.";
+    }
+
+    if (!payload.pace.trim()) {
+      return "일정 밀도를 선택해 주세요.";
+    }
+
+    return null;
+  }
+
   async function handleGenerate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!form.destination.trim()) {
-      setStatusMessage("여행지를 선택해 주세요.");
-      return;
-    }
-
-    if (form.styles.length === 0) {
-      setStatusMessage("여행 스타일은 최소 1개 이상 선택해 주세요.");
+    const validationError = validateFormBeforeGenerate(form);
+    if (validationError) {
+      setStatusMessage(validationError);
       return;
     }
 
@@ -83,6 +99,11 @@ function AppShell() {
       ...form,
       desired_places: flattenedPlaces
     };
+    const validationError = validateFormBeforeGenerate(nextForm);
+    if (validationError) {
+      setStatusMessage(validationError);
+      return null;
+    }
     setForm(nextForm);
     return await runPlanner(nextForm);
   }

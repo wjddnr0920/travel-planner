@@ -5,21 +5,18 @@ export const HERO_IMAGE_URL =
   "https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=1800&q=80";
 
 export const STYLE_OPTIONS = [
-  "유명 관광지는 필수",
-  "현지 감성 골목 탐방",
-  "맛집 중심",
-  "자연 풍경",
-  "쇼핑 중심",
-  "사진 명소"
+  "도심 위주",
+  "균형 있게",
+  "근교 위주"
 ];
 
 export const PACE_OPTIONS = ["빼곡한 일정 선호", "여유로운 일정 선호"];
 
 export const DEFAULT_FORM: TripFormRequest = {
   destination: "",
-  duration: "0박1일",
-  styles: ["유명 관광지는 필수"],
-  pace: "빼곡한 일정 선호",
+  duration: "",
+  styles: [],
+  pace: "",
   desired_places: [],
   hotel: ""
 };
