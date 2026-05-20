@@ -9,11 +9,42 @@ import TopNav from "./pages/TopNav";
 import TripInfoPage from "./pages/TripInfoPage";
 import type { DraftPlanResponse, EditableDay, TripFormRequest } from "./types";
 
+function copyForm(source: TripFormRequest): TripFormRequest {
+  return {
+    destination: source.destination,
+    duration: source.duration,
+    styles: [...source.styles],
+    pace: source.pace,
+    desired_places: [...source.desired_places],
+    hotel: source.hotel ?? ""
+  };
+}
+
+function resetDetailFields(source: TripFormRequest): TripFormRequest {
+  return {
+    ...source,
+    duration: "",
+    styles: [],
+    pace: "",
+    desired_places: [],
+    hotel: ""
+  };
+}
+
+function hasDetailFields(source: TripFormRequest): boolean {
+  return Boolean(source.duration.trim()) ||
+    source.styles.length > 0 ||
+    Boolean(source.pace.trim()) ||
+    source.desired_places.length > 0 ||
+    Boolean((source.hotel ?? "").trim());
+}
+
 function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
   const isPlanPage = location.pathname === "/plan";
   const [form, setForm] = useState<TripFormRequest>(DEFAULT_FORM);
+  const [plannerForm, setPlannerForm] = useState<TripFormRequest>(DEFAULT_FORM);
   const [isLoading, setIsLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [result, setResult] = useState<DraftPlanResponse | null>(null);
@@ -21,6 +52,9 @@ function AppShell() {
   useEffect(() => {
     if (location.pathname !== "/plan") {
       setStatusMessage(null);
+    }
+    if (location.pathname !== "/trip-info") {
+      setForm((previous) => (hasDetailFields(previous) ? resetDetailFields(previous) : previous));
     }
   }, [location.pathname]);
 
@@ -78,8 +112,10 @@ function AppShell() {
       return;
     }
 
+    const payload = copyForm(form);
+    setPlannerForm(payload);
     navigate("/plan");
-    await runPlanner(form);
+    await runPlanner(payload);
   }
 
   function startManualPlanning() {
@@ -88,6 +124,7 @@ function AppShell() {
       return;
     }
 
+    setPlannerForm(copyForm(form));
     setResult(null);
     setStatusMessage("직접 일정을 만들 수 있어요. 일차를 추가/삭제하고 장소를 배치해 보세요.");
     navigate("/plan");
@@ -96,7 +133,7 @@ function AppShell() {
   async function rerunFromEdits(editableDays: EditableDay[]) {
     const flattenedPlaces = dedupe(editableDays.flatMap((day) => day.places));
     const nextForm: TripFormRequest = {
-      ...form,
+      ...plannerForm,
       desired_places: flattenedPlaces
     };
     const validationError = validateFormBeforeGenerate(nextForm);
@@ -104,17 +141,17 @@ function AppShell() {
       setStatusMessage(validationError);
       return null;
     }
-    setForm(nextForm);
+    setPlannerForm(nextForm);
     return await runPlanner(nextForm);
   }
 
   function syncDurationFromDays(dayCount: number) {
     const nextDuration = toDurationFromDayCount(dayCount);
-    setForm((prev) => (prev.duration === nextDuration ? prev : { ...prev, duration: nextDuration }));
+    setPlannerForm((prev) => (prev.duration === nextDuration ? prev : { ...prev, duration: nextDuration }));
   }
 
   function syncHotelFromPlan(hotelName: string) {
-    setForm((prev) => (prev.hotel === hotelName ? prev : { ...prev, hotel: hotelName }));
+    setPlannerForm((prev) => (prev.hotel === hotelName ? prev : { ...prev, hotel: hotelName }));
   }
 
   function moveToDestinationSelection() {
@@ -147,7 +184,7 @@ function AppShell() {
               statusMessage={statusMessage}
               result={result}
               basePlaceRegistry={result?.place_registry ?? {}}
-              mapCenterQuery={form.destination}
+              mapCenterQuery={plannerForm.destination}
               onMoveToDestinationSelection={moveToDestinationSelection}
               onMoveToInfo={() => navigate("/trip-info")}
               onRerunFromEdits={rerunFromEdits}

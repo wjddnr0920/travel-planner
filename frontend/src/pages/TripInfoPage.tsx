@@ -1,4 +1,4 @@
-import { Fragment, type FormEvent, type KeyboardEvent, useEffect, useMemo, useState } from "react";
+import { Fragment, type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   Building2,
   CalendarDays,
@@ -62,6 +62,7 @@ export default function TripInfoPage({
     }
     return form.destination.trim() ? "prefecture" : "destination";
   });
+  const previousStageRef = useRef<TripInfoStage>(stage);
   const currentStepIndex = TRIP_INFO_STEPS.findIndex((item) => item.stage === stage);
   const isDraftReady = useMemo(
     () => Boolean(form.duration.trim()) && form.styles.length > 0 && Boolean(form.pace.trim()),
@@ -111,6 +112,35 @@ export default function TripInfoPage({
     event.preventDefault();
     addDesiredPlaces();
   }
+
+  function resetDetailFieldsIfNeeded() {
+    const hasDetailValues =
+      Boolean(form.duration.trim()) ||
+      form.styles.length > 0 ||
+      Boolean(form.pace.trim()) ||
+      form.desired_places.length > 0 ||
+      Boolean((form.hotel ?? "").trim());
+    setDesiredPlaceInput("");
+    if (!hasDetailValues) {
+      return;
+    }
+    onChangeForm({
+      ...form,
+      duration: "",
+      styles: [],
+      pace: "",
+      desired_places: [],
+      hotel: ""
+    });
+  }
+
+  useEffect(() => {
+    const previousStage = previousStageRef.current;
+    if (previousStage === "details" && stage !== "details") {
+      resetDetailFieldsIfNeeded();
+    }
+    previousStageRef.current = stage;
+  }, [form, onChangeForm, stage]);
 
   return (
     <main className="page-stack">
