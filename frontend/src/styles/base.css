@@ -400,6 +400,7 @@ a {
 
 .trip-form--details {
   gap: 14px;
+  --trip-field-font-size: clamp(12px, 0.8vw, 14px);
 }
 
 .trip-form--details .trip-stepper {
@@ -551,7 +552,7 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: var(--trip-field-font-size);
   font-weight: 700;
   cursor: pointer;
 }
@@ -574,7 +575,7 @@ a {
   border: 1px solid #d6d9de;
   background: #f7f7f8;
   border-radius: 11px;
-  font-size: clamp(12px, 0.8vw, 14px);
+  font-size: var(--trip-field-font-size);
   color: #1f2735;
   font-weight: 600;
   line-height: 1.3;

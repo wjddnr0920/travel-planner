@@ -567,6 +567,7 @@
 
   .trip-form--details {
     gap: 11px;
+    --trip-field-font-size: 11px;
   }
 
   .trip-form--details > .trip-info-section,
@@ -640,7 +641,7 @@
 
   .trip-form--details input {
     border-radius: 10px;
-    font-size: 11px;
+    font-size: var(--trip-field-font-size);
     padding: 8px 10px;
   }
 

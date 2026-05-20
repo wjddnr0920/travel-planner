@@ -223,22 +223,6 @@ export default function TripInfoPage({
                   <p className="trip-info-section-title">원하는 장소</p>
                   <span className="trip-info-section-optional">선택사항</span>
                 </div>
-                {form.desired_places.length > 0 ? (
-                  <div className="trip-place-tags">
-                    {form.desired_places.map((place) => (
-                      <button
-                        key={place}
-                        type="button"
-                        className="trip-place-tag"
-                        onClick={() => removeDesiredPlace(place)}
-                        aria-label={`${place} 제거`}
-                      >
-                        <span>{place}</span>
-                        <X className="trip-place-tag-remove" aria-hidden="true" />
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
                 <div className="trip-place-input-row">
                   <input
                     value={desiredPlaceInput}
@@ -255,6 +239,22 @@ export default function TripInfoPage({
                     <Plus className="trip-place-add-icon" aria-hidden="true" />
                   </button>
                 </div>
+                {form.desired_places.length > 0 ? (
+                  <div className="trip-place-tags">
+                    {form.desired_places.map((place) => (
+                      <button
+                        key={place}
+                        type="button"
+                        className="trip-place-tag"
+                        onClick={() => removeDesiredPlace(place)}
+                        aria-label={`${place} 제거`}
+                      >
+                        <span>{place}</span>
+                        <X className="trip-place-tag-remove" aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 <p className="trip-info-section-help">여러 장소를 추가할 수 있습니다. 입력 후 Enter 또는 + 버튼을 누르세요.</p>
               </section>
 
@@ -327,9 +327,7 @@ export default function TripInfoPage({
                   <span>{isLoading ? "AI 추천 코스 생성 중..." : "AI 추천 코스 생성하기"}</span>
                   <ChevronRight className="trip-submit-button-arrow" aria-hidden="true" />
                 </button>
-                <p className="trip-submit-guide">
-                  {isDraftReady ? "입력 조건이 준비되었습니다. 버튼을 눌러 코스를 생성해 주세요." : "여행 기간, 여행 스타일, 일정 밀도를 선택해 주세요"}
-                </p>
+                {!isDraftReady ? <p className="trip-submit-guide">여행 기간, 여행 스타일, 일정 밀도를 선택해 주세요</p> : null}
               </div>
             </>
           ) : null}
