@@ -1,9 +1,20 @@
-import { Fragment, type FormEvent, useEffect, useState } from "react";
-import { Check } from "lucide-react";
+import { Fragment, type FormEvent, type KeyboardEvent, useEffect, useMemo, useState } from "react";
+import {
+  Building2,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Compass,
+  Gauge,
+  MapPin,
+  Plus,
+  Sparkles,
+  X
+} from "lucide-react";
 import { useLocation } from "react-router-dom";
 
 import JapanDestinationPicker from "../components/JapanDestinationPicker";
-import { DURATION_OPTIONS, PACE_OPTIONS, STYLE_OPTIONS, parsePlaces } from "../lib/plannerHelpers";
+import { DURATION_OPTIONS, PACE_OPTIONS, STYLE_OPTIONS, dedupe, parsePlaces } from "../lib/plannerHelpers";
 import type { TripFormRequest } from "../types";
 
 type TripInfoStage = "destination" | "prefecture" | "details";
@@ -12,6 +23,15 @@ const TRIP_INFO_STEPS: Array<{ stage: TripInfoStage; label: string }> = [
   { stage: "prefecture", label: "도도부현 선택" },
   { stage: "details", label: "여행 정보 입력" }
 ];
+const STYLE_OPTION_DESCRIPTIONS: Record<string, string> = {
+  "도심 위주": "도시의 명소와 번화가 중심",
+  "균형 있게": "도시와 근교를 적절히",
+  "근교 위주": "자연과 한적한 곳 중심"
+};
+const PACE_OPTION_DESCRIPTIONS: Record<string, string> = {
+  "빼곡한 일정 선호": "많은 곳을 효율적으로",
+  "여유로운 일정 선호": "느긋하게 깊이 있게"
+};
 
 export interface TripInfoPageProps {
   form: TripFormRequest;
@@ -32,7 +52,7 @@ export default function TripInfoPage({
 }: TripInfoPageProps) {
   const location = useLocation();
   const requestedStage = (location.state as { stage?: TripInfoStage } | null)?.stage;
-  const desiredPlacesInput = form.desired_places.join(", ");
+  const [desiredPlaceInput, setDesiredPlaceInput] = useState("");
   const [stage, setStage] = useState<TripInfoStage>(() => {
     if (requestedStage === "destination") {
       return "destination";
@@ -43,6 +63,10 @@ export default function TripInfoPage({
     return form.destination.trim() ? "prefecture" : "destination";
   });
   const currentStepIndex = TRIP_INFO_STEPS.findIndex((item) => item.stage === stage);
+  const isDraftReady = useMemo(
+    () => Boolean(form.duration.trim()) && form.styles.length > 0 && Boolean(form.pace.trim()),
+    [form.duration, form.pace, form.styles]
+  );
 
   useEffect(() => {
     if (requestedStage === "destination" || requestedStage === "prefecture" || requestedStage === "details") {
@@ -61,6 +85,33 @@ export default function TripInfoPage({
     onChangeForm({ ...form, styles: selected });
   }
 
+  function addDesiredPlaces() {
+    const nextPlaces = parsePlaces(desiredPlaceInput);
+    if (nextPlaces.length === 0) {
+      return;
+    }
+    onChangeForm({
+      ...form,
+      desired_places: dedupe([...form.desired_places, ...nextPlaces])
+    });
+    setDesiredPlaceInput("");
+  }
+
+  function removeDesiredPlace(place: string) {
+    onChangeForm({
+      ...form,
+      desired_places: form.desired_places.filter((item) => item !== place)
+    });
+  }
+
+  function handleDesiredPlaceKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== "Enter") {
+      return;
+    }
+    event.preventDefault();
+    addDesiredPlaces();
+  }
+
   return (
     <main className="page-stack">
       <section className="panel form-panel single-panel trip-info-panel">
@@ -69,7 +120,7 @@ export default function TripInfoPage({
           <h2>{stage === "details" ? "여행 기본 정보" : "여행지 선택"}</h2>
         </div>
 
-        <form className="trip-form" onSubmit={onSubmit}>
+        <form className={`trip-form ${stage === "details" ? "trip-form--details" : ""}`.trim()} onSubmit={onSubmit}>
           <div className="trip-stepper" aria-label="여행 준비 단계">
             <div className="trip-stepper-track">
               {TRIP_INFO_STEPS.map((tripStep, index) => {
@@ -101,117 +152,185 @@ export default function TripInfoPage({
           </div>
 
           {stage === "destination" ? (
-            <>
-              <div className="trip-form-field trip-form-field--destination">
-                <JapanDestinationPicker
-                  value={form.destination}
-                  onChange={(destination) => onChangeForm({ ...form, destination })}
-                  mode="region"
-                  onProceedToPrefectureStep={() => setStage("prefecture")}
-                />
-              </div>
-            </>
+            <div className="trip-form-field trip-form-field--destination">
+              <JapanDestinationPicker
+                value={form.destination}
+                onChange={(destination) => onChangeForm({ ...form, destination })}
+                mode="region"
+                onProceedToPrefectureStep={() => setStage("prefecture")}
+              />
+            </div>
           ) : null}
 
           {stage === "prefecture" ? (
-            <>
-              <div className="trip-form-field trip-form-field--destination">
-                <JapanDestinationPicker
-                  value={form.destination}
-                  onChange={(destination) => onChangeForm({ ...form, destination })}
-                  mode="prefecture"
-                  onBackToRegionStep={() => setStage("destination")}
-                  onProceedToDetailsStep={() => setStage("details")}
-                  onStartManualPlan={onStartManualPlan}
-                />
-              </div>
-            </>
+            <div className="trip-form-field trip-form-field--destination">
+              <JapanDestinationPicker
+                value={form.destination}
+                onChange={(destination) => onChangeForm({ ...form, destination })}
+                mode="prefecture"
+                onBackToRegionStep={() => setStage("destination")}
+                onProceedToDetailsStep={() => setStage("details")}
+                onStartManualPlan={onStartManualPlan}
+              />
+            </div>
           ) : null}
 
           {stage === "details" ? (
             <>
-              <div className="destination-summary-card">
-                <div>
-                  <p className="destination-summary-label">선택한 여행지</p>
-                  <p className="destination-summary-value is-selected">{form.destination}</p>
+              <section className="trip-info-section">
+                <div className="trip-info-section-head">
+                  <span className="trip-info-section-icon" aria-hidden="true">
+                    <MapPin className="trip-info-section-icon-svg" />
+                  </span>
+                  <p className="trip-info-section-title">선택한 여행지</p>
                 </div>
-                <button type="button" className="secondary-button" onClick={() => setStage("prefecture")}>
-                  도도부현 다시 선택
-                </button>
-              </div>
+                <div className="trip-destination-row">
+                  <div className="trip-destination-pill">
+                    <p className="trip-destination-pill-text">{form.destination}</p>
+                  </div>
+                  <button type="button" className="trip-info-change-button" onClick={() => setStage("prefecture")}>
+                    도도부현 다시 선택
+                  </button>
+                </div>
+              </section>
 
-              <div>
-                <p className="input-title">여행 기간</p>
-                <div className="chip-wrap">
+              <section className="trip-info-section">
+                <div className="trip-info-section-head">
+                  <span className="trip-info-section-icon" aria-hidden="true">
+                    <CalendarDays className="trip-info-section-icon-svg" />
+                  </span>
+                  <p className="trip-info-section-title">여행 기간</p>
+                </div>
+                <div className="trip-duration-grid">
                   {DURATION_OPTIONS.map((duration) => (
                     <button
                       key={duration}
                       type="button"
-                      className={`chip ${form.duration === duration ? "active" : ""}`}
+                      className={`trip-duration-chip ${form.duration === duration ? "active" : ""}`}
                       onClick={() => onChangeForm({ ...form, duration })}
                     >
                       {duration}
                     </button>
                   ))}
                 </div>
-              </div>
+              </section>
 
-              <label>
-                원하는 장소 (쉼표로 구분)
-                <textarea
-                  value={desiredPlacesInput}
-                  onChange={(event) => onChangeForm({ ...form, desired_places: parsePlaces(event.target.value) })}
-                  placeholder="오사카성, 도톤보리, 우메다 스카이 빌딩"
-                />
-              </label>
+              <section className="trip-info-section">
+                <div className="trip-info-section-head">
+                  <span className="trip-info-section-icon" aria-hidden="true">
+                    <Compass className="trip-info-section-icon-svg" />
+                  </span>
+                  <p className="trip-info-section-title">원하는 장소</p>
+                  <span className="trip-info-section-optional">선택사항</span>
+                </div>
+                {form.desired_places.length > 0 ? (
+                  <div className="trip-place-tags">
+                    {form.desired_places.map((place) => (
+                      <button
+                        key={place}
+                        type="button"
+                        className="trip-place-tag"
+                        onClick={() => removeDesiredPlace(place)}
+                        aria-label={`${place} 제거`}
+                      >
+                        <span>{place}</span>
+                        <X className="trip-place-tag-remove" aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="trip-place-input-row">
+                  <input
+                    value={desiredPlaceInput}
+                    onChange={(event) => setDesiredPlaceInput(event.target.value)}
+                    onKeyDown={handleDesiredPlaceKeyDown}
+                    placeholder="방문하고 싶은 장소를 입력하세요"
+                  />
+                  <button
+                    type="button"
+                    className="trip-place-add-button"
+                    onClick={addDesiredPlaces}
+                    aria-label="원하는 장소 추가"
+                  >
+                    <Plus className="trip-place-add-icon" aria-hidden="true" />
+                  </button>
+                </div>
+                <p className="trip-info-section-help">여러 장소를 추가할 수 있습니다. 입력 후 Enter 또는 + 버튼을 누르세요.</p>
+              </section>
 
-              <label>
-                숙소 (선택)
+              <section className="trip-info-section">
+                <div className="trip-info-section-head">
+                  <span className="trip-info-section-icon" aria-hidden="true">
+                    <Building2 className="trip-info-section-icon-svg" />
+                  </span>
+                  <p className="trip-info-section-title">숙소</p>
+                  <span className="trip-info-section-optional">선택사항</span>
+                </div>
                 <input
                   value={form.hotel ?? ""}
                   onChange={(event) => onChangeForm({ ...form, hotel: event.target.value })}
-                  placeholder="예: 난바역 근처 호텔"
+                  placeholder="예약한 숙소명을 입력하세요"
                 />
-              </label>
+                <p className="trip-info-section-help">숙소가 정해져 있다면 입력해 주세요. 일정에 반영됩니다.</p>
+              </section>
 
-              <div>
-                <p className="input-title">여행 스타일</p>
-                <div className="chip-wrap">
+              <section className="trip-info-section">
+                <div className="trip-info-section-head">
+                  <span className="trip-info-section-icon" aria-hidden="true">
+                    <Sparkles className="trip-info-section-icon-svg" />
+                  </span>
+                  <p className="trip-info-section-title">여행 스타일</p>
+                </div>
+                <div className="trip-option-grid trip-option-grid--style">
                   {STYLE_OPTIONS.map((style) => {
                     const active = form.styles.includes(style);
                     return (
                       <button
                         key={style}
                         type="button"
-                        className={`chip ${active ? "active" : ""}`}
+                        className={`trip-option-card ${active ? "active" : ""}`}
                         onClick={() => toggleStyle(style)}
                       >
-                        {style}
+                        <strong>{style}</strong>
+                        <span>{STYLE_OPTION_DESCRIPTIONS[style] ?? ""}</span>
                       </button>
                     );
                   })}
                 </div>
-              </div>
+              </section>
 
-              <div>
-                <p className="input-title">일정 밀도</p>
-                <div className="pace-wrap">
+              <section className="trip-info-section">
+                <div className="trip-info-section-head">
+                  <span className="trip-info-section-icon" aria-hidden="true">
+                    <Gauge className="trip-info-section-icon-svg" />
+                  </span>
+                  <p className="trip-info-section-title">일정 밀도</p>
+                </div>
+                <div className="trip-option-grid trip-option-grid--pace">
                   {PACE_OPTIONS.map((pace) => (
                     <button
                       key={pace}
                       type="button"
-                      className={`pace ${form.pace === pace ? "active" : ""}`}
+                      className={`trip-option-card ${form.pace === pace ? "active" : ""}`}
                       onClick={() => onChangeForm({ ...form, pace })}
                     >
-                      {pace}
+                      <strong>{pace}</strong>
+                      <span>{PACE_OPTION_DESCRIPTIONS[pace] ?? ""}</span>
                     </button>
                   ))}
                 </div>
-              </div>
+              </section>
 
-              <button type="submit" className="primary-button" disabled={isLoading}>
-                {isLoading ? "생성 중..." : "일정 초안 생성"}
-              </button>
+              <div className="trip-submit-panel">
+                <button type="submit" className="trip-submit-button" disabled={isLoading || !isDraftReady}>
+                  <Sparkles className="trip-submit-button-icon" aria-hidden="true" />
+                  <span>{isLoading ? "AI 추천 코스 생성 중..." : "AI 추천 코스 생성하기"}</span>
+                  <ChevronRight className="trip-submit-button-arrow" aria-hidden="true" />
+                </button>
+                <p className="trip-submit-guide">
+                  {isDraftReady ? "입력 조건이 준비되었습니다. 버튼을 눌러 코스를 생성해 주세요." : "여행 기간, 여행 스타일, 일정 밀도를 선택해 주세요"}
+                </p>
+              </div>
             </>
           ) : null}
         </form>
@@ -221,4 +340,3 @@ export default function TripInfoPage({
     </main>
   );
 }
-
