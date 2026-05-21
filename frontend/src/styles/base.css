@@ -2,9 +2,13 @@
   box-sizing: border-box;
 }
 
+html {
+  background: var(--page-bg);
+}
+
 body {
   margin: 0;
-  background: radial-gradient(circle at 18% 16%, #ffffff, var(--page-bg) 58%);
+  background: var(--page-bg);
   color: var(--ink-strong);
   font-family: var(--font-main);
   -webkit-font-smoothing: antialiased;
