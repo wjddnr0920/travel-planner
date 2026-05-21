@@ -323,7 +323,7 @@ a {
   flex: 0 0 auto;
   position: relative;
   overflow: hidden;
-  width: clamp(24px, 4.6vw, 56px);
+  width: 56px;
   height: 2px;
   border-radius: 999px;
   background: #d4dceb;
@@ -399,8 +399,9 @@ a {
 }
 
 .trip-form--details {
+  min-width: 1264px;
   gap: 14px;
-  --trip-field-font-size: clamp(12px, 0.8vw, 14px);
+  --trip-field-font-size: 14px;
 }
 
 .trip-form--details .trip-stepper {
@@ -409,7 +410,7 @@ a {
 
 .trip-form--details > .trip-info-section,
 .trip-form--details > .trip-submit-panel {
-  width: min(920px, calc(100% - 56px));
+  width: 920px;
   margin-inline: auto;
 }
 
@@ -450,7 +451,7 @@ a {
 .trip-info-section-title {
   margin: 0;
   color: #131924;
-  font-size: clamp(14px, 0.86vw, 17px);
+  font-size: 17px;
   line-height: 1.14;
   font-weight: 900;
   letter-spacing: -0.01em;
@@ -459,7 +460,7 @@ a {
 .trip-info-section-optional {
   margin-left: 8px;
   color: #8f95a3;
-  font-size: clamp(10px, 0.68vw, 12px);
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -483,7 +484,7 @@ a {
 .trip-destination-pill-text {
   margin: 0;
   color: #202632;
-  font-size: clamp(13px, 0.82vw, 15px);
+  font-size: 15px;
   line-height: 1.08;
   font-weight: 800;
 }
@@ -493,7 +494,7 @@ a {
   border-radius: 9px;
   background: #f9f9fa;
   color: #626b7c;
-  font-size: clamp(11px, 0.7vw, 12px);
+  font-size: 12px;
   font-weight: 700;
   padding: 8px 13px;
   cursor: pointer;
@@ -518,7 +519,7 @@ a {
   border-radius: 10px;
   background: #f4f4f5;
   color: #1b222f;
-  font-size: clamp(11px, 0.75vw, 14px);
+  font-size: 14px;
   font-weight: 700;
   line-height: 1;
   padding: 10px 13px;
@@ -615,7 +616,7 @@ a {
 .trip-info-section-help {
   margin: 0;
   color: #7f8592;
-  font-size: clamp(10px, 0.68vw, 12px);
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.45;
 }
@@ -652,14 +653,14 @@ a {
 }
 
 .trip-option-card strong {
-  font-size: clamp(12px, 0.78vw, 14px);
+  font-size: 14px;
   line-height: 1.05;
   font-weight: 900;
 }
 
 .trip-option-card span {
   color: #6d7482;
-  font-size: clamp(10px, 0.68vw, 12px);
+  font-size: 12px;
   line-height: 1.45;
   font-weight: 600;
 }
@@ -697,7 +698,7 @@ a {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: clamp(13px, 0.82vw, 16px);
+  font-size: 16px;
   font-weight: 900;
   letter-spacing: -0.01em;
   cursor: pointer;
@@ -734,7 +735,7 @@ a {
   margin: 0;
   text-align: center;
   color: #6f7684;
-  font-size: clamp(10px, 0.7vw, 12px);
+  font-size: 12px;
   line-height: 1.4;
   font-weight: 600;
 }
