@@ -415,7 +415,7 @@
   }
 
   .jp-destination-picker--region-step .jp-map-title {
-    font-size: 24px;
+    font-size: 22px;
   }
 
   .jp-destination-picker--region-step .jp-map-subtitle {
@@ -423,43 +423,46 @@
   }
 
   .jp-destination-picker--region-step .jp-map-svg-wrap--region {
-    min-height: 400px;
-    height: 50vh;
+    min-height: 580px;
+    height: 580px;
   }
 
   .jp-selector-card--region-preview .jp-region-preview-hero {
-    height: 220px;
+    height: 260px;
   }
 
   .jp-region-preview-en {
-    font-size: 14px;
+    font-size: 18px;
   }
 
   .jp-region-preview-title {
-    font-size: 34px;
+    font-size: 36px;
   }
 
   .jp-selector-card--region-preview .jp-region-preview-body {
-    padding: 14px 16px 14px;
+    padding: 18px 20px 16px;
   }
 
   .jp-selector-card--region-preview .jp-region-intro-heading {
-    font-size: 16px;
+    font-size: 17px;
   }
 
   .jp-selector-card--region-preview .jp-region-intro-description {
-    font-size: 13px;
+    font-size: 14px;
   }
 
   .jp-selector-card--region-preview .jp-region-step-prefecture-list {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: flex-start;
+    align-content: flex-start;
   }
 
   .jp-selector-card--region-preview .jp-region-step-next {
-    width: calc(100% - 32px);
-    margin: 0 16px 16px;
-    padding: 14px 16px;
+    width: calc(100% - 40px);
+    margin: 0 20px 20px;
+    padding: 18px 20px;
   }
 
   .jp-prefecture-grid {
@@ -498,8 +501,8 @@
   }
 
   .jp-map-svg-wrap--region {
-    min-height: 420px;
-    height: 50vh;
+    min-height: 580px;
+    height: 580px;
   }
 
   .jp-map-svg-wrap--prefecture {
@@ -551,14 +554,14 @@
   }
 
   .jp-region-focus-badge {
-    padding: 8px 12px;
-    font-size: 12px;
+    padding: 9px 14px;
+    font-size: 14px;
   }
 
   .jp-region-focus-icon {
-    width: 18px;
-    height: 18px;
-    font-size: 11px;
+    width: 20px;
+    height: 20px;
+    font-size: 13px;
   }
 
   .trip-info-panel {

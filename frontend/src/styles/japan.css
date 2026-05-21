@@ -844,12 +844,14 @@
 }
 
 .jp-destination-picker--region-step {
-  grid-template-columns: minmax(0, 1.16fr) minmax(360px, 0.84fr);
-  gap: 18px;
+  grid-template-columns: 722px 522px;
+  min-width: 1264px;
+  justify-content: start;
+  gap: 20px;
 }
 
 .jp-destination-picker--region-step .jp-right-column {
-  min-height: clamp(600px, 62vh, 800px);
+  min-height: 800px;
 }
 
 .jp-destination-picker--region-step .jp-map-card--region {
@@ -861,11 +863,11 @@
 }
 
 .jp-destination-picker--region-step .jp-map-board {
-  --jp-okinawa-inset-width: clamp(86px, 8.9vw, 108px);
-  --jp-okinawa-inset-height: clamp(98px, 10.2vw, 116px);
-  --jp-okinawa-box-offset-x: clamp(-15px, -1.2vw, -11px);
-  --jp-okinawa-box-offset-y: clamp(8px, 0.9vw, 11px);
-  --jp-okinawa-label-offset: clamp(24px, 2.5vw, 29px);
+  --jp-okinawa-inset-width: 108px;
+  --jp-okinawa-inset-height: 116px;
+  --jp-okinawa-box-offset-x: -11px;
+  --jp-okinawa-box-offset-y: 11px;
+  --jp-okinawa-label-offset: 29px;
 }
 
 .jp-map-card-header-copy {
@@ -895,8 +897,8 @@
 }
 
 .jp-destination-picker--region-step .jp-map-svg-wrap--region {
-  min-height: 400px;
-  height: clamp(400px, 46vh, 580px);
+  min-height: 580px;
+  height: 580px;
 }
 
 .jp-destination-picker--region-step .jp-map-legend {
@@ -942,7 +944,7 @@
 
 .jp-region-preview-hero {
   position: relative;
-  height: clamp(200px, 22vh, 260px);
+  height: 260px;
   overflow: hidden;
 }
 
