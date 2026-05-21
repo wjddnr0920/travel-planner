@@ -284,6 +284,49 @@ const PREFECTURE_ENGLISH_BY_CODE: Record<string, string> = {
   "47": "Okinawa"
 };
 
+const PREFECTURE_IMAGE_BY_PATH = import.meta.glob("../assets/picture/**/*.jpg", {
+  eager: true,
+  import: "default"
+}) as Record<string, string>;
+
+const PREFECTURE_IMAGE_REGION_BY_ID: Record<RegionId, string> = {
+  hokkaido: "hokkaido",
+  tohoku: "tohoku",
+  kanto: "kanto",
+  chubu: "chubu",
+  kansai: "kansai",
+  chugoku: "chugoku",
+  shikoku: "shikoku",
+  kyushu_okinawa: "kyushu"
+};
+
+function toPrefectureImagePath(prefecture: PrefectureOption): string | null {
+  if (prefecture.code === "47") {
+    return "../assets/picture/okinawa/okinawa.jpg";
+  }
+
+  const english = PREFECTURE_ENGLISH_BY_CODE[prefecture.code];
+  if (!english) {
+    return null;
+  }
+
+  const slug = english.toLowerCase();
+  const regionFolder = PREFECTURE_IMAGE_REGION_BY_ID[prefecture.regionId];
+  return `../assets/picture/${regionFolder}/${slug}/${slug}.jpg`;
+}
+
+function toPrefectureImageSrc(prefecture: PrefectureOption): string {
+  const path = toPrefectureImagePath(prefecture);
+  if (path) {
+    const image = PREFECTURE_IMAGE_BY_PATH[path];
+    if (image) {
+      return image;
+    }
+  }
+
+  return REGION_INTRO_DATA[prefecture.regionId]?.imageSrc ?? DEFAULT_REGION_INTRO_IMAGE;
+}
+
 const PREFECTURE_FEATURE_BY_CODE: Record<string, { description: string; highlights: readonly [string, string] }> = {
   "02": { description: "일본 최대의 사과 산지", highlights: ["네부타 축제", "히로사키 성"] },
   "03": { description: "역사와 자연이 조화로운 곳", highlights: ["츄손지", "모리오카"] },
@@ -422,11 +465,12 @@ export default function JapanDestinationPicker({
     const english = PREFECTURE_ENGLISH_BY_CODE[prefecture.code] ?? prefecture.label;
     const defaultHighlightA = regionIntro?.tags[0] ?? "여행";
     const defaultHighlightB = regionIntro?.tags[1] ?? "명소";
+    const imageSrc = toPrefectureImageSrc(prefecture);
     return {
       english,
       description: preset?.description ?? `${prefecture.label}만의 매력을 발견해 보세요`,
       highlights: preset?.highlights ?? [defaultHighlightA, defaultHighlightB],
-      imageSrc: regionIntro?.imageSrc ?? DEFAULT_REGION_INTRO_IMAGE,
+      imageSrc,
       imageAlt: `${prefecture.label} 풍경`
     };
   }
