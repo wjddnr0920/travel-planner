@@ -27,9 +27,11 @@ a {
 
 .page--plan {
   width: 100vw;
+  min-width: 840px;
   margin: 0;
   height: 100vh;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .page-stack {
