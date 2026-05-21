@@ -39,6 +39,9 @@ a {
 
 .trip-info-panel {
   min-height: min(78vh, 920px);
+  width: 1320px;
+  min-width: 1320px;
+  margin-inline: auto;
 }
 
 .trip-info-panel .section-label {
@@ -360,6 +363,7 @@ a {
 
 .trip-form {
   display: grid;
+  min-width: 1264px;
   gap: 16px;
 }
 
