@@ -2,7 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronLeft } from "lucide-react";
 
 import japanMapSvgMarkup from "../assets/japan_resize.svg?raw";
-import sapporoIntroImage from "../assets/sapporo.jpg";
+import hokkaidoIntroImage from "../assets/picture/hokkaido/hokkaido.jpg";
+import tohokuIntroImage from "../assets/picture/tohoku/tohoku.jpg";
+import kantoIntroImage from "../assets/picture/kanto/kanto.jpg";
+import chubuIntroImage from "../assets/picture/chubu/chubu.jpg";
+import kansaiIntroImage from "../assets/picture/kansai/kansai.jpg";
+import chugokuIntroImage from "../assets/picture/chugoku/chugoku.jpg";
+import shikokuIntroImage from "../assets/picture/shikoku/shikoku.jpg";
+import kyushuIntroImage from "../assets/picture/kyushu/kyushu.jpg";
 import travelSelectIllust from "../assets/travel_select_illust.png";
 
 type RegionId =
@@ -166,61 +173,63 @@ const REGION_ENGLISH_LABEL: Record<RegionId, string> = {
   kyushu_okinawa: "Kyushu / Okinawa"
 };
 
+const DEFAULT_REGION_INTRO_IMAGE = hokkaidoIntroImage;
+
 const REGION_INTRO_DATA: Record<RegionId, RegionIntro> = {
   hokkaido: {
     heading: "웅대한 자연과 깨끗한 공기, 신선한 미식이 어우러진 북쪽 여행지입니다.",
     description: "사계절마다 다른 풍경과 다채로운 체험이 기다리고 있습니다.",
     tags: ["자연", "온천", "미식", "전통문화"],
-    imageSrc: sapporoIntroImage,
+    imageSrc: hokkaidoIntroImage,
     imageAlt: "홋카이도 풍경"
   },
   tohoku: {
     heading: "깊은 산과 온천, 전통 마을이 공존하는 차분한 여행 권역입니다.",
     description: "자연 속 드라이브와 지역 식문화를 함께 즐길 수 있습니다.",
     tags: ["자연", "온천", "로컬음식", "전통"],
-    imageSrc: sapporoIntroImage,
+    imageSrc: tohokuIntroImage,
     imageAlt: "도호쿠 풍경"
   },
   kanto: {
     heading: "대도시의 활기와 근교 자연을 동시에 누릴 수 있는 인기 권역입니다.",
     description: "도시 관광, 쇼핑, 미식, 당일치기 근교 여행을 모두 담기 좋습니다.",
     tags: ["도시", "쇼핑", "미식", "근교여행"],
-    imageSrc: sapporoIntroImage,
+    imageSrc: kantoIntroImage,
     imageAlt: "간토 풍경"
   },
   chubu: {
     heading: "알프스 산맥과 해안 도시, 역사적 마을이 어우러진 다채로운 권역입니다.",
     description: "풍경 중심 일정과 테마 여행을 구성하기 좋은 지역입니다.",
     tags: ["풍경", "역사", "온천", "자연"],
-    imageSrc: sapporoIntroImage,
+    imageSrc: chubuIntroImage,
     imageAlt: "주부 풍경"
   },
   kansai: {
     heading: "고도(古都)의 문화유산과 현대 도시의 매력을 동시에 가진 권역입니다.",
     description: "사찰, 미식, 야경 등 다양한 취향을 한 번에 만족시킬 수 있습니다.",
     tags: ["문화", "미식", "야경", "도시"],
-    imageSrc: sapporoIntroImage,
+    imageSrc: kansaiIntroImage,
     imageAlt: "간사이 풍경"
   },
   chugoku: {
     heading: "바다와 산, 역사 도시가 균형 있게 분포한 여유로운 여행 권역입니다.",
     description: "조용한 동선으로 깊이 있는 여행을 만들기에 적합합니다.",
     tags: ["역사", "바다", "온천", "자연"],
-    imageSrc: sapporoIntroImage,
+    imageSrc: chugokuIntroImage,
     imageAlt: "주고쿠 풍경"
   },
   shikoku: {
     heading: "섬 특유의 한적함과 소박한 미식이 돋보이는 감성 여행 권역입니다.",
     description: "드라이브 코스와 자연 경관을 중심으로 편안한 일정이 가능합니다.",
     tags: ["섬여행", "드라이브", "자연", "미식"],
-    imageSrc: sapporoIntroImage,
+    imageSrc: shikokuIntroImage,
     imageAlt: "시코쿠 풍경"
   },
   kyushu_okinawa: {
     heading: "화산 지형의 스케일과 남국의 분위기를 함께 즐길 수 있는 권역입니다.",
     description: "온천, 해안, 지역 문화까지 폭넓은 테마를 담아낼 수 있습니다.",
     tags: ["온천", "바다", "자연", "로컬문화"],
-    imageSrc: sapporoIntroImage,
+    imageSrc: kyushuIntroImage,
     imageAlt: "규슈 오키나와 풍경"
   }
 };
@@ -417,7 +426,7 @@ export default function JapanDestinationPicker({
       english,
       description: preset?.description ?? `${prefecture.label}만의 매력을 발견해 보세요`,
       highlights: preset?.highlights ?? [defaultHighlightA, defaultHighlightB],
-      imageSrc: regionIntro?.imageSrc ?? sapporoIntroImage,
+      imageSrc: regionIntro?.imageSrc ?? DEFAULT_REGION_INTRO_IMAGE,
       imageAlt: `${prefecture.label} 풍경`
     };
   }
@@ -727,7 +736,11 @@ export default function JapanDestinationPicker({
       <div className="jp-right-column">
         <section className="jp-selector-card jp-selector-card--region-preview">
           <div className="jp-region-preview-hero">
-            <img className="jp-region-preview-image" src={previewIntro?.imageSrc ?? sapporoIntroImage} alt={previewIntro?.imageAlt ?? "Region"} />
+            <img
+              className="jp-region-preview-image"
+              src={previewIntro?.imageSrc ?? DEFAULT_REGION_INTRO_IMAGE}
+              alt={previewIntro?.imageAlt ?? "Region"}
+            />
             <div className="jp-region-preview-overlay">
               <p className="jp-region-preview-en">
                 <span className={`jp-region-preview-dot ${regionPreviewDotClass}`} aria-hidden="true" />
