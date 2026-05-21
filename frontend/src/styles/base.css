@@ -71,6 +71,9 @@ a {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  width: 1320px;
+  min-width: 1320px;
+  margin-inline: auto;
   padding: 6px 6px 18px;
   animation: fade-up 520ms ease both;
 }
