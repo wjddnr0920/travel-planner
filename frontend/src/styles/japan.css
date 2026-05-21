@@ -1145,6 +1145,7 @@
 
 .jp-prefecture-stage {
   display: grid;
+  min-width: 1264px;
   gap: 18px;
 }
 
@@ -1269,7 +1270,7 @@
 
 .jp-prefecture-stage-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.28fr) minmax(340px, 0.72fr);
+  grid-template-columns: 798px 448px;
   gap: 18px;
   align-items: start;
 }
