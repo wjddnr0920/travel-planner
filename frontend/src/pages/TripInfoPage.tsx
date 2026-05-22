@@ -19,7 +19,7 @@ import type { TripFormRequest } from "../types";
 
 type TripInfoStage = "destination" | "prefecture" | "details";
 const TRIP_INFO_STEPS: Array<{ stage: TripInfoStage; label: string }> = [
-  { stage: "destination", label: "권역 선택" },
+  { stage: "destination", label: "지방 선택" },
   { stage: "prefecture", label: "도도부현 선택" },
   { stage: "details", label: "여행 정보 입력" }
 ];
