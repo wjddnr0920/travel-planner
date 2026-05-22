@@ -9,12 +9,73 @@
   align-items: stretch;
 }
 
+.plan-sidebar-overlay {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.plan-sidebar-rail {
+  border-right: 1px solid #d5ddeb;
+  background: rgba(248, 250, 255, 0.92);
+  padding: 20px 10px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.plan-sidebar-rail-menu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  display: grid;
+  gap: 10px;
+}
+
+.plan-sidebar-rail-item {
+  border-radius: 16px;
+  border: 1px solid transparent;
+  color: #687692;
+  padding: 14px 8px 12px;
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  background: transparent;
+}
+
+.plan-sidebar-rail-item.is-active {
+  border-color: #c6d4f4;
+  background: #eaf0ff;
+  color: #31589e;
+}
+
+.plan-sidebar-rail-icon {
+  width: 24px;
+  height: 24px;
+  display: inline-block;
+}
+
+.plan-sidebar-rail-icon > svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.plan-sidebar-rail-label {
+  font-size: 15px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
 .plan-sidebar {
   background: #f5f7fb;
   border: 1px solid #d9dfeb;
   border-radius: 22px;
   padding: 14px;
   max-height: calc(100vh - 138px);
+  min-width: 0;
   overflow-y: auto;
   -ms-overflow-style: none;
   scrollbar-width: none;

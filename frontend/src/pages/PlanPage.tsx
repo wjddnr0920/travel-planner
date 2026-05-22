@@ -795,6 +795,39 @@ export default function PlanPage({
     <main className="page-stack plan-page">
       <div className="plan-layout">
         <div className="plan-sidebar-overlay">
+          <nav className="plan-sidebar-rail" aria-label="플랜 패널 메뉴">
+            <ul className="plan-sidebar-rail-menu">
+              <li>
+                <div className="plan-sidebar-rail-item is-active" aria-current="page">
+                  <span className="plan-sidebar-rail-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none">
+                      <rect x="4" y="5" width="16" height="15" rx="3" stroke="currentColor" strokeWidth="1.8" />
+                      <path d="M8 3.5v3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                      <path d="M16 3.5v3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                      <path d="M4 10h16" stroke="currentColor" strokeWidth="1.8" />
+                    </svg>
+                  </span>
+                  <span className="plan-sidebar-rail-label">일정</span>
+                </div>
+              </li>
+              <li>
+                <div className="plan-sidebar-rail-item">
+                  <span className="plan-sidebar-rail-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none">
+                      <path
+                        d="M7 4.5v5.2a2.3 2.3 0 0 1-2.3 2.3H3.8V4.5H7Zm0 7.5V20M13 4.5V20M16.8 4.5a2.7 2.7 0 0 1 2.7 2.7v4.8h-5.4V7.2a2.7 2.7 0 0 1 2.7-2.7Z"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </span>
+                  <span className="plan-sidebar-rail-label">식당</span>
+                </div>
+              </li>
+            </ul>
+          </nav>
           <aside className="plan-sidebar">
           <div className="plan-sidebar-head">
             <div>
