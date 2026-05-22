@@ -497,7 +497,7 @@ export default function JapanDestinationPicker({
   const activeRegionId = openedRegionId ?? selectedPrefecture?.regionId ?? selectedRegionFromValue?.id ?? null;
   const activeRegion = activeRegionId ? REGION_BY_ID.get(activeRegionId) ?? null : null;
   const selectedCode = selectedPrefecture?.code ?? null;
-  const focusedRegion = hoveredRegionId ? REGION_BY_ID.get(hoveredRegionId) ?? null : activeRegion;
+  const focusedRegion = hoveredRegionId ? REGION_BY_ID.get(hoveredRegionId) ?? null : null;
   const focusedRegionPosition = focusedRegion ? REGION_BADGE_POSITION[focusedRegion.id] : null;
   const previewRegion = activeRegion ?? REGION_BY_ID.get("hokkaido") ?? null;
   const previewIntro = previewRegion ? REGION_INTRO_DATA[previewRegion.id] : null;
