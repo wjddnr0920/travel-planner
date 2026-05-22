@@ -79,6 +79,7 @@ export default function PlanPage({
   const [mapSelectedAirport, setMapSelectedAirport] = useState<MapSelectedAirportRequest | null>(null);
   const [previewHotel, setPreviewHotel] = useState<HotelOption | null>(null);
   const [focusedHotel, setFocusedHotel] = useState<FocusedHotelRequest | null>(null);
+  const [activeSidebarPanel, setActiveSidebarPanel] = useState<"itinerary" | "restaurant">("itinerary");
   const focusedAirportRequestIdRef = useRef(0);
   const mapSelectedAirportRequestIdRef = useRef(0);
   const focusedHotelRequestIdRef = useRef(0);
@@ -798,7 +799,12 @@ export default function PlanPage({
           <nav className="plan-sidebar-rail" aria-label="플랜 패널 메뉴">
             <ul className="plan-sidebar-rail-menu">
               <li>
-                <div className="plan-sidebar-rail-item is-active" aria-current="page">
+                <button
+                  type="button"
+                  className={`plan-sidebar-rail-item ${activeSidebarPanel === "itinerary" ? "is-active" : ""}`}
+                  aria-current={activeSidebarPanel === "itinerary" ? "page" : undefined}
+                  onClick={() => setActiveSidebarPanel("itinerary")}
+                >
                   <span className="plan-sidebar-rail-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none">
                       <rect x="4" y="5" width="16" height="15" rx="3" stroke="currentColor" strokeWidth="1.8" />
@@ -808,10 +814,15 @@ export default function PlanPage({
                     </svg>
                   </span>
                   <span className="plan-sidebar-rail-label">일정</span>
-                </div>
+                </button>
               </li>
               <li>
-                <div className="plan-sidebar-rail-item">
+                <button
+                  type="button"
+                  className={`plan-sidebar-rail-item ${activeSidebarPanel === "restaurant" ? "is-active" : ""}`}
+                  aria-current={activeSidebarPanel === "restaurant" ? "page" : undefined}
+                  onClick={() => setActiveSidebarPanel("restaurant")}
+                >
                   <span className="plan-sidebar-rail-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none">
                       <path
@@ -824,7 +835,7 @@ export default function PlanPage({
                     </svg>
                   </span>
                   <span className="plan-sidebar-rail-label">식당</span>
-                </div>
+                </button>
               </li>
             </ul>
           </nav>
@@ -849,6 +860,7 @@ export default function PlanPage({
             </div>
           </div>
 
+          <div className="plan-sidebar-panel-content" hidden={activeSidebarPanel !== "itinerary"}>
           <div className="board-summary">
             <p>일정 일수: {summary.dayCount}일</p>
             <p>총 장소 수: {summary.totalPlaces}개</p>
@@ -1120,6 +1132,13 @@ export default function PlanPage({
               </button>
             </div>
           )}
+          </div>
+          <div className="plan-sidebar-panel-content" hidden={activeSidebarPanel !== "restaurant"}>
+            <section className="restaurant-panel-placeholder" aria-label="식당 패널">
+              <h3>식당 검색</h3>
+              <p>패널 전환이 연결되었습니다. 다음 단계에서 식당 검색 UI를 이 영역으로 옮깁니다.</p>
+            </section>
+          </div>
           </aside>
           <AirportPickerDrawer
             open={airportDrawerTarget !== null}

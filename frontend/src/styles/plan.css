@@ -34,6 +34,8 @@
 }
 
 .plan-sidebar-rail-item {
+  width: 100%;
+  appearance: none;
   border-radius: 16px;
   border: 1px solid transparent;
   color: #687692;
@@ -42,6 +44,18 @@
   justify-items: center;
   gap: 7px;
   background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: center;
+}
+
+.plan-sidebar-rail-item:hover {
+  background: #f2f5fc;
+}
+
+.plan-sidebar-rail-item:focus-visible {
+  outline: 2px solid #3f66ab;
+  outline-offset: 1px;
 }
 
 .plan-sidebar-rail-item.is-active {
@@ -67,6 +81,33 @@
   line-height: 1;
   font-weight: 700;
   letter-spacing: -0.01em;
+}
+
+.plan-sidebar-panel-content {
+  min-width: 0;
+}
+
+.restaurant-panel-placeholder {
+  margin-top: 10px;
+  border-radius: 16px;
+  border: 1px solid #dce4f2;
+  background: #ffffff;
+  padding: 14px 14px 16px;
+}
+
+.restaurant-panel-placeholder h3 {
+  margin: 0;
+  color: #1d2b45;
+  font-size: 21px;
+  line-height: 1.2;
+  font-weight: 800;
+}
+
+.restaurant-panel-placeholder p {
+  margin: 8px 0 0;
+  color: #5f6980;
+  font-size: 14px;
+  line-height: 1.45;
 }
 
 .plan-sidebar {
