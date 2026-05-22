@@ -162,6 +162,24 @@ const REGION_BADGE_POSITION: Record<RegionId, { left: string; top: string }> = {
   kyushu_okinawa: { left: "47%", top: "95%" }
 };
 
+const REGION_HOVER_PATH_IDS_BY_ID: Record<RegionId, readonly string[]> = {
+  hokkaido: [],
+  tohoku: ["path1", "path2", "path36", "path37"],
+  kanto: ["path8", "path9", "path10", "path11", "path40"],
+  chubu: ["path12", "path13", "path14", "path15", "path16", "path17", "path18", "path41"],
+  kansai: ["path19", "path20", "path21", "path22", "path23"],
+  chugoku: ["path24", "path25", "path26"],
+  shikoku: ["path27", "path28", "path29"],
+  kyushu_okinawa: ["path30", "path31", "path32", "path33", "path34", "path35"]
+};
+
+const REGION_ID_BY_HOVER_PATH_ID = new Map<string, RegionId>();
+for (const [regionId, pathIds] of Object.entries(REGION_HOVER_PATH_IDS_BY_ID) as Array<[RegionId, readonly string[]]>) {
+  for (const pathId of pathIds) {
+    REGION_ID_BY_HOVER_PATH_ID.set(pathId, regionId);
+  }
+}
+
 const REGION_ENGLISH_LABEL: Record<RegionId, string> = {
   hokkaido: "Hokkaido",
   tohoku: "Tohoku",
@@ -448,7 +466,7 @@ export default function JapanDestinationPicker({
   const isRegionMode = mode === "region";
   const isPrefectureMode = mode === "prefecture";
   const [openedRegionId, setOpenedRegionId] = useState<RegionId | null>(null);
-  const [hoveredCode, setHoveredCode] = useState<string | null>(null);
+  const [hoveredRegionId, setHoveredRegionId] = useState<RegionId | null>(null);
   const [showCreateStartPanel, setShowCreateStartPanel] = useState(false);
   const regionMapBoardRef = useRef<HTMLDivElement | null>(null);
   const regionMapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -479,9 +497,7 @@ export default function JapanDestinationPicker({
   const activeRegionId = openedRegionId ?? selectedPrefecture?.regionId ?? selectedRegionFromValue?.id ?? null;
   const activeRegion = activeRegionId ? REGION_BY_ID.get(activeRegionId) ?? null : null;
   const selectedCode = selectedPrefecture?.code ?? null;
-  const hoveredPrefecture = hoveredCode ? PREFECTURE_BY_CODE.get(hoveredCode) ?? null : null;
-  const hoveredRegion = hoveredPrefecture ? REGION_BY_ID.get(hoveredPrefecture.regionId) ?? null : null;
-  const focusedRegion = hoveredRegion ?? activeRegion;
+  const focusedRegion = hoveredRegionId ? REGION_BY_ID.get(hoveredRegionId) ?? null : activeRegion;
   const focusedRegionPosition = focusedRegion ? REGION_BADGE_POSITION[focusedRegion.id] : null;
   const previewRegion = activeRegion ?? REGION_BY_ID.get("hokkaido") ?? null;
   const previewIntro = previewRegion ? REGION_INTRO_DATA[previewRegion.id] : null;
@@ -586,8 +602,18 @@ export default function JapanDestinationPicker({
       }
       path.onclick = () => handleSelectRegion(prefecture.regionId);
 
-      path.onmouseenter = () => setHoveredCode(normalizedCode);
-      path.onmouseleave = () => setHoveredCode((prev) => (prev === normalizedCode ? null : prev));
+      path.onmouseenter = () => setHoveredRegionId(prefecture.regionId);
+      path.onmouseleave = () => setHoveredRegionId((prev) => (prev === prefecture.regionId ? null : prev));
+    }
+
+    for (const [pathId, regionId] of REGION_ID_BY_HOVER_PATH_ID) {
+      const path = mapSvg.querySelector<SVGPathElement>(`#${pathId}`);
+      if (!path) {
+        continue;
+      }
+      path.style.pointerEvents = "stroke";
+      path.onmouseenter = () => setHoveredRegionId(regionId);
+      path.onmouseleave = () => setHoveredRegionId((prev) => (prev === regionId ? null : prev));
     }
 
     const syncInset = () => updateOkinawaInsetPosition(mapSvg, board, container);
@@ -599,6 +625,12 @@ export default function JapanDestinationPicker({
       window.removeEventListener("resize", syncInset);
     };
   }, [activeRegionId, isRegionMode]);
+
+  useEffect(() => {
+    if (!isRegionMode) {
+      setHoveredRegionId(null);
+    }
+  }, [isRegionMode]);
 
   useEffect(() => {
     if (!isPrefectureMode) {
