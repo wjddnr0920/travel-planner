@@ -893,7 +893,7 @@ export default function PlanPage({
           <div className="plan-sidebar-head">
             <div>
               <p className="plan-sidebar-brand">JOURNEY</p>
-              <h2>일정 계획 및 수정</h2>
+              <h2>{activeSidebarPanel === "restaurant" ? "식당 관리" : "일정 관리"}</h2>
             </div>
             <div className="plan-sidebar-head-actions">
               <button type="button" className="secondary-button" onClick={onMoveToDestinationSelection}>
