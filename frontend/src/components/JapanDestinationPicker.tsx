@@ -152,14 +152,14 @@ const PREFECTURE_BY_CODE = new Map(PREFECTURES.map((prefecture) => [prefecture.c
 const REGION_BY_ID = new Map(REGION_DATA.map((region) => [region.id, region]));
 const REGION_CLASS_NAMES = REGION_DATA.map((region) => `jp-region-${region.id.replace("_", "-")}`);
 const REGION_BADGE_POSITION: Record<RegionId, { left: string; top: string }> = {
-  hokkaido: { left: "76%", top: "18%" },
-  tohoku: { left: "69%", top: "34%" },
-  kanto: { left: "68%", top: "47%" },
-  chubu: { left: "58%", top: "56%" },
-  kansai: { left: "53%", top: "64%" },
-  chugoku: { left: "42%", top: "66%" },
-  shikoku: { left: "50%", top: "73%" },
-  kyushu_okinawa: { left: "33%", top: "80%" }
+  hokkaido: { left: "75%", top: "10%" },
+  tohoku: { left: "83%", top: "45%" },
+  kanto: { left: "81%", top: "63%" },
+  chubu: { left: "48%", top: "50%" },
+  kansai: { left: "43%", top: "63%" },
+  chugoku: { left: "27%", top: "65%" },
+  shikoku: { left: "40%", top: "90%" },
+  kyushu_okinawa: { left: "47%", top: "95%" }
 };
 
 const REGION_ENGLISH_LABEL: Record<RegionId, string> = {
