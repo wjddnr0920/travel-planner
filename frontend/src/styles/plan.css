@@ -87,27 +87,248 @@
   min-width: 0;
 }
 
-.restaurant-panel-placeholder {
+.restaurant-panel {
   margin-top: 10px;
-  border-radius: 16px;
-  border: 1px solid #dce4f2;
-  background: #ffffff;
-  padding: 14px 14px 16px;
 }
 
-.restaurant-panel-placeholder h3 {
+.restaurant-panel-title {
   margin: 0;
   color: #1d2b45;
-  font-size: 21px;
-  line-height: 1.2;
+  font-size: 38px;
+  line-height: 1;
   font-weight: 800;
 }
 
-.restaurant-panel-placeholder p {
-  margin: 8px 0 0;
-  color: #5f6980;
+.restaurant-panel-guide {
+  margin: 10px 0 0;
+  color: #596887;
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.restaurant-search-row {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.restaurant-search-input-wrap {
+  border: 1px solid #d6deec;
+  border-radius: 14px;
+  background: #ffffff;
+  min-height: 48px;
+  padding: 0 14px;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.restaurant-search-icon {
+  width: 20px;
+  height: 20px;
+  display: inline-block;
+  color: #7b8aa7;
+}
+
+.restaurant-search-icon > svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.restaurant-search-input-wrap input {
+  border: 0;
+  background: transparent;
+  color: #1d2b45;
+  font: inherit;
+  font-size: 17px;
+  outline: none;
+  min-width: 0;
+}
+
+.restaurant-search-input-wrap input::placeholder {
+  color: #8a96ad;
+}
+
+.restaurant-search-trigger {
+  border: 1px solid #c8d3ea;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #304162;
   font-size: 14px;
+  font-weight: 700;
+  padding: 0 14px;
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.restaurant-search-trigger:hover {
+  background: #f5f8ff;
+}
+
+.restaurant-target-row {
+  margin-top: 12px;
+  border: 1px solid #dbe5f7;
+  border-radius: 13px;
+  background: #edf3ff;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.restaurant-target-card p {
+  margin: 0;
+  color: #4f5f80;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.restaurant-target-card strong {
+  margin-top: 3px;
+  display: block;
+  color: #2f5eb2;
+  font-size: 22px;
+  line-height: 1.1;
+  font-weight: 800;
+}
+
+.restaurant-target-change {
+  border: 0;
+  background: transparent;
+  color: #2b57a4;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+}
+
+.restaurant-target-change:hover {
+  text-decoration: underline;
+}
+
+.restaurant-search-status {
+  margin: 10px 2px 0;
+  color: #51607d;
+  font-size: 13px;
   line-height: 1.45;
+  font-weight: 600;
+}
+
+.restaurant-result-count {
+  margin: 12px 0 0;
+  color: #2e3d5b;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.restaurant-card-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.restaurant-card {
+  border: 1px solid #dce4f2;
+  border-radius: 14px;
+  background: #ffffff;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.restaurant-card.is-active {
+  border-color: #9db7ee;
+  box-shadow: 0 0 0 1px rgba(83, 121, 200, 0.22);
+  background: #f8fbff;
+}
+
+.restaurant-card-main {
+  min-width: 0;
+}
+
+.restaurant-card-main h4 {
+  margin: 0;
+  color: #1c2a44;
+  font-size: 21px;
+  line-height: 1.2;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.restaurant-card-main p {
+  margin: 6px 0 0;
+  color: #5f6f8f;
+  font-size: 16px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+.restaurant-card-actions {
+  display: grid;
+  gap: 7px;
+}
+
+.restaurant-map-button,
+.restaurant-add-button {
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 36px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+
+.restaurant-map-button {
+  border: 1px solid #d2dced;
+  background: #ffffff;
+  color: #324767;
+}
+
+.restaurant-map-button:hover {
+  background: #f5f8ff;
+}
+
+.restaurant-add-button {
+  border: 1px solid #2d56a5;
+  background: #315eb4;
+  color: #ffffff;
+}
+
+.restaurant-add-button:hover {
+  background: #2a519d;
+}
+
+.restaurant-add-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.restaurant-empty {
+  margin: 10px 0 0;
+  border: 1px solid #dce4f2;
+  border-radius: 12px;
+  background: #f8faff;
+  padding: 12px;
+  color: #556582;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 600;
+  text-align: center;
+}
+
+.plan-sidebar.is-restaurant .plan-sidebar-head-actions {
+  display: none;
 }
 
 .plan-sidebar {

@@ -1,4 +1,4 @@
-import type { PlanRoutePoint } from "../../types";
+import type { CommunityPlaceMarker, PlanRoutePoint } from "../../types";
 
 export interface AirportDirectoryMapPoint {
   id: string;
@@ -24,6 +24,11 @@ export interface FocusedHotelRequest extends SelectedHotelMapPoint {
   requestId: number;
 }
 
+export interface FocusedCommunityPlaceRequest {
+  requestId: number;
+  googlePlaceId: string;
+}
+
 export interface GooglePlanMapProps {
   points: PlanRoutePoint[];
   fallbackQuery: string;
@@ -34,6 +39,13 @@ export interface GooglePlanMapProps {
   focusedAirport?: AirportDirectoryFocusRequest | null;
   selectedHotelPoint?: SelectedHotelMapPoint | null;
   focusedHotel?: FocusedHotelRequest | null;
+  showSearchPanel?: boolean;
+  searchRequestId?: number;
+  focusedCommunityPlace?: FocusedCommunityPlaceRequest | null;
+  onSearchStatusChange?: (status: string | null) => void;
+  onHasSearchedPlacesChange?: (hasSearchedPlaces: boolean) => void;
+  onSearchedPlacesChange?: (places: CommunityPlaceMarker[]) => void;
+  onActivePlaceIdChange?: (placeId: string | null) => void;
   onAddPlaceFromMap?: (place: { placeName: string; placeId: string; lat?: number; lng?: number }) => void;
   onSelectAirportFromMap?: (airportCode: string) => void;
 }

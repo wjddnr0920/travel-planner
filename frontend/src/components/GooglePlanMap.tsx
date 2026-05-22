@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { CommunityPlaceMarker } from "../types";
 import { normalizeAirportDirectoryPoints, normalizePlaces } from "./googlePlanMap/normalizers";
@@ -15,6 +15,13 @@ export default function GooglePlanMap({
   focusedAirport = null,
   selectedHotelPoint = null,
   focusedHotel = null,
+  showSearchPanel = true,
+  searchRequestId = 0,
+  focusedCommunityPlace = null,
+  onSearchStatusChange,
+  onHasSearchedPlacesChange,
+  onSearchedPlacesChange,
+  onActivePlaceIdChange,
   onAddPlaceFromMap,
   onSelectAirportFromMap
 }: GooglePlanMapProps) {
@@ -32,6 +39,7 @@ export default function GooglePlanMap({
     () => normalizeAirportDirectoryPoints(airportDirectoryPoints),
     [airportDirectoryPoints]
   );
+
   const normalizedSelectedHotelPoint = useMemo(() => {
     if (!selectedHotelPoint) {
       return null;
@@ -48,6 +56,7 @@ export default function GooglePlanMap({
       lng: selectedHotelPoint.lng
     };
   }, [selectedHotelPoint]);
+
   const normalizedFocusedHotel = useMemo(() => {
     if (!focusedHotel) {
       return null;
@@ -93,55 +102,92 @@ export default function GooglePlanMap({
     focusCommunityPlace(googlePlaceId);
   };
 
+  useEffect(() => {
+    onSearchStatusChange?.(searchStatus);
+  }, [searchStatus, onSearchStatusChange]);
+
+  useEffect(() => {
+    onHasSearchedPlacesChange?.(hasSearchedPlaces);
+  }, [hasSearchedPlaces, onHasSearchedPlacesChange]);
+
+  useEffect(() => {
+    onSearchedPlacesChange?.(searchedPlaces);
+  }, [searchedPlaces, onSearchedPlacesChange]);
+
+  useEffect(() => {
+    onActivePlaceIdChange?.(activePlaceId);
+  }, [activePlaceId, onActivePlaceIdChange]);
+
+  useEffect(() => {
+    if (searchRequestId <= 0) {
+      return;
+    }
+    searchCommunityPlaces();
+  }, [searchRequestId, searchCommunityPlaces]);
+
+  useEffect(() => {
+    if (!focusedCommunityPlace) {
+      return;
+    }
+    const placeId = focusedCommunityPlace.googlePlaceId.trim();
+    if (!placeId) {
+      return;
+    }
+    setActivePlaceId(placeId);
+    focusCommunityPlace(placeId);
+  }, [focusedCommunityPlace, focusCommunityPlace]);
+
   return (
     <div className="map-canvas-wrap">
       <div ref={mapRef} className="map-canvas" />
-      <div className="map-search-panel">
-        <button type="button" className="map-search-button" onClick={searchCommunityPlaces}>
-          식당 검색
-        </button>
-        {searchStatus ? <p className="map-search-status">{searchStatus}</p> : null}
-        {hasSearchedPlaces ? (
-          <div className="map-search-results">
-            <button
-              type="button"
-              className="map-search-toggle"
-              onClick={() => setIsPlaceListOpen((prev) => !prev)}
-              aria-expanded={isPlaceListOpen}
-            >
-              {isPlaceListOpen
-                ? `식당 목록 감추기 (${searchedPlaces.length})`
-                : `식당 목록 펼치기 (${searchedPlaces.length})`}
-            </button>
-            {isPlaceListOpen ? (
-              searchedPlaces.length > 0 ? (
-                <ul className="map-search-list">
-                  {searchedPlaces.map((place) => (
-                    <li
-                      key={place.google_place_id}
-                      className={`map-search-list-item${activePlaceId === place.google_place_id ? " is-active" : ""}`}
-                    >
-                      <button
-                        type="button"
-                        className="map-search-list-item-button"
-                        onClick={() => handleFocusPlaceFromList(place.google_place_id)}
-                        aria-label={`${place.display_name} 위치로 이동`}
+      {showSearchPanel ? (
+        <div className="map-search-panel">
+          <button type="button" className="map-search-button" onClick={searchCommunityPlaces}>
+            식당 검색
+          </button>
+          {searchStatus ? <p className="map-search-status">{searchStatus}</p> : null}
+          {hasSearchedPlaces ? (
+            <div className="map-search-results">
+              <button
+                type="button"
+                className="map-search-toggle"
+                onClick={() => setIsPlaceListOpen((prev) => !prev)}
+                aria-expanded={isPlaceListOpen}
+              >
+                {isPlaceListOpen
+                  ? `식당 목록 감추기 (${searchedPlaces.length})`
+                  : `식당 목록 펼치기 (${searchedPlaces.length})`}
+              </button>
+              {isPlaceListOpen ? (
+                searchedPlaces.length > 0 ? (
+                  <ul className="map-search-list">
+                    {searchedPlaces.map((place) => (
+                      <li
+                        key={place.google_place_id}
+                        className={`map-search-list-item${activePlaceId === place.google_place_id ? " is-active" : ""}`}
                       >
-                        <div className="map-search-item-head">
-                          <strong>{place.display_name}</strong>
-                          {place.type ? <span>{place.type}</span> : null}
-                        </div>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="map-search-empty">검색된 식당이 없습니다.</p>
-              )
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+                        <button
+                          type="button"
+                          className="map-search-list-item-button"
+                          onClick={() => handleFocusPlaceFromList(place.google_place_id)}
+                          aria-label={`${place.display_name} 위치로 이동`}
+                        >
+                          <div className="map-search-item-head">
+                            <strong>{place.display_name}</strong>
+                            {place.type ? <span>{place.type}</span> : null}
+                          </div>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="map-search-empty">검색된 식당이 없습니다.</p>
+                )
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {error ? <div className="map-fallback">{error}</div> : null}
     </div>
   );
