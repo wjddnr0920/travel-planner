@@ -300,20 +300,6 @@ export default function AirportPickerDrawer({
                 aria-label="숨은 항공사"
                 onClick={(event) => event.stopPropagation()}
               >
-                <div className="airport-airline-popover-head">
-                  <button
-                    type="button"
-                    className="airport-airline-popover-close"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setOpenAirlinePopoverCode(null);
-                    }}
-                    onKeyDown={(event) => event.stopPropagation()}
-                    aria-label="팝오버 닫기"
-                  >
-                    x
-                  </button>
-                </div>
                 <div className="airport-airline-popover-list">
                   {hiddenAirlines.map((airline) => renderAirlineChip(airport.code, airline, "popover"))}
                 </div>

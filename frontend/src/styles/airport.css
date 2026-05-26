@@ -457,12 +457,13 @@
   top: calc(100% + 10px);
   transform: translateX(var(--airport-airline-popover-shift));
   z-index: 6;
-  width: min(300px, calc(100vw - 48px));
+  width: max-content;
+  max-width: calc(100vw - 48px);
   border: 1px solid #d8dee9;
   border-radius: 16px;
   background: var(--airport-airline-popover-bg);
   box-shadow: 0 18px 34px rgba(14, 25, 45, 0.18);
-  padding: 14px;
+  padding: 16px;
 }
 
 .airport-airline-popover::before {
@@ -478,51 +479,10 @@
   background: var(--airport-airline-popover-bg);
 }
 
-.airport-airline-popover-head {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-}
-
-.airport-airline-popover-close {
-  border: 0;
-  background: transparent;
-  color: #768093;
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  font-size: 0;
-  line-height: 0;
-  cursor: pointer;
-  padding: 0;
-}
-
-.airport-airline-popover-close::before,
-.airport-airline-popover-close::after {
-  content: "";
-  position: absolute;
-  width: 21px;
-  height: 2.2px;
-  border-radius: 999px;
-  background: currentColor;
-}
-
-.airport-airline-popover-close::before {
-  transform: rotate(45deg);
-}
-
-.airport-airline-popover-close::after {
-  transform: rotate(-45deg);
-}
-
 .airport-airline-popover-list {
-  margin-top: 12px;
-  display: flex;
-  flex-wrap: wrap;
+  margin-top: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 110px);
   gap: 8px;
 }
 
