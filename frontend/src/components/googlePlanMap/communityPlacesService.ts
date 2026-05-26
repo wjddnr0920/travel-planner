@@ -168,6 +168,7 @@ export function createCommunityPlacesService({
                 }
               : null
         });
+        infoWindow.setHeaderContent(null);
         infoWindow.setContent(content);
         const markerPosition = marker.getPosition();
         if (markerPosition) {
@@ -216,6 +217,7 @@ export function createCommunityPlacesService({
             }
           : null
     });
+    infoWindow.setHeaderContent(null);
     infoWindow.setContent(content);
     infoWindow.setPosition(markerPosition);
     infoWindow.open({ map, anchor: marker });

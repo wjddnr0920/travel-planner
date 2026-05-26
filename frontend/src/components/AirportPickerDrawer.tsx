@@ -227,16 +227,19 @@ export default function AirportPickerDrawer({
   const otherAirports = filteredAirports.filter((airport) => !airport.recommended);
   const selectedAirport = airports.find((airport) => airport.code === draftCode) || null;
 
-  function selectAirport(code: string) {
-    setDraftCode(code);
+  function selectAirport(airport: AirportOption) {
+    setDraftCode(airport.code);
     setHasPickedAirport(true);
     setOpenAirlinePopoverCode(null);
+    if (typeof airport.lat === "number" && typeof airport.lng === "number") {
+      onFocusAirportOnMap?.(airport);
+    }
   }
 
-  function handleOptionKeyDown(event: ReactKeyboardEvent<HTMLElement>, code: string) {
+  function handleOptionKeyDown(event: ReactKeyboardEvent<HTMLElement>, airport: AirportOption) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      selectAirport(code);
+      selectAirport(airport);
     }
   }
 
@@ -445,8 +448,8 @@ export default function AirportPickerDrawer({
                         tabIndex={0}
                         aria-pressed={isSelected}
                         className={`airport-option-card ${isSelected ? "is-selected" : ""}`}
-                        onClick={() => selectAirport(airport.code)}
-                        onKeyDown={(event) => handleOptionKeyDown(event, airport.code)}
+                        onClick={() => selectAirport(airport)}
+                        onKeyDown={(event) => handleOptionKeyDown(event, airport)}
                       >
                         <div className="airport-option-card-head">
                           <div className="airport-code-chip">{airport.code}</div>
@@ -479,8 +482,8 @@ export default function AirportPickerDrawer({
                         tabIndex={0}
                         aria-pressed={isSelected}
                         className={`airport-option-card ${isSelected ? "is-selected" : ""}`}
-                        onClick={() => selectAirport(airport.code)}
-                        onKeyDown={(event) => handleOptionKeyDown(event, airport.code)}
+                        onClick={() => selectAirport(airport)}
+                        onKeyDown={(event) => handleOptionKeyDown(event, airport)}
                       >
                         <div className="airport-option-card-head">
                           <div className="airport-code-chip">{airport.code}</div>

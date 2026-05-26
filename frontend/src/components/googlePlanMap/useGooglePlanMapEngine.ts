@@ -282,6 +282,7 @@ export function useGooglePlanMapEngine({
         });
         marker.addListener("click", () => {
           const markerPosition = marker.getPosition();
+          infoWindow.setHeaderContent(null);
           infoWindow.setContent(buildSelectedHotelContent(hotel));
           if (markerPosition) {
             infoWindow.setPosition(markerPosition);
@@ -298,6 +299,7 @@ export function useGooglePlanMapEngine({
         const targetZoom = currentZoom > 0 ? Math.max(currentZoom, 13) : 13;
         const viewportPadding = getOverlayAwareViewportPadding(map);
         fitSinglePointWithPadding(map, markerPosition, viewportPadding, targetZoom);
+        infoWindow.setHeaderContent(null);
         infoWindow.setContent(buildSelectedHotelContent(hotel));
         infoWindow.setPosition(markerPosition);
         if (selectedHotelMarker) {
@@ -351,6 +353,7 @@ export function useGooglePlanMapEngine({
                   : null
             });
 
+            infoWindow.setHeaderContent(null);
             infoWindow.setContent(content);
 
             if (position) {

@@ -139,12 +139,15 @@ export function buildCommunityPlaceInfoContent({
 export function buildAirportInfoContent(airport: AirportDirectoryMapPoint): HTMLDivElement {
   const content = document.createElement("div");
   content.className = "map-airport-info";
-  const title = document.createElement("strong");
-  title.textContent = airport.name;
   const code = document.createElement("p");
   code.textContent = airport.code;
-  content.appendChild(title);
   content.appendChild(code);
   return content;
 }
 
+export function buildAirportInfoHeader(airport: AirportDirectoryMapPoint): HTMLDivElement {
+  const header = document.createElement("div");
+  header.className = "map-airport-info-header";
+  header.textContent = airport.name;
+  return header;
+}

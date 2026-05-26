@@ -1,5 +1,5 @@
 import { fitSinglePointWithPadding, getOverlayAwareViewportPadding } from "./geometry";
-import { buildAirportInfoContent } from "./infoContent";
+import { buildAirportInfoContent, buildAirportInfoHeader } from "./infoContent";
 import { createAirportDirectoryMarkerIcon } from "./markerIcons";
 import type { AirportDirectoryFocusRequest, AirportDirectoryMapPoint } from "./types";
 
@@ -38,6 +38,18 @@ export function createAirportDirectoryService({
     airportDirectoryMarkerById.clear();
   };
 
+  const openAirportInfoWindow = (airport: AirportDirectoryMapPoint, marker?: google.maps.Marker | null) => {
+    const markerPosition = marker?.getPosition() ?? new google.maps.LatLng(airport.lat, airport.lng);
+    infoWindow.setHeaderContent(buildAirportInfoHeader(airport));
+    infoWindow.setContent(buildAirportInfoContent(airport));
+    infoWindow.setPosition(markerPosition);
+    if (marker) {
+      infoWindow.open({ map, anchor: marker });
+      return;
+    }
+    infoWindow.open({ map });
+  };
+
   const focus = (airport: AirportDirectoryFocusRequest) => {
     const marker = airportDirectoryMarkerById.get(airport.id);
     const markerPosition = marker?.getPosition() ?? new google.maps.LatLng(airport.lat, airport.lng);
@@ -46,13 +58,7 @@ export function createAirportDirectoryService({
     const targetZoom = Math.max(currentZoom, 8);
     fitSinglePointWithPadding(map, markerPosition, viewportPadding, targetZoom);
 
-    infoWindow.setContent(buildAirportInfoContent(airport));
-    infoWindow.setPosition(markerPosition);
-    if (marker) {
-      infoWindow.open({ map, anchor: marker });
-      return;
-    }
-    infoWindow.open({ map });
+    openAirportInfoWindow(airport, marker);
   };
 
   const render = (airports: AirportDirectoryMapPoint[], visible: boolean) => {
@@ -93,10 +99,7 @@ export function createAirportDirectoryService({
         if (airportCode) {
           onSelectAirportFromMap?.(airportCode);
         }
-        focus({
-          requestId: 0,
-          ...airport
-        });
+        openAirportInfoWindow(airport, marker);
       });
       airportDirectoryMarkers.push(marker);
     }

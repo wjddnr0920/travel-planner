@@ -49,6 +49,46 @@
   font-family: var(--font-main);
 }
 
+.map-airport-info {
+  min-width: 96px;
+  min-height: 21px;
+  padding: 0;
+  font-family: var(--font-main);
+}
+
+.gm-style .gm-style-iw-chr:has(.map-airport-info-header) {
+  align-items: center;
+}
+
+.gm-style .gm-style-iw-ch:has(.map-airport-info-header) {
+  padding-top: 0;
+  display: flex;
+  align-items: center;
+}
+
+.gm-style .gm-style-iw-chr:has(.map-airport-info-header) .gm-ui-hover-effect {
+  top: 0 !important;
+}
+
+.map-airport-info-header {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  color: #1b263c;
+  font-size: 16px;
+  line-height: 1;
+  font-weight: 500;
+  white-space: nowrap;
+  font-family: var(--font-main);
+}
+
+.map-airport-info p {
+  margin: 8px 0 0;
+  color: #2e3a4f;
+  font-size: 15px;
+  line-height: 1.2;
+}
+
 .map-community-info h4 {
   margin: 0;
   font-size: 16px;

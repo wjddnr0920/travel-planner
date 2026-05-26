@@ -115,6 +115,7 @@ export function createRouteMarkerService({
                   }
                 : null
           });
+          infoWindow.setHeaderContent(null);
           infoWindow.setContent(content);
           const markerPosition = marker.getPosition();
           if (markerPosition) {
