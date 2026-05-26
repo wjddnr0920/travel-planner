@@ -1,8 +1,11 @@
 import { useMemo, useState } from "react";
-import { LocateFixed } from "lucide-react";
+import { ChevronDown, Map as MapIcon, MapPin, Plus, Search } from "lucide-react";
 
 import { usePlaceVisuals } from "../hooks/usePlaceVisuals";
 import type { CommunityPlaceMarker, PlaceRegistryItem } from "../types";
+
+const RESTAURANT_FILTERS = ["전체", "일식", "돈카츠", "카페"] as const;
+const RESTAURANT_SORT_LABEL = "평점 높은순";
 
 export interface RestaurantSidebarProps {
   searchStatus: string | null;
@@ -30,14 +33,8 @@ export default function RestaurantSidebar({
   onAddToDay
 }: RestaurantSidebarProps) {
   const [nameFilter, setNameFilter] = useState("");
-  const selectedDayLabel = selectedDayNumber !== null ? `${selectedDayNumber}일차` : "일차를 선택하세요";
-  const normalizedFilter = nameFilter.trim().toLocaleLowerCase();
-  const filteredPlaces = useMemo(() => {
-    if (!normalizedFilter) {
-      return places;
-    }
-    return places.filter((place) => place.display_name.toLocaleLowerCase().includes(normalizedFilter));
-  }, [places, normalizedFilter]);
+  const [activeFilter, setActiveFilter] = useState<(typeof RESTAURANT_FILTERS)[number]>("전체");
+  const selectedDayLabel = selectedDayNumber !== null ? `${selectedDayNumber}일차` : "일차 선택";
   const restaurantVisualRegistry = useMemo<Record<string, PlaceRegistryItem>>(() => {
     const out: Record<string, PlaceRegistryItem> = {};
     for (const place of places) {
@@ -52,7 +49,8 @@ export default function RestaurantSidebar({
     }
     return out;
   }, [places]);
-  const visiblePlaceNames = useMemo(() => filteredPlaces.map((place) => place.display_name), [filteredPlaces]);
+  const visiblePlaces = places;
+  const visiblePlaceNames = useMemo(() => visiblePlaces.map((place) => place.display_name), [visiblePlaces]);
   const restaurantVisuals = usePlaceVisuals({
     placeNames: visiblePlaceNames,
     placeRegistry: restaurantVisualRegistry,
@@ -87,49 +85,61 @@ export default function RestaurantSidebar({
   return (
     <section className="restaurant-panel" aria-label="식당 검색 패널">
       <h3 className="restaurant-panel-title">식당 검색</h3>
-      <p className="restaurant-panel-guide">지도 주변의 식당을 찾고 일정에 추가하세요.</p>
+      <p className="restaurant-panel-guide">지도에 보이는 식당을 찾아 일정에 추가하세요.</p>
 
-      <button type="button" className="restaurant-fetch-button" onClick={onSearch}>
-        <LocateFixed className="restaurant-fetch-icon" aria-hidden="true" strokeWidth={2.5} />
-        <span>현재 지도에서 식당 불러오기</span>
-      </button>
-
-      <div className="restaurant-results-shell">
-        <div className="restaurant-results-head">
-          <p className="restaurant-result-count">
-            검색 결과 <strong>{filteredPlaces.length}개</strong>
-          </p>
-          <div className="restaurant-target-inline">
-            <p className="restaurant-target-label">
-              추가 대상: <strong>{selectedDayLabel}</strong>
-            </p>
-            <button type="button" className="restaurant-target-change" onClick={onChangeTargetDay}>
-              변경
-            </button>
-          </div>
-        </div>
-
-        <label className="restaurant-name-filter" aria-label="결과 내 식당명 검색">
-          <span className="restaurant-name-filter-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-              <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="2" />
-              <path d="M16 16L21 21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-          </span>
+      <div className="restaurant-search-console">
+        <label className="restaurant-search-field" aria-label="식당명 검색">
+          <Search className="restaurant-search-field-icon" aria-hidden="true" />
           <input
             type="text"
             value={nameFilter}
             onChange={(event) => setNameFilter(event.target.value)}
-            placeholder="결과 내 식당명 검색"
+            placeholder="식당명 검색"
           />
         </label>
+
+        <button type="button" className="restaurant-map-load-button" onClick={onSearch}>
+          <MapIcon className="restaurant-map-load-icon" aria-hidden="true" />
+          <span>지도 내 식당 보기</span>
+        </button>
+
+        <div className="restaurant-target-picker">
+          <span>추가 대상</span>
+          <button type="button" className="restaurant-target-select" onClick={onChangeTargetDay}>
+            <strong>{selectedDayLabel}</strong>
+            <ChevronDown className="restaurant-target-select-icon" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      <div className="restaurant-filter-row" aria-label="식당 필터">
+        {RESTAURANT_FILTERS.map((filter) => (
+          <button
+            key={filter}
+            type="button"
+            className={`restaurant-filter-chip ${activeFilter === filter ? "is-active" : ""}`}
+            onClick={() => setActiveFilter(filter)}
+          >
+            {filter}
+          </button>
+        ))}
+        <button type="button" className="restaurant-sort-button">
+          <span>{RESTAURANT_SORT_LABEL}</span>
+          <ChevronDown className="restaurant-sort-icon" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="restaurant-results-shell">
+        <p className="restaurant-result-count">
+          검색 결과 <strong>{visiblePlaces.length}개</strong>
+        </p>
 
         {visibleStatus ? <p className="restaurant-search-status">{visibleStatus}</p> : null}
 
         {hasSearchedPlaces ? (
-          filteredPlaces.length > 0 ? (
+          visiblePlaces.length > 0 ? (
             <ul className="restaurant-card-list">
-              {filteredPlaces.map((place) => {
+              {visiblePlaces.map((place) => {
                 const { rating, userRatingsTotal, thumbSrc } = getRestaurantVisual(place);
 
                 return (
@@ -138,28 +148,6 @@ export default function RestaurantSidebar({
                     className={`restaurant-card ${activePlaceId === place.google_place_id ? "is-active" : ""}`}
                   >
                     <div className={`restaurant-card-body ${thumbSrc ? "" : "is-without-thumb"}`}>
-                      <div className="restaurant-card-main">
-                        <h4>{place.display_name}</h4>
-                        {renderRestaurantMeta(rating, userRatingsTotal)}
-                        <p>{place.type?.trim() ? place.type.trim() : "가게 종류 정보 없음"}</p>
-                        <div className="restaurant-card-actions">
-                          <button
-                            type="button"
-                            className="restaurant-map-button"
-                            onClick={() => onFocusOnMap(place.google_place_id)}
-                          >
-                            지도에서 보기
-                          </button>
-                          <button
-                            type="button"
-                            className="restaurant-add-button"
-                            disabled={selectedDayNumber === null}
-                            onClick={() => onAddToDay(place)}
-                          >
-                            {selectedDayNumber !== null ? `${selectedDayNumber}일차에 추가` : "일차를 먼저 선택"}
-                          </button>
-                        </div>
-                      </div>
                       {thumbSrc ? (
                         <img
                           className="restaurant-thumb"
@@ -168,6 +156,32 @@ export default function RestaurantSidebar({
                           loading="lazy"
                         />
                       ) : null}
+                      <div className="restaurant-card-main">
+                        <h4>{place.display_name}</h4>
+                        {renderRestaurantMeta(rating, userRatingsTotal)}
+                        <p className="restaurant-card-type">
+                          {place.type?.trim() ? place.type.trim() : "가게 종류 정보 없음"}
+                        </p>
+                      </div>
+                      <div className="restaurant-card-actions">
+                        <button
+                          type="button"
+                          className="restaurant-map-button"
+                          onClick={() => onFocusOnMap(place.google_place_id)}
+                        >
+                          <MapPin className="restaurant-card-action-icon" aria-hidden="true" />
+                          <span>지도 보기</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="restaurant-add-button"
+                          disabled={selectedDayNumber === null}
+                          onClick={() => onAddToDay(place)}
+                        >
+                          <Plus className="restaurant-card-action-icon" aria-hidden="true" />
+                          <span>{selectedDayNumber !== null ? "추가" : "일차 선택"}</span>
+                        </button>
+                      </div>
                     </div>
                   </li>
                 );
@@ -177,7 +191,7 @@ export default function RestaurantSidebar({
             <p className="restaurant-empty">조건에 맞는 식당이 없습니다.</p>
           )
         ) : (
-          <p className="restaurant-empty">상단 버튼을 눌러 식당을 불러오세요.</p>
+          <p className="restaurant-empty">지도 내 식당 보기 버튼을 눌러 식당을 불러오세요.</p>
         )}
       </div>
     </section>
