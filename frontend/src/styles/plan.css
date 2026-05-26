@@ -364,7 +364,7 @@
   display: grid;
   grid-template-columns: 168px minmax(0, 1fr) auto;
   gap: 22px;
-  align-items: center;
+  align-items: end;
 }
 
 .restaurant-card-body.is-without-thumb {
@@ -372,6 +372,7 @@
 }
 
 .restaurant-card-main {
+  align-self: center;
   min-width: 0;
 }
 
@@ -422,6 +423,7 @@
 }
 
 .restaurant-card-actions {
+  align-self: end;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -497,10 +499,6 @@
   line-height: 1.4;
   font-weight: 600;
   text-align: center;
-}
-
-.plan-sidebar.is-restaurant .plan-sidebar-head-actions {
-  display: none;
 }
 
 .plan-sidebar {

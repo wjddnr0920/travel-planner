@@ -868,16 +868,18 @@ export default function PlanPage({
               <p className="plan-sidebar-brand">JOURNEY</p>
             </div>
             <div className="plan-sidebar-head-actions">
+              {activeSidebarPanel === "itinerary" ? (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={handleRerunFromEdits}
+                  disabled={isLoading || editableDays.length === 0}
+                >
+                  재최적화
+                </button>
+              ) : null}
               <button type="button" className="secondary-button" onClick={onMoveToDestinationSelection}>
                 여행지 선택으로
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={handleRerunFromEdits}
-                disabled={isLoading || editableDays.length === 0}
-              >
-              재최적화
               </button>
             </div>
           </div>
