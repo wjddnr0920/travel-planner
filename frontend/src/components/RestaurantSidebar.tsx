@@ -87,7 +87,7 @@ export default function RestaurantSidebar({
 
   return (
     <section className="restaurant-panel" aria-label="식당 검색 패널">
-      <h3 className="restaurant-panel-title">식당 검색</h3>
+      <h3 className="restaurant-panel-title">주변 식당</h3>
       <p className="restaurant-panel-guide">지도에 보이는 식당을 찾아 일정에 추가하세요.</p>
 
       <div className="restaurant-search-console">
