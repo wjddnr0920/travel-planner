@@ -1163,6 +1163,7 @@ export default function PlanPage({
               searchStatus={restaurantSearchStatus}
               hasSearchedPlaces={restaurantHasSearchedPlaces}
               places={restaurantSearchedPlaces}
+              fallbackQuery={mapCenterQuery.trim() ? `일본 ${toMapSearchDestination(mapCenterQuery)}` : mapCenterQuery}
               activePlaceId={restaurantActivePlaceId}
               selectedDayNumber={selectedDayNumber}
               onSearch={handleSearchRestaurants}

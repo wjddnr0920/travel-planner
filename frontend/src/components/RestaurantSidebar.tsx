@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import { LocateFixed } from "lucide-react";
 
-import type { CommunityPlaceMarker } from "../types";
+import { usePlaceVisuals } from "../hooks/usePlaceVisuals";
+import type { CommunityPlaceMarker, PlaceRegistryItem } from "../types";
 
 export interface RestaurantSidebarProps {
   searchStatus: string | null;
   hasSearchedPlaces: boolean;
   places: CommunityPlaceMarker[];
+  fallbackQuery: string;
   activePlaceId: string | null;
   selectedDayNumber: number | null;
   onSearch: () => void;
@@ -19,6 +21,7 @@ export default function RestaurantSidebar({
   searchStatus,
   hasSearchedPlaces,
   places,
+  fallbackQuery,
   activePlaceId,
   selectedDayNumber,
   onSearch,
@@ -35,8 +38,53 @@ export default function RestaurantSidebar({
     }
     return places.filter((place) => place.display_name.toLocaleLowerCase().includes(normalizedFilter));
   }, [places, normalizedFilter]);
+  const restaurantVisualRegistry = useMemo<Record<string, PlaceRegistryItem>>(() => {
+    const out: Record<string, PlaceRegistryItem> = {};
+    for (const place of places) {
+      out[place.google_place_id] = {
+        query: place.display_name,
+        display_name: place.display_name,
+        place_id: place.google_place_id,
+        lat: place.lat,
+        lng: place.lng,
+        type: place.type ?? undefined
+      };
+    }
+    return out;
+  }, [places]);
+  const visiblePlaceNames = useMemo(() => filteredPlaces.map((place) => place.display_name), [filteredPlaces]);
+  const restaurantVisuals = usePlaceVisuals({
+    placeNames: visiblePlaceNames,
+    placeRegistry: restaurantVisualRegistry,
+    fallbackQuery
+  });
   const visibleStatus =
     searchStatus && !searchStatus.includes("개의 식당을 표시했습니다") ? searchStatus : null;
+
+  function getRestaurantVisual(place: CommunityPlaceMarker, index: number) {
+    const visual = restaurantVisuals[place.display_name];
+    return {
+      rating: visual?.rating ?? null,
+      userRatingsTotal: visual?.userRatingsTotal ?? null,
+      thumbSrc:
+        visual?.photoUrl ??
+        `https://picsum.photos/seed/${encodeURIComponent(`${fallbackQuery}-${place.google_place_id}-${index}`)}/420/270`
+    };
+  }
+
+  function renderRestaurantMeta(rating: number | null, userRatingsTotal: number | null) {
+    if (rating === null) {
+      return <div className="restaurant-card-meta">평점/리뷰 정보 없음</div>;
+    }
+
+    return (
+      <div className="restaurant-card-meta">
+        <span className="restaurant-rating-star">★</span>
+        <span className="restaurant-rating-value">{rating.toFixed(1)}</span>
+        <span className="restaurant-rating-count">({(userRatingsTotal ?? 0).toLocaleString()})</span>
+      </div>
+    );
+  }
 
   return (
     <section className="restaurant-panel" aria-label="식당 검색 패널">
@@ -83,30 +131,47 @@ export default function RestaurantSidebar({
         {hasSearchedPlaces ? (
           filteredPlaces.length > 0 ? (
             <ul className="restaurant-card-list">
-              {filteredPlaces.map((place) => (
-                <li
-                  key={place.google_place_id}
-                  className={`restaurant-card ${activePlaceId === place.google_place_id ? "is-active" : ""}`}
-                >
-                  <div className="restaurant-card-main">
-                    <h4>{place.display_name}</h4>
-                    <p>{place.type?.trim() ? place.type.trim() : "가게 종류 정보 없음"}</p>
-                  </div>
-                  <div className="restaurant-card-actions">
-                    <button type="button" className="restaurant-map-button" onClick={() => onFocusOnMap(place.google_place_id)}>
-                      지도에서 보기
-                    </button>
-                    <button
-                      type="button"
-                      className="restaurant-add-button"
-                      disabled={selectedDayNumber === null}
-                      onClick={() => onAddToDay(place)}
-                    >
-                      {selectedDayNumber !== null ? `${selectedDayNumber}일차에 추가` : "일차를 먼저 선택"}
-                    </button>
-                  </div>
-                </li>
-              ))}
+              {filteredPlaces.map((place, index) => {
+                const { rating, userRatingsTotal, thumbSrc } = getRestaurantVisual(place, index);
+
+                return (
+                  <li
+                    key={place.google_place_id}
+                    className={`restaurant-card ${activePlaceId === place.google_place_id ? "is-active" : ""}`}
+                  >
+                    <div className="restaurant-card-body">
+                      <div className="restaurant-card-main">
+                        <h4>{place.display_name}</h4>
+                        {renderRestaurantMeta(rating, userRatingsTotal)}
+                        <p>{place.type?.trim() ? place.type.trim() : "가게 종류 정보 없음"}</p>
+                        <div className="restaurant-card-actions">
+                          <button
+                            type="button"
+                            className="restaurant-map-button"
+                            onClick={() => onFocusOnMap(place.google_place_id)}
+                          >
+                            지도에서 보기
+                          </button>
+                          <button
+                            type="button"
+                            className="restaurant-add-button"
+                            disabled={selectedDayNumber === null}
+                            onClick={() => onAddToDay(place)}
+                          >
+                            {selectedDayNumber !== null ? `${selectedDayNumber}일차에 추가` : "일차를 먼저 선택"}
+                          </button>
+                        </div>
+                      </div>
+                      <img
+                        className="restaurant-thumb"
+                        src={thumbSrc}
+                        alt={`${place.display_name} 썸네일`}
+                        loading="lazy"
+                      />
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p className="restaurant-empty">조건에 맞는 식당이 없습니다.</p>

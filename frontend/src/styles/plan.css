@@ -255,15 +255,24 @@
 
 .restaurant-card {
   border: 1px solid #dce4f2;
-  border-radius: 16px;
+  border-radius: 14px;
   background: #ffffff;
-  padding: 14px;
+  box-shadow: 0 6px 18px rgba(20, 29, 43, 0.06);
+  overflow: hidden;
+  padding: 12px;
 }
 
 .restaurant-card.is-active {
   border-color: #9db7ee;
   box-shadow: 0 0 0 1px rgba(83, 121, 200, 0.22);
   background: #f8fbff;
+}
+
+.restaurant-card-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(118px, 28%, 170px);
+  gap: 14px;
+  align-items: center;
 }
 
 .restaurant-card-main {
@@ -273,23 +282,48 @@
 .restaurant-card-main h4 {
   margin: 0;
   color: #1c2a44;
-  font-size: 21px;
+  font-size: 20px;
   line-height: 1.2;
   font-weight: 800;
+}
+
+.restaurant-card-meta {
+  margin-top: 8px;
+  color: #68758b;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.restaurant-rating-star {
+  color: #f6a623;
+  font-weight: 800;
+}
+
+.restaurant-rating-value {
+  color: #2b3445;
+  font-weight: 700;
+}
+
+.restaurant-rating-count {
+  color: #8a95a8;
+  font-weight: 600;
 }
 
 .restaurant-card-main p {
   margin: 8px 0 0;
   color: #5f6f8f;
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1.2;
   font-weight: 600;
 }
 
 .restaurant-card-actions {
-  margin-top: 12px;
+  margin-top: 14px;
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 8px;
   flex-wrap: wrap;
 }
@@ -318,6 +352,17 @@
   border: 1px solid #2d56a5;
   background: #315eb4;
   color: #ffffff;
+}
+
+.restaurant-thumb {
+  width: 100%;
+  height: 118px;
+  min-height: 118px;
+  max-height: 118px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid #e8eaed;
+  background: #eef2f8;
 }
 
 .restaurant-add-button:hover {
