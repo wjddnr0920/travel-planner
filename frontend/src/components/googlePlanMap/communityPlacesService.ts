@@ -21,7 +21,7 @@ interface CreateCommunityPlacesServiceParams {
   getSelectedDayIndex: () => number | null;
   getOnAddPlaceFromMap: () => GooglePlanMapProps["onAddPlaceFromMap"];
   isDisposed: () => boolean;
-  setSearchStatus: (value: string) => void;
+  setSearchStatus: (value: string | null) => void;
   setHasSearchedPlaces: (value: boolean) => void;
   setIsPlaceListOpen: (value: boolean) => void;
   setSearchedPlaces: (places: CommunityPlaceMarker[]) => void;
@@ -226,7 +226,7 @@ export function createCommunityPlacesService({
     const marker = communityMarkerByPlaceId.get(googlePlaceId);
     const place = searchedPlaceById.get(googlePlaceId);
     if (!marker || !place) {
-      setSearchStatus("紐⑸줉怨?吏??留덉빱瑜??숆린?뷀븯??以묒엯?덈떎. ?좎떆 ???ㅼ떆 ?좏깮??二쇱꽭??");
+      setSearchStatus("목록과 지도 마커를 동기화하는 중입니다. 잠시 후 다시 선택해 주세요.");
       return;
     }
     const markerPosition = marker.getPosition();
@@ -269,7 +269,7 @@ export function createCommunityPlacesService({
     const viewportPadding = getOverlayAwareViewportPadding(map);
     const viewport = getSearchViewportFromMap(map, viewportPadding);
     if (!viewport) {
-      setSearchStatus("吏?꾧? ?꾩쭅 以鍮꾨릺吏 ?딆븯?듬땲?? ?좎떆 ???ㅼ떆 ?쒕룄??二쇱꽭??");
+      setSearchStatus("지도가 아직 준비되지 않았습니다. 잠시 후 다시 시도해 주세요.");
       return;
     }
 
@@ -282,7 +282,7 @@ export function createCommunityPlacesService({
     setIsPlaceListOpen(true);
     setSearchedPlaces([]);
     setActivePlaceId(null);
-    setSearchStatus("?앸떦 寃??以?..");
+    setSearchStatus("식당 검색 중...");
 
     try {
       const places = await listCommunityPlaces({
@@ -309,7 +309,7 @@ export function createCommunityPlacesService({
       setSearchedPlaces(visiblePlaces);
       renderCommunityMarkers(visiblePlaces);
       if (visiblePlaces.length === 0) {
-        setSearchStatus("蹂댁씠??吏???곸뿭?먯꽌 ?앸떦??李얠? 紐삵뻽?듬땲??");
+        setSearchStatus("보이는 지도 영역에서 식당을 찾지 못했습니다.");
       } else {
         setSearchStatus(null);
       }
@@ -318,7 +318,7 @@ export function createCommunityPlacesService({
         return;
       }
       console.error("Failed to load community place markers", err);
-      setSearchStatus("?앸떦 寃?됱뿉 ?ㅽ뙣?덉뒿?덈떎. ?좎떆 ???ㅼ떆 ?쒕룄??二쇱꽭??");
+      setSearchStatus("식당 검색에 실패했습니다. 잠시 후 다시 시도해 주세요.");
     }
   };
 
