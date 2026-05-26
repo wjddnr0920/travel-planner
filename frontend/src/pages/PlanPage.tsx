@@ -1163,8 +1163,9 @@ export default function PlanPage({
               fallbackQuery={mapCenterQuery.trim() ? `일본 ${toMapSearchDestination(mapCenterQuery)}` : mapCenterQuery}
               activePlaceId={restaurantActivePlaceId}
               selectedDayNumber={selectedDayNumber}
+              availableDayNumbers={editableDays.map((day) => day.dayIndex)}
               onSearch={handleSearchRestaurants}
-              onChangeTargetDay={() => setActiveSidebarPanel("itinerary")}
+              onSelectTargetDay={setSelectedDayIndex}
               onFocusOnMap={handleFocusRestaurantOnMap}
               onAddToDay={handleAddRestaurantToDay}
             />

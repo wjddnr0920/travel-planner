@@ -88,33 +88,8 @@
 }
 
 .restaurant-panel {
-  position: relative;
   margin-top: 10px;
   padding: 4px 2px 12px;
-  overflow: hidden;
-}
-
-.restaurant-panel::before {
-  content: "";
-  position: absolute;
-  top: -18px;
-  right: -18px;
-  width: 250px;
-  height: 168px;
-  pointer-events: none;
-  opacity: 0.46;
-  background:
-    radial-gradient(circle at 74% 30%, rgba(49, 94, 180, 0.18) 0 10px, transparent 11px),
-    radial-gradient(circle at 48% 18%, rgba(82, 107, 150, 0.22) 0 7px, transparent 8px),
-    linear-gradient(36deg, transparent 45%, rgba(211, 223, 244, 0.8) 46% 50%, transparent 51%),
-    linear-gradient(132deg, transparent 45%, rgba(211, 223, 244, 0.7) 46% 50%, transparent 51%),
-    linear-gradient(0deg, transparent 44%, rgba(226, 234, 248, 0.72) 45% 50%, transparent 51%);
-  background-size: 100% 100%, 100% 100%, 82px 64px, 92px 70px, 68px 54px;
-  border-radius: 24px;
-}
-
-.restaurant-panel > * {
-  position: relative;
 }
 
 .restaurant-panel-title {
@@ -208,6 +183,7 @@
 }
 
 .restaurant-target-picker {
+  position: relative;
   display: grid;
   gap: 6px;
 }
@@ -233,6 +209,11 @@
   cursor: pointer;
 }
 
+.restaurant-target-select:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
 .restaurant-target-select strong {
   font-size: 15px;
   line-height: 1;
@@ -244,6 +225,54 @@
   width: 18px;
   height: 18px;
   color: #71809a;
+}
+
+.restaurant-target-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  border: 1px solid #d2ddec;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 6px;
+  display: grid;
+  gap: 4px;
+  box-shadow: 0 16px 32px rgba(23, 35, 61, 0.16);
+  animation: restaurant-target-menu-in 140ms ease both;
+}
+
+.restaurant-target-option {
+  width: 100%;
+  min-height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #24344f;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 750;
+  text-align: left;
+  cursor: pointer;
+}
+
+.restaurant-target-option:hover,
+.restaurant-target-option.is-selected {
+  background: #edf4ff;
+  color: #2460c9;
+}
+
+@keyframes restaurant-target-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .restaurant-filter-row {

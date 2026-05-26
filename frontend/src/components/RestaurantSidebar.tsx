@@ -14,8 +14,9 @@ export interface RestaurantSidebarProps {
   fallbackQuery: string;
   activePlaceId: string | null;
   selectedDayNumber: number | null;
+  availableDayNumbers: number[];
   onSearch: () => void;
-  onChangeTargetDay: () => void;
+  onSelectTargetDay: (dayNumber: number) => void;
   onFocusOnMap: (googlePlaceId: string) => void;
   onAddToDay: (place: CommunityPlaceMarker) => void;
 }
@@ -27,13 +28,15 @@ export default function RestaurantSidebar({
   fallbackQuery,
   activePlaceId,
   selectedDayNumber,
+  availableDayNumbers,
   onSearch,
-  onChangeTargetDay,
+  onSelectTargetDay,
   onFocusOnMap,
   onAddToDay
 }: RestaurantSidebarProps) {
   const [nameFilter, setNameFilter] = useState("");
   const [activeFilter, setActiveFilter] = useState<(typeof RESTAURANT_FILTERS)[number]>("전체");
+  const [targetDropdownOpen, setTargetDropdownOpen] = useState(false);
   const selectedDayLabel = selectedDayNumber !== null ? `${selectedDayNumber}일차` : "일차 선택";
   const restaurantVisualRegistry = useMemo<Record<string, PlaceRegistryItem>>(() => {
     const out: Record<string, PlaceRegistryItem> = {};
@@ -105,10 +108,36 @@ export default function RestaurantSidebar({
 
         <div className="restaurant-target-picker">
           <span>추가 대상</span>
-          <button type="button" className="restaurant-target-select" onClick={onChangeTargetDay}>
+          <button
+            type="button"
+            className="restaurant-target-select"
+            aria-haspopup="listbox"
+            aria-expanded={targetDropdownOpen}
+            disabled={availableDayNumbers.length === 0}
+            onClick={() => setTargetDropdownOpen((open) => !open)}
+          >
             <strong>{selectedDayLabel}</strong>
             <ChevronDown className="restaurant-target-select-icon" aria-hidden="true" />
           </button>
+          {targetDropdownOpen && availableDayNumbers.length > 0 ? (
+            <div className="restaurant-target-menu" role="listbox" aria-label="추가 대상 일차">
+              {availableDayNumbers.map((dayNumber) => (
+                <button
+                  key={dayNumber}
+                  type="button"
+                  className={`restaurant-target-option ${selectedDayNumber === dayNumber ? "is-selected" : ""}`}
+                  role="option"
+                  aria-selected={selectedDayNumber === dayNumber}
+                  onClick={() => {
+                    onSelectTargetDay(dayNumber);
+                    setTargetDropdownOpen(false);
+                  }}
+                >
+                  {dayNumber}일차
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
       </div>
 
