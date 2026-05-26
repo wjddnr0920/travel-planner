@@ -47,6 +47,7 @@ export interface GooglePlanMapProps {
   onSearchedPlacesChange?: (places: CommunityPlaceMarker[]) => void;
   onActivePlaceIdChange?: (placeId: string | null) => void;
   onAddPlaceFromMap?: (place: { placeName: string; placeId: string; lat?: number; lng?: number }) => void;
+  onSelectHotelFromMap?: (hotel: { placeName: string; placeId: string; lat?: number; lng?: number }) => void;
   onSelectAirportFromMap?: (airportCode: string) => void;
 }
 

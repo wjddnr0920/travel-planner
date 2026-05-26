@@ -5,19 +5,24 @@ function appendAddButton({
   root,
   selectedDayIndex,
   ariaLabel,
-  onClickAdd
+  onClickAdd,
+  buttonLabel,
+  requiresSelectedDay = true
 }: {
   root: HTMLDivElement;
   selectedDayIndex: number | null;
   ariaLabel: string;
   onClickAdd: (() => void) | null;
+  buttonLabel?: string;
+  requiresSelectedDay?: boolean;
 }): void {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "map-poi-add-button";
-  button.textContent = selectedDayIndex !== null ? `Add to Day ${selectedDayIndex}` : "Select a day to add";
+  button.textContent =
+    buttonLabel ?? (selectedDayIndex !== null ? `장소 추가하기(${selectedDayIndex}일차)` : "추가할 일차 선택");
   button.setAttribute("aria-label", ariaLabel);
-  const disabled = selectedDayIndex === null || !onClickAdd;
+  const disabled = (requiresSelectedDay && selectedDayIndex === null) || !onClickAdd;
   button.disabled = disabled;
   if (!disabled && onClickAdd) {
     button.addEventListener("click", onClickAdd);
@@ -29,12 +34,18 @@ export function buildPoiInfoContent({
   placeId,
   placeName,
   selectedDayIndex,
-  onClickAdd
+  onClickAdd,
+  actionButtonLabel,
+  actionAriaLabel,
+  requiresSelectedDayForAction = true
 }: {
   placeId: string;
   placeName: string;
   selectedDayIndex: number | null;
   onClickAdd: (() => void) | null;
+  actionButtonLabel?: string;
+  actionAriaLabel?: string;
+  requiresSelectedDayForAction?: boolean;
 }): HTMLDivElement {
   const root = document.createElement("div");
   root.className = "map-poi-info";
@@ -84,8 +95,10 @@ export function buildPoiInfoContent({
   appendAddButton({
     root,
     selectedDayIndex,
-    ariaLabel: `Add ${placeName} to itinerary`,
-    onClickAdd
+    ariaLabel: actionAriaLabel ?? `Add ${placeName} to itinerary`,
+    onClickAdd,
+    buttonLabel: actionButtonLabel,
+    requiresSelectedDay: requiresSelectedDayForAction
   });
 
   return root;

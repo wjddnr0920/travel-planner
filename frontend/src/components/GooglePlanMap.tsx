@@ -23,6 +23,7 @@ export default function GooglePlanMap({
   onSearchedPlacesChange,
   onActivePlaceIdChange,
   onAddPlaceFromMap,
+  onSelectHotelFromMap,
   onSelectAirportFromMap
 }: GooglePlanMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
@@ -88,6 +89,7 @@ export default function GooglePlanMap({
     focusedHotel: normalizedFocusedHotel,
     selectedDayIndex,
     onAddPlaceFromMap,
+    onSelectHotelFromMap,
     onSelectAirportFromMap,
     setError,
     setSearchStatus,
