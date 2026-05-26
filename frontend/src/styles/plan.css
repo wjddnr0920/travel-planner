@@ -337,6 +337,19 @@
   font-weight: 800;
 }
 
+.restaurant-loading {
+  margin: 12px 0 0;
+  border: 1px solid #dce4f2;
+  border-radius: 14px;
+  background: #f8faff;
+  padding: 14px;
+  color: #435b7d;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 700;
+  text-align: center;
+}
+
 .restaurant-card-list {
   list-style: none;
   margin: 14px 0 0;

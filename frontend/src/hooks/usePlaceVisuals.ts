@@ -9,6 +9,11 @@ export interface PlaceVisualInfo {
   userRatingsTotal?: number;
 }
 
+export interface UsePlaceVisualsResult {
+  visualsByPlaceName: Record<string, PlaceVisualInfo>;
+  isLoading: boolean;
+}
+
 interface UsePlaceVisualsParams {
   placeNames: string[];
   placeRegistry: Record<string, PlaceRegistryItem>;
@@ -93,8 +98,10 @@ export function usePlaceVisuals({
   placeNames,
   placeRegistry,
   fallbackQuery
-}: UsePlaceVisualsParams): Record<string, PlaceVisualInfo> {
+}: UsePlaceVisualsParams): UsePlaceVisualsResult {
   const [visualsByPlaceName, setVisualsByPlaceName] = useState<Record<string, PlaceVisualInfo>>({});
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadedRequestKey, setLoadedRequestKey] = useState<string | null>(null);
   const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim();
 
   const uniquePlaces = useMemo(() => {
@@ -110,6 +117,13 @@ export function usePlaceVisuals({
     }
     return out;
   }, [placeNames]);
+  const visualRequestKey = useMemo(() => {
+    const placeTokens = uniquePlaces.map((placeName) => {
+      const placeId = findPlaceIdByName(placeName, placeRegistry) ?? "";
+      return `${placeName}:${placeId}`;
+    }).sort();
+    return `${fallbackQuery.trim()}\u0001${placeTokens.join("\u0000")}`;
+  }, [fallbackQuery, placeRegistry, uniquePlaces]);
 
   useEffect(() => {
     let disposed = false;
@@ -117,9 +131,12 @@ export function usePlaceVisuals({
     async function loadVisuals() {
       if (!apiKey || uniquePlaces.length === 0) {
         setVisualsByPlaceName({});
+        setIsLoading(false);
+        setLoadedRequestKey(visualRequestKey);
         return;
       }
 
+      setIsLoading(true);
       const loader = getGoogleMapsLoader(apiKey);
       await loader.load();
       if (disposed) {
@@ -159,19 +176,26 @@ export function usePlaceVisuals({
 
       if (!disposed) {
         setVisualsByPlaceName(nextVisuals);
+        setIsLoading(false);
+        setLoadedRequestKey(visualRequestKey);
       }
     }
 
     void loadVisuals().catch(() => {
       if (!disposed) {
         setVisualsByPlaceName({});
+        setIsLoading(false);
+        setLoadedRequestKey(visualRequestKey);
       }
     });
 
     return () => {
       disposed = true;
     };
-  }, [apiKey, fallbackQuery, placeRegistry, uniquePlaces]);
+  }, [apiKey, fallbackQuery, placeRegistry, uniquePlaces, visualRequestKey]);
 
-  return visualsByPlaceName;
+  return {
+    visualsByPlaceName,
+    isLoading: isLoading || Boolean(apiKey && uniquePlaces.length > 0 && loadedRequestKey !== visualRequestKey)
+  };
 }

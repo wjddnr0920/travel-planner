@@ -60,13 +60,16 @@ export default function RestaurantSidebar({
     return places.filter((place) => place.display_name.toLocaleLowerCase().includes(normalizedNameFilter));
   }, [places, normalizedNameFilter]);
   const visiblePlaceNames = useMemo(() => visiblePlaces.map((place) => place.display_name), [visiblePlaces]);
-  const restaurantVisuals = usePlaceVisuals({
+  const { visualsByPlaceName: restaurantVisuals, isLoading: restaurantVisualsLoading } = usePlaceVisuals({
     placeNames: visiblePlaceNames,
     placeRegistry: restaurantVisualRegistry,
     fallbackQuery
   });
+  const isRestaurantListLoading =
+    hasSearchedPlaces &&
+    (searchStatus === "식당 검색 중..." || (visiblePlaces.length > 0 && restaurantVisualsLoading));
   const visibleStatus =
-    searchStatus && !searchStatus.includes("개의 식당을 표시했습니다") ? searchStatus : null;
+    searchStatus && !isRestaurantListLoading && !searchStatus.includes("개의 식당을 표시했습니다") ? searchStatus : null;
 
   function getRestaurantVisual(place: CommunityPlaceMarker) {
     const visual = restaurantVisuals[place.display_name];
@@ -172,7 +175,11 @@ export default function RestaurantSidebar({
         {visibleStatus ? <p className="restaurant-search-status">{visibleStatus}</p> : null}
 
         {hasSearchedPlaces ? (
-          visiblePlaces.length > 0 ? (
+          isRestaurantListLoading ? (
+            <p className="restaurant-loading" role="status" aria-live="polite">
+              식당 불러오는 중...
+            </p>
+          ) : visiblePlaces.length > 0 ? (
             <ul className="restaurant-card-list">
               {visiblePlaces.map((place) => {
                 const { rating, userRatingsTotal, thumbSrc } = getRestaurantVisual(place);

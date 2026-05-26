@@ -457,7 +457,7 @@ export default function PlanPage({
       linkedDepartureAnchor
     ]
   );
-  const placeVisuals = usePlaceVisuals({
+  const { visualsByPlaceName: placeVisuals } = usePlaceVisuals({
     placeNames: allPlaceNames,
     placeRegistry,
     fallbackQuery: mapCenterQuery
