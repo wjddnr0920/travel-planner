@@ -108,17 +108,28 @@
 }
 
 .restaurant-fetch-button {
-  width: 100%;
-  margin-top: 14px;
-  min-height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: min(100%, 580px);
+  margin-top: 26px;
+  min-height: 54px;
+  padding: 0 28px;
   border: 1px solid #2e58af;
-  border-radius: 16px;
+  border-radius: 12px;
   background: linear-gradient(135deg, #406cdc 0%, #2f5ebd 100%);
   color: #ffffff;
-  font-size: 24px;
+  font-size: 18px;
   line-height: 1;
   font-weight: 800;
   cursor: pointer;
+}
+
+.restaurant-fetch-icon {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
 }
 
 .restaurant-fetch-button:hover {

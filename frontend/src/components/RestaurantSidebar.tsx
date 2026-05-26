@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { LocateFixed } from "lucide-react";
 
 import type { CommunityPlaceMarker } from "../types";
 
@@ -43,7 +44,8 @@ export default function RestaurantSidebar({
       <p className="restaurant-panel-guide">지도 주변의 식당을 찾고 일정에 추가하세요.</p>
 
       <button type="button" className="restaurant-fetch-button" onClick={onSearch}>
-        현재 지도에서 식당 불러오기
+        <LocateFixed className="restaurant-fetch-icon" aria-hidden="true" strokeWidth={2.5} />
+        <span>현재 지도에서 식당 불러오기</span>
       </button>
 
       <div className="restaurant-results-shell">
