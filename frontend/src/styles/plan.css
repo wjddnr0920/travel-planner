@@ -175,6 +175,46 @@
   background: #f5f8ff;
 }
 
+.restaurant-name-filter {
+  margin-top: 12px;
+  border: 1px solid #d6deec;
+  border-radius: 14px;
+  background: #ffffff;
+  min-height: 48px;
+  padding: 0 14px;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.restaurant-name-filter-icon {
+  width: 20px;
+  height: 20px;
+  display: inline-block;
+  color: #7b8aa7;
+}
+
+.restaurant-name-filter-icon > svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.restaurant-name-filter input {
+  border: 0;
+  background: transparent;
+  color: #1d2b45;
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+  min-width: 0;
+}
+
+.restaurant-name-filter input::placeholder {
+  color: #8a96ad;
+}
+
 .restaurant-search-status {
   margin: 10px 0 0;
   color: #51607d;
