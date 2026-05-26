@@ -1,9 +1,6 @@
-﻿import { MarkerClusterer, type Cluster } from "@googlemaps/markerclusterer";
-
 import { listCommunityPlaces } from "../../api";
 import type { CommunityPlaceMarker } from "../../types";
-import { CLUSTER_ONLY_ZOOM_THRESHOLD, ClusterOnlyWhenZoomedOutAlgorithm } from "./clusterAlgorithm";
-import { estimateZoomToFitBounds, fitSinglePointWithPadding, getOverlayAwareViewportPadding, getSearchViewportFromMap } from "./geometry";
+import { fitSinglePointWithPadding, getOverlayAwareViewportPadding, getSearchViewportFromMap } from "./geometry";
 import { buildCommunityPlaceInfoContent } from "./infoContent";
 import { createRestaurantMarkerIcon } from "./markerIcons";
 import type { GooglePlanMapProps } from "./types";
@@ -49,19 +46,11 @@ export function createCommunityPlacesService({
   const communityMarkers: google.maps.Marker[] = [];
   const communityMarkerByPlaceId = new Map<string, google.maps.Marker>();
   const searchedPlaceById = new Map<string, CommunityPlaceMarker>();
-  const clusterZoomTimerIds: number[] = [];
   let markerHighlightTimerId: number | null = null;
   let highlightedMarker: google.maps.Marker | null = null;
   let hoveredMarker: google.maps.Marker | null = null;
   let communityAbortController: AbortController | null = null;
   let communityRequestSeq = 0;
-
-  const clearClusterZoomTimers = () => {
-    for (const timerId of clusterZoomTimerIds) {
-      window.clearTimeout(timerId);
-    }
-    clusterZoomTimerIds.length = 0;
-  };
 
   const clearMarkerHighlight = () => {
     if (highlightedMarker) {
@@ -125,37 +114,7 @@ export function createCommunityPlacesService({
     marker.setZIndex(COMMUNITY_MARKER_BASE_Z_INDEX);
   };
 
-  const smoothZoomToCluster = (cluster: Cluster, targetMap: google.maps.Map) => {
-    clearClusterZoomTimers();
-    const startZoom = targetMap.getZoom() ?? 0;
-    const viewportPadding = getOverlayAwareViewportPadding(targetMap);
-    const estimatedTargetZoom = cluster.bounds
-      ? estimateZoomToFitBounds(targetMap, cluster.bounds, viewportPadding)
-      : startZoom + 2;
-    const clampedTargetZoom = Math.max(startZoom + 1, Math.min(estimatedTargetZoom, 20));
-    const totalSteps = Math.max(2, Math.min(8, Math.ceil(clampedTargetZoom - startZoom)));
-
-    targetMap.panTo(cluster.position);
-    for (let step = 1; step <= totalSteps; step += 1) {
-      const delayMs = step * 120;
-      const zoomValue = startZoom + ((clampedTargetZoom - startZoom) * step) / totalSteps;
-      const timeoutId = window.setTimeout(() => {
-        targetMap.setZoom(zoomValue);
-      }, delayMs);
-      clusterZoomTimerIds.push(timeoutId);
-    }
-  };
-
-  const clusterer = new MarkerClusterer({
-    map,
-    algorithm: new ClusterOnlyWhenZoomedOutAlgorithm(CLUSTER_ONLY_ZOOM_THRESHOLD),
-    onClusterClick: (_event, cluster, clickedMap) => {
-      smoothZoomToCluster(cluster, clickedMap);
-    }
-  });
-
   const clearCommunityMarkers = () => {
-    clusterer.clearMarkers();
     communityMarkerByPlaceId.clear();
     searchedPlaceById.clear();
     clearMarkerHighlightTimer();
@@ -174,6 +133,7 @@ export function createCommunityPlacesService({
     for (const place of places) {
       searchedPlaceById.set(place.google_place_id, place);
       const marker = new google.maps.Marker({
+        map,
         position: { lat: place.lat, lng: place.lng },
         title: place.display_name,
         icon: createRestaurantMarkerIcon(COMMUNITY_MARKER_BASE_SIZE),
@@ -219,7 +179,6 @@ export function createCommunityPlacesService({
       communityMarkers.push(marker);
       communityMarkerByPlaceId.set(place.google_place_id, marker);
     }
-    clusterer.addMarkers(communityMarkers);
   };
 
   const focusPlace = (googlePlaceId: string) => {
@@ -237,9 +196,6 @@ export function createCommunityPlacesService({
     const currentZoom = map.getZoom() ?? 0;
     const viewportPadding = getOverlayAwareViewportPadding(map);
     fitSinglePointWithPadding(map, markerPosition, viewportPadding, currentZoom);
-    if (currentZoom <= CLUSTER_ONLY_ZOOM_THRESHOLD) {
-      map.setZoom(CLUSTER_ONLY_ZOOM_THRESHOLD + 1);
-    }
 
     highlightMarker(marker);
     const currentSelectedDayIndex = getSelectedDayIndex();
@@ -325,7 +281,6 @@ export function createCommunityPlacesService({
   const dispose = () => {
     communityRequestSeq += 1;
     communityAbortController?.abort();
-    clearClusterZoomTimers();
     clearCommunityMarkers();
   };
 
