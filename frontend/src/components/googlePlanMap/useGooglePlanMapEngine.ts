@@ -382,7 +382,7 @@ export function useGooglePlanMapEngine({
       searchCommunityPlacesRef.current = () => {
         void communityService.searchCurrentView();
       };
-      setSearchStatus("지도를 이동/확대한 뒤 '식당 검색' 버튼을 눌러 주세요.");
+      setSearchStatus("지도를 이동한 뒤 '식당 보기' 버튼을 눌러 주세요.");
 
       void routeService.sync(pointsRef.current, fallbackQueryRef.current, true);
       airportDirectoryService.render(airportDirectoryPointsRef.current, showAirportDirectoryRef.current);
