@@ -38,6 +38,7 @@ export default function RestaurantSidebar({
   const [activeFilter, setActiveFilter] = useState<(typeof RESTAURANT_FILTERS)[number]>("전체");
   const [targetDropdownOpen, setTargetDropdownOpen] = useState(false);
   const selectedDayLabel = selectedDayNumber !== null ? `${selectedDayNumber}일차` : "일차 선택";
+  const normalizedNameFilter = nameFilter.trim().toLocaleLowerCase();
   const restaurantVisualRegistry = useMemo<Record<string, PlaceRegistryItem>>(() => {
     const out: Record<string, PlaceRegistryItem> = {};
     for (const place of places) {
@@ -52,7 +53,12 @@ export default function RestaurantSidebar({
     }
     return out;
   }, [places]);
-  const visiblePlaces = places;
+  const visiblePlaces = useMemo(() => {
+    if (!normalizedNameFilter) {
+      return places;
+    }
+    return places.filter((place) => place.display_name.toLocaleLowerCase().includes(normalizedNameFilter));
+  }, [places, normalizedNameFilter]);
   const visiblePlaceNames = useMemo(() => visiblePlaces.map((place) => place.display_name), [visiblePlaces]);
   const restaurantVisuals = usePlaceVisuals({
     placeNames: visiblePlaceNames,
