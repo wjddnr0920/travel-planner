@@ -763,18 +763,16 @@ export default function PlanPage({
     [editableDays.length, lastDayIndex, selectedArrivalAirport, selectedDepartureAirport]
   );
 
-  function getStopVisual(
-    placeName: string,
-    seedKey: string
-  ): { rating: number | null; userRatingsTotal: number | null; thumbSrc: string } {
+  function getStopVisual(placeName: string): {
+    rating: number | null;
+    userRatingsTotal: number | null;
+    thumbSrc: string | null;
+  } {
     const visual = placeVisuals[placeName];
-    const thumbSrc =
-      visual?.photoUrl ??
-      `https://picsum.photos/seed/${encodeURIComponent(`${mapCenterQuery}-${seedKey}-${placeName}`)}/420/270`;
     return {
       rating: visual?.rating ?? null,
       userRatingsTotal: visual?.userRatingsTotal ?? null,
-      thumbSrc
+      thumbSrc: visual?.photoUrl ?? null
     };
   }
 
@@ -1039,10 +1037,7 @@ export default function PlanPage({
                       </li>
 
                       {day.places.map((place, placeIndex) => {
-                        const { rating, userRatingsTotal, thumbSrc } = getStopVisual(
-                          place,
-                          `${day.dayIndex}-${placeIndex}`
-                        );
+                        const { rating, userRatingsTotal, thumbSrc } = getStopVisual(place);
                         const isDragging =
                           draggingStop?.dayIndex === day.dayIndex && draggingStop.placeIndex === placeIndex;
                         const isDropTarget =
@@ -1067,18 +1062,20 @@ export default function PlanPage({
 
                           <div className="stop-main-row">
                             <div className="stop-card stop-card-draggable">
-                              <div className="stop-card-body">
+                              <div className={`stop-card-body ${thumbSrc ? "" : "is-without-thumb"}`}>
                                 <div className="stop-card-content">
                                   <h4 className="stop-title">{place}</h4>
                                   <p className="stop-memo">드래그해서 원하는 위치로 이동하세요</p>
                                   {renderStopMeta(rating, userRatingsTotal)}
                                 </div>
-                                <img
-                                  className="stop-thumb"
-                                  src={thumbSrc}
-                                  alt={`${place} 썸네일`}
-                                  loading="lazy"
-                                />
+                                {thumbSrc ? (
+                                  <img
+                                    className="stop-thumb"
+                                    src={thumbSrc}
+                                    alt={`${place} 썸네일`}
+                                    loading="lazy"
+                                  />
+                                ) : null}
                               </div>
                             </div>
 

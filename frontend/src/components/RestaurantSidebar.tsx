@@ -61,14 +61,12 @@ export default function RestaurantSidebar({
   const visibleStatus =
     searchStatus && !searchStatus.includes("개의 식당을 표시했습니다") ? searchStatus : null;
 
-  function getRestaurantVisual(place: CommunityPlaceMarker, index: number) {
+  function getRestaurantVisual(place: CommunityPlaceMarker) {
     const visual = restaurantVisuals[place.display_name];
     return {
       rating: visual?.rating ?? null,
       userRatingsTotal: visual?.userRatingsTotal ?? null,
-      thumbSrc:
-        visual?.photoUrl ??
-        `https://picsum.photos/seed/${encodeURIComponent(`${fallbackQuery}-${place.google_place_id}-${index}`)}/420/270`
+      thumbSrc: visual?.photoUrl ?? null
     };
   }
 
@@ -131,15 +129,15 @@ export default function RestaurantSidebar({
         {hasSearchedPlaces ? (
           filteredPlaces.length > 0 ? (
             <ul className="restaurant-card-list">
-              {filteredPlaces.map((place, index) => {
-                const { rating, userRatingsTotal, thumbSrc } = getRestaurantVisual(place, index);
+              {filteredPlaces.map((place) => {
+                const { rating, userRatingsTotal, thumbSrc } = getRestaurantVisual(place);
 
                 return (
                   <li
                     key={place.google_place_id}
                     className={`restaurant-card ${activePlaceId === place.google_place_id ? "is-active" : ""}`}
                   >
-                    <div className="restaurant-card-body">
+                    <div className={`restaurant-card-body ${thumbSrc ? "" : "is-without-thumb"}`}>
                       <div className="restaurant-card-main">
                         <h4>{place.display_name}</h4>
                         {renderRestaurantMeta(rating, userRatingsTotal)}
@@ -162,12 +160,14 @@ export default function RestaurantSidebar({
                           </button>
                         </div>
                       </div>
-                      <img
-                        className="restaurant-thumb"
-                        src={thumbSrc}
-                        alt={`${place.display_name} 썸네일`}
-                        loading="lazy"
-                      />
+                      {thumbSrc ? (
+                        <img
+                          className="restaurant-thumb"
+                          src={thumbSrc}
+                          alt={`${place.display_name} 썸네일`}
+                          loading="lazy"
+                        />
+                      ) : null}
                     </div>
                   </li>
                 );
