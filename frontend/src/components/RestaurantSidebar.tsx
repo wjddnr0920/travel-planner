@@ -1,11 +1,10 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, Map as MapIcon, MapPin, Plus, Search } from "lucide-react";
+import { ChevronDown, ListFilter, Map as MapIcon, MapPin, Plus, Search, X } from "lucide-react";
 
 import { usePlaceVisuals } from "../hooks/usePlaceVisuals";
 import type { CommunityPlaceMarker, PlaceRegistryItem } from "../types";
 
-const RESTAURANT_FILTERS = [
-  "전체",
+const RESTAURANT_CATEGORIES = [
   "라멘",
   "돈카츠",
   "우동",
@@ -30,8 +29,7 @@ const RESTAURANT_FILTERS = [
   "한식",
   "기타"
 ] as const;
-type RestaurantFilter = (typeof RESTAURANT_FILTERS)[number];
-type RestaurantCategory = Exclude<RestaurantFilter, "전체">;
+type RestaurantCategory = (typeof RESTAURANT_CATEGORIES)[number];
 const RESTAURANT_CATEGORY_BY_LABEL: Record<string, RestaurantCategory> = {
   "일본라면 전문식당": "라멘",
   "탄탄면 전문점": "라멘",
@@ -135,10 +133,14 @@ export default function RestaurantSidebar({
   onAddToDay
 }: RestaurantSidebarProps) {
   const [nameFilter, setNameFilter] = useState("");
-  const [activeFilter, setActiveFilter] = useState<RestaurantFilter>("전체");
+  const [selectedCategories, setSelectedCategories] = useState<RestaurantCategory[]>([]);
+  const [pendingCategories, setPendingCategories] = useState<RestaurantCategory[]>([]);
+  const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const [targetDropdownOpen, setTargetDropdownOpen] = useState(false);
   const selectedDayLabel = selectedDayNumber !== null ? `${selectedDayNumber}일차` : "일차 선택";
   const normalizedNameFilter = nameFilter.trim().toLocaleLowerCase();
+  const selectedCategorySet = useMemo(() => new Set<RestaurantCategory>(selectedCategories), [selectedCategories]);
+  const pendingCategorySet = useMemo(() => new Set<RestaurantCategory>(pendingCategories), [pendingCategories]);
   const restaurantVisualRegistry = useMemo<Record<string, PlaceRegistryItem>>(() => {
     const out: Record<string, PlaceRegistryItem> = {};
     for (const place of places) {
@@ -155,10 +157,11 @@ export default function RestaurantSidebar({
   const visiblePlaces = useMemo(() => {
     return places.filter((place) => {
       const matchesName = !normalizedNameFilter || place.display_name.toLocaleLowerCase().includes(normalizedNameFilter);
-      const matchesCategory = activeFilter === "전체" || getRestaurantCategory(place) === activeFilter;
+      const placeCategory = getRestaurantCategory(place);
+      const matchesCategory = selectedCategorySet.size === 0 || (placeCategory !== null && selectedCategorySet.has(placeCategory));
       return matchesName && matchesCategory;
     });
-  }, [activeFilter, places, normalizedNameFilter]);
+  }, [places, normalizedNameFilter, selectedCategorySet]);
   const visiblePlaceNames = useMemo(() => visiblePlaces.map((place) => place.display_name), [visiblePlaces]);
   const { visualsByPlaceName: restaurantVisuals, isLoading: restaurantVisualsLoading } = usePlaceVisuals({
     placeNames: visiblePlaceNames,
@@ -194,6 +197,40 @@ export default function RestaurantSidebar({
     );
   }
 
+  function openFilterPanel() {
+    setPendingCategories(selectedCategories);
+    setFilterPanelOpen(true);
+  }
+
+  function toggleFilterPanel() {
+    if (filterPanelOpen) {
+      setFilterPanelOpen(false);
+      return;
+    }
+    openFilterPanel();
+  }
+
+  function togglePendingCategory(category: RestaurantCategory) {
+    setPendingCategories((prev) =>
+      prev.includes(category) ? prev.filter((item) => item !== category) : [...prev, category]
+    );
+  }
+
+  function resetCategoryFilters() {
+    setPendingCategories([]);
+    setSelectedCategories([]);
+  }
+
+  function removeSelectedCategory(category: RestaurantCategory) {
+    setSelectedCategories((prev) => prev.filter((item) => item !== category));
+    setPendingCategories((prev) => prev.filter((item) => item !== category));
+  }
+
+  function applyCategoryFilters() {
+    setSelectedCategories(pendingCategories);
+    setFilterPanelOpen(false);
+  }
+
   return (
     <section className="restaurant-panel" aria-label="식당 검색 패널">
       <h3 className="restaurant-panel-title">주변 식당</h3>
@@ -213,6 +250,18 @@ export default function RestaurantSidebar({
         <button type="button" className="restaurant-map-load-button" onClick={onSearch}>
           <MapIcon className="restaurant-map-load-icon" aria-hidden="true" />
           <span>지도 내 식당 보기</span>
+        </button>
+
+        <button
+          type="button"
+          className={`restaurant-filter-toggle-button ${filterPanelOpen || selectedCategories.length > 0 ? "is-active" : ""}`}
+          aria-label="식당 필터"
+          aria-controls="restaurant-category-filter-panel"
+          aria-expanded={filterPanelOpen}
+          onClick={toggleFilterPanel}
+        >
+          <ListFilter className="restaurant-filter-toggle-icon" aria-hidden="true" />
+          <span>필터</span>
         </button>
 
         <div className="restaurant-target-picker">
@@ -250,18 +299,77 @@ export default function RestaurantSidebar({
         </div>
       </div>
 
-      <div className="restaurant-filter-row" aria-label="식당 필터">
-        {RESTAURANT_FILTERS.map((filter) => (
-          <button
-            key={filter}
-            type="button"
-            className={`restaurant-filter-chip ${activeFilter === filter ? "is-active" : ""}`}
-            onClick={() => setActiveFilter(filter)}
-          >
-            {filter}
+      {filterPanelOpen ? (
+        <div id="restaurant-category-filter-panel" className="restaurant-category-filter-panel">
+          <div className="restaurant-filter-panel-head">
+            <h4>카테고리 필터</h4>
+            <div className="restaurant-filter-panel-actions">
+              <button type="button" className="restaurant-filter-panel-reset" onClick={resetCategoryFilters}>
+                초기화
+              </button>
+              <button
+                type="button"
+                className="restaurant-filter-panel-close"
+                aria-label="필터 닫기"
+                onClick={() => setFilterPanelOpen(false)}
+              >
+                <X className="restaurant-filter-panel-close-icon" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div className="restaurant-filter-panel-meta">
+            <span>음식점 카테고리 (다중 선택 가능)</span>
+            <strong>선택된 항목 {pendingCategories.length}개</strong>
+          </div>
+
+          <div className="restaurant-category-grid">
+            <button
+              type="button"
+              className={`restaurant-category-option ${pendingCategories.length === 0 ? "is-selected" : ""}`}
+              aria-pressed={pendingCategories.length === 0}
+              onClick={() => setPendingCategories([])}
+            >
+              전체
+            </button>
+            {RESTAURANT_CATEGORIES.map((category) => (
+              <button
+                key={category}
+                type="button"
+                className={`restaurant-category-option ${pendingCategorySet.has(category) ? "is-selected" : ""}`}
+                aria-pressed={pendingCategorySet.has(category)}
+                onClick={() => togglePendingCategory(category)}
+              >
+                {category}
+              </button>
+            ))}
+          </div>
+
+          <button type="button" className="restaurant-filter-apply-button" onClick={applyCategoryFilters}>
+            적용하기
           </button>
-        ))}
-      </div>
+        </div>
+      ) : null}
+
+      {selectedCategories.length > 0 ? (
+        <div className="restaurant-filter-row" aria-label="선택된 식당 필터">
+          {selectedCategories.map((category) => (
+            <button
+              key={category}
+              type="button"
+              className="restaurant-filter-chip"
+              onClick={() => removeSelectedCategory(category)}
+              aria-label={`${category} 필터 제거`}
+            >
+              <span>{category}</span>
+              <X className="restaurant-filter-chip-icon" aria-hidden="true" />
+            </button>
+          ))}
+          <button type="button" className="restaurant-filter-clear-button" onClick={resetCategoryFilters}>
+            전체 초기화
+          </button>
+        </div>
+      ) : null}
 
       <div className="restaurant-results-shell">
         <p className="restaurant-result-count">
