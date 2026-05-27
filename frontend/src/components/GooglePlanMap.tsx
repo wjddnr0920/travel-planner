@@ -163,24 +163,27 @@ export default function GooglePlanMap({
               {isPlaceListOpen ? (
                 searchedPlaces.length > 0 ? (
                   <ul className="map-search-list">
-                    {searchedPlaces.map((place) => (
-                      <li
-                        key={place.google_place_id}
-                        className={`map-search-list-item${activePlaceId === place.google_place_id ? " is-active" : ""}`}
-                      >
-                        <button
-                          type="button"
-                          className="map-search-list-item-button"
-                          onClick={() => handleFocusPlaceFromList(place.google_place_id)}
-                          aria-label={`${place.display_name} 위치로 이동`}
+                    {searchedPlaces.map((place) => {
+                      const placeLabel = place.label?.trim();
+                      return (
+                        <li
+                          key={place.google_place_id}
+                          className={`map-search-list-item${activePlaceId === place.google_place_id ? " is-active" : ""}`}
                         >
-                          <div className="map-search-item-head">
-                            <strong>{place.display_name}</strong>
-                            {place.type ? <span>{place.type}</span> : null}
-                          </div>
-                        </button>
-                      </li>
-                    ))}
+                          <button
+                            type="button"
+                            className="map-search-list-item-button"
+                            onClick={() => handleFocusPlaceFromList(place.google_place_id)}
+                            aria-label={`${place.display_name} 위치로 이동`}
+                          >
+                            <div className="map-search-item-head">
+                              <strong>{place.display_name}</strong>
+                              {placeLabel ? <span>{placeLabel}</span> : null}
+                            </div>
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : (
                   <p className="map-search-empty">검색된 식당이 없습니다.</p>

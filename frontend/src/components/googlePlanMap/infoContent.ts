@@ -121,9 +121,8 @@ export function buildCommunityPlaceInfoContent({
   root.appendChild(title);
 
   const meta = document.createElement("p");
-  const typeText = place.type?.trim() ? place.type.trim() : "Unknown";
   meta.className = "map-community-meta";
-  meta.textContent = typeText;
+  meta.textContent = place.label?.trim() ?? "";
   root.appendChild(meta);
 
   const address = document.createElement("p");

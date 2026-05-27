@@ -201,9 +201,7 @@ export default function RestaurantSidebar({
                       <div className="restaurant-card-main">
                         <h4>{place.display_name}</h4>
                         {renderRestaurantMeta(rating, userRatingsTotal)}
-                        <p className="restaurant-card-type">
-                          {place.type?.trim() ? place.type.trim() : "가게 종류 정보 없음"}
-                        </p>
+                        <p className="restaurant-card-type">{place.label?.trim()}</p>
                       </div>
                       <div className="restaurant-card-actions">
                         <button
