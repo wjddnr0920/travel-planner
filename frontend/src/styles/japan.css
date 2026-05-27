@@ -865,8 +865,8 @@
 .jp-destination-picker--region-step .jp-map-board {
   --jp-okinawa-inset-width: 108px;
   --jp-okinawa-inset-height: 116px;
-  --jp-okinawa-box-offset-x: -11px;
-  --jp-okinawa-box-offset-y: 11px;
+  --jp-okinawa-box-offset-x: -8px;
+  --jp-okinawa-box-offset-y: 10px;
   --jp-okinawa-label-offset: 29px;
 }
 
