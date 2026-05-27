@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ListFilter, Map as MapIcon, MapPin, Plus, Search, X } from "lucide-react";
+import { ChevronDown, Map as MapIcon, MapPin, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 
 import { usePlaceVisuals } from "../hooks/usePlaceVisuals";
 import type { CommunityPlaceMarker, PlaceRegistryItem } from "../types";
@@ -260,7 +260,7 @@ export default function RestaurantSidebar({
           aria-expanded={filterPanelOpen}
           onClick={toggleFilterPanel}
         >
-          <ListFilter className="restaurant-filter-toggle-icon" aria-hidden="true" />
+          <SlidersHorizontal className="restaurant-filter-toggle-icon" aria-hidden="true" />
           <span>필터</span>
         </button>
 
