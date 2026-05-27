@@ -4,8 +4,108 @@ import { ChevronDown, Map as MapIcon, MapPin, Plus, Search } from "lucide-react"
 import { usePlaceVisuals } from "../hooks/usePlaceVisuals";
 import type { CommunityPlaceMarker, PlaceRegistryItem } from "../types";
 
-const RESTAURANT_FILTERS = ["전체", "일식", "돈카츠", "카페"] as const;
-const RESTAURANT_SORT_LABEL = "평점 높은순";
+const RESTAURANT_FILTERS = [
+  "전체",
+  "라멘",
+  "돈카츠",
+  "우동",
+  "스시",
+  "스테이크",
+  "야키니쿠",
+  "카레",
+  "이자카야",
+  "카페",
+  "장어",
+  "야키토리",
+  "닭요리",
+  "소바",
+  "디저트",
+  "양식",
+  "중식",
+  "오코노미야키",
+  "해산물",
+  "튀김",
+  "가이세키",
+  "일식",
+  "한식",
+  "기타"
+] as const;
+type RestaurantFilter = (typeof RESTAURANT_FILTERS)[number];
+type RestaurantCategory = Exclude<RestaurantFilter, "전체">;
+const RESTAURANT_CATEGORY_BY_LABEL: Record<string, RestaurantCategory> = {
+  "일본라면 전문식당": "라멘",
+  "탄탄면 전문점": "라멘",
+  "돈까스 전문식당": "돈카츠",
+  "일본식 된장 돈까스 전문점": "돈카츠",
+  "우동 전문점": "우동",
+  "스시/초밥집": "스시",
+  "회전초밥집": "스시",
+  "스테이크 전문점": "스테이크",
+  "야키니쿠 전문식당": "야키니쿠",
+  "양고기 바베큐 전문점": "야키니쿠",
+  "일본식 카레 전문식당": "카레",
+  "이자카야": "이자카야",
+  "술집": "이자카야",
+  "맥주 전문점": "이자카야",
+  "비어홀": "이자카야",
+  "양조장 주점": "이자카야",
+  "카페": "카페",
+  "커피숍/커피 전문점": "카페",
+  "전통 찻집": "카페",
+  "청량음료 판매점": "카페",
+  "민물장어 요리 전문식당": "장어",
+  "바다장어 요리 전문식당": "장어",
+  "꼬치구이 전문식당": "야키토리",
+  "닭요리전문점": "닭요리",
+  "소바 전문점": "소바",
+  "제과점": "디저트",
+  "일본식 제과점": "디저트",
+  "프랑스 제과점": "디저트",
+  "케이크 전문점": "디저트",
+  "아이스크림 가게": "디저트",
+  "피자 전문점": "양식",
+  "이탈리아 음식점": "양식",
+  "서양음식전문점": "양식",
+  "일본식 서양 음식점": "양식",
+  "프랑스 음식점": "양식",
+  "고급 프렌치 레스토랑": "양식",
+  "햄버거 전문점": "양식",
+  "중국 음식점": "중식",
+  "광동 요리 전문식당": "중식",
+  "사천 요리 전문식당": "중식",
+  "만두 전문점": "중식",
+  "대만 레스토랑": "중식",
+  "오코노미야끼 전문식당": "오코노미야키",
+  "철판구이 전문식당": "오코노미야키",
+  "해산물 요리 전문식당": "해산물",
+  "해산물 돈부리 전문점": "해산물",
+  "복어 요리 전문식당": "해산물",
+  "튀김 전문식당": "튀김",
+  "가이세키 레스토랑": "가이세키",
+  "일본 음식점": "일식",
+  "일식당 및 일정식집": "일식",
+  "일본 지역 음식점": "일식",
+  "한식당": "한식",
+  "음식점": "기타",
+  "다양한 메뉴를 선보이는 레스토랑": "기타",
+  "테이크아웃 전문 레스토랑": "기타",
+  "뷔페 식당": "기타",
+  "아침식사 전문 식당": "기타",
+  "비건 채식 레스토랑": "기타",
+  "간이음식점": "기타",
+  "어묵 전문식당": "기타",
+  "국수 전문점": "기타",
+  "고기 요리 전문점": "기타",
+  "모던 인도 레스토랑": "기타"
+};
+
+function getRestaurantCategory(place: CommunityPlaceMarker): RestaurantCategory | null {
+  const label = place.label?.trim();
+  if (!label) {
+    return null;
+  }
+  return RESTAURANT_CATEGORY_BY_LABEL[label] ?? null;
+}
 
 export interface RestaurantSidebarProps {
   searchStatus: string | null;
@@ -35,7 +135,7 @@ export default function RestaurantSidebar({
   onAddToDay
 }: RestaurantSidebarProps) {
   const [nameFilter, setNameFilter] = useState("");
-  const [activeFilter, setActiveFilter] = useState<(typeof RESTAURANT_FILTERS)[number]>("전체");
+  const [activeFilter, setActiveFilter] = useState<RestaurantFilter>("전체");
   const [targetDropdownOpen, setTargetDropdownOpen] = useState(false);
   const selectedDayLabel = selectedDayNumber !== null ? `${selectedDayNumber}일차` : "일차 선택";
   const normalizedNameFilter = nameFilter.trim().toLocaleLowerCase();
@@ -47,18 +147,18 @@ export default function RestaurantSidebar({
         display_name: place.display_name,
         place_id: place.google_place_id,
         lat: place.lat,
-        lng: place.lng,
-        type: place.type ?? undefined
+        lng: place.lng
       };
     }
     return out;
   }, [places]);
   const visiblePlaces = useMemo(() => {
-    if (!normalizedNameFilter) {
-      return places;
-    }
-    return places.filter((place) => place.display_name.toLocaleLowerCase().includes(normalizedNameFilter));
-  }, [places, normalizedNameFilter]);
+    return places.filter((place) => {
+      const matchesName = !normalizedNameFilter || place.display_name.toLocaleLowerCase().includes(normalizedNameFilter);
+      const matchesCategory = activeFilter === "전체" || getRestaurantCategory(place) === activeFilter;
+      return matchesName && matchesCategory;
+    });
+  }, [activeFilter, places, normalizedNameFilter]);
   const visiblePlaceNames = useMemo(() => visiblePlaces.map((place) => place.display_name), [visiblePlaces]);
   const { visualsByPlaceName: restaurantVisuals, isLoading: restaurantVisualsLoading } = usePlaceVisuals({
     placeNames: visiblePlaceNames,
@@ -161,10 +261,6 @@ export default function RestaurantSidebar({
             {filter}
           </button>
         ))}
-        <button type="button" className="restaurant-sort-button">
-          <span>{RESTAURANT_SORT_LABEL}</span>
-          <ChevronDown className="restaurant-sort-icon" aria-hidden="true" />
-        </button>
       </div>
 
       <div className="restaurant-results-shell">

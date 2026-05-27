@@ -279,12 +279,15 @@
   margin-top: 22px;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
 }
 
-.restaurant-filter-chip,
-.restaurant-sort-button {
+.restaurant-filter-chip {
+  flex: 0 0 auto;
   min-height: 39.6px;
   border: 1px solid #d5dfef;
   border-radius: 10px;
@@ -305,12 +308,6 @@
   border-color: #bcd0f7;
   background: #edf4ff;
   color: #2460c9;
-}
-
-.restaurant-sort-icon {
-  width: 16.2px;
-  height: 16.2px;
-  color: #7081a0;
 }
 
 .restaurant-results-shell {
