@@ -780,30 +780,12 @@ export default function PlanPage({
   );
 
   function getStopVisual(placeName: string): {
-    rating: number | null;
-    userRatingsTotal: number | null;
     thumbSrc: string | null;
   } {
     const visual = placeVisuals[placeName];
     return {
-      rating: visual?.rating ?? null,
-      userRatingsTotal: visual?.userRatingsTotal ?? null,
       thumbSrc: visual?.photoUrl ?? null
     };
-  }
-
-  function renderStopMeta(rating: number | null, userRatingsTotal: number | null) {
-    if (rating === null) {
-      return <div className="stop-meta">평점/리뷰 정보 없음</div>;
-    }
-
-    return (
-      <div className="stop-meta">
-        <span className="stop-rating-star">★</span>
-        <span className="stop-rating-value">{rating.toFixed(1)}</span>
-        <span className="stop-rating-count">({(userRatingsTotal ?? 0).toLocaleString()})</span>
-      </div>
-    );
   }
 
   function beginDrag(dayIndex: number, placeIndex: number, event: DragEvent<HTMLLIElement>) {
@@ -1054,7 +1036,7 @@ export default function PlanPage({
                       </li>
 
                       {day.places.map((place, placeIndex) => {
-                        const { rating, userRatingsTotal, thumbSrc } = getStopVisual(place);
+                        const { thumbSrc } = getStopVisual(place);
                         const isDragging =
                           draggingStop?.dayIndex === day.dayIndex && draggingStop.placeIndex === placeIndex;
                         const isDropTarget =
@@ -1083,7 +1065,6 @@ export default function PlanPage({
                                 <div className="stop-card-content">
                                   <h4 className="stop-title">{place}</h4>
                                   <p className="stop-memo">드래그해서 원하는 위치로 이동하세요</p>
-                                  {renderStopMeta(rating, userRatingsTotal)}
                                 </div>
                                 {thumbSrc ? (
                                   <img

@@ -5,8 +5,6 @@ import { getGoogleMapsLoader } from "../lib/googleMapsLoader";
 
 export interface PlaceVisualInfo {
   photoUrl?: string;
-  rating?: number;
-  userRatingsTotal?: number;
 }
 
 export interface UsePlaceVisualsResult {
@@ -51,7 +49,7 @@ function getDetailsByPlaceId(
     service.getDetails(
       {
         placeId,
-        fields: ["name", "rating", "user_ratings_total", "photos"]
+        fields: ["photos"]
       },
       (result, status) => {
         if (status === google.maps.places.PlacesServiceStatus.OK && result) {
@@ -88,9 +86,7 @@ function findPlaceIdByQuery(
 function toVisualInfo(detail: google.maps.places.PlaceResult): PlaceVisualInfo {
   const photoUrl = detail.photos?.[0]?.getUrl({ maxWidth: 900, maxHeight: 700 });
   return {
-    photoUrl,
-    rating: detail.rating ?? undefined,
-    userRatingsTotal: detail.user_ratings_total ?? undefined
+    photoUrl
   };
 }
 

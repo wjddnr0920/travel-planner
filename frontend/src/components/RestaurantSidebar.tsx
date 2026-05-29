@@ -177,24 +177,8 @@ export default function RestaurantSidebar({
   function getRestaurantVisual(place: CommunityPlaceMarker) {
     const visual = restaurantVisuals[place.display_name];
     return {
-      rating: visual?.rating ?? null,
-      userRatingsTotal: visual?.userRatingsTotal ?? null,
       thumbSrc: visual?.photoUrl ?? null
     };
-  }
-
-  function renderRestaurantMeta(rating: number | null, userRatingsTotal: number | null) {
-    if (rating === null) {
-      return <div className="restaurant-card-meta">평점/리뷰 정보 없음</div>;
-    }
-
-    return (
-      <div className="restaurant-card-meta">
-        <span className="restaurant-rating-star">★</span>
-        <span className="restaurant-rating-value">{rating.toFixed(1)}</span>
-        <span className="restaurant-rating-count">({(userRatingsTotal ?? 0).toLocaleString()})</span>
-      </div>
-    );
   }
 
   function openFilterPanel() {
@@ -386,7 +370,7 @@ export default function RestaurantSidebar({
           ) : visiblePlaces.length > 0 ? (
             <ul className="restaurant-card-list">
               {visiblePlaces.map((place) => {
-                const { rating, userRatingsTotal, thumbSrc } = getRestaurantVisual(place);
+                const { thumbSrc } = getRestaurantVisual(place);
 
                 return (
                   <li
@@ -404,7 +388,6 @@ export default function RestaurantSidebar({
                       ) : null}
                       <div className="restaurant-card-main">
                         <h4>{place.display_name}</h4>
-                        {renderRestaurantMeta(rating, userRatingsTotal)}
                         <p className="restaurant-card-type">{place.label?.trim()}</p>
                       </div>
                       <div className="restaurant-card-actions">
