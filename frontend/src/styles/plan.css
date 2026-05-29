@@ -555,6 +555,24 @@
   padding: 5px 8px;
 }
 
+.restaurant-card-location {
+  margin: 9px 0 0;
+  color: #6b7890;
+  font-size: 13.5px;
+  line-height: 1.35;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.restaurant-card-location-icon {
+  width: 15px;
+  height: 15px;
+  color: #75839a;
+  flex: 0 0 auto;
+}
+
 .restaurant-card-actions {
   align-self: end;
   display: flex;

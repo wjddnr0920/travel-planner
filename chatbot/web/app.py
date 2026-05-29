@@ -59,6 +59,7 @@ class CommunityPlaceMarker(BaseModel):
     lat: float
     lng: float
     address: str
+    prefecture: str | None = None
     label: str | None = None
     google_map_url: str
 
@@ -104,6 +105,7 @@ def fetch_community_places(
               ELSE NULL
             END AS lng,
             r.address,
+            r.prefecture,
             r.label,
             r.google_map_url,
             r.update_date
@@ -115,6 +117,7 @@ def fetch_community_places(
           p.lat,
           p.lng,
           p.address,
+          p.prefecture,
           p.label,
           p.google_map_url
         FROM normalized_places p

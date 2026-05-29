@@ -371,6 +371,8 @@ export default function RestaurantSidebar({
             <ul className="restaurant-card-list">
               {visiblePlaces.map((place) => {
                 const { thumbSrc } = getRestaurantVisual(place);
+                const placeLabel = place.label?.trim();
+                const prefectureLabel = place.prefecture?.trim();
 
                 return (
                   <li
@@ -388,7 +390,13 @@ export default function RestaurantSidebar({
                       ) : null}
                       <div className="restaurant-card-main">
                         <h4>{place.display_name}</h4>
-                        <p className="restaurant-card-type">{place.label?.trim()}</p>
+                        {placeLabel ? <p className="restaurant-card-type">{placeLabel}</p> : null}
+                        {prefectureLabel ? (
+                          <p className="restaurant-card-location">
+                            <MapPin className="restaurant-card-location-icon" aria-hidden="true" />
+                            <span>{prefectureLabel}</span>
+                          </p>
+                        ) : null}
                       </div>
                       <div className="restaurant-card-actions">
                         <button

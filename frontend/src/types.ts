@@ -57,6 +57,7 @@ export interface CommunityPlaceMarker {
   lat: number;
   lng: number;
   address: string;
+  prefecture?: string | null;
   label?: string | null;
   google_map_url: string;
 }
