@@ -59,7 +59,6 @@ class CommunityPlaceMarker(BaseModel):
     lat: float
     lng: float
     address: str
-    type: str | None = None
     label: str | None = None
     google_map_url: str
 
@@ -94,22 +93,21 @@ def fetch_community_places(
         """
         WITH normalized_places AS (
           SELECT
-            p.google_place_id,
-            p.display_name,
+            r.google_place_id,
+            r.display_name,
             CASE
-              WHEN p.lat::text ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN p.lat::double precision
+              WHEN r.lat::text ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN r.lat::double precision
               ELSE NULL
             END AS lat,
             CASE
-              WHEN p.lng::text ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN p.lng::double precision
+              WHEN r.lng::text ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN r.lng::double precision
               ELSE NULL
             END AS lng,
-            p.address,
-            p."type" AS type,
-            p.label,
-            p.google_map_url,
-            p.update_date
-          FROM places p
+            r.address,
+            r.label,
+            r.google_map_url,
+            r.update_date
+          FROM restaurants r
         )
         SELECT
           p.google_place_id,
@@ -117,7 +115,6 @@ def fetch_community_places(
           p.lat,
           p.lng,
           p.address,
-          p.type,
           p.label,
           p.google_map_url
         FROM normalized_places p
