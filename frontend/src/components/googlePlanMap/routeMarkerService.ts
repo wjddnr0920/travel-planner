@@ -1,7 +1,6 @@
 import { centerByAddress, fitSinglePointWithPadding, getOverlayAwareViewportPadding } from "./geometry";
 import { buildPoiInfoContent } from "./infoContent";
 import { createRouteMarkerIcon } from "./markerIcons";
-import type { GooglePlanMapProps } from "./types";
 import type { PlanRoutePoint } from "../../types";
 
 const ROUTE_MARKER_HOVER_SIZE = 38;
@@ -11,8 +10,6 @@ const ROUTE_MARKER_HOVER_Z_INDEX_OFFSET = 20;
 interface CreateRouteMarkerServiceParams {
   map: google.maps.Map;
   infoWindow: google.maps.InfoWindow;
-  getSelectedDayIndex: () => number | null;
-  getOnAddPlaceFromMap: () => GooglePlanMapProps["onAddPlaceFromMap"];
   isDisposed: () => boolean;
 }
 
@@ -24,8 +21,6 @@ interface RouteMarkerService {
 export function createRouteMarkerService({
   map,
   infoWindow,
-  getSelectedDayIndex,
-  getOnAddPlaceFromMap,
   isDisposed
 }: CreateRouteMarkerServiceParams): RouteMarkerService {
   const routeMarkers: google.maps.Marker[] = [];
@@ -95,25 +90,8 @@ export function createRouteMarkerService({
           marker.setZIndex(defaultZIndex);
         });
         marker.addListener("click", () => {
-          const placeName = point.placeName.trim() || "Unknown place";
-          const currentSelectedDayIndex = getSelectedDayIndex();
-          const onAddPlaceFromMap = getOnAddPlaceFromMap();
           const content = buildPoiInfoContent({
-            placeId: point.placeId,
-            placeName,
-            selectedDayIndex: currentSelectedDayIndex,
-            onClickAdd:
-              currentSelectedDayIndex !== null && onAddPlaceFromMap
-                ? () => {
-                    onAddPlaceFromMap({
-                      placeName,
-                      placeId: point.placeId,
-                      lat: point.lat,
-                      lng: point.lng
-                    });
-                    infoWindow.close();
-                  }
-                : null
+            placeId: point.placeId
           });
           infoWindow.setHeaderContent(null);
           infoWindow.setContent(content);

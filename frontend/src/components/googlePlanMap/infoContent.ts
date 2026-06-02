@@ -1,118 +1,51 @@
 import type { CommunityPlaceMarker } from "../../types";
 import type { AirportDirectoryMapPoint } from "./types";
 
-function appendAddButton({
-  root,
-  selectedDayIndex,
-  ariaLabel,
-  onClickAdd,
-  buttonLabel,
-  requiresSelectedDay = true
-}: {
-  root: HTMLDivElement;
-  selectedDayIndex: number | null;
-  ariaLabel: string;
-  onClickAdd: (() => void) | null;
-  buttonLabel?: string;
-  requiresSelectedDay?: boolean;
-}): void {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "map-poi-add-button";
-  button.textContent =
-    buttonLabel ?? (selectedDayIndex !== null ? `장소 추가하기(${selectedDayIndex}일차)` : "추가할 일차 선택");
-  button.setAttribute("aria-label", ariaLabel);
-  const disabled = (requiresSelectedDay && selectedDayIndex === null) || !onClickAdd;
-  button.disabled = disabled;
-  if (!disabled && onClickAdd) {
-    button.addEventListener("click", onClickAdd);
-  }
-  root.appendChild(button);
+const PLACE_UI_KIT_FONT =
+  '"Avenir Next", "SUIT Variable", "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
+
+function applyCompactPlaceCardStyle(compactCard: HTMLElement): void {
+  compactCard.style.width = "500px";
+  compactCard.style.maxWidth = "calc(100vw - 64px)";
+  compactCard.style.margin = "0";
+  compactCard.style.padding = "0";
+  compactCard.style.border = "1px solid #dbe4f3";
+  compactCard.style.borderRadius = "20px";
+  compactCard.style.overflow = "hidden";
+  compactCard.style.backgroundColor = "#ffffff";
+  compactCard.style.boxSizing = "border-box";
+  compactCard.style.colorScheme = "light";
+  compactCard.style.setProperty("--gmp-mat-color-surface", "#ffffff");
+  compactCard.style.setProperty("--gmp-mat-color-on-surface", "#1b263c");
+  compactCard.style.setProperty("--gmp-mat-color-on-surface-variant", "#4e5d77");
+  compactCard.style.setProperty("--gmp-mat-color-primary", "#254f8f");
+  compactCard.style.setProperty("--gmp-mat-color-info", "#35507a");
+  compactCard.style.setProperty("--gmp-mat-color-outline-decorative", "#dbe4f3");
+  compactCard.style.setProperty("--gmp-mat-font-family", PLACE_UI_KIT_FONT);
+  compactCard.style.setProperty("--gmp-mat-font-title-small", `600 20px / 26px ${PLACE_UI_KIT_FONT}`);
+  compactCard.style.setProperty("--gmp-mat-font-body-medium", `400 15px / 21px ${PLACE_UI_KIT_FONT}`);
+  compactCard.style.setProperty("--gmp-mat-font-body-small", `500 14px / 19px ${PLACE_UI_KIT_FONT}`);
 }
 
-export function buildPoiInfoContent({
-  placeId,
-  placeName,
-  selectedDayIndex,
-  onClickAdd,
-  actionButtonLabel,
-  actionAriaLabel,
-  requiresSelectedDayForAction = true
-}: {
-  placeId: string;
-  placeName: string;
-  selectedDayIndex: number | null;
-  onClickAdd: (() => void) | null;
-  actionButtonLabel?: string;
-  actionAriaLabel?: string;
-  requiresSelectedDayForAction?: boolean;
-}): HTMLDivElement {
+export function buildPoiInfoContent({ placeId }: { placeId: string }): HTMLDivElement {
   const root = document.createElement("div");
   root.className = "map-poi-info";
 
-  const appendCompactDetails = () => {
-    const compactCard = document.createElement("gmp-place-details-compact");
-    compactCard.className = "map-poi-ui-kit";
-    compactCard.setAttribute("orientation", "vertical");
-    compactCard.setAttribute("truncation-preferred", "");
+  const compactCard = document.createElement("gmp-place-details-compact");
+  compactCard.className = "map-poi-ui-kit";
+  compactCard.setAttribute("orientation", "horizontal");
+  applyCompactPlaceCardStyle(compactCard);
 
-    const placeRequest = document.createElement("gmp-place-details-place-request");
-    placeRequest.setAttribute("place", placeId);
-    compactCard.appendChild(placeRequest);
-    compactCard.appendChild(document.createElement("gmp-place-all-content"));
-    root.appendChild(compactCard);
-  };
-
-  const fullDetailsClass = customElements.get("gmp-place-details");
-  if (fullDetailsClass) {
-    const detailCard = document.createElement("gmp-place-details");
-    detailCard.className = "map-poi-ui-kit";
-    detailCard.setAttribute("size", "large");
-
-    const detailCardWithConfigure = detailCard as unknown as {
-      configureFromPlace?: (place: google.maps.places.Place) => Promise<void>;
-    };
-    if (typeof detailCardWithConfigure.configureFromPlace === "function") {
-      root.appendChild(detailCard);
-      const place = new google.maps.places.Place({
-        id: placeId,
-        requestedLanguage: "ko",
-        requestedRegion: "kr"
-      });
-      void detailCardWithConfigure.configureFromPlace(place).catch(() => {
-        if (detailCard.parentNode === root) {
-          root.removeChild(detailCard);
-        }
-        appendCompactDetails();
-      });
-    } else {
-      appendCompactDetails();
-    }
-  } else {
-    appendCompactDetails();
-  }
-
-  appendAddButton({
-    root,
-    selectedDayIndex,
-    ariaLabel: actionAriaLabel ?? `Add ${placeName} to itinerary`,
-    onClickAdd,
-    buttonLabel: actionButtonLabel,
-    requiresSelectedDay: requiresSelectedDayForAction
-  });
+  const placeRequest = document.createElement("gmp-place-details-place-request");
+  placeRequest.setAttribute("place", placeId);
+  compactCard.appendChild(placeRequest);
+  compactCard.appendChild(document.createElement("gmp-place-standard-content"));
+  root.appendChild(compactCard);
 
   return root;
 }
 
-export function buildCommunityPlaceInfoContent({
-  place,
-  selectedDayIndex,
-  onClickAdd
-}: {
-  place: CommunityPlaceMarker;
-  selectedDayIndex: number | null;
-  onClickAdd: (() => void) | null;
-}): HTMLDivElement {
+export function buildCommunityPlaceInfoContent({ place }: { place: CommunityPlaceMarker }): HTMLDivElement {
   const root = document.createElement("div");
   root.className = "map-community-info";
 
@@ -137,13 +70,6 @@ export function buildCommunityPlaceInfoContent({
   mapLink.rel = "noreferrer noopener";
   mapLink.textContent = "Open in Google Maps";
   root.appendChild(mapLink);
-
-  appendAddButton({
-    root,
-    selectedDayIndex,
-    ariaLabel: `Add ${place.display_name} to itinerary`,
-    onClickAdd
-  });
 
   return root;
 }

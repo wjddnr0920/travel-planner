@@ -3,7 +3,6 @@ import type { CommunityPlaceMarker } from "../../types";
 import { fitSinglePointWithPadding, getOverlayAwareViewportPadding, getSearchViewportFromMap } from "./geometry";
 import { buildCommunityPlaceInfoContent } from "./infoContent";
 import { createRestaurantMarkerIcon } from "./markerIcons";
-import type { GooglePlanMapProps } from "./types";
 
 const COMMUNITY_MARKER_BASE_SIZE = 38;
 const COMMUNITY_MARKER_HOVER_SIZE = 42;
@@ -15,8 +14,6 @@ const COMMUNITY_MARKER_HIGHLIGHT_Z_INDEX = 40;
 interface CreateCommunityPlacesServiceParams {
   map: google.maps.Map;
   infoWindow: google.maps.InfoWindow;
-  getSelectedDayIndex: () => number | null;
-  getOnAddPlaceFromMap: () => GooglePlanMapProps["onAddPlaceFromMap"];
   isDisposed: () => boolean;
   setSearchStatus: (value: string | null) => void;
   setHasSearchedPlaces: (value: boolean) => void;
@@ -34,8 +31,6 @@ interface CommunityPlacesService {
 export function createCommunityPlacesService({
   map,
   infoWindow,
-  getSelectedDayIndex,
-  getOnAddPlaceFromMap,
   isDisposed,
   setSearchStatus,
   setHasSearchedPlaces,
@@ -150,24 +145,8 @@ export function createCommunityPlacesService({
 
       marker.addListener("click", () => {
         setActivePlaceId(place.google_place_id);
-        const currentSelectedDayIndex = getSelectedDayIndex();
-        const onAddPlaceFromMap = getOnAddPlaceFromMap();
         const content = buildCommunityPlaceInfoContent({
-          place,
-          selectedDayIndex: currentSelectedDayIndex,
-          onClickAdd:
-            currentSelectedDayIndex !== null && onAddPlaceFromMap
-              ? () => {
-                  onAddPlaceFromMap({
-                    placeName: place.display_name,
-                    placeId: place.google_place_id,
-                    lat: place.lat,
-                    lng: place.lng,
-                    imageUrl: place.image_url
-                  });
-                  infoWindow.close();
-                }
-              : null
+          place
         });
         infoWindow.setHeaderContent(null);
         infoWindow.setContent(content);
@@ -200,24 +179,8 @@ export function createCommunityPlacesService({
     fitSinglePointWithPadding(map, markerPosition, viewportPadding, currentZoom);
 
     highlightMarker(marker);
-    const currentSelectedDayIndex = getSelectedDayIndex();
-    const onAddPlaceFromMap = getOnAddPlaceFromMap();
     const content = buildCommunityPlaceInfoContent({
-      place,
-      selectedDayIndex: currentSelectedDayIndex,
-      onClickAdd:
-        currentSelectedDayIndex !== null && onAddPlaceFromMap
-          ? () => {
-              onAddPlaceFromMap({
-                placeName: place.display_name,
-                placeId: place.google_place_id,
-                lat: place.lat,
-                lng: place.lng,
-                imageUrl: place.image_url
-              });
-              infoWindow.close();
-            }
-          : null
+      place
     });
     infoWindow.setHeaderContent(null);
     infoWindow.setContent(content);

@@ -9,7 +9,6 @@ import PlacesUiKitAutocompleteInput from "./PlacesUiKitAutocompleteInput";
 export default function GooglePlanMap({
   points,
   fallbackQuery,
-  selectedDayIndex,
   routeFitRequestId = 0,
   airportDirectoryPoints = [],
   showAirportDirectory = false,
@@ -24,9 +23,7 @@ export default function GooglePlanMap({
   onHasSearchedPlacesChange,
   onSearchedPlacesChange,
   onActivePlaceIdChange,
-  onAddPlaceFromMap,
   onSelectMapSearchPlace,
-  onSelectHotelFromMap,
   onSelectAirportFromMap
 }: GooglePlanMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
@@ -90,9 +87,6 @@ export default function GooglePlanMap({
     focusedAirport,
     selectedHotelPoint: normalizedSelectedHotelPoint,
     focusedHotel: normalizedFocusedHotel,
-    selectedDayIndex,
-    onAddPlaceFromMap,
-    onSelectHotelFromMap,
     onSelectAirportFromMap,
     setError,
     setSearchStatus,

@@ -12,7 +12,6 @@ import type {
   AirportDirectoryFocusRequest,
   AirportDirectoryMapPoint,
   FocusedHotelRequest,
-  GooglePlanMapProps,
   SelectedHotelMapPoint
 } from "./types";
 
@@ -22,18 +21,6 @@ type SyncSelectedHotelMarkerFn = (hotel: SelectedHotelMapPoint | null) => void;
 type FocusCommunityPlaceFn = (googlePlaceId: string) => void;
 type FocusAirportDirectoryFn = (airport: AirportDirectoryFocusRequest) => void;
 type FocusSelectedHotelFn = (hotel: FocusedHotelRequest) => void;
-
-const HOTEL_PLACE_TYPES = new Set([
-  "bed_and_breakfast",
-  "guest_house",
-  "hostel",
-  "hotel",
-  "inn",
-  "japanese_inn",
-  "lodging",
-  "motel",
-  "resort_hotel"
-]);
 
 interface UseGooglePlanMapEngineParams {
   mapRef: RefObject<HTMLDivElement | null>;
@@ -46,10 +33,7 @@ interface UseGooglePlanMapEngineParams {
   focusedAirport: AirportDirectoryFocusRequest | null;
   selectedHotelPoint: SelectedHotelMapPoint | null;
   focusedHotel: FocusedHotelRequest | null;
-  selectedDayIndex: number | null;
-  onAddPlaceFromMap?: GooglePlanMapProps["onAddPlaceFromMap"];
-  onSelectHotelFromMap?: GooglePlanMapProps["onSelectHotelFromMap"];
-  onSelectAirportFromMap?: GooglePlanMapProps["onSelectAirportFromMap"];
+  onSelectAirportFromMap?: (airportCode: string) => void;
   setError: Dispatch<SetStateAction<string | null>>;
   setSearchStatus: Dispatch<SetStateAction<string | null>>;
   setHasSearchedPlaces: Dispatch<SetStateAction<boolean>>;
@@ -74,9 +58,6 @@ export function useGooglePlanMapEngine({
   focusedAirport,
   selectedHotelPoint,
   focusedHotel,
-  selectedDayIndex,
-  onAddPlaceFromMap,
-  onSelectHotelFromMap,
   onSelectAirportFromMap,
   setError,
   setSearchStatus,
@@ -85,7 +66,6 @@ export function useGooglePlanMapEngine({
   setSearchedPlaces,
   setActivePlaceId
 }: UseGooglePlanMapEngineParams): UseGooglePlanMapEngineResult {
-  const selectedDayIndexRef = useRef<number | null>(selectedDayIndex);
   const pointsRef = useRef<PlanRoutePoint[]>(points);
   const fallbackQueryRef = useRef<string>(fallbackQuery);
   const focusedAirportRef = useRef<AirportDirectoryFocusRequest | null>(focusedAirport);
@@ -100,13 +80,7 @@ export function useGooglePlanMapEngine({
   const syncRouteMarkersRef = useRef<SyncRouteMarkersFn | null>(null);
   const syncAirportDirectoryMarkersRef = useRef<SyncAirportDirectoryMarkersFn | null>(null);
   const syncSelectedHotelMarkerRef = useRef<SyncSelectedHotelMarkerFn | null>(null);
-  const onAddPlaceFromMapRef = useRef<GooglePlanMapProps["onAddPlaceFromMap"]>(onAddPlaceFromMap);
-  const onSelectHotelFromMapRef = useRef<GooglePlanMapProps["onSelectHotelFromMap"]>(onSelectHotelFromMap);
-  const onSelectAirportFromMapRef = useRef<GooglePlanMapProps["onSelectAirportFromMap"]>(onSelectAirportFromMap);
-
-  useEffect(() => {
-    selectedDayIndexRef.current = selectedDayIndex;
-  }, [selectedDayIndex]);
+  const onSelectAirportFromMapRef = useRef<typeof onSelectAirportFromMap>(onSelectAirportFromMap);
 
   useEffect(() => {
     pointsRef.current = points;
@@ -144,14 +118,6 @@ export function useGooglePlanMapEngine({
     }
     focusSelectedHotelRef.current?.(focusedHotel);
   }, [focusedHotel]);
-
-  useEffect(() => {
-    onAddPlaceFromMapRef.current = onAddPlaceFromMap;
-  }, [onAddPlaceFromMap]);
-
-  useEffect(() => {
-    onSelectHotelFromMapRef.current = onSelectHotelFromMap;
-  }, [onSelectHotelFromMap]);
 
   useEffect(() => {
     onSelectAirportFromMapRef.current = onSelectAirportFromMap;
@@ -208,14 +174,12 @@ export function useGooglePlanMapEngine({
       });
 
       const infoWindow = new google.maps.InfoWindow({
-        maxWidth: 360
+        maxWidth: 520
       });
 
       const routeService = createRouteMarkerService({
         map,
         infoWindow,
-        getSelectedDayIndex: () => selectedDayIndexRef.current,
-        getOnAddPlaceFromMap: () => onAddPlaceFromMapRef.current,
         isDisposed: () => disposed
       });
 
@@ -230,8 +194,6 @@ export function useGooglePlanMapEngine({
       const communityService = createCommunityPlacesService({
         map,
         infoWindow,
-        getSelectedDayIndex: () => selectedDayIndexRef.current,
-        getOnAddPlaceFromMap: () => onAddPlaceFromMapRef.current,
         isDisposed: () => disposed,
         setSearchStatus: (value) => setSearchStatus(value),
         setHasSearchedPlaces: (value) => setHasSearchedPlaces(value),
@@ -255,27 +217,9 @@ export function useGooglePlanMapEngine({
         selectedHotelMarker = null;
       };
 
-      const buildSelectedHotelContent = (hotel: { placeId: string; placeName: string; lat: number; lng: number }) => {
-        const onSelectHotelFromMapCurrent = onSelectHotelFromMapRef.current;
+      const buildSelectedHotelContent = (hotel: { placeId: string }) => {
         return buildPoiInfoContent({
-          placeId: hotel.placeId,
-          placeName: hotel.placeName,
-          selectedDayIndex: null,
-          actionButtonLabel: "숙소 추가하기",
-          actionAriaLabel: `${hotel.placeName} 숙소로 추가`,
-          requiresSelectedDayForAction: false,
-          onClickAdd:
-            onSelectHotelFromMapCurrent
-              ? () => {
-                  onSelectHotelFromMapCurrent({
-                    placeName: hotel.placeName,
-                    placeId: hotel.placeId,
-                    lat: hotel.lat,
-                    lng: hotel.lng
-                  });
-                  infoWindow.close();
-                }
-              : null
+          placeId: hotel.placeId
         });
       };
 
@@ -330,9 +274,6 @@ export function useGooglePlanMapEngine({
         infoWindow.open({ map });
       };
 
-      const placesService = new google.maps.places.PlacesService(map);
-      const isHotelPlace = (place: google.maps.places.PlaceResult) =>
-        place.types?.some((type) => HOTEL_PLACE_TYPES.has(type)) ?? false;
       const clickListener = map.addListener("click", (event: google.maps.MapMouseEvent) => {
         const iconEvent = event as google.maps.IconMouseEvent;
         const placeId = iconEvent.placeId;
@@ -341,65 +282,15 @@ export function useGooglePlanMapEngine({
         }
 
         iconEvent.stop();
+        const content = buildPoiInfoContent({ placeId });
 
-        placesService.getDetails(
-          {
-            placeId,
-            fields: ["name", "geometry", "types"]
-          },
-          (place, status) => {
-            if (disposed || !place || status !== google.maps.places.PlacesServiceStatus.OK) {
-              return;
-            }
+        infoWindow.setHeaderContent(null);
+        infoWindow.setContent(content);
 
-            const placeName = place.name?.trim() || "";
-            const position = place.geometry?.location || iconEvent.latLng;
-            const lat = position?.lat();
-            const lng = position?.lng();
-            const currentSelectedDayIndex = selectedDayIndexRef.current;
-            const onAddPlaceFromMapCurrent = onAddPlaceFromMapRef.current;
-            const onSelectHotelFromMapCurrent = onSelectHotelFromMapRef.current;
-            const shouldSelectAsHotel = isHotelPlace(place);
-            const content = buildPoiInfoContent({
-              placeId,
-              placeName: placeName || "Unknown place",
-              selectedDayIndex: shouldSelectAsHotel ? null : currentSelectedDayIndex,
-              actionButtonLabel: shouldSelectAsHotel ? "숙소 추가하기" : undefined,
-              actionAriaLabel: shouldSelectAsHotel && placeName ? `${placeName} 숙소로 추가` : undefined,
-              requiresSelectedDayForAction: !shouldSelectAsHotel,
-              onClickAdd:
-                shouldSelectAsHotel && placeName && onSelectHotelFromMapCurrent
-                  ? () => {
-                      onSelectHotelFromMapCurrent({
-                        placeName,
-                        placeId,
-                        lat: typeof lat === "number" ? lat : undefined,
-                        lng: typeof lng === "number" ? lng : undefined
-                      });
-                      infoWindow.close();
-                    }
-                  : placeName && currentSelectedDayIndex !== null && onAddPlaceFromMapCurrent
-                  ? () => {
-                      onAddPlaceFromMapCurrent({
-                        placeName,
-                        placeId,
-                        lat: typeof lat === "number" ? lat : undefined,
-                        lng: typeof lng === "number" ? lng : undefined
-                      });
-                      infoWindow.close();
-                    }
-                  : null
-            });
-
-            infoWindow.setHeaderContent(null);
-            infoWindow.setContent(content);
-
-            if (position) {
-              infoWindow.setPosition(position);
-            }
-            infoWindow.open({ map });
-          }
-        );
+        if (iconEvent.latLng) {
+          infoWindow.setPosition(iconEvent.latLng);
+        }
+        infoWindow.open({ map });
       });
 
       syncRouteMarkersRef.current = (routePoints, nextFallbackQuery, shouldFit) => {

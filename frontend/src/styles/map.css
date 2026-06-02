@@ -40,8 +40,23 @@
 }
 
 .map-poi-info {
-  width: min(360px, calc(100vw - 80px));
+  width: min(500px, calc(100vw - 64px));
+  border-radius: 20px;
+  background: #ffffff;
+  overflow: hidden;
   font-family: var(--font-main);
+}
+
+.gm-style .gm-style-iw-c:has(.map-poi-info) {
+  padding: 0 !important;
+  border-radius: 22px !important;
+  background: #ffffff !important;
+  box-shadow: 0 14px 34px rgba(25, 39, 63, 0.18) !important;
+}
+
+.gm-style .gm-style-iw-d:has(.map-poi-info) {
+  overflow: visible !important;
+  max-height: none !important;
 }
 
 .map-community-info {
@@ -125,28 +140,10 @@
   display: block;
   width: 100%;
   max-width: 100%;
-  max-height: min(68vh, 700px);
-  overflow: auto;
-  border-radius: 12px;
+  border: 1px solid #dbe4f3;
+  border-radius: 20px;
   background: #ffffff;
-}
-
-.map-poi-add-button {
-  margin-top: 8px;
-  width: 100%;
-  border: 1px solid #c7d3e8;
-  border-radius: 9px;
-  background: #edf4ff;
-  color: #1f3560;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 8px 10px;
-  cursor: pointer;
-}
-
-.map-poi-add-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+  color-scheme: light;
 }
 
 .map-place-search-overlay {
