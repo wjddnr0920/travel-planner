@@ -10,7 +10,7 @@ function applyCompactPlaceCardStyle(compactCard: HTMLElement): void {
   compactCard.style.maxWidth = "calc(100vw - 64px)";
   compactCard.style.margin = "0";
   compactCard.style.padding = "0";
-  compactCard.style.border = "1px solid #dbe4f3";
+  compactCard.style.border = "none";
   compactCard.style.borderRadius = "20px";
   compactCard.style.overflow = "hidden";
   compactCard.style.backgroundColor = "#ffffff";

@@ -141,7 +141,7 @@
   display: block;
   width: 100%;
   max-width: 100%;
-  border: 1px solid #dbe4f3;
+  border: 0;
   border-radius: 20px;
   background: #ffffff;
   color-scheme: light;
