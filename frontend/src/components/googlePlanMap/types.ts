@@ -40,6 +40,7 @@ export interface GooglePlanMapProps {
   selectedHotelPoint?: SelectedHotelMapPoint | null;
   focusedHotel?: FocusedHotelRequest | null;
   showSearchPanel?: boolean;
+  showMapPlaceSearch?: boolean;
   searchRequestId?: number;
   focusedCommunityPlace?: FocusedCommunityPlaceRequest | null;
   onSearchStatusChange?: (status: string | null) => void;
@@ -53,6 +54,7 @@ export interface GooglePlanMapProps {
     lng?: number;
     imageUrl?: string | null;
   }) => void;
+  onSelectMapSearchPlace?: (place: { placeId: string }) => void;
   onSelectHotelFromMap?: (hotel: { placeName: string; placeId: string; lat?: number; lng?: number }) => void;
   onSelectAirportFromMap?: (airportCode: string) => void;
 }

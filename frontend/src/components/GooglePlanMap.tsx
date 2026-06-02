@@ -4,6 +4,7 @@ import type { CommunityPlaceMarker } from "../types";
 import { normalizeAirportDirectoryPoints, normalizePlaces } from "./googlePlanMap/normalizers";
 import type { GooglePlanMapProps } from "./googlePlanMap/types";
 import { useGooglePlanMapEngine } from "./googlePlanMap/useGooglePlanMapEngine";
+import PlacesUiKitAutocompleteInput from "./PlacesUiKitAutocompleteInput";
 
 export default function GooglePlanMap({
   points,
@@ -16,6 +17,7 @@ export default function GooglePlanMap({
   selectedHotelPoint = null,
   focusedHotel = null,
   showSearchPanel = true,
+  showMapPlaceSearch = true,
   searchRequestId = 0,
   focusedCommunityPlace = null,
   onSearchStatusChange,
@@ -23,6 +25,7 @@ export default function GooglePlanMap({
   onSearchedPlacesChange,
   onActivePlaceIdChange,
   onAddPlaceFromMap,
+  onSelectMapSearchPlace,
   onSelectHotelFromMap,
   onSelectAirportFromMap
 }: GooglePlanMapProps) {
@@ -142,6 +145,15 @@ export default function GooglePlanMap({
   return (
     <div className="map-canvas-wrap">
       <div ref={mapRef} className="map-canvas" />
+      {showMapPlaceSearch ? (
+        <div className="map-place-search-overlay">
+          <PlacesUiKitAutocompleteInput
+            className="map-place-search-input"
+            locationBiasQuery={fallbackQuery}
+            onSelectPlace={onSelectMapSearchPlace}
+          />
+        </div>
+      ) : null}
       {showSearchPanel ? (
         <div className="map-search-panel">
           <button type="button" className="map-search-button" onClick={searchCommunityPlaces}>

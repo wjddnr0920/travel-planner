@@ -1260,6 +1260,13 @@
   z-index: 12;
 }
 
+.page--plan .map-place-search-overlay {
+  top: 14px;
+  left: 860px;
+  z-index: 18;
+  width: min(400px, calc(80vw - 707.2px));
+}
+
 .plan-sidebar-overlay {
   position: absolute;
   top: 0;
@@ -1282,6 +1289,14 @@
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
   border-left: 0;
+}
+
+@media (max-width: 1160px) {
+  .page--plan .map-place-search-overlay {
+    left: auto;
+    right: 18px;
+    width: min(336px, calc(80vw - 28.8px));
+  }
 }
 
 
