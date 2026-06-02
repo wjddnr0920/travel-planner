@@ -3,6 +3,7 @@ import type { AirportDirectoryMapPoint } from "./types";
 
 const PLACE_UI_KIT_FONT =
   '"Avenir Next", "SUIT Variable", "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
 function applyCompactPlaceCardStyle(compactCard: HTMLElement): void {
   compactCard.style.width = "500px";
@@ -27,6 +28,48 @@ function applyCompactPlaceCardStyle(compactCard: HTMLElement): void {
   compactCard.style.setProperty("--gmp-mat-font-body-small", `500 14px / 19px ${PLACE_UI_KIT_FONT}`);
 }
 
+function createButtonIcon(pathData: string): SVGSVGElement {
+  const icon = document.createElementNS(SVG_NAMESPACE, "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  icon.classList.add("map-poi-guide-button-icon");
+
+  const path = document.createElementNS(SVG_NAMESPACE, "path");
+  path.setAttribute("d", pathData);
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  path.setAttribute("stroke-width", "2.3");
+  icon.appendChild(path);
+
+  return icon;
+}
+
+function createGuideButton(): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "map-poi-guide-button";
+  button.setAttribute("aria-label", "일정에 담기");
+
+  const label = document.createElement("span");
+  label.className = "map-poi-guide-button-label";
+  label.appendChild(createButtonIcon("M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"));
+
+  const labelText = document.createElement("span");
+  labelText.textContent = "일정에 담기";
+  label.appendChild(labelText);
+
+  const menu = document.createElement("span");
+  menu.className = "map-poi-guide-button-menu";
+  menu.appendChild(createButtonIcon("m6 9 6 6 6-6"));
+
+  button.appendChild(label);
+  button.appendChild(menu);
+
+  return button;
+}
+
 export function buildPoiInfoContent({ placeId }: { placeId: string }): HTMLDivElement {
   const root = document.createElement("div");
   root.className = "map-poi-info";
@@ -41,6 +84,7 @@ export function buildPoiInfoContent({ placeId }: { placeId: string }): HTMLDivEl
   compactCard.appendChild(placeRequest);
   compactCard.appendChild(document.createElement("gmp-place-standard-content"));
   root.appendChild(compactCard);
+  root.appendChild(createGuideButton());
 
   return root;
 }

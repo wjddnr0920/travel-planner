@@ -41,6 +41,7 @@
 
 .map-poi-info {
   width: min(500px, calc(100vw - 64px));
+  padding: 0 0 12px;
   border-radius: 20px;
   background: #ffffff;
   overflow: hidden;
@@ -144,6 +145,48 @@
   border-radius: 20px;
   background: #ffffff;
   color-scheme: light;
+}
+
+.map-poi-guide-button {
+  display: flex;
+  align-items: stretch;
+  min-height: 34px;
+  margin: 10px 12px 0 auto;
+  padding: 0;
+  border: 2px solid #5aa1ff;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #2183f6;
+  font-family: var(--font-main);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: default;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(33, 131, 246, 0.1);
+}
+
+.map-poi-guide-button-label,
+.map-poi-guide-button-menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.map-poi-guide-button-label {
+  gap: 7px;
+  padding: 0 12px 0 14px;
+}
+
+.map-poi-guide-button-menu {
+  min-width: 34px;
+  border-left: 1px solid rgba(33, 131, 246, 0.28);
+}
+
+.map-poi-guide-button-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
 }
 
 .map-place-search-overlay {

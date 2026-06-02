@@ -174,7 +174,8 @@ export function useGooglePlanMapEngine({
       });
 
       const infoWindow = new google.maps.InfoWindow({
-        maxWidth: 520
+        maxWidth: 520,
+        headerDisabled: true
       });
 
       const routeService = createRouteMarkerService({
@@ -278,6 +279,7 @@ export function useGooglePlanMapEngine({
         const iconEvent = event as google.maps.IconMouseEvent;
         const placeId = iconEvent.placeId;
         if (!placeId) {
+          infoWindow.close();
           return;
         }
 
