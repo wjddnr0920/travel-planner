@@ -47,6 +47,7 @@ export interface PlaceRegistryItem {
   display_name?: string;
   lat?: number;
   lng?: number;
+  image_url?: string | null;
   place_type?: "hotel" | "attraction" | string;
   type?: "hotel" | "attraction" | string;
 }
@@ -60,6 +61,8 @@ export interface CommunityPlaceMarker {
   prefecture?: string | null;
   label?: string | null;
   google_map_url: string;
+  image?: string | null;
+  image_url?: string | null;
 }
 
 export interface AirportDirectoryItem {

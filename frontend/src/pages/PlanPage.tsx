@@ -29,7 +29,7 @@ import {
 } from "../lib/plannerHelpers";
 import type { CommunityPlaceMarker, DraftPlanResponse, EditableDay, PlaceRegistryItem, PlanRoutePoint } from "../types";
 
-type AddedPlaceInput = { placeName: string; placeId: string; lat?: number; lng?: number };
+type AddedPlaceInput = { placeName: string; placeId: string; lat?: number; lng?: number; imageUrl?: string | null };
 type FocusedAirportRequest = { requestId: number; id: string; code: string; name: string; lat: number; lng: number };
 type MapSelectedAirportRequest = { requestId: number; code: string };
 type AnchorSelectionTarget = AirportSelectionTarget | "hotel";
@@ -446,7 +446,11 @@ export default function PlanPage({
             linkedArrivalAnchor,
             linkedDepartureAnchor
           );
-          return [anchors.start, ...day.places, anchors.end];
+          const placesNeedingGooglePhotos = day.places.filter((_, index) => {
+            const placeId = day.placeIds[index] ?? "";
+            return !placeRegistry[placeId]?.image_url?.trim();
+          });
+          return [anchors.start, ...placesNeedingGooglePhotos, anchors.end];
         })
       ),
     [
@@ -454,7 +458,8 @@ export default function PlanPage({
       lastDayIndex,
       linkedHotelAnchor,
       linkedArrivalAnchor,
-      linkedDepartureAnchor
+      linkedDepartureAnchor,
+      placeRegistry
     ]
   );
   const { visualsByPlaceName: placeVisuals } = usePlaceVisuals({
@@ -531,33 +536,45 @@ export default function PlanPage({
     );
   }
 
-  function addPlaceToDay(dayIndex: number, placeName: string, placeId: string, lat?: number, lng?: number) {
+  function addPlaceToDay(
+    dayIndex: number,
+    placeName: string,
+    placeId: string,
+    lat?: number,
+    lng?: number,
+    imageUrl?: string | null
+  ) {
     const candidateName = placeName.trim();
     const candidatePlaceId = placeId.trim();
     if (!candidateName || !candidatePlaceId) {
       return;
     }
 
-    if (Number.isFinite(lat) && Number.isFinite(lng)) {
-      const safeLat = Number(lat);
-      const safeLng = Number(lng);
+    const hasCoordinates = Number.isFinite(lat) && Number.isFinite(lng);
+    const safeImageUrl = imageUrl?.trim() || null;
+    if (hasCoordinates || safeImageUrl) {
       setManualPlaceRegistry((prev) => {
         const existing = prev[candidatePlaceId];
-        if (existing && existing.lat === safeLat && existing.lng === safeLng && existing.display_name === candidateName) {
-          return prev;
+        const next: PlaceRegistryItem = {
+          ...(existing ?? {}),
+          place_id: candidatePlaceId,
+          query: candidateName,
+          display_name: candidateName,
+          place_type: existing?.place_type ?? "attraction",
+          type: existing?.type ?? "attraction"
+        };
+
+        if (hasCoordinates) {
+          next.lat = Number(lat);
+          next.lng = Number(lng);
         }
+        if (safeImageUrl) {
+          next.image_url = safeImageUrl;
+        }
+
         return {
           ...prev,
-          [candidatePlaceId]: {
-            ...(existing ?? {}),
-            place_id: candidatePlaceId,
-            query: candidateName,
-            display_name: candidateName,
-            lat: safeLat,
-            lng: safeLng,
-            place_type: "attraction",
-            type: "attraction"
-          }
+          [candidatePlaceId]: next
         };
       });
     }
@@ -707,11 +724,11 @@ export default function PlanPage({
 
   const selectedDayNumber = selectedDay?.dayIndex ?? null;
   const handleAddPlaceFromMap = useCallback(
-    ({ placeName, placeId, lat, lng }: AddedPlaceInput) => {
+    ({ placeName, placeId, lat, lng, imageUrl }: AddedPlaceInput) => {
       if (selectedDayNumber === null) {
         return;
       }
-      addPlaceToDay(selectedDayNumber, placeName, placeId, lat, lng);
+      addPlaceToDay(selectedDayNumber, placeName, placeId, lat, lng, imageUrl);
     },
     [selectedDayNumber]
   );
@@ -752,7 +769,8 @@ export default function PlanPage({
         placeName: place.display_name,
         placeId: place.google_place_id,
         lat: place.lat,
-        lng: place.lng
+        lng: place.lng,
+        imageUrl: place.image_url
       });
     },
     [handleAddPlaceFromMap]
@@ -779,9 +797,16 @@ export default function PlanPage({
     [editableDays.length, lastDayIndex, selectedArrivalAirport, selectedDepartureAirport]
   );
 
-  function getStopVisual(placeName: string): {
+  function getStopVisual(placeName: string, placeId: string): {
     thumbSrc: string | null;
   } {
+    const registryImageUrl = placeRegistry[placeId]?.image_url?.trim();
+    if (registryImageUrl) {
+      return {
+        thumbSrc: registryImageUrl
+      };
+    }
+
     const visual = placeVisuals[placeName];
     return {
       thumbSrc: visual?.photoUrl ?? null
@@ -1036,7 +1061,8 @@ export default function PlanPage({
                       </li>
 
                       {day.places.map((place, placeIndex) => {
-                        const { thumbSrc } = getStopVisual(place);
+                        const placeId = day.placeIds[placeIndex] ?? "";
+                        const { thumbSrc } = getStopVisual(place, placeId);
                         const isDragging =
                           draggingStop?.dayIndex === day.dayIndex && draggingStop.placeIndex === placeIndex;
                         const isDropTarget =
@@ -1158,7 +1184,6 @@ export default function PlanPage({
               searchStatus={restaurantSearchStatus}
               hasSearchedPlaces={restaurantHasSearchedPlaces}
               places={restaurantSearchedPlaces}
-              fallbackQuery={mapCenterQuery.trim() ? `일본 ${toMapSearchDestination(mapCenterQuery)}` : mapCenterQuery}
               activePlaceId={restaurantActivePlaceId}
               selectedDayNumber={selectedDayNumber}
               availableDayNumbers={editableDays.map((day) => day.dayIndex)}

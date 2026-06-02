@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import urllib.parse
 from functools import lru_cache
 from typing import Any
 
@@ -62,6 +63,8 @@ class CommunityPlaceMarker(BaseModel):
     prefecture: str | None = None
     label: str | None = None
     google_map_url: str
+    image: str | None = None
+    image_url: str | None = None
 
 
 class AirportSummary(BaseModel):
@@ -108,6 +111,7 @@ def fetch_community_places(
             r.prefecture,
             r.label,
             r.google_map_url,
+            r.image,
             r.update_date
           FROM restaurants r
         )
@@ -119,7 +123,8 @@ def fetch_community_places(
           p.address,
           p.prefecture,
           p.label,
-          p.google_map_url
+          p.google_map_url,
+          p.image
         FROM normalized_places p
         WHERE p.lat IS NOT NULL
           AND p.lng IS NOT NULL
@@ -156,7 +161,32 @@ def fetch_community_places(
     with engine.connect() as conn:
         rows = conn.execute(query, params).mappings().all()
 
-    return [CommunityPlaceMarker.model_validate(dict(row)) for row in rows]
+    places: list[CommunityPlaceMarker] = []
+    for row in rows:
+        item = dict(row)
+        item["image_url"] = build_supabase_storage_url(item.get("image"))
+        places.append(CommunityPlaceMarker.model_validate(item))
+    return places
+
+
+def build_supabase_storage_url(image_path: Any) -> str | None:
+    if not isinstance(image_path, str):
+        return None
+
+    normalized_image_path = image_path.strip().lstrip("/")
+    if not normalized_image_path:
+        return None
+    if normalized_image_path.startswith(("http://", "https://")):
+        return normalized_image_path
+
+    supabase_url = os.getenv("SUPABASE_URL", "").strip().strip('"').strip("'").rstrip("/")
+    bucket = os.getenv("SUPABASE_STORAGE_BUCKET", "").strip().strip('"').strip("'")
+    if not supabase_url or not bucket:
+        return None
+
+    encoded_bucket = urllib.parse.quote(bucket, safe="")
+    encoded_path = urllib.parse.quote(normalized_image_path, safe="/")
+    return f"{supabase_url}/storage/v1/object/public/{encoded_bucket}/{encoded_path}"
 
 
 def fetch_airports(q: str | None, limit: int) -> list[AirportSummary]:

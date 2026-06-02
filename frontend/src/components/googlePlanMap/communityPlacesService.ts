@@ -162,7 +162,8 @@ export function createCommunityPlacesService({
                     placeName: place.display_name,
                     placeId: place.google_place_id,
                     lat: place.lat,
-                    lng: place.lng
+                    lng: place.lng,
+                    imageUrl: place.image_url
                   });
                   infoWindow.close();
                 }
@@ -211,7 +212,8 @@ export function createCommunityPlacesService({
                 placeName: place.display_name,
                 placeId: place.google_place_id,
                 lat: place.lat,
-                lng: place.lng
+                lng: place.lng,
+                imageUrl: place.image_url
               });
               infoWindow.close();
             }

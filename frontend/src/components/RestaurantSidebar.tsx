@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, Map as MapIcon, MapPin, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 
-import { usePlaceVisuals } from "../hooks/usePlaceVisuals";
-import type { CommunityPlaceMarker, PlaceRegistryItem } from "../types";
+import type { CommunityPlaceMarker } from "../types";
 
 const RESTAURANT_CATEGORIES = [
   "라멘",
@@ -109,7 +108,6 @@ export interface RestaurantSidebarProps {
   searchStatus: string | null;
   hasSearchedPlaces: boolean;
   places: CommunityPlaceMarker[];
-  fallbackQuery: string;
   activePlaceId: string | null;
   selectedDayNumber: number | null;
   availableDayNumbers: number[];
@@ -123,7 +121,6 @@ export default function RestaurantSidebar({
   searchStatus,
   hasSearchedPlaces,
   places,
-  fallbackQuery,
   activePlaceId,
   selectedDayNumber,
   availableDayNumbers,
@@ -141,19 +138,6 @@ export default function RestaurantSidebar({
   const normalizedNameFilter = nameFilter.trim().toLocaleLowerCase();
   const selectedCategorySet = useMemo(() => new Set<RestaurantCategory>(selectedCategories), [selectedCategories]);
   const pendingCategorySet = useMemo(() => new Set<RestaurantCategory>(pendingCategories), [pendingCategories]);
-  const restaurantVisualRegistry = useMemo<Record<string, PlaceRegistryItem>>(() => {
-    const out: Record<string, PlaceRegistryItem> = {};
-    for (const place of places) {
-      out[place.google_place_id] = {
-        query: place.display_name,
-        display_name: place.display_name,
-        place_id: place.google_place_id,
-        lat: place.lat,
-        lng: place.lng
-      };
-    }
-    return out;
-  }, [places]);
   const visiblePlaces = useMemo(() => {
     return places.filter((place) => {
       const matchesName = !normalizedNameFilter || place.display_name.toLocaleLowerCase().includes(normalizedNameFilter);
@@ -162,22 +146,13 @@ export default function RestaurantSidebar({
       return matchesName && matchesCategory;
     });
   }, [places, normalizedNameFilter, selectedCategorySet]);
-  const visiblePlaceNames = useMemo(() => visiblePlaces.map((place) => place.display_name), [visiblePlaces]);
-  const { visualsByPlaceName: restaurantVisuals, isLoading: restaurantVisualsLoading } = usePlaceVisuals({
-    placeNames: visiblePlaceNames,
-    placeRegistry: restaurantVisualRegistry,
-    fallbackQuery
-  });
-  const isRestaurantListLoading =
-    hasSearchedPlaces &&
-    (searchStatus === "식당 검색 중..." || (visiblePlaces.length > 0 && restaurantVisualsLoading));
+  const isRestaurantListLoading = hasSearchedPlaces && searchStatus === "식당 검색 중...";
   const visibleStatus =
     searchStatus && !isRestaurantListLoading && !searchStatus.includes("개의 식당을 표시했습니다") ? searchStatus : null;
 
   function getRestaurantVisual(place: CommunityPlaceMarker) {
-    const visual = restaurantVisuals[place.display_name];
     return {
-      thumbSrc: visual?.photoUrl ?? null
+      thumbSrc: place.image_url?.trim() || null
     };
   }
 
