@@ -1,4 +1,3 @@
-import type { CommunityPlaceMarker } from "../../types";
 import type { AirportDirectoryMapPoint } from "./types";
 
 const PLACE_UI_KIT_FONT =
@@ -201,49 +200,6 @@ export function buildPoiInfoContent({
   compactCard.appendChild(placeRequest);
   compactCard.appendChild(document.createElement("gmp-place-standard-content"));
   root.appendChild(compactCard);
-  if (guideActions.length > 0) {
-    root.appendChild(createGuideButton(guideActions));
-  }
-
-  return root;
-}
-
-export function buildCommunityPlaceInfoContent({
-  place,
-  guideActions = []
-}: {
-  place: CommunityPlaceMarker;
-  guideActions?: PlaceGuideAction[];
-}): HTMLDivElement {
-  const root = document.createElement("div");
-  root.className = "map-community-info";
-  const originalRemove = root.remove.bind(root);
-  root.remove = () => {
-    cleanupFloatingGuideMenus(root);
-    originalRemove();
-  };
-
-  const title = document.createElement("h4");
-  title.textContent = place.display_name;
-  root.appendChild(title);
-
-  const meta = document.createElement("p");
-  meta.className = "map-community-meta";
-  meta.textContent = place.label?.trim() ?? "";
-  root.appendChild(meta);
-
-  const address = document.createElement("p");
-  address.className = "map-community-address";
-  address.textContent = place.address;
-  root.appendChild(address);
-
-  const mapLink = document.createElement("a");
-  mapLink.className = "map-community-link";
-  mapLink.href = place.google_map_url;
-  mapLink.target = "_blank";
-  mapLink.rel = "noreferrer noopener";
-  mapLink.textContent = "Open in Google Maps";
-  root.appendChild(mapLink);
   if (guideActions.length > 0) {
     root.appendChild(createGuideButton(guideActions));
   }

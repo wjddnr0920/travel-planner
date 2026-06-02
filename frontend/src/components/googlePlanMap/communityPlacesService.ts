@@ -1,7 +1,7 @@
 import { listCommunityPlaces } from "../../api";
 import type { CommunityPlaceMarker } from "../../types";
 import { fitSinglePointWithPadding, getOverlayAwareViewportPadding, getSearchViewportFromMap } from "./geometry";
-import { buildCommunityPlaceInfoContent, type PlaceGuideAction } from "./infoContent";
+import { buildPoiInfoContent, type PlaceGuideAction } from "./infoContent";
 import { createRestaurantMarkerIcon } from "./markerIcons";
 import type { MapItineraryDayOption, MapPlaceSelection } from "./types";
 
@@ -151,8 +151,8 @@ export function createCommunityPlacesService({
       marker.addListener("click", () => {
         setActivePlaceId(place.google_place_id);
         const guideActions = createCommunityGuideActions(place);
-        const content = buildCommunityPlaceInfoContent({
-          place,
+        const content = buildPoiInfoContent({
+          placeId: place.google_place_id,
           guideActions
         });
         infoWindow.setHeaderContent(null);
@@ -187,8 +187,8 @@ export function createCommunityPlacesService({
 
     highlightMarker(marker);
     const guideActions = createCommunityGuideActions(place);
-    const content = buildCommunityPlaceInfoContent({
-      place,
+    const content = buildPoiInfoContent({
+      placeId: place.google_place_id,
       guideActions
     });
     infoWindow.setHeaderContent(null);

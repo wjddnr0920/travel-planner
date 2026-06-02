@@ -69,11 +69,6 @@
   display: none !important;
 }
 
-.map-community-info {
-  width: min(320px, calc(100vw - 80px));
-  font-family: var(--font-main);
-}
-
 .map-airport-info {
   min-width: 96px;
   min-height: 21px;
@@ -112,38 +107,6 @@
   color: #2e3a4f;
   font-size: 15px;
   line-height: 1.2;
-}
-
-.map-community-info h4 {
-  margin: 0;
-  font-size: 16px;
-  color: #1b263c;
-}
-
-.map-community-meta {
-  margin: 4px 0 0;
-  color: #35507a;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.map-community-address {
-  margin: 2px 0 0;
-  color: #4e5d77;
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.map-community-link {
-  margin-top: 4px;
-  color: #254f8f;
-  font-size: 12px;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.map-community-link:hover {
-  text-decoration: underline;
 }
 
 .map-poi-ui-kit {
