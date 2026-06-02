@@ -5,6 +5,11 @@ const PLACE_UI_KIT_FONT =
   '"Avenir Next", "SUIT Variable", "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
+export interface PlaceGuideAction {
+  label: string;
+  onSelect: () => void | Promise<void>;
+}
+
 function applyCompactPlaceCardStyle(compactCard: HTMLElement): void {
   compactCard.style.width = "500px";
   compactCard.style.maxWidth = "calc(100vw - 64px)";
@@ -46,11 +51,46 @@ function createButtonIcon(pathData: string): SVGSVGElement {
   return icon;
 }
 
-function createGuideButton(): HTMLButtonElement {
+function positionFloatingGuideMenu(button: HTMLButtonElement, menu: HTMLDivElement): void {
+  const rect = button.getBoundingClientRect();
+  const gap = 6;
+  const menuWidth = menu.offsetWidth || 128;
+  const menuHeight = menu.offsetHeight || 0;
+  const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth));
+  const preferredTop = rect.bottom + gap;
+  const top =
+    preferredTop + menuHeight <= window.innerHeight - 8
+      ? preferredTop
+      : Math.max(8, rect.top - menuHeight - gap);
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+}
+
+function setGuideMenuOpen(button: HTMLButtonElement, menu: HTMLDivElement, isOpen: boolean): void {
+  if (isOpen && !menu.isConnected) {
+    document.body.appendChild(menu);
+  }
+  button.classList.toggle("is-open", isOpen);
+  button.setAttribute("aria-expanded", String(isOpen));
+  menu.hidden = !isOpen;
+  if (isOpen) {
+    positionFloatingGuideMenu(button, menu);
+  } else {
+    menu.remove();
+  }
+}
+
+function createGuideButton(actions: PlaceGuideAction[]): HTMLDivElement {
+  const root = document.createElement("div");
+  root.className = "map-poi-guide-action";
+
   const button = document.createElement("button");
   button.type = "button";
   button.className = "map-poi-guide-button";
   button.setAttribute("aria-label", "일정에 담기");
+  button.setAttribute("aria-haspopup", "menu");
+  button.setAttribute("aria-expanded", "false");
+  button.disabled = actions.length === 0;
 
   const label = document.createElement("span");
   label.className = "map-poi-guide-button-label";
@@ -67,12 +107,85 @@ function createGuideButton(): HTMLButtonElement {
   button.appendChild(label);
   button.appendChild(menu);
 
-  return button;
+  const actionMenu = document.createElement("div");
+  actionMenu.className = "map-poi-guide-menu";
+  actionMenu.setAttribute("role", "menu");
+  actionMenu.hidden = true;
+
+  const closeMenu = () => {
+    setGuideMenuOpen(button, actionMenu, false);
+  };
+  const updateMenuPosition = () => {
+    if (!actionMenu.hidden) {
+      positionFloatingGuideMenu(button, actionMenu);
+    }
+  };
+  const removeMenu = () => {
+    window.removeEventListener("resize", updateMenuPosition);
+    window.removeEventListener("scroll", updateMenuPosition, true);
+    document.removeEventListener("click", closeMenu);
+    actionMenu.remove();
+  };
+  root.dataset.hasFloatingGuideMenu = "true";
+  (root as HTMLDivElement & { cleanupFloatingGuideMenu?: () => void }).cleanupFloatingGuideMenu = removeMenu;
+  window.addEventListener("resize", updateMenuPosition);
+  window.addEventListener("scroll", updateMenuPosition, true);
+  document.addEventListener("click", closeMenu);
+
+  actions.forEach((action) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "map-poi-guide-menu-item";
+    item.setAttribute("role", "menuitem");
+    item.textContent = action.label;
+    item.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setGuideMenuOpen(button, actionMenu, false);
+      void Promise.resolve(action.onSelect()).catch((err: unknown) => {
+        console.error("Failed to run map guide action", err);
+      });
+    });
+    actionMenu.appendChild(item);
+  });
+
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (button.disabled) {
+      return;
+    }
+    setGuideMenuOpen(button, actionMenu, actionMenu.hidden);
+  });
+
+  root.addEventListener("click", (event) => {
+    event.stopPropagation();
+  });
+  root.appendChild(button);
+
+  return root;
 }
 
-export function buildPoiInfoContent({ placeId }: { placeId: string }): HTMLDivElement {
+function cleanupFloatingGuideMenus(root: HTMLElement): void {
+  for (const item of root.querySelectorAll("[data-has-floating-guide-menu='true']")) {
+    (item as HTMLElement & { cleanupFloatingGuideMenu?: () => void }).cleanupFloatingGuideMenu?.();
+  }
+}
+
+export function buildPoiInfoContent({
+  placeId,
+  guideActions = []
+}: {
+  placeId: string;
+  guideActions?: PlaceGuideAction[];
+}): HTMLDivElement {
   const root = document.createElement("div");
   root.className = "map-poi-info";
+  const originalRemove = root.remove.bind(root);
+  root.remove = () => {
+    cleanupFloatingGuideMenus(root);
+    originalRemove();
+  };
 
   const compactCard = document.createElement("gmp-place-details-compact");
   compactCard.className = "map-poi-ui-kit";
@@ -84,14 +197,25 @@ export function buildPoiInfoContent({ placeId }: { placeId: string }): HTMLDivEl
   compactCard.appendChild(placeRequest);
   compactCard.appendChild(document.createElement("gmp-place-standard-content"));
   root.appendChild(compactCard);
-  root.appendChild(createGuideButton());
+  root.appendChild(createGuideButton(guideActions));
 
   return root;
 }
 
-export function buildCommunityPlaceInfoContent({ place }: { place: CommunityPlaceMarker }): HTMLDivElement {
+export function buildCommunityPlaceInfoContent({
+  place,
+  guideActions = []
+}: {
+  place: CommunityPlaceMarker;
+  guideActions?: PlaceGuideAction[];
+}): HTMLDivElement {
   const root = document.createElement("div");
   root.className = "map-community-info";
+  const originalRemove = root.remove.bind(root);
+  root.remove = () => {
+    cleanupFloatingGuideMenus(root);
+    originalRemove();
+  };
 
   const title = document.createElement("h4");
   title.textContent = place.display_name;
@@ -114,6 +238,7 @@ export function buildCommunityPlaceInfoContent({ place }: { place: CommunityPlac
   mapLink.rel = "noreferrer noopener";
   mapLink.textContent = "Open in Google Maps";
   root.appendChild(mapLink);
+  root.appendChild(createGuideButton(guideActions));
 
   return root;
 }

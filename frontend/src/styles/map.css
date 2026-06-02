@@ -44,7 +44,7 @@
   padding: 0 0 12px;
   border-radius: 20px;
   background: #ffffff;
-  overflow: hidden;
+  overflow: visible;
   font-family: var(--font-main);
 }
 
@@ -147,11 +147,18 @@
   color-scheme: light;
 }
 
+.map-poi-guide-action {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  margin: 10px 12px 0;
+}
+
 .map-poi-guide-button {
   display: flex;
   align-items: stretch;
   min-height: 34px;
-  margin: 10px 12px 0 auto;
+  margin: 0;
   padding: 0;
   border: 2px solid #5aa1ff;
   border-radius: 999px;
@@ -161,9 +168,14 @@
   font-size: 15px;
   font-weight: 800;
   line-height: 1;
-  cursor: default;
+  cursor: pointer;
   overflow: hidden;
   box-shadow: 0 1px 2px rgba(33, 131, 246, 0.1);
+}
+
+.map-poi-guide-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .map-poi-guide-button-label,
@@ -187,6 +199,47 @@
   width: 18px;
   height: 18px;
   flex: 0 0 auto;
+}
+
+.map-poi-guide-button.is-open .map-poi-guide-button-menu .map-poi-guide-button-icon {
+  transform: rotate(180deg);
+}
+
+.map-poi-guide-menu {
+  position: fixed;
+  z-index: 100000;
+  min-width: 128px;
+  border: 1px solid #cfe1ff;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 12px 26px rgba(25, 39, 63, 0.16);
+  padding: 6px;
+}
+
+.map-poi-guide-menu[hidden] {
+  display: none;
+}
+
+.map-poi-guide-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #1f3560;
+  font-family: var(--font-main);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.map-poi-guide-menu-item:hover,
+.map-poi-guide-menu-item:focus-visible {
+  background: #edf5ff;
+  color: #2183f6;
 }
 
 .map-place-search-overlay {

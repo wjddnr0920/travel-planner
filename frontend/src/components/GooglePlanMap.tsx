@@ -19,11 +19,14 @@ export default function GooglePlanMap({
   showMapPlaceSearch = true,
   searchRequestId = 0,
   focusedCommunityPlace = null,
+  itineraryDayOptions = [],
   onSearchStatusChange,
   onHasSearchedPlacesChange,
   onSearchedPlacesChange,
   onActivePlaceIdChange,
+  onAddPlaceToDayFromMap,
   onSelectMapSearchPlace,
+  onSelectHotelFromMap,
   onSelectAirportFromMap
 }: GooglePlanMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
@@ -87,6 +90,9 @@ export default function GooglePlanMap({
     focusedAirport,
     selectedHotelPoint: normalizedSelectedHotelPoint,
     focusedHotel: normalizedFocusedHotel,
+    itineraryDayOptions,
+    onAddPlaceToDayFromMap,
+    onSelectHotelFromMap,
     onSelectAirportFromMap,
     setError,
     setSearchStatus,

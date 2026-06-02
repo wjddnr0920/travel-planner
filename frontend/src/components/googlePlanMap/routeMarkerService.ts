@@ -1,7 +1,8 @@
 import { centerByAddress, fitSinglePointWithPadding, getOverlayAwareViewportPadding } from "./geometry";
-import { buildPoiInfoContent } from "./infoContent";
+import { buildPoiInfoContent, type PlaceGuideAction } from "./infoContent";
 import { createRouteMarkerIcon } from "./markerIcons";
 import type { PlanRoutePoint } from "../../types";
+import type { MapItineraryDayOption, MapPlaceSelection } from "./types";
 
 const ROUTE_MARKER_HOVER_SIZE = 38;
 const ROUTE_MARKER_BASE_Z_INDEX = 12;
@@ -10,6 +11,8 @@ const ROUTE_MARKER_HOVER_Z_INDEX_OFFSET = 20;
 interface CreateRouteMarkerServiceParams {
   map: google.maps.Map;
   infoWindow: google.maps.InfoWindow;
+  getItineraryDayOptions: () => MapItineraryDayOption[];
+  getOnAddPlaceToDayFromMap: () => ((dayIndex: number, place: MapPlaceSelection) => void) | undefined;
   isDisposed: () => boolean;
 }
 
@@ -21,6 +24,8 @@ interface RouteMarkerService {
 export function createRouteMarkerService({
   map,
   infoWindow,
+  getItineraryDayOptions,
+  getOnAddPlaceToDayFromMap,
   isDisposed
 }: CreateRouteMarkerServiceParams): RouteMarkerService {
   const routeMarkers: google.maps.Marker[] = [];
@@ -90,8 +95,24 @@ export function createRouteMarkerService({
           marker.setZIndex(defaultZIndex);
         });
         marker.addListener("click", () => {
+          const onAddPlaceToDay = getOnAddPlaceToDayFromMap();
+          const guideActions: PlaceGuideAction[] = onAddPlaceToDay && point.pointType === "attraction"
+            ? getItineraryDayOptions().map((day) => ({
+                label: day.label,
+                onSelect: () => {
+                  onAddPlaceToDay(day.dayIndex, {
+                    placeName: point.placeName,
+                    placeId: point.placeId,
+                    lat: point.lat,
+                    lng: point.lng
+                  });
+                  infoWindow.close();
+                }
+              }))
+            : [];
           const content = buildPoiInfoContent({
-            placeId: point.placeId
+            placeId: point.placeId,
+            guideActions
           });
           infoWindow.setHeaderContent(null);
           infoWindow.setContent(content);

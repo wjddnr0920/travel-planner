@@ -29,10 +29,22 @@ export interface FocusedCommunityPlaceRequest {
   googlePlaceId: string;
 }
 
+export interface MapItineraryDayOption {
+  dayIndex: number;
+  label: string;
+}
+
+export interface MapPlaceSelection {
+  placeName: string;
+  placeId: string;
+  lat?: number;
+  lng?: number;
+  imageUrl?: string | null;
+}
+
 export interface GooglePlanMapProps {
   points: PlanRoutePoint[];
   fallbackQuery: string;
-  selectedDayIndex: number | null;
   routeFitRequestId?: number;
   airportDirectoryPoints?: AirportDirectoryMapPoint[];
   showAirportDirectory?: boolean;
@@ -43,19 +55,14 @@ export interface GooglePlanMapProps {
   showMapPlaceSearch?: boolean;
   searchRequestId?: number;
   focusedCommunityPlace?: FocusedCommunityPlaceRequest | null;
+  itineraryDayOptions?: MapItineraryDayOption[];
   onSearchStatusChange?: (status: string | null) => void;
   onHasSearchedPlacesChange?: (hasSearchedPlaces: boolean) => void;
   onSearchedPlacesChange?: (places: CommunityPlaceMarker[]) => void;
   onActivePlaceIdChange?: (placeId: string | null) => void;
-  onAddPlaceFromMap?: (place: {
-    placeName: string;
-    placeId: string;
-    lat?: number;
-    lng?: number;
-    imageUrl?: string | null;
-  }) => void;
+  onAddPlaceToDayFromMap?: (dayIndex: number, place: MapPlaceSelection) => void;
   onSelectMapSearchPlace?: (place: { placeId: string }) => void;
-  onSelectHotelFromMap?: (hotel: { placeName: string; placeId: string; lat?: number; lng?: number }) => void;
+  onSelectHotelFromMap?: (hotel: MapPlaceSelection) => void;
   onSelectAirportFromMap?: (airportCode: string) => void;
 }
 

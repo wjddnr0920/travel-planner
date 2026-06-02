@@ -723,6 +723,10 @@ export default function PlanPage({
   }, [editableDays, onRerunFromEdits]);
 
   const selectedDayNumber = selectedDay?.dayIndex ?? null;
+  const itineraryDayOptions = useMemo(
+    () => editableDays.map((day) => ({ dayIndex: day.dayIndex, label: `${day.dayIndex}일차` })),
+    [editableDays]
+  );
   const handleAddPlaceFromMap = useCallback(
     ({ placeName, placeId, lat, lng, imageUrl }: AddedPlaceInput) => {
       if (selectedDayNumber === null) {
@@ -732,6 +736,9 @@ export default function PlanPage({
     },
     [selectedDayNumber]
   );
+  function handleAddPlaceToDayFromMap(dayIndex: number, { placeName, placeId, lat, lng, imageUrl }: AddedPlaceInput) {
+    addPlaceToDay(dayIndex, placeName, placeId, lat, lng, imageUrl);
+  }
   function handleSelectHotelFromMap({ placeName, placeId, lat, lng }: AddedPlaceInput) {
     const nextHotel: HotelOption = {
       name: placeName.trim(),
@@ -1258,7 +1265,6 @@ export default function PlanPage({
           <GooglePlanMap
             points={mapDayPoints}
             fallbackQuery={mapCenterQuery.trim() ? `일본 ${toMapSearchDestination(mapCenterQuery)}` : mapCenterQuery}
-            selectedDayIndex={selectedDayNumber}
             routeFitRequestId={routeFitRequestId}
             airportDirectoryPoints={airportDirectoryPoints}
             showAirportDirectory={airportDrawerTarget !== null}
@@ -1268,11 +1274,12 @@ export default function PlanPage({
             showSearchPanel={false}
             searchRequestId={restaurantSearchRequestId}
             focusedCommunityPlace={focusedCommunityPlace}
+            itineraryDayOptions={itineraryDayOptions}
             onSearchStatusChange={setRestaurantSearchStatus}
             onHasSearchedPlacesChange={setRestaurantHasSearchedPlaces}
             onSearchedPlacesChange={setRestaurantSearchedPlaces}
             onActivePlaceIdChange={setRestaurantActivePlaceId}
-            onAddPlaceFromMap={handleAddPlaceFromMap}
+            onAddPlaceToDayFromMap={handleAddPlaceToDayFromMap}
             onSelectHotelFromMap={handleSelectHotelFromMap}
             onSelectAirportFromMap={handleSelectAirportFromMap}
           />
