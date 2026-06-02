@@ -62,7 +62,6 @@ export interface GooglePlanMapProps {
   onActivePlaceIdChange?: (placeId: string | null) => void;
   onAddPlaceToDayFromMap?: (dayIndex: number, place: MapPlaceSelection) => void;
   onSelectMapSearchPlace?: (place: { placeId: string }) => void;
-  onSelectHotelFromMap?: (hotel: MapPlaceSelection) => void;
   onSelectAirportFromMap?: (airportCode: string) => void;
 }
 

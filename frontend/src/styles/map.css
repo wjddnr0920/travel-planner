@@ -41,11 +41,15 @@
 
 .map-poi-info {
   width: min(500px, calc(100vw - 64px));
-  padding: 0 0 12px;
+  padding: 0;
   border-radius: 20px;
   background: #ffffff;
   overflow: visible;
   font-family: var(--font-main);
+}
+
+.map-poi-info:has(.map-poi-guide-action) {
+  padding-bottom: 12px;
 }
 
 .gm-style .gm-style-iw-c:has(.map-poi-info) {
@@ -58,6 +62,11 @@
 .gm-style .gm-style-iw-d:has(.map-poi-info) {
   overflow: visible !important;
   max-height: none !important;
+}
+
+.gm-style .gm-style-iw-t:has(.map-poi-info--hotel) .gm-style-iw-tc,
+.gm-style .gm-style-iw-t:has(.map-poi-info--hotel)::after {
+  display: none !important;
 }
 
 .map-community-info {

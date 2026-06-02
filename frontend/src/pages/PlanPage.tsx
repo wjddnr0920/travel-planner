@@ -739,22 +739,6 @@ export default function PlanPage({
   function handleAddPlaceToDayFromMap(dayIndex: number, { placeName, placeId, lat, lng, imageUrl }: AddedPlaceInput) {
     addPlaceToDay(dayIndex, placeName, placeId, lat, lng, imageUrl);
   }
-  function handleSelectHotelFromMap({ placeName, placeId, lat, lng }: AddedPlaceInput) {
-    const nextHotel: HotelOption = {
-      name: placeName.trim(),
-      placeId: placeId.trim(),
-      lat,
-      lng
-    };
-    if (!nextHotel.name || !nextHotel.placeId) {
-      return;
-    }
-
-    setSelectedHotel(nextHotel);
-    setPreviewHotel(nextHotel);
-    applyHotelSelection(nextHotel);
-    setIsHotelDrawerOpen(false);
-  }
   const handleSearchRestaurants = useCallback(() => {
     setRestaurantSearchRequestId((prev) => prev + 1);
   }, []);
@@ -1280,7 +1264,6 @@ export default function PlanPage({
             onSearchedPlacesChange={setRestaurantSearchedPlaces}
             onActivePlaceIdChange={setRestaurantActivePlaceId}
             onAddPlaceToDayFromMap={handleAddPlaceToDayFromMap}
-            onSelectHotelFromMap={handleSelectHotelFromMap}
             onSelectAirportFromMap={handleSelectAirportFromMap}
           />
         </section>

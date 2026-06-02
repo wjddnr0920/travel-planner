@@ -10,6 +10,8 @@ export interface PlaceGuideAction {
   onSelect: () => void | Promise<void>;
 }
 
+type PoiInfoContentVariant = "default" | "hotel";
+
 function applyCompactPlaceCardStyle(compactCard: HTMLElement): void {
   compactCard.style.width = "500px";
   compactCard.style.maxWidth = "calc(100vw - 64px)";
@@ -174,13 +176,15 @@ function cleanupFloatingGuideMenus(root: HTMLElement): void {
 
 export function buildPoiInfoContent({
   placeId,
-  guideActions = []
+  guideActions = [],
+  variant = "default"
 }: {
   placeId: string;
   guideActions?: PlaceGuideAction[];
+  variant?: PoiInfoContentVariant;
 }): HTMLDivElement {
   const root = document.createElement("div");
-  root.className = "map-poi-info";
+  root.className = variant === "hotel" ? "map-poi-info map-poi-info--hotel" : "map-poi-info";
   const originalRemove = root.remove.bind(root);
   root.remove = () => {
     cleanupFloatingGuideMenus(root);
@@ -197,7 +201,9 @@ export function buildPoiInfoContent({
   compactCard.appendChild(placeRequest);
   compactCard.appendChild(document.createElement("gmp-place-standard-content"));
   root.appendChild(compactCard);
-  root.appendChild(createGuideButton(guideActions));
+  if (guideActions.length > 0) {
+    root.appendChild(createGuideButton(guideActions));
+  }
 
   return root;
 }
@@ -238,7 +244,9 @@ export function buildCommunityPlaceInfoContent({
   mapLink.rel = "noreferrer noopener";
   mapLink.textContent = "Open in Google Maps";
   root.appendChild(mapLink);
-  root.appendChild(createGuideButton(guideActions));
+  if (guideActions.length > 0) {
+    root.appendChild(createGuideButton(guideActions));
+  }
 
   return root;
 }

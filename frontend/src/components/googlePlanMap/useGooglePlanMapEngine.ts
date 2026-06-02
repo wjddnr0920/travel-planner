@@ -24,7 +24,6 @@ type FocusCommunityPlaceFn = (googlePlaceId: string) => void;
 type FocusAirportDirectoryFn = (airport: AirportDirectoryFocusRequest) => void;
 type FocusSelectedHotelFn = (hotel: FocusedHotelRequest) => void;
 type AddPlaceToDayFromMapFn = (dayIndex: number, place: MapPlaceSelection) => void;
-type SelectHotelFromMapFn = (hotel: MapPlaceSelection) => void;
 
 function fetchMapPlaceSelection(
   placesService: google.maps.places.PlacesService,
@@ -70,7 +69,6 @@ interface UseGooglePlanMapEngineParams {
   focusedHotel: FocusedHotelRequest | null;
   itineraryDayOptions: MapItineraryDayOption[];
   onAddPlaceToDayFromMap?: AddPlaceToDayFromMapFn;
-  onSelectHotelFromMap?: SelectHotelFromMapFn;
   onSelectAirportFromMap?: (airportCode: string) => void;
   setError: Dispatch<SetStateAction<string | null>>;
   setSearchStatus: Dispatch<SetStateAction<string | null>>;
@@ -98,7 +96,6 @@ export function useGooglePlanMapEngine({
   focusedHotel,
   itineraryDayOptions,
   onAddPlaceToDayFromMap,
-  onSelectHotelFromMap,
   onSelectAirportFromMap,
   setError,
   setSearchStatus,
@@ -123,7 +120,6 @@ export function useGooglePlanMapEngine({
   const syncAirportDirectoryMarkersRef = useRef<SyncAirportDirectoryMarkersFn | null>(null);
   const syncSelectedHotelMarkerRef = useRef<SyncSelectedHotelMarkerFn | null>(null);
   const onAddPlaceToDayFromMapRef = useRef<typeof onAddPlaceToDayFromMap>(onAddPlaceToDayFromMap);
-  const onSelectHotelFromMapRef = useRef<typeof onSelectHotelFromMap>(onSelectHotelFromMap);
   const onSelectAirportFromMapRef = useRef<typeof onSelectAirportFromMap>(onSelectAirportFromMap);
 
   useEffect(() => {
@@ -174,10 +170,6 @@ export function useGooglePlanMapEngine({
   useEffect(() => {
     onAddPlaceToDayFromMapRef.current = onAddPlaceToDayFromMap;
   }, [onAddPlaceToDayFromMap]);
-
-  useEffect(() => {
-    onSelectHotelFromMapRef.current = onSelectHotelFromMap;
-  }, [onSelectHotelFromMap]);
 
   useEffect(() => {
     syncRouteMarkersRef.current?.(points, fallbackQuery, false);
@@ -278,26 +270,10 @@ export function useGooglePlanMapEngine({
         selectedHotelMarker = null;
       };
 
-      const buildSelectedHotelContent = (hotel: { placeId: string; placeName: string; lat: number; lng: number }) => {
-        const onSelectHotel = onSelectHotelFromMapRef.current;
+      const buildSelectedHotelContent = (hotel: { placeId: string }) => {
         return buildPoiInfoContent({
           placeId: hotel.placeId,
-          guideActions: onSelectHotel
-            ? [
-                {
-                  label: "숙소",
-                  onSelect: () => {
-                    onSelectHotel({
-                      placeName: hotel.placeName,
-                      placeId: hotel.placeId,
-                      lat: hotel.lat,
-                      lng: hotel.lng
-                    });
-                    infoWindow.close();
-                  }
-                }
-              ]
-            : []
+          variant: "hotel"
         });
       };
 
