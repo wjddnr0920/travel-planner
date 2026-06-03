@@ -25,35 +25,67 @@ type FocusAirportDirectoryFn = (airport: AirportDirectoryFocusRequest) => void;
 type FocusSelectedHotelFn = (hotel: FocusedHotelRequest) => void;
 type AddPlaceToDayFromMapFn = (dayIndex: number, place: MapPlaceSelection) => void;
 
-function fetchMapPlaceSelection(
-  placesService: google.maps.places.PlacesService,
+function extractLatLng(location: google.maps.LatLng | google.maps.LatLngLiteral | null | undefined): {
+  lat?: number;
+  lng?: number;
+} {
+  if (!location) {
+    return {};
+  }
+
+  const lat =
+    typeof (location as google.maps.LatLng).lat === "function"
+      ? (location as google.maps.LatLng).lat()
+      : (location as google.maps.LatLngLiteral).lat;
+  const lng =
+    typeof (location as google.maps.LatLng).lng === "function"
+      ? (location as google.maps.LatLng).lng()
+      : (location as google.maps.LatLngLiteral).lng;
+
+  return {
+    lat: typeof lat === "number" ? lat : undefined,
+    lng: typeof lng === "number" ? lng : undefined
+  };
+}
+
+async function fetchMapPlaceSelection(
   placeId: string,
   fallbackPosition: google.maps.LatLng | null | undefined
 ): Promise<MapPlaceSelection | null> {
-  return new Promise((resolve) => {
-    placesService.getDetails(
-      {
-        placeId,
-        fields: ["name", "geometry", "photos"]
-      },
-      (result, status) => {
-        if (status !== google.maps.places.PlacesServiceStatus.OK || !result?.name) {
-          resolve(null);
-          return;
-        }
+  try {
+    const normalizedPlaceId = placeId.trim();
+    if (!normalizedPlaceId) {
+      return null;
+    }
 
-        const position = result.geometry?.location ?? fallbackPosition;
-        const imageUrl = result.photos?.[0]?.getUrl({ maxWidth: 900, maxHeight: 700 }) ?? null;
-        resolve({
-          placeName: result.name.trim(),
-          placeId,
-          lat: position?.lat(),
-          lng: position?.lng(),
-          imageUrl
-        });
-      }
-    );
-  });
+    const { Place } = (await google.maps.importLibrary("places")) as google.maps.PlacesLibrary;
+    const place = new Place({
+      id: normalizedPlaceId,
+      requestedLanguage: "ko"
+    });
+    const { place: fetchedPlace } = await place.fetchFields({
+      fields: ["displayName", "location", "photos"]
+    });
+
+    const placeName = (fetchedPlace.displayName ?? "").trim();
+    if (!placeName) {
+      return null;
+    }
+
+    const location = fetchedPlace.location ?? fallbackPosition;
+    const { lat, lng } = extractLatLng(location);
+    const imageUrl = fetchedPlace.photos?.[0]?.getURI({ maxWidth: 900, maxHeight: 700 }) ?? null;
+
+    return {
+      placeName,
+      placeId: normalizedPlaceId,
+      lat,
+      lng,
+      imageUrl
+    };
+  } catch {
+    return null;
+  }
 }
 
 interface UseGooglePlanMapEngineParams {
@@ -334,7 +366,6 @@ export function useGooglePlanMapEngine({
         infoWindow.open({ map });
       };
 
-      const placesService = new google.maps.places.PlacesService(map);
       const clickListener = map.addListener("click", (event: google.maps.MapMouseEvent) => {
         const iconEvent = event as google.maps.IconMouseEvent;
         const placeId = iconEvent.placeId;
@@ -349,7 +380,7 @@ export function useGooglePlanMapEngine({
               label: day.label,
               onSelect: async () => {
                 setSearchStatus("장소 정보를 불러오는 중...");
-                const selection = await fetchMapPlaceSelection(placesService, placeId, iconEvent.latLng);
+                const selection = await fetchMapPlaceSelection(placeId, iconEvent.latLng);
                 if (!selection) {
                   setSearchStatus("장소 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
                   return;
