@@ -14,7 +14,6 @@ import type {
   FocusedHotelRequest,
   SelectedHotelMapPoint
 } from "../components/googlePlanMap/types";
-import PlaceAutocompleteInput from "../components/PlaceAutocompleteInput";
 import { usePlaceVisuals } from "../hooks/usePlaceVisuals";
 import {
   createEditableDays,
@@ -1154,16 +1153,6 @@ export default function PlanPage({
                       </li>
                     </ul>
 
-                    <div className="add-stop-row">
-                      <PlaceAutocompleteInput
-                        className="place-autocomplete-shell--day-stop"
-                        locationBiasQuery={mapCenterQuery}
-                        placeholder="장소 추가"
-                        onSelectPlace={({ placeName, placeId, lat, lng }) =>
-                          addPlaceToDay(day.dayIndex, placeName, placeId, lat, lng)
-                        }
-                      />
-                    </div>
                   </article>
                 );
               })}
