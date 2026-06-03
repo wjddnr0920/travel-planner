@@ -307,7 +307,7 @@ export default function PlanPage({
     },
     [airportDrawerTarget]
   );
-  const activeHotelForMap = isHotelDrawerOpen ? (previewHotel ?? selectedHotel) : selectedHotel;
+  const activeHotelForMap = isHotelDrawerOpen ? (previewHotel ?? selectedHotel) : null;
   const selectedHotelPoint = useMemo<SelectedHotelMapPoint | null>(() => {
     if (!activeHotelForMap) {
       return null;
