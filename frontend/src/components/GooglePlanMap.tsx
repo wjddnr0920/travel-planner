@@ -14,6 +14,7 @@ export default function GooglePlanMap({
   showAirportDirectory = false,
   focusedAirport = null,
   selectedHotelPoint = null,
+  selectedHotelPoints,
   focusedHotel = null,
   showSearchPanel = true,
   showMapPlaceSearch = true,
@@ -43,22 +44,31 @@ export default function GooglePlanMap({
     [airportDirectoryPoints]
   );
 
-  const normalizedSelectedHotelPoint = useMemo(() => {
-    if (!selectedHotelPoint) {
-      return null;
+  const normalizedSelectedHotelPoints = useMemo(() => {
+    const candidates = selectedHotelPoints ?? (selectedHotelPoint ? [selectedHotelPoint] : []);
+    const out: Array<{ placeId: string; placeName: string; lat: number; lng: number }> = [];
+    const seenPlaceIds = new Set<string>();
+
+    for (const hotelPoint of candidates) {
+      const placeId = hotelPoint.placeId.trim();
+      const placeName = hotelPoint.placeName.trim();
+      if (!placeId || !placeName || !Number.isFinite(hotelPoint.lat) || !Number.isFinite(hotelPoint.lng)) {
+        continue;
+      }
+      if (seenPlaceIds.has(placeId)) {
+        continue;
+      }
+      seenPlaceIds.add(placeId);
+      out.push({
+        placeId,
+        placeName,
+        lat: hotelPoint.lat,
+        lng: hotelPoint.lng
+      });
     }
-    const placeId = selectedHotelPoint.placeId.trim();
-    const placeName = selectedHotelPoint.placeName.trim();
-    if (!placeId || !placeName || !Number.isFinite(selectedHotelPoint.lat) || !Number.isFinite(selectedHotelPoint.lng)) {
-      return null;
-    }
-    return {
-      placeId,
-      placeName,
-      lat: selectedHotelPoint.lat,
-      lng: selectedHotelPoint.lng
-    };
-  }, [selectedHotelPoint]);
+
+    return out;
+  }, [selectedHotelPoint, selectedHotelPoints]);
 
   const normalizedFocusedHotel = useMemo(() => {
     if (!focusedHotel) {
@@ -87,7 +97,7 @@ export default function GooglePlanMap({
     airportDirectoryPoints: normalizedAirportDirectoryPoints,
     showAirportDirectory,
     focusedAirport,
-    selectedHotelPoint: normalizedSelectedHotelPoint,
+    selectedHotelPoints: normalizedSelectedHotelPoints,
     focusedHotel: normalizedFocusedHotel,
     itineraryDayOptions,
     onAddPlaceToDayFromMap,

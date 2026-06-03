@@ -34,6 +34,22 @@ type FocusedAirportRequest = { requestId: number; id: string; code: string; name
 type MapSelectedAirportRequest = { requestId: number; code: string };
 type AnchorSelectionTarget = AirportSelectionTarget | "hotel";
 
+function upsertHotelOption(hotels: HotelOption[], nextHotel: HotelOption): HotelOption[] {
+  const placeId = nextHotel.placeId.trim();
+  if (!placeId) {
+    return hotels;
+  }
+
+  const existingIndex = hotels.findIndex((hotel) => hotel.placeId.trim() === placeId);
+  if (existingIndex === -1) {
+    return [...hotels, nextHotel];
+  }
+
+  const nextHotels = hotels.slice();
+  nextHotels[existingIndex] = nextHotel;
+  return nextHotels;
+}
+
 export interface PlanPageProps {
   isLoading: boolean;
   statusMessage: string | null;
@@ -83,7 +99,7 @@ export default function PlanPage({
   const [airportLoadError, setAirportLoadError] = useState<string | null>(null);
   const [focusedAirport, setFocusedAirport] = useState<FocusedAirportRequest | null>(null);
   const [mapSelectedAirport, setMapSelectedAirport] = useState<MapSelectedAirportRequest | null>(null);
-  const [previewHotel, setPreviewHotel] = useState<HotelOption | null>(null);
+  const [previewHotels, setPreviewHotels] = useState<HotelOption[]>([]);
   const [focusedHotel, setFocusedHotel] = useState<FocusedHotelRequest | null>(null);
   const [activeSidebarPanel, setActiveSidebarPanel] = useState<"itinerary" | "restaurant">("itinerary");
   const [restaurantSearchRequestId, setRestaurantSearchRequestId] = useState(0);
@@ -130,7 +146,7 @@ export default function PlanPage({
   const openHotelDrawer = useCallback(() => {
     setMapSelectedAirport(null);
     setAirportDrawerTarget(null);
-    setPreviewHotel(selectedHotel);
+    setPreviewHotels(selectedHotel ? [selectedHotel] : []);
     setIsHotelDrawerOpen(true);
   }, [selectedHotel]);
 
@@ -307,26 +323,27 @@ export default function PlanPage({
     },
     [airportDrawerTarget]
   );
-  const activeHotelForMap = isHotelDrawerOpen ? (previewHotel ?? selectedHotel) : null;
-  const selectedHotelPoint = useMemo<SelectedHotelMapPoint | null>(() => {
-    if (!activeHotelForMap) {
-      return null;
+  const activeHotelsForMap = useMemo(() => (isHotelDrawerOpen ? previewHotels : []), [isHotelDrawerOpen, previewHotels]);
+  const selectedHotelPoints = useMemo<SelectedHotelMapPoint[]>(() => {
+    const points: SelectedHotelMapPoint[] = [];
+    for (const hotel of activeHotelsForMap) {
+      if (typeof hotel.lat !== "number" || typeof hotel.lng !== "number") {
+        continue;
+      }
+      const placeId = hotel.placeId.trim();
+      const placeName = hotel.name.trim();
+      if (!placeId || !placeName) {
+        continue;
+      }
+      points.push({
+        placeId,
+        placeName,
+        lat: hotel.lat,
+        lng: hotel.lng
+      });
     }
-    if (typeof activeHotelForMap.lat !== "number" || typeof activeHotelForMap.lng !== "number") {
-      return null;
-    }
-    const placeId = activeHotelForMap.placeId.trim();
-    const placeName = activeHotelForMap.name.trim();
-    if (!placeId || !placeName) {
-      return null;
-    }
-    return {
-      placeId,
-      placeName,
-      lat: activeHotelForMap.lat,
-      lng: activeHotelForMap.lng
-    };
-  }, [activeHotelForMap]);
+    return points;
+  }, [activeHotelsForMap]);
   const handleFocusHotelOnMap = useCallback((hotel: HotelOption) => {
     if (typeof hotel.lat !== "number" || typeof hotel.lng !== "number") {
       return;
@@ -336,7 +353,7 @@ export default function PlanPage({
     if (!placeId || !placeName) {
       return;
     }
-    setPreviewHotel(hotel);
+    setPreviewHotels((prev) => upsertHotelOption(prev, hotel));
     focusedHotelRequestIdRef.current += 1;
     setFocusedHotel({
       requestId: focusedHotelRequestIdRef.current,
@@ -1231,13 +1248,13 @@ export default function PlanPage({
             currentHotelName={hotelAnchorDisplay}
             locationBiasQuery={mapCenterQuery}
             onClose={() => {
-              setPreviewHotel(selectedHotel);
+              setPreviewHotels(selectedHotel ? [selectedHotel] : []);
               setIsHotelDrawerOpen(false);
             }}
             onFocusHotelOnMap={handleFocusHotelOnMap}
             onConfirm={(hotel) => {
               setSelectedHotel(hotel);
-              setPreviewHotel(hotel);
+              setPreviewHotels((prev) => upsertHotelOption(prev, hotel));
               handleFocusHotelOnMap(hotel);
               applyHotelSelection(hotel);
               setIsHotelDrawerOpen(false);
@@ -1253,7 +1270,7 @@ export default function PlanPage({
             airportDirectoryPoints={airportDirectoryPoints}
             showAirportDirectory={airportDrawerTarget !== null}
             focusedAirport={focusedAirport}
-            selectedHotelPoint={selectedHotelPoint}
+            selectedHotelPoints={selectedHotelPoints}
             focusedHotel={focusedHotel}
             showSearchPanel={false}
             searchRequestId={restaurantSearchRequestId}

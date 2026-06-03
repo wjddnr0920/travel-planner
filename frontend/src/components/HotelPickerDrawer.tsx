@@ -29,6 +29,22 @@ function canFocusOnMap(hotel: HotelOption | null, onFocusHotelOnMap?: (hotel: Ho
   return hotel !== null && typeof hotel.lat === "number" && typeof hotel.lng === "number" && Boolean(onFocusHotelOnMap);
 }
 
+function upsertHotelOption(hotels: HotelOption[], nextHotel: HotelOption): HotelOption[] {
+  const placeId = nextHotel.placeId.trim();
+  if (!placeId) {
+    return hotels;
+  }
+
+  const existingIndex = hotels.findIndex((hotel) => hotel.placeId.trim() === placeId);
+  if (existingIndex === -1) {
+    return [...hotels, nextHotel];
+  }
+
+  const nextHotels = hotels.slice();
+  nextHotels[existingIndex] = nextHotel;
+  return nextHotels;
+}
+
 export default function HotelPickerDrawer({
   open,
   selectedHotel = null,
@@ -40,15 +56,15 @@ export default function HotelPickerDrawer({
 }: HotelPickerDrawerProps) {
   const [isMounted, setIsMounted] = useState(open);
   const [isClosing, setIsClosing] = useState(false);
-  const [draftHotel, setDraftHotel] = useState<HotelOption | null>(selectedHotel);
-  const [hasPickedHotel, setHasPickedHotel] = useState(false);
+  const [draftHotels, setDraftHotels] = useState<HotelOption[]>([]);
+  const [draftHotel, setDraftHotel] = useState<HotelOption | null>(null);
 
   useEffect(() => {
     if (open) {
       setIsMounted(true);
       setIsClosing(false);
-      setDraftHotel(selectedHotel ?? null);
-      setHasPickedHotel(false);
+      setDraftHotels([]);
+      setDraftHotel(null);
       return;
     }
 
@@ -69,21 +85,22 @@ export default function HotelPickerDrawer({
   }
 
   const currentHotelLabel = (currentHotelName ?? "").trim() || "미선택";
-  const canFocusDraftHotelOnMap = canFocusOnMap(draftHotel, onFocusHotelOnMap);
+  const selectedDraftHotelPlaceId = draftHotel?.placeId.trim() ?? "";
 
-  function focusDraftHotel() {
-    if (!draftHotel || !canFocusDraftHotelOnMap) {
+  function selectDraftHotel(hotel: HotelOption) {
+    setDraftHotel(hotel);
+    if (!canFocusOnMap(hotel, onFocusHotelOnMap)) {
       return;
     }
-    onFocusHotelOnMap?.(draftHotel);
+    onFocusHotelOnMap?.(hotel);
   }
 
-  function handleHotelCardKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+  function handleHotelCardKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, hotel: HotelOption) {
     if (event.key !== "Enter" && event.key !== " ") {
       return;
     }
     event.preventDefault();
-    focusDraftHotel();
+    selectDraftHotel(hotel);
   }
 
   return (
@@ -119,52 +136,59 @@ export default function HotelPickerDrawer({
                 lat,
                 lng
               };
+              setDraftHotels((prev) => upsertHotelOption(prev, nextHotel));
               setDraftHotel(nextHotel);
-              setHasPickedHotel(true);
               onFocusHotelOnMap?.(nextHotel);
             }}
           />
         </div>
 
         <div className="airport-drawer-content">
-          {draftHotel && hasPickedHotel ? (
+          {draftHotels.length > 0 ? (
             <section className="airport-drawer-section" aria-label="선택한 숙소">
               <h4>선택한 숙소</h4>
               <ul className="airport-option-list">
-                <li>
-                  <div
-                    role={canFocusDraftHotelOnMap ? "button" : undefined}
-                    tabIndex={canFocusDraftHotelOnMap ? 0 : undefined}
-                    className="airport-option-card is-selected"
-                    onClick={focusDraftHotel}
-                    onKeyDown={handleHotelCardKeyDown}
-                  >
-                    <div className="airport-option-card-head">
-                      <div className="airport-code-chip">HOTEL</div>
-                      <span className="airport-radio is-selected" aria-hidden="true" />
-                    </div>
-                    <h5>{draftHotel.name}</h5>
-                    {canFocusDraftHotelOnMap ? (
-                      <div className="airport-location-row">
-                        <p className="airport-distance">지도에서 위치 보기</p>
-                        <button
-                          type="button"
-                          className="airport-map-focus-button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            focusDraftHotel();
-                          }}
-                          onKeyDown={(event) => {
-                            event.stopPropagation();
-                          }}
-                          aria-label={`${draftHotel.name} view on map`}
-                        >
-                          <img src={markerMapIcon} alt="" aria-hidden="true" loading="lazy" decoding="async" />
-                        </button>
+                {draftHotels.map((hotel) => {
+                  const placeId = hotel.placeId.trim();
+                  const isSelected = selectedDraftHotelPlaceId === placeId;
+                  const canFocusHotelOnMap = canFocusOnMap(hotel, onFocusHotelOnMap);
+                  return (
+                    <li key={placeId || hotel.name}>
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        className={`airport-option-card ${isSelected ? "is-selected" : ""}`}
+                        onClick={() => selectDraftHotel(hotel)}
+                        onKeyDown={(event) => handleHotelCardKeyDown(event, hotel)}
+                      >
+                        <div className="airport-option-card-head">
+                          <div className="airport-code-chip">HOTEL</div>
+                          <span className={`airport-radio ${isSelected ? "is-selected" : ""}`} aria-hidden="true" />
+                        </div>
+                        <h5>{hotel.name}</h5>
+                        {canFocusHotelOnMap ? (
+                          <div className="airport-location-row">
+                            <p className="airport-distance">지도에서 위치 보기</p>
+                            <button
+                              type="button"
+                              className="airport-map-focus-button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                selectDraftHotel(hotel);
+                              }}
+                              onKeyDown={(event) => {
+                                event.stopPropagation();
+                              }}
+                              aria-label={`${hotel.name} view on map`}
+                            >
+                              <img src={markerMapIcon} alt="" aria-hidden="true" loading="lazy" decoding="async" />
+                            </button>
+                          </div>
+                        ) : null}
                       </div>
-                    ) : null}
-                  </div>
-                </li>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ) : (
@@ -174,7 +198,7 @@ export default function HotelPickerDrawer({
           )}
         </div>
 
-        {draftHotel && hasPickedHotel ? (
+        {draftHotel ? (
           <footer className="airport-drawer-footer">
             <div className="airport-drawer-selection-card">
               <img className="airport-drawer-selection-icon" src={hotelIcon} alt="" aria-hidden="true" />

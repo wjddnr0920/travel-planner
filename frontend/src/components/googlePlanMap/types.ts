@@ -50,6 +50,7 @@ export interface GooglePlanMapProps {
   showAirportDirectory?: boolean;
   focusedAirport?: AirportDirectoryFocusRequest | null;
   selectedHotelPoint?: SelectedHotelMapPoint | null;
+  selectedHotelPoints?: SelectedHotelMapPoint[];
   focusedHotel?: FocusedHotelRequest | null;
   showSearchPanel?: boolean;
   showMapPlaceSearch?: boolean;
