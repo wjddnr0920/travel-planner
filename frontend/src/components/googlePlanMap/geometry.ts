@@ -231,23 +231,17 @@ export function fitSinglePointWithPadding(
   map.setZoom(targetZoom);
 }
 
-export async function centerByAddress(
-  map: google.maps.Map,
-  address: string,
-  padding: number | RequiredPadding
-): Promise<google.maps.Marker | null> {
+export async function centerByAddress(map: google.maps.Map, address: string, padding: number | RequiredPadding): Promise<void> {
   const target = address.trim();
   if (!target) {
-    return null;
+    return;
   }
   const geocoder = new google.maps.Geocoder();
   const geocode = await geocoder.geocode({ address: target });
   const location = geocode.results?.[0]?.geometry?.location;
   if (!location) {
-    return null;
+    return;
   }
 
   fitSinglePointWithPadding(map, location, padding, 10);
-  return new google.maps.Marker({ map, position: location, title: target });
 }
-

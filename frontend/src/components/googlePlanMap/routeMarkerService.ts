@@ -29,7 +29,6 @@ export function createRouteMarkerService({
   isDisposed
 }: CreateRouteMarkerServiceParams): RouteMarkerService {
   const routeMarkers: google.maps.Marker[] = [];
-  let fallbackMarker: google.maps.Marker | null = null;
   let routeRenderSeq = 0;
 
   const clearRouteMarkers = () => {
@@ -40,17 +39,9 @@ export function createRouteMarkerService({
     routeMarkers.length = 0;
   };
 
-  const clearFallbackMarker = () => {
-    if (fallbackMarker) {
-      fallbackMarker.setMap(null);
-      fallbackMarker = null;
-    }
-  };
-
   const sync = async (routePoints: PlanRoutePoint[], fallbackQuery: string, shouldFit: boolean): Promise<void> => {
     const requestSeq = ++routeRenderSeq;
     clearRouteMarkers();
-    clearFallbackMarker();
     const viewportPadding = getOverlayAwareViewportPadding(map);
 
     if (routePoints.length > 0) {
@@ -139,18 +130,15 @@ export function createRouteMarkerService({
       return;
     }
 
-    const nextFallbackMarker = await centerByAddress(map, fallbackQuery || "Japan", viewportPadding);
+    await centerByAddress(map, fallbackQuery || "Japan", viewportPadding);
     if (isDisposed() || requestSeq !== routeRenderSeq) {
-      nextFallbackMarker?.setMap(null);
-    } else {
-      fallbackMarker = nextFallbackMarker;
+      return;
     }
   };
 
   const dispose = () => {
     routeRenderSeq += 1;
     clearRouteMarkers();
-    clearFallbackMarker();
   };
 
   return {
