@@ -1,0 +1,117 @@
+import { fitSinglePointWithPadding, getOverlayAwareViewportPadding } from "./geometry";
+import { buildAirportInfoContent, buildAirportInfoHeader } from "./infoContent";
+import { createAirportDirectoryMarkerIcon } from "./markerIcons";
+import type { AirportDirectoryFocusRequest, AirportDirectoryMapPoint } from "./types";
+
+const AIRPORT_DIRECTORY_MARKER_HOVER_SIZE = 38;
+const AIRPORT_DIRECTORY_MARKER_BASE_Z_INDEX = 8;
+const AIRPORT_DIRECTORY_MARKER_HOVER_Z_INDEX = 28;
+const AIRPORT_DIRECTORY_OPEN_ZOOM = 8;
+
+interface CreateAirportDirectoryServiceParams {
+  map: google.maps.Map;
+  infoWindow: google.maps.InfoWindow;
+  onSelectAirportFromMap?: (airportCode: string) => void;
+}
+
+interface AirportDirectoryService {
+  render: (airports: AirportDirectoryMapPoint[], visible: boolean) => void;
+  focus: (airport: AirportDirectoryFocusRequest) => void;
+  dispose: () => void;
+}
+
+export function createAirportDirectoryService({
+  map,
+  infoWindow,
+  onSelectAirportFromMap
+}: CreateAirportDirectoryServiceParams): AirportDirectoryService {
+  const airportDirectoryMarkers: google.maps.Marker[] = [];
+  const airportDirectoryMarkerById = new Map<string, google.maps.Marker>();
+  let wasVisible = false;
+
+  const clearAirportDirectoryMarkers = () => {
+    for (const marker of airportDirectoryMarkers) {
+      google.maps.event.clearInstanceListeners(marker);
+      marker.setMap(null);
+    }
+    airportDirectoryMarkers.length = 0;
+    airportDirectoryMarkerById.clear();
+  };
+
+  const openAirportInfoWindow = (airport: AirportDirectoryMapPoint, marker?: google.maps.Marker | null) => {
+    const markerPosition = marker?.getPosition() ?? new google.maps.LatLng(airport.lat, airport.lng);
+    infoWindow.setHeaderContent(buildAirportInfoHeader(airport));
+    infoWindow.setContent(buildAirportInfoContent(airport));
+    infoWindow.setPosition(markerPosition);
+    if (marker) {
+      infoWindow.open({ map, anchor: marker });
+      return;
+    }
+    infoWindow.open({ map });
+  };
+
+  const focus = (airport: AirportDirectoryFocusRequest) => {
+    const marker = airportDirectoryMarkerById.get(airport.id);
+    const markerPosition = marker?.getPosition() ?? new google.maps.LatLng(airport.lat, airport.lng);
+    const currentZoom = map.getZoom() ?? 0;
+    const viewportPadding = getOverlayAwareViewportPadding(map);
+    const targetZoom = Math.max(currentZoom, 8);
+    fitSinglePointWithPadding(map, markerPosition, viewportPadding, targetZoom);
+
+    openAirportInfoWindow(airport, marker);
+  };
+
+  const render = (airports: AirportDirectoryMapPoint[], visible: boolean) => {
+    clearAirportDirectoryMarkers();
+    if (!visible) {
+      wasVisible = false;
+      return;
+    }
+    if (!wasVisible) {
+      map.setZoom(AIRPORT_DIRECTORY_OPEN_ZOOM);
+    }
+    wasVisible = true;
+    if (airports.length === 0) {
+      return;
+    }
+
+    for (const airport of airports) {
+      const defaultIcon = createAirportDirectoryMarkerIcon(airport.recommended);
+      const hoverIcon = createAirportDirectoryMarkerIcon(airport.recommended, AIRPORT_DIRECTORY_MARKER_HOVER_SIZE);
+      const marker = new google.maps.Marker({
+        map,
+        position: { lat: airport.lat, lng: airport.lng },
+        title: `${airport.name} (${airport.code})`,
+        icon: defaultIcon,
+        zIndex: AIRPORT_DIRECTORY_MARKER_BASE_Z_INDEX
+      });
+      marker.addListener("mouseover", () => {
+        marker.setIcon(hoverIcon);
+        marker.setZIndex(AIRPORT_DIRECTORY_MARKER_HOVER_Z_INDEX);
+      });
+      marker.addListener("mouseout", () => {
+        marker.setIcon(defaultIcon);
+        marker.setZIndex(AIRPORT_DIRECTORY_MARKER_BASE_Z_INDEX);
+      });
+      airportDirectoryMarkerById.set(airport.id, marker);
+      marker.addListener("click", () => {
+        const airportCode = airport.code.trim();
+        if (airportCode) {
+          onSelectAirportFromMap?.(airportCode);
+        }
+        openAirportInfoWindow(airport, marker);
+      });
+      airportDirectoryMarkers.push(marker);
+    }
+  };
+
+  const dispose = () => {
+    clearAirportDirectoryMarkers();
+  };
+
+  return {
+    render,
+    focus,
+    dispose
+  };
+}

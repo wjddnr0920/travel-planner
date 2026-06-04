@@ -146,7 +146,7 @@ def generate_draft_plan(state: TripState) -> TripState:
     )
 
     try:
-        llm = ChatOpenAI(model="gpt-5.4", temperature=0, reasoning_effort="medium")
+        llm = ChatOpenAI(model="gpt-5.4-mini", temperature=0, reasoning_effort="medium")
         chain = prompt | llm.with_structured_output(DraftPlanOutput)
         response = chain.invoke(
             {

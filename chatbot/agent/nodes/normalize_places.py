@@ -20,14 +20,18 @@ def _extract_first_place(tool_output: dict[str, Any]) -> Optional[dict[str, Any]
     place_id = first.get("id")
     lat = first.get("latitude")
     lng = first.get("longitude")
-    display_name = first.get("display_name") or first.get("formatted_address") or ""
+    display_name = first.get("display_name")
 
-    if not place_id or lat is None or lng is None:
+    if not place_id or lat is None or lng is None or not display_name:
+        return None
+
+    normalized_display_name = str(display_name).strip()
+    if not normalized_display_name:
         return None
 
     return {
         "place_id": str(place_id),
-        "display_name": str(display_name).strip() or str(place_id),
+        "display_name": normalized_display_name,
         "lat": float(lat),
         "lng": float(lng),
     }

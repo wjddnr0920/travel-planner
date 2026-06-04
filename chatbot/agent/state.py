@@ -103,7 +103,7 @@ class OptimizedDayRoute(TypedDict, total=False):
 
     day_index: int
     ordered_place_ids: list[str]
-    ordered_place_queries: list[str]
+    ordered_place_queries: list[str]  # 장소명(display name)
     reason: str
 
 

@@ -1,0 +1,653 @@
+@media (max-width: 1080px) {
+  .page:not(.page--plan) {
+    width: min(1160px, calc(100vw - 28px));
+    margin-top: 16px;
+  }
+
+  .planner-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .airport-drawer-panel {
+    width: 100%;
+    border-right: 1px solid #d6d9df;
+    border-radius: inherit;
+  }
+
+  .jp-prefecture-stage-header {
+    padding: 18px 22px;
+  }
+
+  .jp-prefecture-stage-layout {
+    grid-template-columns: 798px 448px;
+    gap: 18px;
+    align-items: start;
+  }
+
+  .jp-prefecture-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .trip-option-grid--style {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .trip-form--details > .trip-info-section,
+  .trip-form--details > .trip-submit-panel {
+    width: 920px;
+  }
+
+  .trip-info-section {
+    padding: 18px;
+  }
+}
+
+@media (max-width: 740px) {
+  .top-links {
+    display: none;
+  }
+
+  .hero {
+    min-height: 440px;
+  }
+
+  .hero h1 {
+    font-size: clamp(34px, 8.8vw, 54px);
+  }
+
+  .panel {
+    padding: 20px;
+  }
+
+  .panel h2 {
+    font-size: 25px;
+  }
+
+  .trip-info-panel .section-label {
+    font-size: 12px;
+  }
+
+  .trip-info-panel .panel-head h2 {
+    font-size: 23.8px;
+    line-height: 1.08;
+  }
+
+  .pace-wrap {
+    grid-template-columns: 1fr;
+  }
+
+  .trip-stepper {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 16px;
+  }
+
+  .trip-destination-meta {
+    justify-content: flex-end;
+  }
+
+  .trip-destination-count {
+    font-size: 16px;
+    padding: 12px 18px;
+  }
+
+  .trip-stepper-track {
+    width: auto;
+    gap: 10px;
+    overflow-x: visible;
+    scrollbar-width: auto;
+  }
+
+  .trip-stepper-track::-webkit-scrollbar {
+    display: initial;
+  }
+
+  .trip-stepper-item {
+    flex: 0 1 auto;
+    gap: 8px;
+    font-size: 16px;
+  }
+
+  .trip-stepper-index {
+    width: 36px;
+    height: 36px;
+    font-size: 17px;
+  }
+
+  .trip-stepper-divider {
+    width: 56px;
+  }
+
+  .trip-stepper-progress {
+    align-self: auto;
+    font-size: 15px;
+  }
+
+  .trip-next-panel {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .trip-next-title {
+    font-size: 15px;
+  }
+
+  .trip-next-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .trip-next-button {
+    flex: 1 1 170px;
+  }
+
+  .jp-region-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .jp-region-intro-body {
+    grid-template-columns: 1fr;
+  }
+
+  .jp-region-intro-image {
+    height: 152px;
+  }
+
+  .jp-selector-card--region-step .jp-region-intro-image {
+    height: 188px;
+  }
+
+  .jp-selector-card--prefecture-step .jp-region-intro-image {
+    height: 172px;
+  }
+
+  .jp-prefecture-stage-header {
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 16px;
+  }
+
+  .jp-prefecture-back-button {
+    width: 48px;
+    height: 48px;
+    border-radius: 999px;
+  }
+
+  .jp-prefecture-back-icon {
+    width: 22px;
+    height: 22px;
+  }
+
+  .jp-prefecture-stage-region {
+    font-size: 20px;
+  }
+
+  .jp-prefecture-stage-copy {
+    padding-left: 20px;
+  }
+
+  .jp-prefecture-stage-region-dot {
+    left: -6px;
+    width: 18px;
+    height: 18px;
+  }
+
+  .jp-prefecture-stage-guide {
+    font-size: 15px;
+  }
+
+  .jp-prefecture-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .jp-prefecture-card-media {
+    height: 168px;
+  }
+
+  .jp-prefecture-card-name {
+    font-size: 18px;
+  }
+
+  .jp-prefecture-card-english {
+    font-size: 15px;
+  }
+
+  .jp-prefecture-summary-head {
+    padding: 24px 24px 22px;
+  }
+
+  .jp-prefecture-summary-title {
+    font-size: 20px;
+  }
+
+  .jp-prefecture-summary-body {
+    min-height: 280px;
+    padding: 26px 24px;
+  }
+
+  .jp-prefecture-summary-item {
+    grid-template-columns: 74px minmax(0, 1fr);
+    padding: 14px;
+  }
+
+  .jp-prefecture-summary-thumb {
+    width: 74px;
+    height: 74px;
+  }
+
+  .jp-prefecture-summary-name {
+    font-size: 18px;
+  }
+
+  .jp-prefecture-summary-meta {
+    font-size: 15px;
+  }
+
+  .jp-prefecture-summary-foot {
+    padding: 22px 24px 20px;
+  }
+
+  .jp-prefecture-summary-action {
+    padding: 18px 18px;
+    font-size: 18px;
+  }
+
+  .jp-prefecture-summary-hint {
+    font-size: 13px;
+  }
+
+  .jp-prefecture-start-panel {
+    padding: 22px 24px 20px;
+    gap: 16px;
+  }
+
+  .jp-prefecture-start-main {
+    grid-template-columns: minmax(0, 1fr) clamp(116px, 32%, 176px);
+    gap: 14px;
+  }
+
+  .jp-prefecture-start-illust {
+    max-width: 172px;
+    max-height: 168px;
+  }
+
+  .jp-prefecture-start-title {
+    font-size: 24px;
+  }
+
+  .jp-prefecture-start-description {
+    margin-top: 14px;
+    font-size: 16px;
+  }
+
+  .jp-prefecture-start-action-card {
+    padding: 22px 22px 18px;
+  }
+
+  .jp-prefecture-start-or-divider {
+    gap: 14px;
+    font-size: 15px;
+  }
+
+  .jp-prefecture-start-ai-button,
+  .jp-prefecture-start-manual-button {
+    font-size: 18px;
+  }
+
+  .jp-prefecture-start-ai-button {
+    padding: 17px 18px;
+  }
+
+  .jp-prefecture-start-manual-button {
+    padding: 15px 18px;
+  }
+
+  .jp-prefecture-start-helper {
+    margin-top: 13px;
+    font-size: 15px;
+  }
+
+  .jp-prefecture-start-reset-button {
+    font-size: 16px;
+  }
+
+  .jp-region-intro-heading {
+    font-size: 16px;
+  }
+
+  .jp-region-intro-description {
+    font-size: 13px;
+  }
+
+  .jp-destination-picker--region-step .jp-map-title {
+    font-size: 22px;
+  }
+
+  .jp-destination-picker--region-step .jp-map-subtitle {
+    font-size: 14px;
+  }
+
+  .jp-destination-picker--region-step .jp-map-svg-wrap--region {
+    min-height: 580px;
+    height: 580px;
+  }
+
+  .jp-selector-card--region-preview .jp-region-preview-hero {
+    height: 260px;
+  }
+
+  .jp-region-preview-en {
+    font-size: 18px;
+  }
+
+  .jp-region-preview-title {
+    font-size: 36px;
+  }
+
+  .jp-selector-card--region-preview .jp-region-preview-body {
+    padding: 18px 20px 16px;
+  }
+
+  .jp-selector-card--region-preview .jp-region-intro-heading {
+    font-size: 17px;
+  }
+
+  .jp-selector-card--region-preview .jp-region-intro-description {
+    font-size: 14px;
+  }
+
+  .jp-selector-card--region-preview .jp-region-step-prefecture-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: flex-start;
+    align-content: flex-start;
+  }
+
+  .jp-selector-card--region-preview .jp-region-step-next {
+    width: calc(100% - 40px);
+    margin: 0 20px 20px;
+    padding: 18px 20px;
+  }
+
+  .jp-prefecture-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .jp-region-step-name {
+    font-size: 25px;
+  }
+
+  .jp-region-step-prefecture-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .jp-region-step-next {
+    padding: 14px 16px;
+  }
+
+  .jp-prefecture-step-name {
+    font-size: 30px;
+  }
+
+  .jp-prefecture-step-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .jp-selection-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .jp-map-svg-wrap {
+    min-height: 360px;
+    height: 52vh;
+  }
+
+  .jp-map-svg-wrap--region {
+    min-height: 580px;
+    height: 580px;
+  }
+
+  .jp-map-svg-wrap--prefecture {
+    min-height: 360px;
+    height: 46vh;
+  }
+
+  .jp-map-svg-wrap--detail {
+    min-height: 230px;
+    height: 31vh;
+    transform: translateY(-8px);
+  }
+
+  .jp-detail-selection-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .jp-detail-selection-name {
+    font-size: 15px;
+  }
+
+  .jp-detail-selection-guide {
+    white-space: normal;
+  }
+
+  .jp-map-board {
+    --jp-okinawa-inset-width: clamp(78px, 24vw, 96px);
+    --jp-okinawa-inset-height: clamp(90px, 28vw, 102px);
+    --jp-okinawa-box-offset-x: clamp(-6px, -1.6vw, -4px);
+    --jp-okinawa-box-offset-y: clamp(6px, 2.4vw, 9px);
+    --jp-okinawa-label-offset: clamp(20px, 7vw, 26px);
+  }
+
+  .jp-map-board::before {
+    font-size: 12px;
+  }
+
+  .jp-map-legend {
+    border-radius: 14px;
+    justify-content: flex-start;
+    gap: 8px 12px;
+  }
+
+  .jp-destination-picker--region-step .jp-map-legend {
+    display: flex;
+    justify-content: flex-start;
+  }
+
+  .jp-region-focus-badge {
+    padding: 9px 14px;
+    font-size: 14px;
+  }
+
+  .jp-region-focus-icon {
+    width: 20px;
+    height: 20px;
+    font-size: 13px;
+  }
+
+  .trip-info-panel {
+    min-height: min(78vh, 920px);
+  }
+
+  .trip-form--details {
+    gap: 14px;
+    --trip-field-font-size: 14px;
+  }
+
+  .trip-form--details > .trip-info-section,
+  .trip-form--details > .trip-submit-panel {
+    width: 920px;
+  }
+
+  .trip-info-section {
+    border-radius: 16px;
+    padding: 18px;
+    gap: 10px;
+  }
+
+  .trip-info-section-head {
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+
+  .trip-info-section-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+
+  .trip-info-section-icon-svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .trip-info-section-title {
+    font-size: 17px;
+  }
+
+  .trip-info-section-optional {
+    margin-left: 8px;
+    font-size: 12px;
+  }
+
+  .trip-destination-row {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .trip-destination-pill {
+    width: auto;
+  }
+
+  .trip-destination-pill-text {
+    font-size: 15px;
+  }
+
+  .trip-info-change-button {
+    width: auto;
+    padding: 8px 13px;
+    font-size: 12px;
+  }
+
+  .trip-duration-grid {
+    gap: 8px;
+  }
+
+  .trip-duration-chip {
+    font-size: 14px;
+    border-radius: 10px;
+    padding: 10px 13px;
+  }
+
+  .trip-place-input-row {
+    gap: 6px;
+  }
+
+  .trip-form--details input {
+    border-radius: 11px;
+    font-size: var(--trip-field-font-size);
+    padding: 10px 13px;
+  }
+
+  .trip-place-add-button {
+    width: 37px;
+    height: 37px;
+    border-radius: 10px;
+  }
+
+  .trip-place-add-icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  .trip-info-section-help {
+    font-size: 12px;
+  }
+
+  .trip-option-grid--style {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .trip-option-grid--pace {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .trip-option-card {
+    border-radius: 11px;
+    padding: 11px;
+    gap: 5px;
+  }
+
+  .trip-option-card strong {
+    font-size: 14px;
+  }
+
+  .trip-option-card span {
+    font-size: 12px;
+  }
+
+  .trip-submit-panel {
+    gap: 8px;
+  }
+
+  .trip-submit-button {
+    min-height: 59px;
+    border-radius: 13px;
+    font-size: 16px;
+    padding: 10px 14px;
+  }
+
+  .trip-submit-button-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .trip-submit-button-arrow {
+    width: 16px;
+    height: 16px;
+  }
+
+  .trip-submit-guide {
+    font-size: 12px;
+  }
+
+  .destination-summary-card,
+  .destination-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+}
+
+@media (min-width: 980px) {
+  .jp-destination-picker {
+    grid-template-columns: minmax(0, 1.35fr) minmax(360px, 0.65fr);
+    align-items: start;
+    gap: 20px;
+  }
+
+  .jp-destination-picker--region-step {
+    grid-template-columns: minmax(0, 1.16fr) minmax(360px, 0.84fr);
+    gap: 20px;
+  }
+
+  .jp-right-column {
+    grid-template-rows: auto auto 1fr;
+    min-height: clamp(600px, 62vh, 800px);
+  }
+
+  .jp-destination-picker--region-step .jp-right-column {
+    grid-template-rows: 1fr;
+    min-height: clamp(600px, 62vh, 800px);
+  }
+
+  .jp-destination-picker--prefecture-step .jp-right-column {
+    grid-template-rows: 1fr;
+    min-height: auto;
+  }
+}
