@@ -30,6 +30,7 @@ from backend.models.routes import (
     AssignedDailyPlan,
     DailyPlanResult,
     DailyRouteInput,
+    FailedDay,
     PlaceOpeningHours,
     PlaceStayTime,
     PlaceVisitDetails,
@@ -162,17 +163,20 @@ class RouteStageState(RouteStageInput, total=False):
     # 일차별 동선 입력 구성 노드가 생성
     daily_route_inputs: list[DailyRouteInput]
 
-    # 날짜별 계획 결과를 누적하고, 수집 노드가 일차순으로 정렬
+    # 날짜별 계획 결과와 실패한 날을 누적하고, 수집 노드가 일차순으로 정렬
     daily_plan_results: Annotated[list[DailyPlanResult], operator.add]
+    daily_plan_failures: Annotated[list[FailedDay], operator.add]
     daily_plans: list[DailyPlanResult]
+    failed_route_days: list[FailedDay]
 
-    # 여행 전체 음식점 배정 노드가 생성
+    # 여행 전체 음식점 배정 노드가 생성. 실패한 날은 포함하지 않는다
     assigned_daily_plans: list[AssignedDailyPlan]
 
 
 class RouteStageOutput(TypedDict):
     daily_route_inputs: list[DailyRouteInput]
     assigned_daily_plans: list[AssignedDailyPlan]
+    failed_route_days: list[FailedDay]
 
 
 class DailyRouteInputsUpdate(TypedDict):
@@ -185,13 +189,16 @@ class ScheduleStageInput(TypedDict):
 
 
 class ScheduleStageState(ScheduleStageInput, total=False):
-    # 날짜별 시간표 결과를 누적하고, 수집 노드가 일차순으로 정렬
+    # 날짜별 시간표 결과와 실패한 날을 누적하고, 수집 노드가 일차순으로 정렬
     daily_route_results: Annotated[list[DailyRouteResult], operator.add]
+    daily_schedule_failures: Annotated[list[FailedDay], operator.add]
     daily_routes: list[DailyRouteResult]
+    failed_schedule_days: list[FailedDay]
 
 
 class ScheduleStageOutput(TypedDict):
     daily_routes: list[DailyRouteResult]
+    failed_schedule_days: list[FailedDay]
 
 
 # 날짜별 서브그래프. 각 실행의 상태는 독립적이다
