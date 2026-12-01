@@ -1,0 +1,313 @@
+/* 여행 진행·결과 화면(/trips/:tripId) */
+
+.trip-page-panel {
+  width: min(1320px, 100%);
+  margin-inline: auto;
+  display: grid;
+  gap: 18px;
+}
+
+.trip-result-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trip-result-period {
+  margin: 8px 0 0;
+  color: #5b6474;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.trip-secondary-button {
+  justify-self: start;
+  border: 1px solid #cfd5de;
+  border-radius: 10px;
+  background: #f9f9fa;
+  color: #3f4a5e;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 10px 14px;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+.trip-secondary-button:hover {
+  background: #f2f4f8;
+  border-color: #bbc4d2;
+  transform: translateY(-1px);
+}
+
+.trip-progress {
+  border: 1px solid #d9e3f5;
+  border-radius: 16px;
+  background: #f7faff;
+  padding: 18px;
+  display: grid;
+  gap: 12px;
+}
+
+.trip-progress-title {
+  margin: 0;
+  color: #131924;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.trip-progress-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 8px;
+}
+
+.trip-progress-step {
+  flex: 1 1 0;
+  border: 1px solid #dde2ea;
+  border-radius: 11px;
+  background: #ffffff;
+  color: #8a909d;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.trip-progress-step.is-done {
+  border-color: #bfe3cc;
+  background: #f1faf4;
+  color: #2f8f5b;
+}
+
+.trip-progress-step.is-active {
+  border-color: #2b68eb;
+  background: #e9f0ff;
+  color: #183f98;
+}
+
+.trip-progress-days {
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.trip-progress-help {
+  margin: 0;
+  color: #6f7684;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.trip-progress-error {
+  margin: 0;
+  color: #b23b3b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.trip-failure {
+  border: 1px solid #f0caca;
+  border-radius: 16px;
+  background: #fff6f6;
+  padding: 18px;
+  display: grid;
+  gap: 10px;
+}
+
+.trip-failure-title {
+  margin: 0;
+  color: #8e2f2f;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.trip-failure-detail {
+  color: #6d4a4a;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.trip-failure-detail summary {
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.trip-failure-detail p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.trip-result-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.trip-result-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.trip-day-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.trip-day-tab {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: #f4f4f5;
+  color: #1b222f;
+  padding: 8px 12px;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.trip-day-tab strong {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.trip-day-tab span {
+  color: #6d7482;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.trip-day-tab.active {
+  border-color: #2b68eb;
+  background: #e9f0ff;
+  color: #183f98;
+}
+
+.trip-day-notice {
+  margin: 0;
+  border-radius: 10px;
+  background: #fff7ea;
+  color: #8a5a12;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.trip-day-notice.is-error {
+  background: #fff1f1;
+  color: #9a3434;
+}
+
+.trip-day-notice-reason {
+  display: block;
+  margin-top: 4px;
+  color: #8f6a6a;
+  font-size: 12px;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.trip-timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.trip-timeline-item {
+  border: 1px solid #e3e7ee;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 10px 12px;
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.trip-timeline-item--move {
+  border-style: dashed;
+  background: #f7f9fc;
+}
+
+.trip-timeline-item--meal {
+  border-color: #f1dfc0;
+  background: #fffaf2;
+}
+
+.trip-timeline-item--meal.is-unassigned {
+  border-style: dashed;
+}
+
+.trip-timeline-time {
+  color: #2b3445;
+  font-size: 13px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.trip-timeline-body {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.trip-timeline-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #1c2432;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.trip-timeline-icon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  color: #2f63da;
+}
+
+.trip-timeline-meta {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #6d7482;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.trip-timeline-description {
+  margin: 0;
+  color: #7f8592;
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.trip-badge {
+  border-radius: 999px;
+  background: #fff1d6;
+  color: #8a5a12;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.trip-result-map.map-stage,
+.trip-result-map .map-canvas-wrap,
+.trip-result-map .map-canvas {
+  min-height: 620px;
+}
