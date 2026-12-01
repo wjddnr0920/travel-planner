@@ -32,6 +32,20 @@ def test_airport_candidates_are_sorted_by_code(engine):
     assert codes == sorted(codes)
 
 
+def test_airport_directory_has_every_airport_with_airlines(engine):
+    repository = AirportRepository(engine)
+
+    directory = repository.list_directory()
+
+    # 공항마다 한 줄이고, 간사이공항에는 취항 항공사가 있다
+    assert sorted(item.airport_code for item in directory) == [
+        airport.airport_code for airport in repository.list_candidates()
+    ]
+    kix = next(item for item in directory if item.airport_code == "KIX")
+    assert kix.airlines == sorted(set(kix.airlines))
+    assert kix.airlines
+
+
 def test_restaurants_within_radius_and_opening_hours(engine):
     repository = RestaurantRepository(engine)
 
