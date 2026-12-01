@@ -1,8 +1,8 @@
-"""공항 후보 조회."""
+"""공항 후보와 공항 선택 화면용 공항 목록 조회."""
 
 from sqlalchemy import Engine, text
 
-from backend.models.places import AirportCandidate
+from backend.models.places import AirportCandidate, AirportDirectoryItem
 
 
 class AirportRepository:
@@ -47,3 +47,41 @@ class AirportRepository:
             raise ValueError("조회된 공항 후보가 없습니다.")
 
         return airports
+
+    def list_directory(self) -> list[AirportDirectoryItem]:
+        """공항 선택 화면용 공항 목록. 운항 중이거나 운항 예정인 항공사 이름을 함께 묶는다."""
+        # 공항 테이블에 기본 키가 없어 고른 칸 전부로 묶는다
+        query = text(
+            """
+            select
+                a.airport_code,
+                a.airport_name,
+                a.prefecture,
+                a.service_area,
+                a.google_place_id,
+                a.lat,
+                a.lng,
+                a.address,
+                coalesce(
+                    array_agg(distinct aa.airline_name order by aa.airline_name)
+                        filter (where aa.status in ('active', 'scheduled')),
+                    array[]::text[]
+                ) as airlines
+            from public.airports a
+            left join public.airport_airlines aa on aa.airport_code = a.airport_code
+            group by
+                a.airport_code,
+                a.airport_name,
+                a.prefecture,
+                a.service_area,
+                a.google_place_id,
+                a.lat,
+                a.lng,
+                a.address
+            order by a.service_area nulls last, a.airport_code
+            """
+        )
+        with self._engine.connect() as conn:
+            rows = conn.execute(query).mappings().all()
+
+        return [AirportDirectoryItem(**row) for row in rows]
