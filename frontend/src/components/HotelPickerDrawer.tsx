@@ -3,6 +3,7 @@ import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useState } from "r
 import hotelIcon from "../assets/hotel-panel.svg";
 import markerMapIcon from "../assets/marker/marker-map.svg";
 import rightArrowIcon from "../assets/right-arrow.svg";
+import { HOTEL_PLACE_TYPES } from "../lib/plannerHelpers";
 import PlaceAutocompleteInput from "./PlaceAutocompleteInput";
 
 export interface HotelOption {
@@ -23,7 +24,6 @@ interface HotelPickerDrawerProps {
 }
 
 const CLOSE_ANIMATION_MS = 220;
-const HOTEL_PLACE_TYPES = ["lodging"];
 
 function canFocusOnMap(hotel: HotelOption | null, onFocusHotelOnMap?: (hotel: HotelOption) => void): boolean {
   return hotel !== null && typeof hotel.lat === "number" && typeof hotel.lng === "number" && Boolean(onFocusHotelOnMap);
