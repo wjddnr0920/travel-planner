@@ -1,0 +1,296 @@
+"""C(시간표) 단계의 날짜별 교통 조회·시간표 노드.
+
+출발지, 최적화된 관광지, 선택 음식점, 도착지를 방문 목록으로 만들고 구간을 순서대로 조회한다.
+도착 후 관람·식사 시간을 더해 다음 출발 시각을 정하고, 이동·관람·식사 블록으로 시간표를 만든다.
+기준 장소와 그 주변 음식점 사이 이동은 생략(0분)하며, 예상 식사 시각에 맞춘 대기나 실제 영업시간 재검증은 하지 않는다.
+"""
+
+import logging
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from langgraph.runtime import Runtime
+
+from backend.graphs.context import GraphContext
+from backend.graphs.state import DailyScheduleState
+from backend.models.routes import RoutePlace, SelectedMeal
+from backend.models.schedule import (
+    MealBlock,
+    MoveBlock,
+    RouteVisit,
+    ScheduleBlock,
+    TransitLeg,
+    TransitResult,
+    VisitBlock,
+)
+from backend.rules import TIMEZONE_NAME
+
+logger = logging.getLogger(__name__)
+
+
+# 출발지, 최적화된 관광지 목록, 선택 음식점, 도착지를 방문 목록으로 만든다.
+# 음식점은 after_visit_count 위치에 넣고, 관람·식사 시간을 각 항목에 연결한다.
+def build_route_visits(
+    state: DailyScheduleState,
+) -> list[RouteVisit]:
+    daily_input = state["daily_input"]
+    ordered_ids = state["optimized_route"].ordered_place_ids
+
+    places_by_id = {
+        place.place_id: place
+        for place in daily_input.stops
+    }
+
+    meals_by_position: dict[int, list[SelectedMeal]] = {}
+
+    for meal in state["selected_meals"]:
+        meals_by_position.setdefault(
+            meal.after_visit_count, []
+        ).append(meal)
+
+    visits = [
+        RouteVisit(
+            place=daily_input.start,
+            activity_type="start",
+        )
+    ]
+
+    for visited_count in range(len(ordered_ids) + 1):
+        # 관광지를 visited_count개 방문한 뒤 식사 삽입
+        for meal in meals_by_position.get(visited_count, []):
+            restaurant = meal.selected.restaurant
+
+            restaurant_place = RoutePlace(
+                place_type="restaurant",
+                place_name=restaurant.name,
+
+                # DB restaurant_id가 아닌 Google Place ID
+                place_id=restaurant.google_place_id,
+
+                latitude=restaurant.latitude,
+                longitude=restaurant.longitude,
+                address=restaurant.address,
+            )
+
+            visits.append(
+                RouteVisit(
+                    place=restaurant_place,
+                    activity_type="meal",
+                    duration_minutes=meal.duration_minutes,
+                    anchor_place_id=meal.anchor_place_id,
+                    restaurant_id=meal.restaurant_id,
+                    meal_type=meal.meal_type,
+                )
+            )
+
+        # 다음 관광지 삽입
+        if visited_count < len(ordered_ids):
+            place_id = ordered_ids[visited_count]
+
+            visits.append(
+                RouteVisit(
+                    place=places_by_id[place_id],
+                    activity_type="visit",
+                    duration_minutes=state["place_details"][
+                        place_id
+                    ].stay_minutes,
+                )
+            )
+
+    visits.append(
+        RouteVisit(
+            place=daily_input.end,
+            activity_type="end",
+        )
+    )
+
+    return visits
+
+
+# 같은 장소이거나 음식점과 그 기준 장소가 연속한 구간이면 이동 생략 사유를 반환한다(양방향).
+def get_move_skip_reason(
+    origin: RouteVisit,
+    destination: RouteVisit,
+) -> str | None:
+    if origin.place.place_id == destination.place.place_id:
+        return "동일 장소이므로 이동 없음"
+
+    # 기준 장소 → 주변 음식점
+    if (
+        origin.activity_type != "meal"
+        and destination.activity_type == "meal"
+        and destination.anchor_place_id == origin.place.place_id
+    ):
+        return "기준 장소에서 주변 음식점까지 이동 생략"
+
+    # 주변 음식점 → 기준 장소
+    if (
+        origin.activity_type == "meal"
+        and destination.activity_type != "meal"
+        and origin.anchor_place_id == destination.place.place_id
+    ):
+        return "주변 음식점에서 기준 장소까지 이동 생략"
+
+    return None
+
+
+# 일정 시각을 10분 단위로 올린다.
+def ceil_to_10_minutes(value: datetime) -> datetime:
+    rounded = value.replace(
+        minute=(value.minute // 10) * 10,
+        second=0,
+        microsecond=0,
+    )
+    return rounded if value == rounded else rounded + timedelta(minutes=10)
+
+
+# 교통 조회와 활동 시간 누적: 생략 구간은 조회 없이 0분, 나머지는 재시도·fallback을 포함해 조회한다.
+# 일반 조회의 일정상 도착은 10분 단위로 올리고, 이동 생략 시 이전 활동 종료 직후 다음 활동을 시작한다.
+def collect_transit_times_node(
+    state: DailyScheduleState,
+    runtime: Runtime[GraphContext],
+) -> dict:
+    daily_input = state["daily_input"]
+    visits = build_route_visits(state)
+    japan_tz = ZoneInfo(TIMEZONE_NAME)
+    transit_provider = runtime.context.services.transit
+
+    current_time = ceil_to_10_minutes(
+        datetime.combine(
+            daily_input.travel_date,
+            daily_input.start_at,
+            tzinfo=japan_tz,
+        )
+    )
+
+    transit_legs = []
+
+    for origin, destination in zip(visits, visits[1:]):
+        origin_place = origin.place
+        destination_place = destination.place
+
+        logger.info(
+            "%s → %s",
+            origin_place.place_name,
+            destination_place.place_name,
+        )
+
+        skip_reason = get_move_skip_reason(origin, destination)
+        move_skipped = skip_reason is not None
+
+        if move_skipped:
+            transit = TransitResult(
+                success=True,
+                departure_at=current_time,
+                arrival_at=current_time,
+                route_summary=skip_reason,
+            )
+
+            # 이동 생략 시 이전 활동 종료 직후 다음 활동 시작
+            scheduled_arrival = current_time
+
+        else:
+            transit = transit_provider.lookup(
+                origin=origin_place,
+                destination=destination_place,
+                departure_at=current_time,
+            )
+
+            scheduled_arrival = ceil_to_10_minutes(
+                transit.arrival_at.astimezone(japan_tz)
+            )
+
+        # 관광지는 관람 시간, 음식점은 식사 시간 반영
+        activity_end = scheduled_arrival + timedelta(
+            minutes=destination.duration_minutes
+        )
+
+        # 출발·도착 항목과 조회 결과를 그대로 보존
+        transit_legs.append(
+            TransitLeg(
+                origin=origin,
+                destination=destination,
+                requested_departure_at=current_time,
+                transit=transit,
+                move_skipped=move_skipped,
+                scheduled_arrival_at=scheduled_arrival,
+                travel_minutes=int(
+                    (scheduled_arrival - current_time).total_seconds() / 60
+                ),
+                next_departure_at=(
+                    activity_end
+                    if destination.activity_type != "end"
+                    else None
+                ),
+            )
+        )
+
+        current_time = activity_end
+
+    return {"transit_legs": transit_legs}
+
+
+# 표시용 시간표 구성: 교통 구간을 이동·관람·식사 블록으로 바꾼다.
+# 생략한 이동과 최종 도착지의 활동 블록은 만들지 않는다.
+def build_daily_schedule_node(
+    state: DailyScheduleState,
+) -> dict:
+    daily_schedule: list[ScheduleBlock] = []
+    meal_labels = {"lunch": "점심", "dinner": "저녁"}
+
+    for leg in state["transit_legs"]:
+        destination = leg.destination
+        place = destination.place
+
+        if not leg.move_skipped:
+            daily_schedule.append(
+                MoveBlock(
+                    type="move",
+                    title=f"{leg.origin.place.place_name} → {place.place_name}",
+                    start_at=leg.requested_departure_at,
+                    end_at=leg.scheduled_arrival_at,
+                    minutes=leg.travel_minutes,
+                    description=leg.transit.route_summary,
+                    is_estimated=leg.transit.is_estimated,
+                    source_duration_minutes=leg.transit.source_duration_minutes,
+                )
+            )
+
+        # 최종 도착지에는 관람·식사 블록을 만들지 않음
+        if destination.activity_type == "end":
+            continue
+
+        # 관람·식사 공통 시각과 지도 표시용 장소 정보
+        place_fields = dict(
+            start_at=leg.scheduled_arrival_at,
+            end_at=leg.next_departure_at,
+            minutes=destination.duration_minutes,
+            place_id=place.place_id,
+            latitude=place.latitude,
+            longitude=place.longitude,
+            address=place.address,
+        )
+
+        if destination.activity_type == "meal":
+            meal_label = meal_labels[destination.meal_type]
+            daily_schedule.append(
+                MealBlock(
+                    type="meal",
+                    title=f"{meal_label}: {place.place_name}",
+                    description=f"{meal_label} 식사",
+                    meal_type=destination.meal_type,
+                    restaurant_id=destination.restaurant_id,
+                    **place_fields,
+                )
+            )
+        else:
+            daily_schedule.append(
+                VisitBlock(
+                    type="visit",
+                    title=place.place_name,
+                    description="관광지 관람",
+                    **place_fields,
+                )
+            )
+
+    return {"daily_schedule": daily_schedule}
