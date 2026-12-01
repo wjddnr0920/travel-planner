@@ -4,6 +4,7 @@
 같은 Google Place ID는 하나로 묶는다. 가능한 식당이 적은 슬롯부터 배정하고, 이번 여행에서 사용 횟수가
 가장 적은 식당 중에서 무작위로 골라 중복을 줄인다. 식사마다 선택 식당과 같은 조건에서 고를 수 있었던
 나머지 식당(대체 식당, 거리순)을 남긴다. 탐욕적 배정이라 전역 최적해를 보장하지 않는다.
+식사 시간에 영업하는 후보가 없는 식사는 실패로 보지 않고 식당 없이 남긴다(추천 식당 없음).
 """
 
 import random
@@ -22,6 +23,7 @@ def assign_trip_restaurants_node(state: RouteStageState) -> dict:
     """여행 전체 식사 슬롯을 대상으로 음식점 중복을 줄여 무작위 배정한다."""
     plans = sorted(state["daily_plans"], key=lambda p: p.daily_input.day)
     slots = []
+    selected_by_slot: dict[tuple[int, int], SelectedMeal] = {}
 
     for plan_index, plan in enumerate(plans):
         for meal_index, meal in enumerate(plan.optimized_route.meal_plans):
@@ -46,12 +48,15 @@ def assign_trip_restaurants_node(state: RouteStageState) -> dict:
                 ):
                     eligible[google_id] = candidate
 
+            # 후보가 없으면 배정 대상에서 빼고 식사 슬롯만 남긴다
             if not eligible:
-                raise ValueError(
-                    f"{plan.daily_input.day}일차 {meal.meal_type}: "
-                    f"{meal.estimated_start_time:%H:%M}부터 {meal.duration_minutes}분 동안 "
-                    f"이용 가능한 음식점 후보가 없습니다. 기준 장소={meal.anchor_place_id}"
+                selected_by_slot[(plan_index, meal_index)] = SelectedMeal(
+                    **meal.model_dump(),
+                    restaurant_id=None,
+                    selected=None,
                 )
+                continue
+
             slots.append((plan_index, meal_index, eligible))
 
     # 희소 후보부터 배정. 동률은 날짜/일차/식사 순서로 고정하여
@@ -63,7 +68,6 @@ def assign_trip_restaurants_node(state: RouteStageState) -> dict:
         item[1],
     ))
     usage: dict[str, int] = {}
-    selected_by_slot: dict[tuple[int, int], SelectedMeal] = {}
 
     # 다른 코드의 난수에 영향을 주지 않도록 별도 생성기 사용
     rng = random.Random(RESTAURANT_ASSIGNMENT_SEED)
