@@ -15,8 +15,17 @@ test/
 notebook/
 docs/
 scripts/
-frontend/src/assets/
+# 지역 사진은 Supabase Storage로 이전(2단계에서 로컬 파일 제거)
+frontend/src/assets/picture/
 크롤링 문의/
+
+# 테스트 캐시
+.pytest_cache/
+
+# 프론트 빌드 산출물(tsc -b가 생성)
+frontend/vite.config.js
+frontend/vite.config.d.ts
+frontend/*.tsbuildinfo
 
 # Logs
 logs
