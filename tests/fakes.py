@@ -43,10 +43,16 @@ PLACES = {
 
 # 가짜 LLM의 단계별 기본 응답
 def city_planning_response(prompt: str) -> dict:
+    # 프롬프트의 일차별 활동 가능 시간에서 이동만 하는 날을 뺀 일차에 도시를 배정
+    days = [
+        int(day)
+        for day, detail in re.findall(r"- (\d+)일차\([^)]*\): (.*)", prompt)
+        if not detail.startswith("이동만 하는 날")
+    ]
     return {
         "day_city_plans": [
             {"day": day, "cities": ["오사카시"], "reason": f"{day}일차 도시 선정 이유"}
-            for day in (1, 2, 3)
+            for day in days
         ],
         "hotel_area": "난바역 주변",
         "hotel_reason": "교통 거점",
