@@ -10,14 +10,14 @@ from backend.graphs.nodes.daily_plan import (
     build_opening_intervals,
     build_restaurant_context,
     collect_restaurant_candidates_node,
+    get_required_meals,
     optimize_daily_route_node,
     select_opening_hours_for_date,
-    validate_meal_restaurant_candidates,
 )
-from backend.models.routes import MealPlan, PlaceVisitDetails, RestaurantCandidate, RestaurantDetails
+from backend.graphs.route_stage import run_daily_plan
+from backend.models.routes import PlaceVisitDetails
+from backend.services.llm import LlmValidationError
 from tests.fakes import (
-    BASE_LAT,
-    BASE_LNG,
     WEEKDAYS,
     FakeLlm,
     build_fake_services,
@@ -86,27 +86,31 @@ def test_collect_restaurant_candidates_dedupes_places_and_builds_intervals(runti
     assert services.restaurants.hour_queries[-1][1] == [4, 5]
 
 
-def test_validate_meal_candidates_requires_open_restaurant_for_whole_meal():
-    state = {
-        "restaurant_candidates": {"pid-stop": [RestaurantCandidate(restaurant_id="1", distance_m=100)]},
-        "restaurant_details": {"1": RestaurantDetails(
-            restaurant_id="1", google_place_id="g-1", name="식당", latitude=BASE_LAT,
-            longitude=BASE_LNG, address="주소", opening_intervals=[(660, 840)],
-        )},
-    }
-    lunch = MealPlan(
-        meal_type="lunch", after_visit_count=0, anchor_place_id="pid-stop",
-        estimated_start_time=time(12, 0), duration_minutes=60,
-    )
+@pytest.mark.parametrize(
+    ("start_at", "end_by", "expected"),
+    [
+        (time(9, 0), time(21, 0), ["lunch", "dinner"]),
+        # 점심 시작 허용 시간대(11:00~13:00) 끝인 13:00 시작까지 점심 포함
+        (time(13, 0), time(21, 0), ["lunch", "dinner"]),
+        (time(13, 10), time(21, 0), ["dinner"]),
+        # 저녁 시작 허용 시간대(17:00~19:00)와 겹치지 않으면 저녁 제외
+        (time(9, 0), time(16, 50), ["lunch"]),
+        (time(19, 30), time(21, 0), []),
+    ],
+)
+def test_required_meals_follow_meal_start_windows(start_at, end_by, expected):
+    assert get_required_meals(daily_input([], start_at=start_at, end_by=end_by)) == expected
 
-    # 12:00~13:00은 11:00~14:00 영업 안
-    validate_meal_restaurant_candidates(state, [lunch])
 
-    # 13:30~14:30은 영업 종료(14:00)를 넘음
-    with pytest.raises(ValueError, match="영업하는 후보가 없습니다"):
-        validate_meal_restaurant_candidates(
-            state, [lunch.model_copy(update={"estimated_start_time": time(13, 30)})],
-        )
+def test_day_without_stops_and_meals_skips_planning(runtime, services):
+    # 19:30 시작이라 식사가 없고 관광지도 없는 날
+    result = run_daily_plan({"daily_input": daily_input([], start_at=time(19, 30))}, runtime, {})
+
+    route = result["daily_plan_results"][0].optimized_route
+    assert (route.ordered_place_ids, route.meal_plans, route.reason) == ([], [], "방문할 관광지와 식사가 없는 날")
+    # 음식점 조회와 동선 최적화 LLM을 부르지 않는다
+    assert services.restaurants.radius_queries == []
+    assert services.llm.prompts["route_optimization"] == []
 
 
 def optimize_state(runtime, stops: list) -> dict:
@@ -162,11 +166,11 @@ def test_optimize_daily_route_rejects_missing_stop():
         return data
 
     runtime = optimize_with(response)
-    with pytest.raises(ValueError, match="방문·제외 목록에 관광지가 누락"):
+    with pytest.raises(LlmValidationError, match=r"방문·제외 목록에 관광지가 누락.*\(관광지 번호 1~2\)"):
         optimize_daily_route_node(optimize_state(runtime, [route_place("pid-a"), route_place("pid-b")]), runtime)
 
 
-def test_optimize_daily_route_rejects_meal_outside_window():
+def test_optimize_daily_route_rejects_meal_outside_window_after_retries():
     def response(prompt):
         data = route_optimization_response(prompt)
         # 점심 시작 허용 시간은 11:00~13:00
@@ -174,5 +178,25 @@ def test_optimize_daily_route_rejects_meal_outside_window():
         return data
 
     runtime = optimize_with(response)
-    with pytest.raises(ValueError, match="식사 시작 시각이 허용 시간대를 벗어났습니다"):
+    with pytest.raises(LlmValidationError, match=r"점심: 식사 시작 시각\(13:30\)이 시작 허용 시간대\(11:00~13:00\)를 벗어났습니다"):
         optimize_daily_route_node(optimize_state(runtime, [route_place("pid-a")]), runtime)
+
+    # 처음 질문과 재질문 2번
+    assert len(runtime.context.services.llm.prompts["route_optimization"]) == 3
+
+
+def test_optimize_daily_route_uses_corrected_response_after_retry():
+    def response(prompt):
+        data = route_optimization_response(prompt)
+        # 첫 응답만 저녁 시작을 허용 시간대(17:00~19:00) 밖에 둔다
+        if "[이전 응답의 오류]" not in prompt:
+            data["meal_plans"][1]["estimated_start_time"] = "19:30"
+        return data
+
+    runtime = optimize_with(response)
+    result = optimize_daily_route_node(optimize_state(runtime, [route_place("pid-a")]), runtime)["optimized_route"]
+
+    assert [meal.estimated_start_time for meal in result.meal_plans] == [time(12, 0), time(18, 0)]
+    prompts = runtime.context.services.llm.prompts["route_optimization"]
+    assert len(prompts) == 2
+    assert "- 저녁: 식사 시작 시각(19:30)이 시작 허용 시간대(17:00~19:00)를 벗어났습니다." in prompts[1]

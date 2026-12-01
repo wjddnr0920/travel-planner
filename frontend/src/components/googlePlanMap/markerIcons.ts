@@ -29,7 +29,14 @@ export function createRouteMarkerIcon(type: PlanRoutePoint["pointType"], size = 
   const width = size;
   const height = size * (ROUTE_MARKER_BASE_HEIGHT / ROUTE_MARKER_BASE_WIDTH);
   const labelOriginY = size * (ROUTE_MARKER_LABEL_ORIGIN_Y / ROUTE_MARKER_BASE_WIDTH);
-  const url = type === "airport" ? markerAIcon : type === "hotel" ? markerHIcon : markerBaseIcon;
+  const url =
+    type === "airport"
+      ? markerAIcon
+      : type === "hotel"
+        ? markerHIcon
+        : type === "restaurant"
+          ? restaurantMarkerIcon
+          : markerBaseIcon;
   return {
     url,
     scaledSize: new google.maps.Size(width, height),

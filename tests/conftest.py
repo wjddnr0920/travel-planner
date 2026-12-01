@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from backend.graphs.context import GraphContext
-from backend.models.trip_input import TravelPlanningInput
-from tests.fakes import build_fake_services
+from backend.models.trip_input import SelectedPlace, TravelPlanningInput
+from tests.fakes import PLACES, build_fake_services
 
 
 @pytest.fixture
@@ -23,7 +23,7 @@ def runtime(services):
 
 @pytest.fixture
 def trip_input():
-    # 오사카 2박 3일(금~일). 요청 장소 중 하나는 검색되지 않는 장소
+    # 오사카 2박 3일(금~일). 요청 장소는 자동완성으로 고른 오사카성, 숙소·공항은 고르지 않음
     return TravelPlanningInput(
         entry_date=date(2027, 1, 15),
         entry_time=time(10, 0),
@@ -32,5 +32,5 @@ def trip_input():
         prefecture="오사카",
         pace="널널",
         style="도시 위주",
-        visit_place=["오사카성", "없는 장소"],
+        visit_places=[SelectedPlace(**PLACES["오사카성"])],
     )

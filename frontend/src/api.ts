@@ -1,4 +1,14 @@
-import type { AirportDirectoryItem, CommunityPlaceMarker, DraftPlanResponse, TripFormRequest } from "./types";
+import type {
+  AirportDirectoryItem,
+  CommunityPlaceMarker,
+  DraftPlanResponse,
+  TripCreateRequest,
+  TripDay,
+  TripFormRequest,
+  TripPeriodRequest,
+  TripRun,
+  TripWithRun
+} from "./types";
 
 const API_BASE_URL = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "").replace(/\/+$/, "");
 
@@ -115,4 +125,88 @@ export async function listAirports({
   }
 
   return (await response.json()) as AirportDirectoryItem[];
+}
+
+// 새 API(/api/v2)
+
+const JSON_HEADERS = {
+  "Content-Type": "application/json"
+};
+
+// 새 API의 오류 응답에서 화면에 보여 줄 문구를 만든다.
+// 입력 검증 오류(422)는 항목마다 문구가 오고, 모델 검증 문구 앞에는 "Value error, "가 붙는다
+async function toApiError(response: Response, fallbackMessage: string): Promise<Error> {
+  const text = await response.text();
+
+  try {
+    const detail = (JSON.parse(text) as { detail?: unknown }).detail;
+
+    if (typeof detail === "string") {
+      return new Error(detail);
+    }
+
+    if (Array.isArray(detail)) {
+      const messages = detail
+        .map((item: { msg?: unknown }) => (typeof item.msg === "string" ? item.msg.replace(/^Value error, /, "") : ""))
+        .filter((message) => message.length > 0);
+      if (messages.length > 0) {
+        return new Error(messages.join(" "));
+      }
+    }
+  } catch {
+    // 서버가 꺼져 있을 때처럼 JSON이 아닌 응답
+  }
+
+  return new Error(fallbackMessage);
+}
+
+async function requestJson<T>(path: string, init: RequestInit, fallbackMessage: string): Promise<T> {
+  const response = await fetch(buildApiUrl(path), init);
+
+  if (!response.ok) {
+    throw await toApiError(response, fallbackMessage);
+  }
+
+  return (await response.json()) as T;
+}
+
+export function createTrip(payload: TripCreateRequest): Promise<TripWithRun> {
+  return requestJson<TripWithRun>(
+    "/api/v2/trips",
+    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(payload) },
+    "여행을 만들지 못했어요. 잠시 후 다시 시도해 주세요."
+  );
+}
+
+export function getTrip(tripId: string, signal?: AbortSignal): Promise<TripWithRun> {
+  return requestJson<TripWithRun>(
+    `/api/v2/trips/${encodeURIComponent(tripId)}`,
+    { method: "GET", signal },
+    "여행 정보를 불러오지 못했어요."
+  );
+}
+
+export function getTripRun(tripId: string, runId: string, signal?: AbortSignal): Promise<TripRun> {
+  return requestJson<TripRun>(
+    `/api/v2/trips/${encodeURIComponent(tripId)}/runs/${encodeURIComponent(runId)}`,
+    { method: "GET", signal },
+    "진행 상태를 불러오지 못했어요."
+  );
+}
+
+// 입력 화면에서 일차별 활동 가능 시간과 이동만 하는 날을 미리 판정한다
+export function checkTripDays(period: TripPeriodRequest, signal?: AbortSignal): Promise<TripDay[]> {
+  return requestJson<TripDay[]>(
+    "/api/v2/trip-days",
+    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(period), signal },
+    "여행 기간을 확인하지 못했어요."
+  );
+}
+
+export function listAirportDirectory(signal?: AbortSignal): Promise<AirportDirectoryItem[]> {
+  return requestJson<AirportDirectoryItem[]>(
+    "/api/v2/airports",
+    { method: "GET", signal },
+    "공항 목록을 불러오지 못했어요."
+  );
 }

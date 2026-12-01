@@ -1,21 +1,82 @@
 """사용자 여행 입력 모델.
 
-`TravelPlanningInput`은 여행 날짜·시각, 지역, 페이스, 선호와 예약 정보를 받는 외부 입력 모델이다.
+- `SelectedPlace`: 자동완성으로 고른 장소(요청 장소·예약한 숙소)
+- `TripPeriod`: 입국·출국 일시와 하루 활동 시간. 입력 화면의 이동만 하는 날 안내도 이 모델로 판정한다
+- `TravelPlanningInput`: 여행 기간과 지역, 페이스, 선호, 요청 장소·숙소·공항을 받는 외부 입력 모델
 """
 
-from datetime import date, time
+from datetime import date, datetime, time
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from backend.models.trip_days import TripDay, build_trip_days
+from backend.rules import (
+    DEPARTURE_AIRPORT_ARRIVAL_HOURS,
+    ENTRY_AIRPORT_EXIT_HOURS,
+    MAX_TRIP_DAYS,
+)
 
-class TravelPlanningInput(BaseModel):
+
+class SelectedPlace(BaseModel):
+    place_name: str = Field(min_length=1, description="Google Maps 기준 장소명")
+    place_id: str = Field(min_length=1, description="Google Maps Place ID")
+    latitude: float = Field(ge=-90, le=90, description="위도")
+    longitude: float = Field(ge=-180, le=180, description="경도")
+    address: str = Field(min_length=1, description="Google Maps 기준 주소")
+
+
+class TripPeriod(BaseModel):
     entry_date: date = Field(description="여행 입국일")
-    entry_time: time = Field(default=time(14, 0),description="입국 시간(일본 공항에 도착하는 시간)")
+    entry_time: time = Field(description="입국 시간(일본 공항에 도착하는 시간)")
 
     departure_date: date = Field(description="여행 출국일")
-    departure_time: time = Field(default=time(14, 0), description="출국 시간(일본 공항에서 출국하는 시간)")
+    departure_time: time = Field(description="출국 시간(일본 공항에서 출국하는 시간)")
 
+    daily_start_time: time = Field(default=time(9, 0), description="하루 일정을 시작하는 시간")
+    daily_end_time: time = Field(default=time(21, 0), description="하루 일정을 종료하는 시간")
+
+    # 날짜별 활동 가능 시간과 이동만 하는 날
+    def trip_days(self) -> list[TripDay]:
+        return build_trip_days(
+            self.entry_date,
+            self.entry_time,
+            self.departure_date,
+            self.departure_time,
+            self.daily_start_time,
+            self.daily_end_time,
+        )
+
+    # 출국 일시가 입국 일시보다 빠르거나, 여행 기간이 상한을 넘거나, 일정 시작 시간이 종료 시간보다 늦거나,
+    # 입출국 시각 때문에 모든 날이 이동만 하는 날인 입력 검증
+    @model_validator(mode="after")
+    def validate_travel_period(self):
+        entry_at = datetime.combine(self.entry_date, self.entry_time)
+        departure_at = datetime.combine(self.departure_date, self.departure_time)
+
+        if entry_at >= departure_at:
+            raise ValueError("출국 일시는 입국 일시보다 늦어야 합니다.")
+
+        if (self.departure_date - self.entry_date).days + 1 > MAX_TRIP_DAYS:
+            raise ValueError(
+                f"여행 기간은 최대 {MAX_TRIP_DAYS - 1}박 {MAX_TRIP_DAYS}일입니다."
+            )
+
+        if self.daily_start_time >= self.daily_end_time:
+            raise ValueError(
+                "하루 일정 시작 시간은 종료 시간보다 빨라야 합니다."
+            )
+
+        if all(day.move_only for day in self.trip_days()):
+            raise ValueError(
+                f"입국 {ENTRY_AIRPORT_EXIT_HOURS}시간 뒤부터 출국 {DEPARTURE_AIRPORT_ARRIVAL_HOURS}시간 전까지 "
+                "활동할 수 있는 시간이 없어 일정을 만들 수 없습니다."
+            )
+
+        return self
+
+
+class TravelPlanningInput(TripPeriod):
     prefecture: str = Field(description="여행 지역(도도부현)")
     pace: Literal["널널", "빼곡"] = Field(
         description=("사용자가 원하는 여행 페이스"
@@ -27,22 +88,19 @@ class TravelPlanningInput(BaseModel):
                      "'도시 위주'는 사용자가 여행하는 도도부현 위주로"
                      "'균형 있게'는 근교와 도시를 밸런스 있게 구성 한다."))
 
-    daily_start_time: time = Field(default=time(9, 0), description="하루 일정을 시작하는 시간")
-    daily_end_time: time = Field(default=time(21, 0), description="하루 일정을 종료하는 시간")
+    visit_places: list[SelectedPlace] = Field(default_factory=list, description="사용자가 가고 싶은 장소 목록(필수X)")
+    reserved_hotel: SelectedPlace | None = Field(default=None, description="사용자가 예약한 숙소")
+    entry_airport_code: str | None = Field(default=None, description="입국 공항 코드. 출국 공항 코드와 함께 지정한다")
+    departure_airport_code: str | None = Field(default=None, description="출국 공항 코드. 입국 공항 코드와 함께 지정한다")
 
-    visit_place: list[str] = Field(default_factory=list, description="사용자가 가고 싶은 관광지 목록(필수X)")
-    reserved_hotel: str | None = Field(default=None, description="사용자가 예약한 호텔명")
-    reserved_flight: str | None = Field(default=None, description="사용자가 예약한 항공편(어느 공항으로 입/출국하는지)")
-
-    # 입국일이 출국일보다 늦거나, 일정 시작 시간이 종료 시간보다 빠른 비정상적 입력 검증
+    # 같은 장소를 여러 번 요청하거나, 입국·출국 공항 중 하나만 지정한 입력 검증
     @model_validator(mode="after")
-    def validate_travel_period(self):
-        if self.entry_date > self.departure_date:
-            raise ValueError("입국일은 출국일보다 늦을 수 없습니다.")
+    def validate_selections(self):
+        place_ids = [place.place_id for place in self.visit_places]
+        if len(place_ids) != len(set(place_ids)):
+            raise ValueError("같은 장소를 여러 번 요청할 수 없습니다.")
 
-        if self.daily_start_time >= self.daily_end_time:
-            raise ValueError(
-                "하루 일정 시작 시간은 종료 시간보다 빨라야 합니다."
-            )
+        if (self.entry_airport_code is None) != (self.departure_airport_code is None):
+            raise ValueError("입국·출국 공항은 함께 지정하거나 둘 다 비워야 합니다.")
 
         return self

@@ -8,7 +8,7 @@ interface PlaceAutocompleteInputProps {
   placeholder?: string;
   placeTypes?: string[];
   locationBiasQuery?: string;
-  onSelectPlace: (place: { placeName: string; placeId: string; lat?: number; lng?: number }) => void;
+  onSelectPlace: (place: { placeName: string; placeId: string; lat?: number; lng?: number; address?: string }) => void;
 }
 
 type PlaceLike = {
@@ -173,7 +173,8 @@ export default function PlaceAutocompleteInput({
       placeName,
       placeId,
       lat,
-      lng
+      lng,
+      address: String(place.formattedAddress ?? "").trim() || undefined
     });
   }
 

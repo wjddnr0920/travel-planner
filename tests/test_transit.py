@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 import backend.services.transit as transit_module
-from backend.services.transit import BrowserUseTransitProvider, build_directions_url
+from backend.services.transit import BrowserUseTransitProvider, build_directions_url, estimate_travel
 from tests.fakes import FakeLlm, route_place
 
 DEPARTURE = datetime(2027, 1, 15, 10, 0, tzinfo=ZoneInfo("Asia/Tokyo"))
@@ -110,11 +110,35 @@ def test_falls_back_to_duration_after_three_failures(monkeypatch, no_sleep):
     assert "output_schema" in calls[-1][1]
 
 
-def test_raises_when_fallback_also_fails(monkeypatch, no_sleep):
-    provider, _ = make_provider(monkeypatch, [("failed", None)] * 4, [])
+def test_estimates_by_straight_distance_when_fallback_also_fails(monkeypatch, no_sleep):
+    provider, calls = make_provider(monkeypatch, [("failed", None)] * 4, [])
+    # 난바역 → 오사카성, 직선거리 약 3.3km
+    origin = route_place("a", latitude=34.6663, longitude=135.5003)
+    destination = route_place("b", latitude=34.6873, longitude=135.5262)
 
-    with pytest.raises(RuntimeError, match="기존 교통 조회 3회와 소요 시간 fallback이 모두 실패했습니다"):
-        provider.lookup(route_place("a"), route_place("b"), DEPARTURE)
+    result = provider.lookup(origin, destination, DEPARTURE)
+
+    assert len(calls) == 4
+    assert not result.success
+    assert result.is_estimated
+    assert result.arrival_at == DEPARTURE + timedelta(minutes=22)
+    assert result.route_summary == "[직선거리 기반 추정] 경로 조회에 실패해 직선거리 3.3km를 대중교통 22분으로 추정."
+
+
+@pytest.mark.parametrize(
+    ("distance_km", "expected"),
+    [
+        # 1km 이하는 도보: 직선거리 × 1.25 ÷ 시속 4.8km
+        (0.8, (13, "도보")),
+        (1.0, (16, "도보")),
+        # 대중교통: 대기·환승 15분 + 10km까지 km당 2분 + 10km 초과분 km당 1분
+        (3.3, (22, "대중교통")),
+        (10, (35, "대중교통")),
+        (36, (61, "대중교통")),
+    ],
+)
+def test_estimate_travel_by_distance(distance_km, expected):
+    assert estimate_travel(distance_km) == expected
 
 
 def test_directions_url_uses_place_ids_and_transit_mode():

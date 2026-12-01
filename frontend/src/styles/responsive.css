@@ -1,4 +1,14 @@
 @media (max-width: 1080px) {
+  .trip-result-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .trip-result-map.map-stage,
+  .trip-result-map .map-canvas-wrap,
+  .trip-result-map .map-canvas {
+    min-height: 420px;
+  }
+
   .page:not(.page--plan) {
     width: min(1160px, calc(100vw - 28px));
     margin-top: 16px;
@@ -43,6 +53,20 @@
 }
 
 @media (max-width: 740px) {
+  .trip-result-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .trip-progress-steps {
+    flex-direction: column;
+  }
+
+  .trip-timeline-item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
   .top-links {
     display: none;
   }
@@ -534,39 +558,23 @@
     font-size: 12px;
   }
 
-  .trip-duration-grid {
-    gap: 8px;
-  }
-
-  .trip-duration-chip {
-    font-size: 14px;
-    border-radius: 10px;
-    padding: 10px 13px;
-  }
-
-  .trip-place-input-row {
-    gap: 6px;
-  }
-
   .trip-form--details input {
     border-radius: 11px;
     font-size: var(--trip-field-font-size);
     padding: 10px 13px;
   }
 
-  .trip-place-add-button {
-    width: 37px;
-    height: 37px;
-    border-radius: 10px;
-  }
-
-  .trip-place-add-icon {
-    width: 16px;
-    height: 16px;
-  }
-
   .trip-info-section-help {
     font-size: 12px;
+  }
+
+  .trip-period-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .trip-airport-button {
+    flex-basis: 100%;
   }
 
   .trip-option-grid--style {

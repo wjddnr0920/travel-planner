@@ -1,5 +1,13 @@
 import type { AirportOption } from "../components/AirportPickerDrawer";
-import type { AirportDirectoryItem, DraftPlanResponse, EditableDay, PlaceRegistryItem, TripFormRequest } from "../types";
+import type {
+  AirportDirectoryItem,
+  DraftPlanResponse,
+  EditableDay,
+  PlaceRegistryItem,
+  TripFormRequest,
+  TripPace,
+  TripStyle
+} from "../types";
 
 export const HERO_IMAGE_URL =
   "https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=1800&q=80";
@@ -10,9 +18,22 @@ export const STYLE_OPTIONS = [
   "근교 위주"
 ];
 
-export const DURATION_OPTIONS = ["1박2일", "2박3일", "3박4일", "4박5일", "5박6일", "6박7일", "7박8일"];
-
 export const PACE_OPTIONS = ["빼곡한 일정 선호", "여유로운 일정 선호"];
+
+// 화면의 선택지 문구를 새 API의 여행 입력 값으로 바꾼다
+export const STYLE_VALUE_BY_OPTION: Record<string, TripStyle> = {
+  "도심 위주": "도시 위주",
+  "균형 있게": "균형 있게",
+  "근교 위주": "근교 위주"
+};
+
+export const PACE_VALUE_BY_OPTION: Record<string, TripPace> = {
+  "빼곡한 일정 선호": "빼곡",
+  "여유로운 일정 선호": "널널"
+};
+
+// 숙소 자동완성에서 고를 수 있는 장소 종류
+export const HOTEL_PLACE_TYPES = ["lodging"];
 
 export const DEFAULT_FORM: TripFormRequest = {
   destination: "",
@@ -37,10 +58,6 @@ export function dedupe(values: string[]): string[] {
     out.push(normalized);
   }
   return out;
-}
-
-export function parsePlaces(rawText: string): string[] {
-  return dedupe(rawText.split(/[\n,]/g));
 }
 
 export function parseDurationDays(durationText: string): number | null {

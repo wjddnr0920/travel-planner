@@ -10,6 +10,10 @@
   --place-autocomplete-height: 44px;
 }
 
+.place-autocomplete-shell--trip {
+  --place-autocomplete-height: 44px;
+}
+
 .place-autocomplete-shell--day-stop {
   --place-autocomplete-height: 54px;
 }

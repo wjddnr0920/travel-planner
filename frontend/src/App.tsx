@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { createDraftPlan } from "./api";
@@ -7,6 +7,7 @@ import MainPage from "./pages/MainPage";
 import PlanPage from "./pages/PlanPage";
 import TopNav from "./pages/TopNav";
 import TripInfoPage from "./pages/TripInfoPage";
+import TripPage from "./pages/TripPage";
 import type { DraftPlanResponse, EditableDay, TripFormRequest } from "./types";
 
 function copyForm(source: TripFormRequest): TripFormRequest {
@@ -18,25 +19,6 @@ function copyForm(source: TripFormRequest): TripFormRequest {
     desired_places: [...source.desired_places],
     hotel: source.hotel ?? ""
   };
-}
-
-function resetDetailFields(source: TripFormRequest): TripFormRequest {
-  return {
-    ...source,
-    duration: "",
-    styles: [],
-    pace: "",
-    desired_places: [],
-    hotel: ""
-  };
-}
-
-function hasDetailFields(source: TripFormRequest): boolean {
-  return Boolean(source.duration.trim()) ||
-    source.styles.length > 0 ||
-    Boolean(source.pace.trim()) ||
-    source.desired_places.length > 0 ||
-    Boolean((source.hotel ?? "").trim());
 }
 
 function AppShell() {
@@ -52,9 +34,6 @@ function AppShell() {
   useEffect(() => {
     if (location.pathname !== "/plan") {
       setStatusMessage(null);
-    }
-    if (location.pathname !== "/trip-info") {
-      setForm((previous) => (hasDetailFields(previous) ? resetDetailFields(previous) : previous));
     }
   }, [location.pathname]);
 
@@ -101,21 +80,6 @@ function AppShell() {
     }
 
     return null;
-  }
-
-  async function handleGenerate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    const validationError = validateFormBeforeGenerate(form);
-    if (validationError) {
-      setStatusMessage(validationError);
-      return;
-    }
-
-    const payload = copyForm(form);
-    setPlannerForm(payload);
-    navigate("/plan");
-    await runPlanner(payload);
   }
 
   function startManualPlanning() {
@@ -168,14 +132,14 @@ function AppShell() {
           element={
             <TripInfoPage
               form={form}
-              isLoading={isLoading}
               onChangeForm={setForm}
-              onSubmit={handleGenerate}
               statusMessage={statusMessage}
               onStartManualPlan={startManualPlanning}
             />
           }
         />
+        {/* 새 API로 만든 여행의 진행 상태와 결과(읽기 전용). 링크의 여행 ID로 새로고침해도 복원한다 */}
+        <Route path="/trips/:tripId" element={<TripPage />} />
         <Route
           path="/plan"
           element={

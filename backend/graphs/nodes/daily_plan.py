@@ -12,6 +12,7 @@ from backend.graphs.context import GraphContext
 from backend.graphs.state import DailyPlanState
 from backend.models.llm_outputs import RouteOrderResponse, StayTimeResult
 from backend.models.routes import (
+    DailyRouteInput,
     ExcludedPlace,
     MealPlan,
     PlaceOpeningHours,
@@ -31,6 +32,7 @@ from backend.rules import (
     RESTAURANT_RADII_M,
     TIME_BLOCK_MINUTES,
 )
+from backend.services.llm import invoke_validated
 
 
 # 관람 시간 조사: 관광지별 계획 활동과 여행 페이스를 기준으로 LLM·Google Search로 조사한다.
@@ -384,46 +386,122 @@ def build_restaurant_context(
     return "\n\n".join(blocks)
 
 
-# 최적화된 식사 슬롯의 예상 시작부터 종료까지 연속 영업하는 후보가 최소 한 곳 있는지 확인한다.
-# 실제 교통 조회 후의 식사 시각을 검사하는 함수는 아니다.
-def validate_meal_restaurant_candidates(
-    state: DailyPlanState,
-    meal_plans: list[MealPlan],
-) -> None:
-    for meal in meal_plans:
-        meal_start = (
-            meal.estimated_start_time.hour * 60
-            + meal.estimated_start_time.minute
-        )
-        meal_end = meal_start + meal.duration_minutes
+# 식사 시작 허용 시간대와 하루 일정 시작·종료로 그날 넣을 식사를 정한다.
+# 점심은 일정 시작이 점심 시작 허용 시간대의 끝 시각 이하이면, 저녁은 일정이 저녁 시작 허용 시간대와 겹치면 넣는다.
+def get_required_meals(daily_input: DailyRouteInput) -> list[str]:
+    _, lunch_end = MEAL_START_WINDOWS["lunch"]
+    dinner_start, dinner_end = MEAL_START_WINDOWS["dinner"]
+    start = daily_input.start_at.time()
+    end = daily_input.end_by.time()
 
-        candidates = state["restaurant_candidates"].get(
-            meal.anchor_place_id,
-            [],
+    required_meals = []
+    if start <= lunch_end:
+        required_meals.append("lunch")
+    if start <= dinner_end and end >= dinner_start:
+        required_meals.append("dinner")
+
+    return required_meals
+
+
+# 동선 최적화 응답 검증: 관광지 방문·제외 누락과 중복, 식사 포함 정책, 식사 삽입 위치와 검색 기준 장소,
+# 식사 시작 허용 시간대, 일정 시작·고정 종료, 식사 순서와 겹침을 확인하고 오류를 모두 모은다.
+# 재질문에 쓰도록 어긴 값과 허용 범위를 함께 적는다.
+def validate_route_response(
+    result: RouteOrderResponse,
+    daily_input: DailyRouteInput,
+    required_meals: list[str],
+    meal_minutes: int,
+) -> list[str]:
+    meal_labels = {"lunch": "점심", "dinner": "저녁"}
+    stop_count = len(daily_input.stops)
+    ordered_numbers = result.ordered_stop_numbers
+    errors = []
+
+    excluded_numbers = [item.stop_number for item in result.excluded_places]
+    if sorted(ordered_numbers + excluded_numbers) != list(range(1, stop_count + 1)):
+        errors.append(
+            "방문·제외 목록에 관광지가 누락되거나 중복 또는 유효하지 않은 번호가 "
+            f"포함되었습니다(관광지 번호 1~{stop_count})."
         )
 
-        has_available_candidate = any(
-            opened <= meal_start and meal_end <= closed
-            for candidate in candidates
-            for opened, closed in (
-                state["restaurant_details"][
-                    candidate.restaurant_id
-                ].opening_intervals or []
+    accounted_meals = [
+        meal.meal_type
+        for meal in [*result.meal_plans, *result.unallocated_meals]
+    ]
+    if sorted(accounted_meals) != sorted(required_meals):
+        required_text = ", ".join(meal_labels[meal] for meal in required_meals) or "없음"
+        errors.append(
+            "식사 계획·배치 불가 목록이 식사 포함 정책과 일치하지 않습니다"
+            f"(포함 대상: {required_text})."
+        )
+
+    valid_anchor_numbers = {0, stop_count + 1, *ordered_numbers}
+
+    # 관광·식사가 있는 날은 일정 시작·종료가 여행 날짜 안에 있다
+    day_start = daily_input.start_at.hour * 60 + daily_input.start_at.minute
+    day_end = daily_input.end_by.hour * 60 + daily_input.end_by.minute
+
+    previous_meal_end = None
+    previous_visit_count = -1
+
+    for meal in result.meal_plans:
+        label = meal_labels[meal.meal_type]
+        window_start, window_end = MEAL_START_WINDOWS[meal.meal_type]
+        meal_start = meal.estimated_start_time.hour * 60 + meal.estimated_start_time.minute
+        meal_end = meal_start + meal_minutes
+
+        if not 0 <= meal.after_visit_count <= len(ordered_numbers):
+            errors.append(
+                f"{label}: 식사 삽입 위치({meal.after_visit_count})가 "
+                f"방문 목록 범위(0~{len(ordered_numbers)})를 벗어났습니다."
             )
-        )
 
-        if not has_available_candidate:
-            raise ValueError(
-                f"{meal.meal_type}: "
-                f"{meal.estimated_start_time:%H:%M}부터 "
-                f"{meal.duration_minutes}분 동안 영업하는 후보가 없습니다. "
-                f"기준 장소: {meal.anchor_place_id}"
+        if meal.anchor_place_number not in valid_anchor_numbers:
+            errors.append(
+                f"{label}: 식사 검색 기준 장소 번호({meal.anchor_place_number})가 "
+                "출발 장소·최종 도착 장소·방문하는 관광지 번호가 아닙니다."
             )
+
+        if not window_start.hour * 60 + window_start.minute <= meal_start <= window_end.hour * 60 + window_end.minute:
+            errors.append(
+                f"{label}: 식사 시작 시각({format_minutes(meal_start)})이 "
+                f"시작 허용 시간대({window_start:%H:%M}~{window_end:%H:%M})를 벗어났습니다."
+            )
+
+        if meal_start < day_start:
+            errors.append(
+                f"{label}: 식사 시작 시각({format_minutes(meal_start)})이 "
+                f"일정 시작({format_minutes(day_start)})보다 빠릅니다."
+            )
+
+        if daily_input.end_time_is_strict and meal_end > day_end:
+            errors.append(
+                f"{label}: 식사 종료 시각({format_minutes(meal_end)})이 "
+                f"고정 종료 시각({format_minutes(day_end)})을 넘습니다."
+            )
+
+        if previous_meal_end is not None and meal_start < previous_meal_end:
+            errors.append(
+                f"{label}: 식사 시작 시각({format_minutes(meal_start)})이 "
+                f"앞 식사 종료({format_minutes(previous_meal_end)})보다 빠릅니다. "
+                "식사 순서가 잘못되었거나 식사 시간이 겹칩니다."
+            )
+
+        if meal.after_visit_count < previous_visit_count:
+            errors.append(
+                f"{label}: 식사 삽입 위치({meal.after_visit_count})가 "
+                f"앞 식사의 위치({previous_visit_count})보다 앞입니다."
+            )
+
+        previous_meal_end = meal_end
+        previous_visit_count = meal.after_visit_count
+
+    return errors
 
 
 # 동선 최적화: 하루 입력, 관광지 정보, 장소별 주변 음식점 수로 관광 순서와 점심·저녁 삽입 위치,
-# 검색 기준 장소, 예상 시각을 정한다. 관광지·식사 누락 및 중복, 식사 시간대·기준 장소·후보 적합성을
-# 검사하고 번호를 Place ID로 바꿔 optimized_route를 반환한다.
+# 검색 기준 장소, 예상 시각을 정한다. 응답이 검증에 실패하면 오류를 붙여 다시 묻고,
+# 통과한 응답의 번호를 Place ID로 바꿔 optimized_route를 반환한다.
 def optimize_daily_route_node(
     state: DailyPlanState,
     runtime: Runtime[GraphContext],
@@ -439,18 +517,9 @@ def optimize_daily_route_node(
     dinner_start, dinner_end = meal_windows["dinner"]
 
     # 1. 식사 시작 허용 시간대 기준으로 식사 포함 여부 결정
-    include_lunch = daily_input.start_at <= lunch_end
-
-    include_dinner = (
-        daily_input.start_at <= dinner_end
-        and daily_input.end_by >= dinner_start
-    )
-
-    required_meals = []
-    if include_lunch:
-        required_meals.append("lunch")
-    if include_dinner:
-        required_meals.append("dinner")
+    required_meals = get_required_meals(daily_input)
+    include_lunch = "lunch" in required_meals
+    include_dinner = "dinner" in required_meals
 
     meal_minutes = 60 if daily_input.pace == "빼곡" else 90
 
@@ -517,122 +586,19 @@ def optimize_daily_route_node(
         method="json_schema",
     )
 
-    result = structured_model.invoke(prompt)
+    # 5. 관광지 방문·제외와 식사 위치·시각 검증, 실패하면 재질문
+    result = invoke_validated(
+        structured_model,
+        prompt,
+        lambda response: validate_route_response(response, daily_input, required_meals, meal_minutes),
+        "동선 최적화",
+    )
 
-    # 5. 관광지 방문·제외 결과 검증
-    ordered_numbers = result.ordered_stop_numbers
-    excluded_numbers = [
-        item.stop_number
-        for item in result.excluded_places
-    ]
-
-    expected_numbers = list(range(1, stop_count + 1))
-    accounted_numbers = ordered_numbers + excluded_numbers
-
-    if sorted(accounted_numbers) != expected_numbers:
-        raise ValueError(
-            "방문·제외 목록에 관광지가 누락되거나 "
-            "중복 또는 유효하지 않은 번호가 포함되었습니다."
-        )
-
-    # 6. 식사 포함 여부 검증
-    accounted_meals = [
-        meal.meal_type
-        for meal in result.meal_plans
-    ] + [
-        meal.meal_type
-        for meal in result.unallocated_meals
-    ]
-
-    if sorted(accounted_meals) != sorted(required_meals):
-        raise ValueError(
-            "식사 계획·배치 불가 목록이 식사 포함 정책과 일치하지 않습니다."
-        )
-
-    valid_anchor_numbers = {
-        0,
-        end_place_number,
-        *ordered_numbers,
-    }
-
-    def seconds_of_day(value: time) -> int:
-        if value.tzinfo is not None:
-            raise ValueError("식사 시각은 시간대 없는 현지 시각이어야 합니다.")
-
-        return (
-            value.hour * 3600
-            + value.minute * 60
-            + value.second
-        )
-
-    day_start = seconds_of_day(daily_input.start_at)
-    day_end = seconds_of_day(daily_input.end_by)
-    duration_seconds = meal_minutes * 60
-
-    previous_meal_end = None
-    previous_visit_count = -1
-
-    # 7. 식사 위치·시각 검증 및 ID 변환
-    meal_plans = []
-
-    for meal in result.meal_plans:
-        if not 0 <= meal.after_visit_count <= len(ordered_numbers):
-            raise ValueError("식사 삽입 위치가 방문 목록 범위를 벗어났습니다.")
-
-        if meal.anchor_place_number not in valid_anchor_numbers:
-            raise ValueError("식사 검색 기준 장소가 유효하지 않습니다.")
-
-        estimated_time = time(
-            hour=meal.estimated_start_time.hour,
-            minute=meal.estimated_start_time.minute,
-        )
-        window_start, window_end = meal_windows[meal.meal_type]
-        meal_start = seconds_of_day(estimated_time)
-        meal_end = meal_start + duration_seconds
-
-        if not (
-            seconds_of_day(window_start)
-            <= meal_start
-            <= seconds_of_day(window_end)
-        ):
-            raise ValueError("식사 시작 시각이 허용 시간대를 벗어났습니다.")
-
-        if meal_start < day_start:
-            raise ValueError("식사 시작 시각이 일정 시작보다 빠릅니다.")
-
-        if daily_input.end_time_is_strict and meal_end > day_end:
-            raise ValueError("식사 종료 시각이 고정 종료 시각을 넘습니다.")
-
-        if (
-            previous_meal_end is not None
-            and meal_start < previous_meal_end
-        ):
-            raise ValueError("식사 순서가 잘못되었거나 식사 시간이 겹칩니다.")
-
-        if meal.after_visit_count < previous_visit_count:
-            raise ValueError("식사 순서와 관광지 방문 위치가 일치하지 않습니다.")
-
-        anchor_place = place_by_number[meal.anchor_place_number]
-
-        meal_plans.append(
-            MealPlan(
-                meal_type=meal.meal_type,
-                after_visit_count=meal.after_visit_count,
-                anchor_place_id=anchor_place.place_id,
-                estimated_start_time=estimated_time,
-                duration_minutes=meal_minutes,
-            )
-        )
-
-        previous_meal_end = meal_end
-        previous_visit_count = meal.after_visit_count
-
-    # 8. State에는 번호 대신 실제 Place ID 저장
-    validate_meal_restaurant_candidates(state, meal_plans)
+    # 6. State에는 번호 대신 실제 Place ID 저장
     optimized_route = RouteOptimizationResult(
         ordered_place_ids=[
             place_by_number[number].place_id
-            for number in ordered_numbers
+            for number in result.ordered_stop_numbers
         ],
         excluded_places=[
             ExcludedPlace(
@@ -641,7 +607,20 @@ def optimize_daily_route_node(
             )
             for item in result.excluded_places
         ],
-        meal_plans=meal_plans,
+        meal_plans=[
+            MealPlan(
+                meal_type=meal.meal_type,
+                after_visit_count=meal.after_visit_count,
+                anchor_place_id=place_by_number[meal.anchor_place_number].place_id,
+                # 초 단위는 버린 현지 시각
+                estimated_start_time=time(
+                    hour=meal.estimated_start_time.hour,
+                    minute=meal.estimated_start_time.minute,
+                ),
+                duration_minutes=meal_minutes,
+            )
+            for meal in result.meal_plans
+        ],
         unallocated_meals=result.unallocated_meals,
         reason=result.reason,
     )

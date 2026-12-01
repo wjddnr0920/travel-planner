@@ -2,8 +2,12 @@
 
 일차별 입력 구성 → [날짜별 계획 병렬 실행] → 전체 계획 수집 → 여행 전체 음식점 배정
 날짜별 계획 서브그래프: (관람 시간 ∥ 영업시간 ∥ 음식점 후보) → 관광지 정보 합치기 → 동선 최적화
+이동만 하는 날과 관광지·식사가 모두 없는 날은 서브그래프를 실행하지 않는다.
+날짜별 계획이 실패하면 그날만 실패한 날로 남기고, 음식점 배정은 성공한 날끼리 한다.
 결과는 ② 동선·음식점 확인 단계에서 사용자가 수정한다.
 """
+
+import logging
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
@@ -16,6 +20,7 @@ from backend.graphs.nodes.daily_plan import (
     collect_opening_hours_node,
     collect_restaurant_candidates_node,
     collect_stay_times_node,
+    get_required_meals,
     merge_place_details_node,
     optimize_daily_route_node,
 )
@@ -27,7 +32,9 @@ from backend.graphs.state import (
     RouteStageOutput,
     RouteStageState,
 )
-from backend.models.routes import DailyPlanResult
+from backend.models.routes import DailyPlanResult, FailedDay, RouteOptimizationResult
+
+logger = logging.getLogger(__name__)
 
 # 날짜별 계획 서브그래프
 daily_plan_builder = StateGraph(DailyPlanState, context_schema=GraphContext)
@@ -56,19 +63,45 @@ def dispatch_daily_plans(state: RouteStageState) -> list[Send]:
     return [Send("run_daily_plan", {"daily_input": item}) for item in state["daily_route_inputs"]]
 
 
-# 날짜별 계획 서브그래프를 호출해 중간 결과를 부모에 반환한다
+# 날짜별 계획 서브그래프를 호출해 중간 결과를 부모에 반환한다.
+# 이동만 하는 날과 관광지·식사가 모두 없는 날은 조회·LLM 호출 없이 출발지→도착지만 남긴다.
 def run_daily_plan(
     state: DailyRouteWorkerInput,
     runtime: Runtime[GraphContext],
     config: RunnableConfig,
 ) -> dict:
-    result = daily_plan_subgraph.invoke(
-        {"daily_input": state["daily_input"]},
-        config=config,
-        context=runtime.context,
-    )
+    daily_input = state["daily_input"]
+
+    if daily_input.move_only or not (daily_input.stops or get_required_meals(daily_input)):
+        plan = DailyPlanResult(
+            daily_input=daily_input,
+            place_details={},
+            restaurant_candidates={},
+            restaurant_details={},
+            optimized_route=RouteOptimizationResult(
+                ordered_place_ids=[],
+                reason=(
+                    "이동만 하는 날"
+                    if daily_input.move_only
+                    else "방문할 관광지와 식사가 없는 날"
+                ),
+            ),
+        )
+        return {"daily_plan_results": [plan]}
+
+    # 외부 조회·LLM이 실패하면 그날만 실패로 남기고 다른 날짜는 계속 진행
+    try:
+        result = daily_plan_subgraph.invoke(
+            {"daily_input": daily_input},
+            config=config,
+            context=runtime.context,
+        )
+    except Exception as error:
+        logger.exception("[%d일차 동선 계획 실패]", daily_input.day)
+        return {"daily_plan_failures": [FailedDay(day=daily_input.day, reason=str(error))]}
+
     plan = DailyPlanResult(
-        daily_input=state["daily_input"],
+        daily_input=daily_input,
         place_details=result["place_details"],
         restaurant_candidates=result["restaurant_candidates"],
         restaurant_details=result["restaurant_details"],
@@ -77,13 +110,18 @@ def run_daily_plan(
     return {"daily_plan_results": [plan]}
 
 
-# 모든 일차의 결과가 있는지 확인하고 일차순으로 정렬한다
+# 날짜별 계획 결과와 실패한 날을 일차순으로 정렬한다. 모든 날이 성공하거나 모두 실패하면 한쪽은 비어 있다
 def collect_daily_plans_node(state: RouteStageState) -> dict:
-    plans = state["daily_plan_results"]
-    expected = sorted(item.day for item in state["daily_route_inputs"])
-    if sorted(plan.daily_input.day for plan in plans) != expected:
-        raise ValueError("일차별 계획 결과에 누락되거나 중복된 일차가 있습니다.")
-    return {"daily_plans": sorted(plans, key=lambda plan: plan.daily_input.day)}
+    return {
+        "daily_plans": sorted(
+            state.get("daily_plan_results", []),
+            key=lambda plan: plan.daily_input.day,
+        ),
+        "failed_route_days": sorted(
+            state.get("daily_plan_failures", []),
+            key=lambda failure: failure.day,
+        ),
+    }
 
 
 builder = StateGraph(

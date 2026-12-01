@@ -1,0 +1,180 @@
+"""여행 문서와 실행 기록 저장·조회(trips, trip_runs).
+
+문서의 입력과 A·B·C 결과는 JSON으로 다룬다. 그래프 결과를 JSON으로 바꾸는 일은 실행 코드가 한다.
+"""
+
+import json
+from typing import Any, Literal
+from uuid import UUID
+
+from sqlalchemy import Engine, text
+
+from backend.models.trip_document import RunStage, TripDocument, TripRun
+
+TRIP_COLUMNS = "id, mode, stage, revision, input, places, routes, schedule, created_at, updated_at"
+RUN_COLUMNS = (
+    "id, trip_id, status, stage, done_days, total_days, error, base_revision, "
+    "created_at, started_at, finished_at"
+)
+
+
+class TripRepository:
+    def __init__(self, engine: Engine):
+        self._engine = engine
+
+    def create_trip_with_run(
+        self,
+        mode: Literal["ai", "manual"],
+        trip_input: dict[str, Any],
+    ) -> tuple[TripDocument, TripRun]:
+        """여행 문서와 첫 실행(대기)을 한 트랜잭션으로 만든다."""
+        with self._engine.begin() as conn:
+            trip = conn.execute(
+                text(
+                    f"""
+                    insert into public.trips (mode, input)
+                    values (:mode, cast(:input as jsonb))
+                    returning {TRIP_COLUMNS}
+                    """
+                ),
+                {"mode": mode, "input": json.dumps(trip_input, ensure_ascii=False)},
+            ).mappings().one()
+
+            run = conn.execute(
+                text(
+                    f"""
+                    insert into public.trip_runs (trip_id, base_revision)
+                    values (:trip_id, :base_revision)
+                    returning {RUN_COLUMNS}
+                    """
+                ),
+                {"trip_id": trip["id"], "base_revision": trip["revision"]},
+            ).mappings().one()
+
+        return TripDocument(**trip), TripRun(**run)
+
+    def get_trip(self, trip_id: UUID) -> TripDocument | None:
+        with self._engine.connect() as conn:
+            row = conn.execute(
+                text(f"select {TRIP_COLUMNS} from public.trips where id = :trip_id"),
+                {"trip_id": str(trip_id)},
+            ).mappings().one_or_none()
+
+        return TripDocument(**row) if row else None
+
+    def get_latest_run(self, trip_id: UUID) -> TripRun | None:
+        """새로고침 때 화면이 아는 여행 ID로 가장 최근 실행을 찾는다."""
+        with self._engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    f"""
+                    select {RUN_COLUMNS}
+                    from public.trip_runs
+                    where trip_id = :trip_id
+                    order by created_at desc
+                    limit 1
+                    """
+                ),
+                {"trip_id": str(trip_id)},
+            ).mappings().one_or_none()
+
+        return TripRun(**row) if row else None
+
+    def get_run(self, trip_id: UUID, run_id: UUID) -> TripRun | None:
+        """여행 ID까지 함께 확인해 다른 여행의 실행은 찾지 않는다."""
+        with self._engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    f"""
+                    select {RUN_COLUMNS}
+                    from public.trip_runs
+                    where id = :run_id and trip_id = :trip_id
+                    """
+                ),
+                {"run_id": str(run_id), "trip_id": str(trip_id)},
+            ).mappings().one_or_none()
+
+        return TripRun(**row) if row else None
+
+    def start_run(self, run_id: UUID) -> None:
+        with self._engine.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    update public.trip_runs
+                    set status = 'running', started_at = now()
+                    where id = :run_id
+                    """
+                ),
+                {"run_id": str(run_id)},
+            )
+
+    def update_run_progress(
+        self,
+        run_id: UUID,
+        stage: RunStage,
+        done_days: int | None,
+        total_days: int | None,
+    ) -> None:
+        """실행 중인 단계와 B·C의 끝난 일차 수를 갱신한다. A는 일차 수가 없다."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    update public.trip_runs
+                    set stage = :stage, done_days = :done_days, total_days = :total_days
+                    where id = :run_id
+                    """
+                ),
+                {
+                    "run_id": str(run_id),
+                    "stage": stage,
+                    "done_days": done_days,
+                    "total_days": total_days,
+                },
+            )
+
+    def finish_run(
+        self,
+        run_id: UUID,
+        status: Literal["succeeded", "failed"],
+        error: str | None,
+    ) -> None:
+        with self._engine.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    update public.trip_runs
+                    set status = :status, error = :error, finished_at = now()
+                    where id = :run_id
+                    """
+                ),
+                {"run_id": str(run_id), "status": status, "error": error},
+            )
+
+    def save_stage_result(
+        self,
+        trip_id: UUID,
+        stage: RunStage,
+        result: dict[str, Any],
+    ) -> int:
+        """단계 결과를 같은 이름의 칼럼에 저장하고 문서 단계와 revision을 올린다. 새 revision을 돌려준다."""
+        with self._engine.begin() as conn:
+            return conn.execute(
+                text(
+                    f"""
+                    update public.trips
+                    set {stage} = cast(:result as jsonb),
+                        stage = :stage,
+                        revision = revision + 1,
+                        updated_at = now()
+                    where id = :trip_id
+                    returning revision
+                    """
+                ),
+                {
+                    "trip_id": str(trip_id),
+                    "stage": stage,
+                    "result": json.dumps(result, ensure_ascii=False),
+                },
+            ).scalar_one()
