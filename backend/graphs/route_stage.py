@@ -2,6 +2,7 @@
 
 일차별 입력 구성 → [날짜별 계획 병렬 실행] → 전체 계획 수집 → 여행 전체 음식점 배정
 날짜별 계획 서브그래프: (관람 시간 ∥ 영업시간 ∥ 음식점 후보) → 관광지 정보 합치기 → 동선 최적화
+이동만 하는 날과 관광지·식사가 모두 없는 날은 서브그래프를 실행하지 않는다.
 결과는 ② 동선·음식점 확인 단계에서 사용자가 수정한다.
 """
 
@@ -16,6 +17,7 @@ from backend.graphs.nodes.daily_plan import (
     collect_opening_hours_node,
     collect_restaurant_candidates_node,
     collect_stay_times_node,
+    get_required_meals,
     merge_place_details_node,
     optimize_daily_route_node,
 )
@@ -27,7 +29,7 @@ from backend.graphs.state import (
     RouteStageOutput,
     RouteStageState,
 )
-from backend.models.routes import DailyPlanResult
+from backend.models.routes import DailyPlanResult, RouteOptimizationResult
 
 # 날짜별 계획 서브그래프
 daily_plan_builder = StateGraph(DailyPlanState, context_schema=GraphContext)
@@ -56,19 +58,39 @@ def dispatch_daily_plans(state: RouteStageState) -> list[Send]:
     return [Send("run_daily_plan", {"daily_input": item}) for item in state["daily_route_inputs"]]
 
 
-# 날짜별 계획 서브그래프를 호출해 중간 결과를 부모에 반환한다
+# 날짜별 계획 서브그래프를 호출해 중간 결과를 부모에 반환한다.
+# 이동만 하는 날과 관광지·식사가 모두 없는 날은 조회·LLM 호출 없이 출발지→도착지만 남긴다.
 def run_daily_plan(
     state: DailyRouteWorkerInput,
     runtime: Runtime[GraphContext],
     config: RunnableConfig,
 ) -> dict:
+    daily_input = state["daily_input"]
+
+    if daily_input.move_only or not (daily_input.stops or get_required_meals(daily_input)):
+        plan = DailyPlanResult(
+            daily_input=daily_input,
+            place_details={},
+            restaurant_candidates={},
+            restaurant_details={},
+            optimized_route=RouteOptimizationResult(
+                ordered_place_ids=[],
+                reason=(
+                    "이동만 하는 날"
+                    if daily_input.move_only
+                    else "방문할 관광지와 식사가 없는 날"
+                ),
+            ),
+        )
+        return {"daily_plan_results": [plan]}
+
     result = daily_plan_subgraph.invoke(
-        {"daily_input": state["daily_input"]},
+        {"daily_input": daily_input},
         config=config,
         context=runtime.context,
     )
     plan = DailyPlanResult(
-        daily_input=state["daily_input"],
+        daily_input=daily_input,
         place_details=result["place_details"],
         restaurant_candidates=result["restaurant_candidates"],
         restaurant_details=result["restaurant_details"],
