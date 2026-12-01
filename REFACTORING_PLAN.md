@@ -50,7 +50,7 @@
 | 항공 시간 | 기본 활동 시간(09:00~21:00)에서 출국 11:00 이전·입국 20:00 이후(경계 포함)면 v5가 예외로 실패한다. 이 검사는 LLM 호출 뒤에 실행된다. | 입력 단계에서 판정하고 "이동만 하는 날"로 처리한다. |
 | 실패 처리 | v5는 LLM 응답 검증 실패, 하루 실패, 교통 조회 실패를 모두 전체 실패로 처리한다. | 재질문, 날짜별 격리, 상태 표시로 바꾼다. |
 | 저장·복원 | 화면은 주로 React `useState`에 의존하고, 그래프 결과를 저장하지 않는다. | `trips` 문서와 URL로 새로고침 복원을 구현한다. |
-| 이미지 | [image-urls.json](image-urls.json)에 원격 URL이 있지만 화면은 로컬 JPG를 읽는다. | manifest 기반 이미지 조회로 전환한다. |
+| 이미지 | 임시 파일 `image-urls.json`에 원격 URL이 있지만 화면은 로컬 JPG를 읽는다. | manifest 기반 이미지 조회로 전환한다. |
 | 의존성 | `langchain-google-genai`, `browser-use-sdk`가 없다. `.python-version`은 3.10인데 노트북은 3.12.14로 실행됐다. | Python 3.12로 통일하고 의존성을 갱신한다. |
 | 버전 관리 | 소스가 import하는 asset 38개가 [.gitignore](.gitignore)에 걸려 있어 새로 clone하면 프론트 빌드가 안 된다. 빌드 산출물로 보이는 `vite.config.js`, `*.tsbuildinfo`는 추적된다. `test/`, `notebook/`도 제외된다. | 필요한 정적 자원은 추적하고 빌드 산출물은 제외한다. 테스트는 `tests/`에 둔다. |
 
@@ -148,22 +148,26 @@ tests/
 
 **완료 기준:** 깨끗한 체크아웃에서 의존성을 설치하면 테스트가 통과하고 프론트가 빌드되며, A·B·C 그래프가 컴파일된다.
 
-> 진행 상황(2026-12-01): 체크리스트 완료. 깨끗한 체크아웃에서 의존성 설치·테스트(42개)·그래프 컴파일을 확인했다. 프론트 빌드는 아직 추적하지 않는 지역 사진(`picture/`) import 때문에 실패하며, 사진만 넣으면 빌드되는 것을 확인했다. 2단계에서 사진을 Storage URL로 바꾸면 통과한다.
+> 진행 상황(2026-12-01): 체크리스트 완료. 깨끗한 체크아웃에서 의존성 설치·테스트(42개)·그래프 컴파일을 확인했다. 프론트 빌드는 2단계에서 지역 사진을 Storage URL로 바꾼 뒤 깨끗한 체크아웃에서 통과를 확인했다.
 
 ### 2단계. Supabase Storage 이미지 참조 전환
 
 **목적:** 이미 업로드한 이미지를 프론트엔드에서 사용한다. 그래프 변경과 독립된 작업이므로 먼저 완료할 수 있다.
 
-현재 [JapanDestinationPicker.tsx](frontend/src/components/JapanDestinationPicker.tsx)는 지역별 JPG import와 `import.meta.glob("../assets/picture/**/*.jpg")`를 사용한다. 이를 manifest 조회로 바꾼다.
+[JapanDestinationPicker.tsx](frontend/src/components/JapanDestinationPicker.tsx)는 지역별 JPG import와 `import.meta.glob("../assets/picture/**/*.jpg")`를 사용했다. 이를 사진 목록(manifest) 조회로 바꿨다.
 
-권장 구성 예시:
+구성:
 
-```text
-frontend/src/data/destination-images.json
-frontend/src/lib/destinationImages.ts
-```
+| 파일 | 역할 |
+| --- | --- |
+| [destination-images.json](frontend/src/data/destination-images.json) | 지방·도도부현별 사진 목록(Storage URL·저장 경로·너비·높이) |
+| [destinationImages.ts](frontend/src/lib/destinationImages.ts) | `getRegionImages(regionId)`, `getPrefectureImages(slug)`로 사진 목록을 돌려준다 |
 
-`getRegionImage(regionId)`와 `getPrefectureImage(code)` 같은 함수로 URL을 제공한다. 기존 도도부현 코드→영문명 매핑을 활용할 수 있다.
+결정 사항:
+
+- 사진 목록은 지역마다 배열로 둔다. 여러 장을 모으면 슬라이드로 보여 줄 수 있게 하기 위해서다. 화면은 당분간 첫 장만 쓴다.
+- 로딩 실패 대체 이미지는 넣지 않는다. 대신할 사진도 같은 Storage에 있어 함께 실패하고, 사진 목록·도도부현 목록·영문 이름 표는 코드에 고정된 값이라 작업할 때 대조해 확인했다(47개 1:1 대응).
+- 너비·높이는 목록에만 두고 `<img>` 속성에는 넣지 않는다. 사진 칸 크기는 CSS가 정한다.
 
 확인한 manifest 상태:
 
@@ -178,17 +182,20 @@ frontend/src/lib/destinationImages.ts
 
 작업 체크리스트:
 
-- [ ] 임시 manifest를 프론트엔드의 정식 데이터 파일로 옮긴다.
-- [ ] `regions`와 `prefectures`를 구분하는 조회 함수를 만든다.
-- [ ] `kyushu_okinawa` 등 manifest 키를 정확히 연결한다.
-- [ ] 정적 JPG import와 JPG glob을 제거하고 URL 조회로 바꾼다.
-- [ ] 이미지 크기 메타데이터와 로딩 실패 대체 이미지를 적용한다.
+- [x] 임시 manifest를 프론트엔드의 정식 데이터 파일로 옮긴다.
+- [x] `regions`와 `prefectures`를 구분하는 조회 함수를 만든다.
+- [x] `kyushu_okinawa` 등 manifest 키를 정확히 연결한다.
+- [x] 정적 JPG import와 JPG glob을 제거하고 URL 조회로 바꾼다.
 - [ ] 지방 8개·도도부현 47개 화면의 이미지 표시를 확인한다.
-- [ ] 전환 확인 후 로컬 `picture` 의존성을 제거한다.
+- [x] 전환 확인 후 로컬 `picture` 의존성을 제거한다.
 
 Public bucket 이미지는 URL을 `<img>`에 직접 사용할 수 있으므로 이 기능만을 위해 Supabase SDK를 추가할 필요는 없다. 음식점 사진은 6단계에서 따로 다룬다.
 
-**완료 기준:** 모든 지역 이미지가 원격 URL로 표시되고, 로딩 실패 대체 이미지가 동작한다.
+후속: 지역마다 사진을 여러 장 모으면 지방 미리보기와 도도부현 카드에 슬라이드를 넣는다.
+
+**완료 기준:** 모든 지역 이미지가 원격 URL로 표시되고, 깨끗한 체크아웃에서 프론트가 빌드된다.
+
+> 진행 상황(2026-12-01): 화면 확인을 뺀 체크리스트 완료(이슈 #35). `npm run build` 통과, 코드에 남은 로컬 사진 경로 없음, 사진 URL 55개 모두 HTTP 200(`image/webp`), 사진 폴더 없는 깨끗한 체크아웃에서 `npm ci`·`npm run build` 통과를 확인했다. 지방 8개·도도부현 47개 화면 확인은 사용자 확인 대기다.
 
 참고: [Supabase — Serving assets from Storage](https://supabase.com/docs/guides/storage/serving/downloads)
 
@@ -390,7 +397,7 @@ C 그래프의 `validate_schedule` 노드에서 검사한다. 식당 배정 당�
 | 브레이크타임·자정 넘김 | 식사 가능 구간과 경고가 올바르게 계산됨 |
 | 공항 도착 지연 | 마감 위반 경고가 표시됨 |
 | 실행 실패 | 기존 저장·편집 내용이 유지됨 |
-| 지역 이미지 원격 로딩 | 실제 화면과 실패 대체 이미지가 정상 동작함 |
+| 지역 이미지 원격 로딩 | 지방 8개·도도부현 47개 사진이 Storage URL로 표시됨 |
 
 작업 체크리스트:
 
@@ -457,8 +464,8 @@ C 그래프의 `validate_schedule` 노드에서 검사한다. 식당 배정 당�
 
 ## 7. 전체 진행 체크리스트
 
-- [x] 1단계: 기반 정리(깨끗한 체크아웃의 프론트 빌드는 2단계 후 확인)
-- [ ] 2단계: Supabase Storage 이미지 참조 전환
+- [x] 1단계: 기반 정리
+- [ ] 2단계: Supabase Storage 이미지 참조 전환(화면 확인 대기)
 - [ ] 3단계: 새 입력과 end-to-end 실행
 - [ ] 4단계: 단계 확인 흐름과 문서 버전 관리
 - [ ] 5단계: ① 도시·관광지 확인
@@ -484,9 +491,9 @@ C 그래프의 `validate_schedule` 노드에서 검사한다. 식당 배정 당�
 | [일정 변환 함수](frontend/src/lib/plannerHelpers.ts) | 시작·종료 장소 처리와 기존 응답 변환 |
 | [지도 음식점 서비스](frontend/src/components/googlePlanMap/communityPlacesService.ts) | 지도 범위 검색과 음식점 마커 |
 | [음식점 패널](frontend/src/components/RestaurantSidebar.tsx) | 음식점 검색·목록·추가 UI |
-| [지역 선택 화면](frontend/src/components/JapanDestinationPicker.tsx) | 로컬 이미지 import와 glob |
+| [지역 선택 화면](frontend/src/components/JapanDestinationPicker.tsx) | 지방·도도부현 선택과 지역 사진 표시 |
 | [장소 사진 훅](frontend/src/hooks/usePlaceVisuals.ts) | Places API(Legacy)로 사진 조회 |
-| [이미지 manifest](image-urls.json) | 지방·도도부현별 Supabase 이미지 URL |
+| [지역 사진 목록](frontend/src/data/destination-images.json) | 지방·도도부현별 Supabase Storage 사진 URL |
 | [Python 의존성](pyproject.toml) | 서비스 의존성과 테스트 설정 |
 | [Git 제외 설정](.gitignore) | 기준 자료·테스트·정적 자원 추적 여부 |
 | Supabase DB | `restaurants`, `restaurant_business_days`, `restaurant_opening_hours`, `airports`, `find_meal_restaurants_within_radius` |
