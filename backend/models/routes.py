@@ -7,7 +7,7 @@
 - `DailyPlanResult`, `AssignedDailyPlan`: 날짜별 계획 결과와 여행 전체 음식점 배정 결과
 """
 
-from datetime import date, time
+from datetime import date, datetime, time
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -54,16 +54,17 @@ class DailyRouteInput(BaseModel):
     pace: Literal["널널", "빼곡"] = Field(
         description="사용자가 원하는 여행 페이스"
     )
-    start_at: time = Field(
+    # 이동만 하는 날은 공항 출발·도착 마감이 자정을 넘어 다른 날짜가 될 수 있어 일시로 둔다
+    start_at: datetime = Field(
         description=(
-            "해당 날짜의 일정 시작 시각. "
-            f"입국일에는 입국 {ENTRY_AIRPORT_EXIT_HOURS}시간 후 공항 출발 시각"
+            "해당 날짜의 일정 시작 일시(현지 시각). "
+            f"입국일에는 입국 {ENTRY_AIRPORT_EXIT_HOURS}시간 후 공항 출발 일시"
         ),
     )
-    end_by: time = Field(
+    end_by: datetime = Field(
         description=(
-            "해당 날짜의 일정 종료 한계. "
-            f"출국일에는 출국 {DEPARTURE_AIRPORT_ARRIVAL_HOURS}시간 전 공항 도착 시각"
+            "해당 날짜의 일정 종료 한계 일시(현지 시각). "
+            f"출국일에는 출국 {DEPARTURE_AIRPORT_ARRIVAL_HOURS}시간 전 공항 도착 일시"
         ),
     )
     city_order: list[str] = Field(
@@ -85,6 +86,10 @@ class DailyRouteInput(BaseModel):
     end_time_is_strict: bool = Field(
         default=False,
         description="종료 시각이 필수 마감이면 True, 권장 시각이면 False",
+    )
+    move_only: bool = Field(
+        default=False,
+        description="활동 가능 시간이 없어 관광·식사 없이 공항↔숙소 이동만 하는 날이면 True",
     )
 
 
@@ -193,12 +198,13 @@ class RestaurantOption(BaseModel):
     )
 
 
+# 식사 시간에 영업하는 후보가 없으면 식당 없이 식사 슬롯만 남긴다(추천 식당 없음)
 class SelectedMeal(MealPlan):
-    restaurant_id: str = Field(
-        description="선택한 음식점의 DB 고유 ID",
+    restaurant_id: str | None = Field(
+        description="선택한 음식점의 DB 고유 ID. 추천 식당이 없으면 None",
     )
-    selected: RestaurantOption = Field(
-        description="선택한 음식점과 기준 장소와의 거리",
+    selected: RestaurantOption | None = Field(
+        description="선택한 음식점과 기준 장소와의 거리. 추천 식당이 없으면 None",
     )
     alternatives: list[RestaurantOption] = Field(
         default_factory=list,
