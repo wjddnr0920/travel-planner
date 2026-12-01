@@ -136,17 +136,19 @@ tests/
 
 작업 체크리스트:
 
-- [ ] Python 3.12로 통일한다(`.python-version`, `requires-python`).
-- [ ] `langchain-google-genai`, `browser-use-sdk`를 추가하고 lockfile을 갱신한다.
-- [ ] v5의 모델·프롬프트·외부 호출·노드를 모듈로 옮기고 A·B·C 그래프로 조립한다.
-- [ ] v5의 PostgREST 호출(공항, 음식점 RPC, 영업시간)을 Supabase Postgres SQL 조회로 바꾼다.
-- [ ] 노드에서 환경변수 조회·클라이언트 생성을 분리하고, 외부 서비스를 가짜 구현으로 바꿀 수 있게 한다.
-- [ ] `print()`를 로깅으로 바꾼다.
-- [ ] 환경변수 템플릿을 갱신한다(Gemini, Google Maps, Supabase `DATABASE_URL`, BrowserUse).
-- [ ] `.gitignore`의 assets 규칙을 `picture/`로 좁히고, 소스가 쓰는 SVG·PNG를 추적한다. 빌드 산출물은 추적에서 제외한다.
-- [ ] 외부 호출 없는 테스트를 만든다: 응답 검증 함수, 영업 구간 변환, 일차 입력 구성, 음식점 배정, 방문 목록·시간표 블록, 가짜 서비스로 그래프 실행.
+- [x] Python 3.12로 통일한다(`.python-version`, `requires-python`).
+- [x] `langchain-google-genai`, `browser-use-sdk`를 추가하고 lockfile을 갱신한다.
+- [x] v5의 모델·프롬프트·외부 호출·노드를 모듈로 옮기고 A·B·C 그래프로 조립한다.
+- [x] v5의 PostgREST 호출(공항, 음식점 RPC, 영업시간)을 Supabase Postgres SQL 조회로 바꾼다.
+- [x] 노드에서 환경변수 조회·클라이언트 생성을 분리하고, 외부 서비스를 가짜 구현으로 바꿀 수 있게 한다.
+- [x] `print()`를 로깅으로 바꾼다.
+- [x] 환경변수 템플릿을 갱신한다(Gemini, Google Maps, Supabase `DATABASE_URL`, BrowserUse).
+- [x] `.gitignore`의 assets 규칙을 `picture/`로 좁히고, 소스가 쓰는 SVG·PNG를 추적한다. 빌드 산출물은 추적에서 제외한다.
+- [x] 외부 호출 없는 테스트를 만든다: 응답 검증 함수, 영업 구간 변환, 일차 입력 구성, 음식점 배정, 방문 목록·시간표 블록, 가짜 서비스로 그래프 실행.
 
 **완료 기준:** 깨끗한 체크아웃에서 의존성을 설치하면 테스트가 통과하고 프론트가 빌드되며, A·B·C 그래프가 컴파일된다.
+
+> 진행 상황(2026-12-01): 체크리스트 완료. 깨끗한 체크아웃에서 의존성 설치·테스트(42개)·그래프 컴파일을 확인했다. 프론트 빌드는 아직 추적하지 않는 지역 사진(`picture/`) import 때문에 실패하며, 사진만 넣으면 빌드되는 것을 확인했다. 2단계에서 사진을 Storage URL로 바꾸면 통과한다.
 
 ### 2단계. Supabase Storage 이미지 참조 전환
 
@@ -455,7 +457,7 @@ C 그래프의 `validate_schedule` 노드에서 검사한다. 식당 배정 당�
 
 ## 7. 전체 진행 체크리스트
 
-- [ ] 1단계: 기반 정리
+- [x] 1단계: 기반 정리(깨끗한 체크아웃의 프론트 빌드는 2단계 후 확인)
 - [ ] 2단계: Supabase Storage 이미지 참조 전환
 - [ ] 3단계: 새 입력과 end-to-end 실행
 - [ ] 4단계: 단계 확인 흐름과 문서 버전 관리
