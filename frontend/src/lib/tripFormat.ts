@@ -18,3 +18,17 @@ export function formatClock(dateTime: string): string {
 export function formatTripLength(dayCount: number): string {
   return dayCount === 1 ? "당일치기" : `${dayCount - 1}박 ${dayCount}일`;
 }
+
+// "10:00:00" 또는 "10:00" → "10:00"
+export function formatTime(time: string): string {
+  return time.slice(0, 5);
+}
+
+// 입국일부터 출국일까지의 일수(양 끝 포함)
+export function countTripDays(entryDate: string, departureDate: string): number {
+  const toUtcTime = (date: string) => {
+    const [year, month, day] = date.split("-").map(Number);
+    return Date.UTC(year, month - 1, day);
+  };
+  return Math.round((toUtcTime(departureDate) - toUtcTime(entryDate)) / 86_400_000) + 1;
+}
