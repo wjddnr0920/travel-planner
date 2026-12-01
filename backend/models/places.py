@@ -5,6 +5,7 @@
 - `GoogleMapsPlace`: 관광지 검색 결과(Place ID·좌표·주소)와 원래 일차·도시·방문 활동
 - `RequestedPlace*`: 사용자 요청 장소(R1, R2…), 도시 판단·일차 배정, 단계별 제외 기록
 - `HotelInfo`, `ArrivalAirportInfo`, `DepartureAirportInfo`, `AirportCandidate`: 숙소·공항 정보
+- `AirportDirectoryItem`: 공항 선택 화면의 공항 목록 항목(취항 항공사 포함)
 """
 
 from typing import Literal
@@ -168,3 +169,16 @@ class AirportCandidate(BaseModel):
     latitude: float = Field(ge=-90, le=90, description="위도")
     longitude: float = Field(ge=-180, le=180, description="경도")
     address: str = Field(min_length=1, description="DB 기준 공항 주소")
+
+
+# 칸 이름은 공항 선택 화면이 쓰는 형태(프론트 AirportDirectoryItem)와 같다
+class AirportDirectoryItem(BaseModel):
+    airport_code: str = Field(description="공항 코드")
+    airport_name: str = Field(description="DB 기준 공항명")
+    prefecture: str | None = Field(description="공항이 있는 도도부현")
+    service_area: str | None = Field(description="공항이 주로 맡는 여행 지역")
+    google_place_id: str | None = Field(description="Google Maps Place ID")
+    lat: float = Field(ge=-90, le=90, description="위도")
+    lng: float = Field(ge=-180, le=180, description="경도")
+    address: str | None = Field(description="DB 기준 공항 주소")
+    airlines: list[str] = Field(description="운항 중이거나 운항 예정인 항공사 이름")
