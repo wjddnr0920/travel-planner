@@ -39,6 +39,8 @@ from backend.models.routes import (
     SelectedMeal,
 )
 from backend.models.schedule import DailyRouteResult, ScheduleBlock, TransitLeg
+from backend.models.trip_days import TripDay
+from backend.models.trip_input import SelectedPlace
 
 
 # A(장소 계획)
@@ -56,14 +58,16 @@ class PlaceStageState(TypedDict, total=False):
     daily_start_time: time
     daily_end_time: time
 
-    visit_place: list[str]
-    reserved_hotel: str | None
-    reserved_flight: str | None
+    visit_places: list[SelectedPlace]
+    reserved_hotel: SelectedPlace | None
+    entry_airport_code: str | None
+    departure_airport_code: str | None
 
-    # 요청 장소 조회 노드가 생성
+    # 입력 초기화 노드가 생성
+    trip_days: list[TripDay]
     requested_places: list[RequestedPlace]
 
-    # 요청 장소 제외 기록. 조회·도시 계획·관광지 계획 단계가 각자 추가
+    # 요청 장소 제외 기록. 도시 계획·관광지 계획 단계가 각자 추가
     requested_place_exclusions: Annotated[list[RequestedPlaceExclusion], operator.add]
 
     # 도시 계획 노드가 생성
@@ -108,11 +112,6 @@ class PlaceStageOutput(TypedDict):
 
 
 # A 노드의 부분 상태 업데이트. 각 노드는 담당 결과만 반환한다
-class RequestedPlacesUpdate(TypedDict):
-    requested_places: list[RequestedPlace]
-    requested_place_exclusions: list[RequestedPlaceExclusion]
-
-
 class CityPlanningUpdate(TypedDict):
     day_city_plans: list[DayCityPlan]
     hotel_area: str
