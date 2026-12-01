@@ -55,6 +55,10 @@ def test_place_stage_skips_move_only_day(trip_input, services):
 
     output = place_stage_graph.invoke(trip.model_dump(), context=GraphContext(services=services))
 
+    city_prompt = services.llm.prompts["city_planning"][0]
+    assert "- 1일차(2027-01-15, 금): 이동만 하는 날" in city_prompt
+    # 공항 선정이 먼저 실행되어 도시 계획이 LLM이 고른 공항을 안다
+    assert "입국 공항:\n간사이 국제공항" in city_prompt
     assert [plan.day for plan in output["day_city_plans"]] == [2, 3]
     assert "Day 1" not in services.llm.prompts["place_planning"][0]
     assert {place.day for place in output["google_maps_places"]} == {2, 3}
