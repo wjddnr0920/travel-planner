@@ -186,7 +186,7 @@ tests/
 - [x] `regions`와 `prefectures`를 구분하는 조회 함수를 만든다.
 - [x] `kyushu_okinawa` 등 manifest 키를 정확히 연결한다.
 - [x] 정적 JPG import와 JPG glob을 제거하고 URL 조회로 바꾼다.
-- [ ] 지방 8개·도도부현 47개 화면의 이미지 표시를 확인한다.
+- [x] 지방 8개·도도부현 47개 화면의 이미지 표시를 확인한다.
 - [x] 전환 확인 후 로컬 `picture` 의존성을 제거한다.
 
 Public bucket 이미지는 URL을 `<img>`에 직접 사용할 수 있으므로 이 기능만을 위해 Supabase SDK를 추가할 필요는 없다. 음식점 사진은 6단계에서 따로 다룬다.
@@ -195,7 +195,7 @@ Public bucket 이미지는 URL을 `<img>`에 직접 사용할 수 있으므로 �
 
 **완료 기준:** 모든 지역 이미지가 원격 URL로 표시되고, 깨끗한 체크아웃에서 프론트가 빌드된다.
 
-> 진행 상황(2026-12-01): 화면 확인을 뺀 체크리스트 완료(이슈 #35). `npm run build` 통과, 코드에 남은 로컬 사진 경로 없음, 사진 URL 55개 모두 HTTP 200(`image/webp`), 사진 폴더 없는 깨끗한 체크아웃에서 `npm ci`·`npm run build` 통과를 확인했다. 지방 8개·도도부현 47개 화면 확인은 사용자 확인 대기다.
+> 진행 상황(2026-12-01): 체크리스트 완료(이슈 #35). `npm run build` 통과, 코드에 남은 로컬 사진 경로 없음, 사진 URL 55개 모두 HTTP 200(`image/webp`), 사진 폴더 없는 깨끗한 체크아웃에서 `npm ci`·`npm run build` 통과를 확인했다. 지방 8개·도도부현 47개 화면에 사진이 표시되는 것도 확인했다.
 
 참고: [Supabase — Serving assets from Storage](https://supabase.com/docs/guides/storage/serving/downloads)
 
@@ -465,7 +465,7 @@ C 그래프의 `validate_schedule` 노드에서 검사한다. 식당 배정 당�
 ## 7. 전체 진행 체크리스트
 
 - [x] 1단계: 기반 정리
-- [ ] 2단계: Supabase Storage 이미지 참조 전환(화면 확인 대기)
+- [x] 2단계: Supabase Storage 이미지 참조 전환
 - [ ] 3단계: 새 입력과 end-to-end 실행
 - [ ] 4단계: 단계 확인 흐름과 문서 버전 관리
 - [ ] 5단계: ① 도시·관광지 확인
