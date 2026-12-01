@@ -1,5 +1,7 @@
 """LLM 응답 검증 재질문(가짜 LLM 사용)."""
 
+import logging
+
 import pytest
 from pydantic import BaseModel
 
@@ -38,6 +40,19 @@ def test_retries_with_errors_until_valid():
     assert prompts[1].startswith("질문\n\n[이전 응답의 오류]\n")
     assert "- 응답 형식 오류:" in prompts[1]
     assert prompts[2].endswith("- value(-1)는 양수여야 합니다.\n")
+
+
+def test_logs_failed_response_with_errors(caplog):
+    # 검증에 실패한 응답은 오류와 함께 로그에 남고, 형식 오류는 오류만 남는다
+    model, _ = structured([{}, {"value": -1}, {"value": 2}])
+
+    with caplog.at_level(logging.WARNING, logger="backend.services.llm"):
+        invoke_validated(model, "질문", positive, "테스트")
+
+    first, second = (record.getMessage() for record in caplog.records)
+    assert first.startswith("[테스트 응답 검증 실패 1/3] 응답 형식 오류:")
+    assert "\n응답:" not in first
+    assert second == '[테스트 응답 검증 실패 2/3] value(-1)는 양수여야 합니다.\n응답: {"value":-1}'
 
 
 def test_raises_after_two_retries():
