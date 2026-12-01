@@ -5,9 +5,10 @@
 
 from dataclasses import dataclass
 
-from backend.config import Settings, get_settings
+from sqlalchemy import Engine
+
+from backend.config import Settings
 from backend.repositories.airports import AirportRepository
-from backend.repositories.db import create_db_engine
 from backend.repositories.restaurants import RestaurantRepository
 from backend.services.google_places import GooglePlacesClient
 from backend.services.llm import LlmFactory
@@ -23,11 +24,11 @@ class Services:
     restaurants: RestaurantRepository
 
 
-def build_services(settings: Settings | None = None) -> Services:
-    """실제 외부 서비스로 묶음을 만든다. 필요한 키나 연결 정보가 없으면 여기서 오류가 난다."""
-    settings = settings or get_settings()
+def build_services(settings: Settings, engine: Engine) -> Services:
+    """실제 외부 서비스로 묶음을 만든다. 필요한 키가 없으면 여기서 오류가 난다.
 
-    engine = create_db_engine(settings.database_url)
+    DB 연결은 여행 저장소와 같은 연결 풀을 쓰도록 밖에서 받는다.
+    """
     llm = LlmFactory(settings.google_api_key)
 
     return Services(
