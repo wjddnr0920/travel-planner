@@ -7,11 +7,32 @@ from backend.graphs.context import GraphContext
 from backend.graphs.pipeline import run_all_stages
 from backend.graphs.place_stage import place_stage_graph
 from backend.graphs.schedule_stage import schedule_stage_graph
-from tests.fakes import place_planning_response, route_optimization_response
+from tests.fakes import RecordingReporter, place_planning_response, route_optimization_response
 
 
 def test_all_stages_with_fake_services(trip_input, services):
-    result = run_all_stages(trip_input, services)
+    reporter = RecordingReporter()
+    result = run_all_stages(trip_input, services, reporter)
+
+    # 단계 시작 → 날짜별 작업 완료 → 단계 결과(JSON) 순서로 보고한다
+    assert reporter.events == [
+        ("started", "places", None),
+        ("finished", "places", sorted([
+            "requested_places", "requested_place_cities", "requested_place_visits", "requested_place_exclusions",
+            "day_city_plans", "hotel_area", "hotel_reason", "day_place_plans", "google_maps_places",
+            "hotel_info", "arrival_airport_info", "departure_airport_info",
+        ])),
+        ("started", "routes", 3),
+        ("day", "routes", 1, 3),
+        ("day", "routes", 2, 3),
+        ("day", "routes", 3, 3),
+        ("finished", "routes", ["assigned_daily_plans", "daily_route_inputs", "failed_route_days"]),
+        ("started", "schedule", 3),
+        ("day", "schedule", 1, 3),
+        ("day", "schedule", 2, 3),
+        ("day", "schedule", 3, 3),
+        ("finished", "schedule", ["daily_routes", "failed_schedule_days"]),
+    ]
 
     # A: 요청 장소는 2일차에 배정되고, 숙소·공항을 고르지 않아 숙박 권역 호텔과 LLM이 고른 공항을 쓴다
     assert result["requested_place_exclusions"] == []
@@ -78,7 +99,7 @@ def test_all_stages_with_move_only_first_and_last_days(trip_input, services):
     services.llm.responses["place_planning"] = respond
     trip = trip_input.model_copy(update={"entry_time": time(21, 0), "departure_time": time(10, 30)})
 
-    result = run_all_stages(trip, services)
+    result = run_all_stages(trip, services, RecordingReporter())
 
     assert [item.move_only for item in result["daily_route_inputs"]] == [True, False, True]
     # 동선 최적화는 2일차만 실행한다
@@ -107,7 +128,7 @@ def test_failed_route_day_does_not_stop_other_days(trip_input, services):
 
     services.llm.responses["route_optimization"] = respond
 
-    result = run_all_stages(trip_input, services)
+    result = run_all_stages(trip_input, services, RecordingReporter())
 
     assert [(item.day, item.reason) for item in result["failed_route_days"]] == [(2, "LLM 호출 실패")]
     # 음식점 배정과 시간표는 성공한 날끼리만 한다
@@ -127,7 +148,7 @@ def test_failed_schedule_day_does_not_stop_other_days(trip_input, services, monk
 
     monkeypatch.setattr(services.transit, "lookup", failing_lookup)
 
-    result = run_all_stages(trip_input, services)
+    result = run_all_stages(trip_input, services, RecordingReporter())
 
     assert [(item.day, item.reason) for item in result["failed_schedule_days"]] == [(3, "교통 조회 오류")]
     assert [route.day for route in result["daily_routes"]] == [1, 2]
