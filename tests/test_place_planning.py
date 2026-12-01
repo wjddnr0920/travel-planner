@@ -1,6 +1,6 @@
 """A(장소 계획) 단계의 응답 검증과 노드."""
 
-from datetime import date
+from datetime import date, time
 from types import SimpleNamespace
 
 import pytest
@@ -8,9 +8,11 @@ import pytest
 from backend.graphs.context import GraphContext
 from backend.graphs.nodes.place_planning import (
     airport_planning_node,
-    fetch_requested_places_node,
+    draft_planning_node,
     find_google_place_id_node,
     find_request_id_errors,
+    hotel_planning_node,
+    initialize_state,
     validate_city_plan,
     validate_place_plan,
 )
@@ -23,11 +25,12 @@ from backend.models.places import (
     RequestedPlaceCity,
     RequestedPlaceVisit,
 )
+from backend.models.trip_input import SelectedPlace
 from tests.fakes import PLACES, FakeLlm, build_fake_services, place_data
 
 
 def requested_place(request_id: str, name: str) -> RequestedPlace:
-    return RequestedPlace(request_id=request_id, input_name=name, **place_data(f"pid-{request_id}", name))
+    return RequestedPlace(request_id=request_id, **place_data(f"pid-{request_id}", name))
 
 
 def day_place(name: str, search_name: str, city: str = "오사카시") -> DayPlace:
@@ -142,23 +145,45 @@ def test_validate_place_plan_allows_day_without_places():
     )
 
 
-def test_fetch_requested_places_numbers_requests_and_records_exclusions(runtime, services):
-    # 다른 이름이지만 같은 장소로 검색되는 요청
-    services.places.places["Osaka Castle"] = PLACES["오사카성"]
-
-    result = fetch_requested_places_node(
-        {"visit_place": [" 오사카성 ", "오사카성", "", "없는 장소", "Osaka Castle"]},
-        runtime,
+def test_initialize_state_numbers_requested_places_and_builds_trip_days(trip_input):
+    trip = trip_input.model_copy(
+        update={"visit_places": [*trip_input.visit_places, SelectedPlace(**PLACES["Shinsaibashi, Osaka"])]}
     )
 
-    assert [place.request_id for place in result["requested_places"]] == ["R1"]
-    assert [
-        (item.request_id, item.input_name, item.stage, item.reason)
-        for item in result["requested_place_exclusions"]
-    ] == [
-        ("R2", "없는 장소", "place_lookup", "검색 결과 없음"),
-        ("R3", "Osaka Castle", "place_lookup", "중복 요청 (같은 장소: R1 '오사카성')"),
+    state = initialize_state(trip)
+
+    # 고른 장소를 검색하지 않고 입력 순서대로 번호만 붙인다
+    assert [(place.request_id, place.place_id) for place in state["requested_places"]] == [
+        ("R1", "pid-castle"),
+        ("R2", "pid-shinsaibashi"),
     ]
+    assert [day.day for day in state["trip_days"]] == [1, 2, 3]
+    # 요청 장소는 dict로 바뀌지 않고 모델 그대로 상태에 들어간다
+    assert all(isinstance(place, SelectedPlace) for place in state["visit_places"])
+
+
+def test_draft_planning_drops_move_only_days(trip_input, runtime):
+    # 21:00 입국이라 1일차는 공항→숙소 이동만 하는 날
+    state = initialize_state(trip_input.model_copy(update={"entry_time": time(21, 0)}))
+
+    result = draft_planning_node(state, runtime)
+
+    assert [plan.day for plan in result["day_city_plans"]] == [2, 3]
+
+
+def test_draft_planning_passes_selected_hotel_and_airports(trip_input, runtime, services):
+    state = initialize_state(trip_input.model_copy(update={
+        "reserved_hotel": SelectedPlace(**PLACES["난바역 주변 호텔"]),
+        "entry_airport_code": "KIX",
+        "departure_airport_code": "ITM",
+    }))
+
+    draft_planning_node(state, runtime)
+
+    prompt = services.llm.prompts["city_planning"][0]
+    assert "R1: 오사카성\n- 주소: 일본 오사카부 오사카시 오사카성" in prompt
+    assert "난바 호텔\n- 주소: 일본 오사카부 오사카시 난바 호텔" in prompt
+    assert "입국 공항: 간사이 국제공항\n출국 공항: 오사카 국제공항" in prompt
 
 
 def test_find_google_place_id_prefers_requested_place_and_searches_once(runtime, services):
@@ -173,7 +198,7 @@ def test_find_google_place_id_prefers_requested_place_and_searches_once(runtime,
             DayPlacePlan(day=2, places=[day_place("도톤보리 야경", "Dotonbori, Osaka")]),
         ],
         "requested_places": [
-            RequestedPlace(request_id="R1", input_name="오사카성", **PLACES["오사카성"]),
+            RequestedPlace(request_id="R1", **PLACES["오사카성"]),
         ],
         "requested_place_cities": [RequestedPlaceCity(request_id="R1", city="오사카시", reason="주소")],
         "requested_place_visits": [
@@ -184,24 +209,39 @@ def test_find_google_place_id_prefers_requested_place_and_searches_once(runtime,
     result = find_google_place_id_node(state, runtime)
 
     # 요청 장소가 같은 장소의 1일차 관광지보다 우선하고, 도톤보리는 먼저 나온 1일차만 남는다
-    assert [(place.day, place.place_id, place.request_id) for place in result["google_maps_places"]] == [
-        (1, "pid-dotonbori", None),
-        (2, "pid-castle", "R1"),
+    assert [
+        (place.day, place.place_id, place.request_id, place.search_name)
+        for place in result["google_maps_places"]
+    ] == [
+        (1, "pid-dotonbori", None, "Dotonbori, Osaka"),
+        (2, "pid-castle", "R1", None),
     ]
     assert services.places.searches.count("Dotonbori, Osaka") == 1
 
 
-def test_airport_planning_uses_reserved_airport_without_llm(runtime, services):
-    result = airport_planning_node({"prefecture": "오사카", "reserved_flight": "kix"}, runtime)
+def test_hotel_planning_uses_reserved_hotel_without_search(runtime, services):
+    result = hotel_planning_node({"reserved_hotel": SelectedPlace(**PLACES["난바역 주변 호텔"])}, runtime)
+
+    assert result["hotel_info"].place_id == "pid-hotel"
+    assert services.places.searches == []
+
+
+def test_hotel_planning_searches_hotel_area(runtime, services):
+    result = hotel_planning_node({"reserved_hotel": None, "hotel_area": "난바역 주변"}, runtime)
+
+    assert result["hotel_info"].place_id == "pid-hotel"
+    assert services.places.searches == ["난바역 주변 호텔"]
+
+
+def test_airport_planning_uses_selected_airports_without_llm(runtime, services):
+    # 사용자가 고른 공항은 입국·출국이 달라도 된다
+    result = airport_planning_node(
+        {"prefecture": "오사카", "entry_airport_code": "KIX", "departure_airport_code": "ITM"}, runtime,
+    )
 
     assert result["arrival_airport_info"].place_id == "pid-kix"
-    assert result["departure_airport_info"].place_id == "pid-kix"
+    assert result["departure_airport_info"].place_id == "pid-itm"
     assert services.llm.prompts["airport_selection"] == []
-
-
-def test_airport_planning_rejects_unknown_reserved_airport(runtime):
-    with pytest.raises(ValueError, match="예약 공항을 DB에서 하나로 매칭할 수 없습니다"):
-        airport_planning_node({"prefecture": "오사카", "reserved_flight": "없는 공항"}, runtime)
 
 
 def test_airport_planning_requires_same_airport_from_llm():
@@ -211,6 +251,8 @@ def test_airport_planning_requires_same_airport_from_llm():
     runtime = SimpleNamespace(context=GraphContext(services=build_fake_services(llm=llm)))
 
     with pytest.raises(ValueError, match="현재는 입국·출국 공항을 동일하게 선정해야 합니다"):
-        airport_planning_node({"prefecture": "오사카"}, runtime)
+        airport_planning_node(
+            {"prefecture": "오사카", "entry_airport_code": None, "departure_airport_code": None}, runtime,
+        )
 
     assert "오사카" in llm.prompts["airport_selection"][0]
