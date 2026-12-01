@@ -25,12 +25,21 @@ from backend.models.places import (
     RequestedPlaceCity,
     RequestedPlaceVisit,
 )
+from backend.models.trip_days import TripDay, build_trip_days
 from backend.models.trip_input import SelectedPlace
+from backend.prompts.city_planning import build_trip_days_text
 from tests.fakes import PLACES, FakeLlm, build_fake_services, place_data
 
 
 def requested_place(request_id: str, name: str) -> RequestedPlace:
     return RequestedPlace(request_id=request_id, **place_data(f"pid-{request_id}", name))
+
+
+def two_day_trip(entry_time: time = time(10, 0)) -> list[TripDay]:
+    # 1박 2일(1월 15일 입국, 16일 22:00 출국), 하루 활동 시간은 기본값
+    return build_trip_days(
+        date(2027, 1, 15), entry_time, date(2027, 1, 16), time(22, 0), time(9, 0), time(21, 0),
+    )
 
 
 def day_place(name: str, search_name: str, city: str = "오사카시") -> DayPlace:
@@ -66,8 +75,20 @@ def city_result(**fields) -> CityPlanningResult:
 
 
 def test_validate_city_plan_accepts_valid_plan():
+    validate_city_plan(city_result(), two_day_trip(), [requested_place("R1", "기요미즈데라")])
+
+
+def test_validate_city_plan_rejects_move_only_day():
+    # 21:00 입국이라 1일차는 이동만 하는 날
+    trip_days = two_day_trip(entry_time=time(21, 0))
+
+    with pytest.raises(ValueError, match=r"이동만 하는 날에 도시를 배정한 일차: \[1\]"):
+        validate_city_plan(city_result(), trip_days, [requested_place("R1", "기요미즈데라")])
+
     validate_city_plan(
-        city_result(), date(2027, 1, 15), date(2027, 1, 16), [requested_place("R1", "기요미즈데라")],
+        city_result(day_city_plans=[DayCityPlan(day=2, cities=["교토시"], reason="이유")]),
+        trip_days,
+        [requested_place("R1", "기요미즈데라")],
     )
 
 
@@ -83,7 +104,7 @@ def test_validate_city_plan_collects_all_errors():
     )
 
     with pytest.raises(ValueError) as error:
-        validate_city_plan(result, date(2027, 1, 15), date(2027, 1, 16), [requested_place("R1", "기타노")])
+        validate_city_plan(result, two_day_trip(), [requested_place("R1", "기타노")])
 
     message = str(error.value)
     for expected in (
@@ -162,28 +183,61 @@ def test_initialize_state_numbers_requested_places_and_builds_trip_days(trip_inp
     assert all(isinstance(place, SelectedPlace) for place in state["visit_places"])
 
 
-def test_draft_planning_drops_move_only_days(trip_input, runtime):
+def test_draft_planning_tells_move_only_days(trip_input, runtime, services):
     # 21:00 입국이라 1일차는 공항→숙소 이동만 하는 날
     state = initialize_state(trip_input.model_copy(update={"entry_time": time(21, 0)}))
+    # 그래프처럼 공항 선정이 도시 계획보다 먼저 실행된다
+    state.update(airport_planning_node(state, runtime))
 
     result = draft_planning_node(state, runtime)
 
+    prompt = services.llm.prompts["city_planning"][0]
+    assert (
+        "- 1일차(2027-01-15, 금): 이동만 하는 날(21:00 입국, 입국 공항→숙소). 도시를 배정하지 않는다."
+        in prompt
+    )
     assert [plan.day for plan in result["day_city_plans"]] == [2, 3]
 
 
-def test_draft_planning_passes_selected_hotel_and_airports(trip_input, runtime, services):
+def test_draft_planning_passes_airports_hotel_and_trip_days(trip_input, runtime, services):
     state = initialize_state(trip_input.model_copy(update={
         "reserved_hotel": SelectedPlace(**PLACES["난바역 주변 호텔"]),
         "entry_airport_code": "KIX",
         "departure_airport_code": "ITM",
     }))
+    state.update(airport_planning_node(state, runtime))
 
     draft_planning_node(state, runtime)
 
     prompt = services.llm.prompts["city_planning"][0]
-    assert "R1: 오사카성\n- 주소: 일본 오사카부 오사카시 오사카성" in prompt
-    assert "난바 호텔\n- 주소: 일본 오사카부 오사카시 난바 호텔" in prompt
-    assert "입국 공항: 간사이 국제공항\n출국 공항: 오사카 국제공항" in prompt
+    for expected in (
+        "입국 공항:\n간사이 국제공항 (일본 오사카부 이즈미사노시)",
+        "출국 공항:\n오사카 국제공항 (일본 오사카부 도요나카시)",
+        "- 1일차(2027-01-15, 금): 11:00~21:00, 입국 공항에서 출발(10:00 입국)",
+        "- 2일차(2027-01-16, 토): 09:00~21:00",
+        "- 3일차(2027-01-17, 일): 09:00~20:00, 출국 공항 도착 마감(22:00 출국)",
+        "R1: 오사카성\n- 주소: 일본 오사카부 오사카시 오사카성",
+        "예약한 호텔:\n난바 호텔\n- 주소: 일본 오사카부 오사카시 난바 호텔",
+    ):
+        assert expected in prompt
+
+
+def test_trip_days_text_for_departure_move_only_day_and_day_trip():
+    # 10:00 출국은 08:00 공항 도착 마감이라 마지막 날은 숙소→공항 이동만 한다
+    trip_days = build_trip_days(
+        date(2027, 1, 15), time(10, 0), date(2027, 1, 16), time(10, 0), time(9, 0), time(21, 0),
+    )
+    assert build_trip_days_text(trip_days, time(10, 0), time(10, 0)).splitlines()[-1] == (
+        "- 2일차(2027-01-16, 토): 이동만 하는 날(10:00 출국, 숙소→출국 공항). 도시를 배정하지 않는다."
+    )
+
+    # 당일치기는 입국 공항 출발과 출국 공항 도착 마감을 함께 적는다
+    day_trip = build_trip_days(
+        date(2027, 1, 15), time(8, 0), date(2027, 1, 15), time(22, 0), time(9, 0), time(21, 0),
+    )
+    assert build_trip_days_text(day_trip, time(8, 0), time(22, 0)) == (
+        "- 1일차(2027-01-15, 금): 09:00~20:00, 입국 공항에서 출발(08:00 입국), 출국 공항 도착 마감(22:00 출국)"
+    )
 
 
 def test_find_google_place_id_prefers_requested_place_and_searches_once(runtime, services):
