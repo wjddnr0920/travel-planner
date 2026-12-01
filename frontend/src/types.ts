@@ -82,7 +82,7 @@ export interface PlanRoutePoint {
   placeName: string;
   lat: number;
   lng: number;
-  pointType?: "airport" | "hotel" | "attraction";
+  pointType?: "airport" | "hotel" | "attraction" | "restaurant";
 }
 
 export interface EditableDay {
