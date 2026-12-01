@@ -28,7 +28,8 @@ from backend.models.places import (
 from backend.models.trip_days import TripDay, build_trip_days
 from backend.models.trip_input import SelectedPlace
 from backend.prompts.city_planning import build_trip_days_text
-from tests.fakes import PLACES, FakeLlm, build_fake_services, place_data
+from backend.services.llm import LlmValidationError
+from tests.fakes import PLACES, FakeLlm, build_fake_services, city_planning_response, place_data
 
 
 def requested_place(request_id: str, name: str) -> RequestedPlace:
@@ -75,21 +76,21 @@ def city_result(**fields) -> CityPlanningResult:
 
 
 def test_validate_city_plan_accepts_valid_plan():
-    validate_city_plan(city_result(), two_day_trip(), [requested_place("R1", "기요미즈데라")])
+    assert validate_city_plan(city_result(), two_day_trip(), [requested_place("R1", "기요미즈데라")]) == []
 
 
 def test_validate_city_plan_rejects_move_only_day():
     # 21:00 입국이라 1일차는 이동만 하는 날
     trip_days = two_day_trip(entry_time=time(21, 0))
 
-    with pytest.raises(ValueError, match=r"이동만 하는 날에 도시를 배정한 일차: \[1\]"):
-        validate_city_plan(city_result(), trip_days, [requested_place("R1", "기요미즈데라")])
-
-    validate_city_plan(
+    assert validate_city_plan(city_result(), trip_days, [requested_place("R1", "기요미즈데라")]) == [
+        "이동만 하는 날에 도시를 배정한 일차: [1]",
+    ]
+    assert validate_city_plan(
         city_result(day_city_plans=[DayCityPlan(day=2, cities=["교토시"], reason="이유")]),
         trip_days,
         [requested_place("R1", "기요미즈데라")],
-    )
+    ) == []
 
 
 def test_validate_city_plan_collects_all_errors():
@@ -103,19 +104,14 @@ def test_validate_city_plan_collects_all_errors():
         requested_place_cities=[RequestedPlaceCity(request_id="R1", city="고베시", reason="주소")],
     )
 
-    with pytest.raises(ValueError) as error:
-        validate_city_plan(result, two_day_trip(), [requested_place("R1", "기타노")])
-
-    message = str(error.value)
-    for expected in (
+    assert validate_city_plan(result, two_day_trip(), [requested_place("R1", "기타노")]) == [
         "중복된 일차: [1]",
         "누락된 일차: [2]",
         "여행 기간(2일) 밖의 일차: [4]",
         "1일차에 빈 도시명이 있습니다.",
         "숙박 권역이 비어 있습니다.",
         "요청 장소 R1의 도시 '고베시'가 일차별 도시 목록에 없습니다.",
-    ):
-        assert expected in message
+    ]
 
 
 def test_validate_place_plan_requires_exact_city_name():
@@ -125,10 +121,9 @@ def test_validate_place_plan_requires_exact_city_name():
         excluded_requested_places=[],
     )
 
-    with pytest.raises(ValueError) as error:
-        validate_place_plan(result, [DayCityPlan(day=1, cities=["교토시"], reason="이유")], [])
-
-    assert "1일차 '기요미즈데라'의 city '교토'가 방문 도시 ['교토시']에 없습니다." in str(error.value)
+    assert validate_place_plan(result, [DayCityPlan(day=1, cities=["교토시"], reason="이유")], []) == [
+        "1일차 '기요미즈데라'의 city '교토'가 방문 도시 ['교토시']에 없습니다.",
+    ]
 
 
 def test_validate_place_plan_detects_missing_day_and_requested_place_on_wrong_day():
@@ -144,18 +139,16 @@ def test_validate_place_plan_detects_missing_day_and_requested_place_on_wrong_da
         DayCityPlan(day=2, cities=["교토시"], reason="이유"),
     ]
 
-    with pytest.raises(ValueError) as error:
-        validate_place_plan(
-            result, day_city_plans, [RequestedPlaceCity(request_id="R1", city="교토시", reason="주소")],
-        )
-
-    message = str(error.value)
-    assert "관광지 계획이 누락된 일차: [2]" in message
-    assert "요청 장소 R1의 도시 '교토시'가 1일차 방문 도시 ['오사카시']에 없습니다." in message
+    assert validate_place_plan(
+        result, day_city_plans, [RequestedPlaceCity(request_id="R1", city="교토시", reason="주소")],
+    ) == [
+        "관광지 계획이 누락된 일차: [2]",
+        "요청 장소 R1의 도시 '교토시'가 1일차 방문 도시 ['오사카시']에 없습니다.",
+    ]
 
 
 def test_validate_place_plan_allows_day_without_places():
-    validate_place_plan(
+    assert validate_place_plan(
         PlacePlanningResult(
             day_place_plans=[DayPlacePlan(day=1, places=[])],
             requested_place_visits=[],
@@ -163,7 +156,7 @@ def test_validate_place_plan_allows_day_without_places():
         ),
         [DayCityPlan(day=1, cities=["오사카시"], reason="이유")],
         [],
-    )
+    ) == []
 
 
 def test_initialize_state_numbers_requested_places_and_builds_trip_days(trip_input):
@@ -273,6 +266,52 @@ def test_find_google_place_id_prefers_requested_place_and_searches_once(runtime,
     assert services.places.searches.count("Dotonbori, Osaka") == 1
 
 
+def test_find_google_place_id_skips_place_without_search_result(runtime, services):
+    state = {
+        "day_place_plans": [
+            DayPlacePlan(day=1, places=[
+                day_place("도톤보리", "Dotonbori, Osaka"),
+                day_place("없는 관광지", "Unknown Place, Osaka"),
+            ]),
+        ],
+        "requested_places": [],
+        "requested_place_cities": [],
+        "requested_place_visits": [],
+    }
+
+    result = find_google_place_id_node(state, runtime)
+
+    assert [place.place_id for place in result["google_maps_places"]] == ["pid-dotonbori"]
+
+
+def test_draft_planning_retries_when_day_is_missing(trip_input, runtime, services):
+    # 첫 응답은 3일차를 빠뜨리고, 재질문 뒤에는 모든 날을 채운다
+    responses = []
+
+    def respond(prompt: str) -> dict:
+        response = city_planning_response(prompt)
+        if not responses:
+            response["day_city_plans"] = response["day_city_plans"][:2]
+        responses.append(response)
+        return response
+
+    services.llm.responses["city_planning"] = respond
+    state = initialize_state(trip_input)
+    state.update(airport_planning_node(state, runtime))
+
+    result = draft_planning_node(state, runtime)
+
+    assert [plan.day for plan in result["day_city_plans"]] == [1, 2, 3]
+    prompts = services.llm.prompts["city_planning"]
+    assert len(prompts) == 2
+    assert prompts[1].startswith(prompts[0])
+    assert prompts[1].endswith(
+        "[이전 응답의 오류]\n"
+        "이전 응답이 아래 규칙을 지키지 않았다. 오류를 모두 고쳐 응답 전체를 다시 작성한다.\n"
+        "- 누락된 일차: [3]\n"
+    )
+
+
 def test_hotel_planning_uses_reserved_hotel_without_search(runtime, services):
     result = hotel_planning_node({"reserved_hotel": SelectedPlace(**PLACES["난바역 주변 호텔"])}, runtime)
 
@@ -298,15 +337,39 @@ def test_airport_planning_uses_selected_airports_without_llm(runtime, services):
     assert services.llm.prompts["airport_selection"] == []
 
 
+def airport_runtime(*responses: dict) -> tuple[SimpleNamespace, FakeLlm]:
+    # 공항 선정 응답을 차례대로 돌려주는 가짜 LLM
+    queue = list(responses)
+    llm = FakeLlm({"airport_selection": lambda prompt: queue.pop(0)})
+    return SimpleNamespace(context=GraphContext(services=build_fake_services(llm=llm))), llm
+
+
+LLM_AIRPORT_STATE = {"prefecture": "오사카", "entry_airport_code": None, "departure_airport_code": None}
+
+
 def test_airport_planning_requires_same_airport_from_llm():
-    llm = FakeLlm({
-        "airport_selection": lambda prompt: {"arrival_airport_code": "KIX", "departure_airport_code": "ITM"},
-    })
-    runtime = SimpleNamespace(context=GraphContext(services=build_fake_services(llm=llm)))
+    different = {"arrival_airport_code": "KIX", "departure_airport_code": "ITM"}
+    runtime, llm = airport_runtime(different, different, different)
 
-    with pytest.raises(ValueError, match="현재는 입국·출국 공항을 동일하게 선정해야 합니다"):
-        airport_planning_node(
-            {"prefecture": "오사카", "entry_airport_code": None, "departure_airport_code": None}, runtime,
-        )
+    # 처음 질문과 재질문 2번이 모두 틀리면 실패한다
+    with pytest.raises(LlmValidationError, match="공항 선정 응답 검증 실패: 현재는 입국·출국 공항을 동일하게 선정해야 합니다"):
+        airport_planning_node(LLM_AIRPORT_STATE, runtime)
 
+    assert len(llm.prompts["airport_selection"]) == 3
     assert "오사카" in llm.prompts["airport_selection"][0]
+
+
+def test_airport_planning_retries_with_errors_until_valid():
+    runtime, llm = airport_runtime(
+        {"arrival_airport_code": "HND", "departure_airport_code": "KIX"},
+        {"arrival_airport_code": "kix", "departure_airport_code": "KIX"},
+    )
+
+    result = airport_planning_node(LLM_AIRPORT_STATE, runtime)
+
+    assert result["arrival_airport_info"].place_id == "pid-kix"
+    # 재질문에는 이전 응답이 어긴 규칙을 붙인다
+    retry_prompt = llm.prompts["airport_selection"][1]
+    assert "[이전 응답의 오류]" in retry_prompt
+    assert "- 공항 후보에 없는 코드가 선택되었습니다: HND" in retry_prompt
+    assert "- 현재는 입국·출국 공항을 동일하게 선정해야 합니다." in retry_prompt
