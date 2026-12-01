@@ -534,39 +534,23 @@
     font-size: 12px;
   }
 
-  .trip-duration-grid {
-    gap: 8px;
-  }
-
-  .trip-duration-chip {
-    font-size: 14px;
-    border-radius: 10px;
-    padding: 10px 13px;
-  }
-
-  .trip-place-input-row {
-    gap: 6px;
-  }
-
   .trip-form--details input {
     border-radius: 11px;
     font-size: var(--trip-field-font-size);
     padding: 10px 13px;
   }
 
-  .trip-place-add-button {
-    width: 37px;
-    height: 37px;
-    border-radius: 10px;
-  }
-
-  .trip-place-add-icon {
-    width: 16px;
-    height: 16px;
-  }
-
   .trip-info-section-help {
     font-size: 12px;
+  }
+
+  .trip-period-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .trip-airport-button {
+    flex-basis: 100%;
   }
 
   .trip-option-grid--style {
