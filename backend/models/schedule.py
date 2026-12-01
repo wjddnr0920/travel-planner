@@ -122,7 +122,8 @@ class VisitBlock(BaseModel):
 class MealBlock(VisitBlock):
     type: Literal["meal"]
     meal_type: Literal["lunch", "dinner"]
-    restaurant_id: str = Field(description="선택한 음식점의 DB 고유 ID")
+    # 추천 식당이 없으면 식사 기준 장소의 위치를 쓴다
+    restaurant_id: str | None = Field(description="선택한 음식점의 DB 고유 ID. 추천 식당이 없으면 None")
 
 
 ScheduleBlock = Annotated[
