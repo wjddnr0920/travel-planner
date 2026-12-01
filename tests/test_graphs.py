@@ -1,6 +1,7 @@
 """가짜 서비스로 A(장소 계획) → B(동선 계획) → C(시간표) 그래프 실행."""
 
-from datetime import time
+from datetime import datetime, time
+from zoneinfo import ZoneInfo
 
 from backend.graphs.context import GraphContext
 from backend.graphs.pipeline import run_all_stages
@@ -22,9 +23,9 @@ def test_all_stages_with_fake_services(trip_input, services):
     # B: 입국 1시간 뒤 공항 출발, 출국 2시간 전 공항 도착 마감
     inputs = result["daily_route_inputs"]
     assert [item.day for item in inputs] == [1, 2, 3]
-    assert inputs[0].start_at == time(11, 0)
+    assert inputs[0].start_at == datetime(2027, 1, 15, 11, 0)
     assert inputs[0].start.place_type == "airport"
-    assert inputs[-1].end_by == time(20, 0)
+    assert inputs[-1].end_by == datetime(2027, 1, 17, 20, 0)
     assert inputs[-1].end_time_is_strict
     assert [len(item.stops) for item in inputs] == [1, 3, 1]
 
@@ -62,3 +63,33 @@ def test_place_stage_skips_move_only_day(trip_input, services):
     assert [plan.day for plan in output["day_city_plans"]] == [2, 3]
     assert "Day 1" not in services.llm.prompts["place_planning"][0]
     assert {place.day for place in output["google_maps_places"]} == {2, 3}
+
+
+def test_all_stages_with_move_only_first_and_last_days(trip_input, services):
+    # 21:00 입국·10:30 출국이라 1일차와 3일차는 이동만 하는 날. 관광지 계획은 2일차만 받는다
+    def respond(prompt: str) -> dict:
+        response = place_planning_response(prompt)
+        response["day_place_plans"] = [plan for plan in response["day_place_plans"] if plan["day"] == 2]
+        return response
+
+    services.llm.responses["place_planning"] = respond
+    trip = trip_input.model_copy(update={"entry_time": time(21, 0), "departure_time": time(10, 30)})
+
+    result = run_all_stages(trip, services)
+
+    assert [item.move_only for item in result["daily_route_inputs"]] == [True, False, True]
+    # 동선 최적화는 2일차만 실행한다
+    assert len(services.llm.prompts["route_optimization"]) == 1
+
+    tokyo = ZoneInfo("Asia/Tokyo")
+    first, _, last = result["daily_routes"]
+    # 1일차: 22:00에 공항을 출발해 숙소로 이동만 한다
+    assert [block.type for block in first.daily_schedule] == ["move"]
+    assert first.transit_legs[0].requested_departure_at == datetime(2027, 1, 15, 22, 0, tzinfo=tokyo)
+    assert first.selected_meals == []
+    # 3일차: 08:30 공항 도착 마감에서 추정 62분을 빼 07:20에 숙소를 출발한다
+    assert [block.type for block in last.daily_schedule] == ["move"]
+    assert last.transit_legs[0].requested_departure_at == datetime(2027, 1, 17, 7, 20, tzinfo=tokyo)
+    assert (last.transit_legs[0].origin.place.place_type, last.transit_legs[0].destination.place.place_type) == (
+        "hotel", "airport",
+    )
