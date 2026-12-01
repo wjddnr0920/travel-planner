@@ -1,27 +1,29 @@
 """B(동선 계획) 단계의 일차별 입력 구성 노드.
 
-도시·관광지·호텔·공항 정보를 하루 입력으로 묶는다. 첫날은 입국 후 공항 여유 시간 뒤 출발,
-마지막 날은 출국 전 공항 도착 마감을 반영하며, 관광지가 없는 날짜도 포함한다.
+도시·관광지·호텔·공항 정보를 하루 입력으로 묶는다. 날짜별 활동 가능 시간과 이동만 하는 날은
+여행 입력의 판정(`build_trip_days`)을 그대로 쓰고, 관광지가 없는 날짜도 포함한다.
+이동만 하는 날은 관광지 없이 1일차는 공항→숙소, 마지막 날은 숙소→공항만 둔다.
 """
-
-from datetime import datetime, timedelta
 
 from backend.graphs.state import DailyRouteInputsUpdate, RouteStageState
 from backend.models.routes import DailyRouteInput, RoutePlace
-from backend.rules import DEPARTURE_AIRPORT_ARRIVAL_HOURS, ENTRY_AIRPORT_EXIT_HOURS
+from backend.models.trip_days import build_trip_days
 
 
 def build_daily_route_inputs_node(
     state: RouteStageState,
 ) -> DailyRouteInputsUpdate:
-    entry_date = state["entry_date"]
-    departure_date = state["departure_date"]
-    total_days = (departure_date - entry_date).days + 1
+    trip_days = build_trip_days(
+        state["entry_date"],
+        state["entry_time"],
+        state["departure_date"],
+        state["departure_time"],
+        state["daily_start_time"],
+        state["daily_end_time"],
+    )
+    total_days = len(trip_days)
 
-    if total_days < 1:
-        raise ValueError("출국일은 입국일보다 빠를 수 없습니다.")
-
-    # 날짜별 권장 도시 방문 순서
+    # 날짜별 권장 도시 방문 순서. 이동만 하는 날은 도시 계획이 없다
     city_order_by_day = {
         plan.day: list(plan.cities)
         for plan in state["day_city_plans"]
@@ -43,17 +45,11 @@ def build_daily_route_inputs_node(
 
     # 관광지가 없는 날짜도 포함
     stops_by_day: dict[int, list[RoutePlace]] = {
-        day: []
-        for day in range(1, total_days + 1)
+        trip_day.day: []
+        for trip_day in trip_days
     }
 
     for place in state["google_maps_places"]:
-        if place.day not in stops_by_day:
-            raise ValueError(
-                f"여행 기간을 벗어난 관광지 일차입니다: "
-                f"{place.place_name}, {place.day}일차"
-            )
-
         # 활동은 장소 레코드에 함께 있으므로 별도 조회 없이 변환
         stops_by_day[place.day].append(
             RoutePlace(
@@ -66,67 +62,26 @@ def build_daily_route_inputs_node(
 
     daily_route_inputs: list[DailyRouteInput] = []
 
-    for day in range(1, total_days + 1):
-        travel_date = entry_date + timedelta(days=day - 1)
-
-        if day not in city_order_by_day:
-            raise ValueError(
-                f"{day}일차의 도시 계획이 없습니다."
-            )
+    for trip_day in trip_days:
+        day = trip_day.day
 
         start = arrival_airport if day == 1 else hotel
         end = departure_airport if day == total_days else hotel
 
-        # time은 직접 시간 덧셈·뺄셈을 할 수 없으므로
-        # 계산할 때만 날짜와 결합한다.
-        start_dt = datetime.combine(
-            travel_date,
-            state["daily_start_time"],
-        )
-        end_dt = datetime.combine(
-            travel_date,
-            state["daily_end_time"],
-        )
-
-        if day == 1:
-            start_dt = (
-                datetime.combine(travel_date, state["entry_time"])
-                + timedelta(hours=ENTRY_AIRPORT_EXIT_HOURS)
-            )
-
-        if day == total_days:
-            end_dt = (
-                datetime.combine(travel_date, state["departure_time"])
-                - timedelta(hours=DEPARTURE_AIRPORT_ARRIVAL_HOURS)
-            )
-
-        # 날짜가 바뀐 값을 time으로 변환하면 날짜 정보가 유실되므로 확인
-        if (
-            start_dt.date() != travel_date
-            or end_dt.date() != travel_date
-        ):
-            raise ValueError(
-                f"{day}일차의 공항 여유 시간을 적용하면 날짜가 변경됩니다. "
-                "현재 일차별 입력은 같은 날짜 안의 일정만 지원합니다."
-            )
-
-        if start_dt >= end_dt:
-            raise ValueError(
-                f"{day}일차에 활동 가능한 시간 범위가 없습니다."
-            )
-
-        start_at = start_dt.time()
-        end_by = end_dt.time()
-
         daily_route_inputs.append(
             DailyRouteInput(
                 day=day,
-                travel_date=travel_date,
+                travel_date=trip_day.travel_date,
                 pace=state["pace"],
-                start_at=start_at,
-                end_by=end_by,
+                start_at=trip_day.start_at,
+                end_by=trip_day.end_by,
                 end_time_is_strict=(day == total_days),
-                city_order=city_order_by_day[day],
+                move_only=trip_day.move_only,
+                city_order=(
+                    []
+                    if trip_day.move_only
+                    else city_order_by_day[day]
+                ),
                 start=start.model_copy(deep=True),
                 stops=stops_by_day[day],
                 end=end.model_copy(deep=True),
