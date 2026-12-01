@@ -2,8 +2,6 @@
 
 from datetime import date, time, timedelta
 
-import pytest
-
 from backend.graphs.nodes import restaurant_assignment
 from backend.graphs.nodes.restaurant_assignment import assign_trip_restaurants_node
 from backend.models.routes import (
@@ -104,16 +102,19 @@ def test_merges_rows_with_same_google_place_and_keeps_nearest():
     assert selected.alternatives == []
 
 
-def test_fails_when_no_restaurant_is_open_for_meal():
-    # v5 동작: 후보가 없으면 실패한다(6단계의 음식점 후보 부족 정책에서 바뀜)
+def test_keeps_meal_without_restaurant_when_no_candidate_is_open():
+    # 17:00~22:00 영업이라 점심(12:00~13:00)에는 후보가 없고 저녁(18:00~19:00)에는 있다
     plan = make_plan(
-        1, [meal("lunch", time(12, 0))],
+        1, [meal("lunch", time(12, 0)), meal("dinner", time(18, 0))],
         [candidate("1", 100)],
         {"1": details("1", intervals=((1020, 1320),))},
     )
 
-    with pytest.raises(ValueError, match="이용 가능한 음식점 후보가 없습니다"):
-        assign(plan)
+    lunch, dinner = assign(plan)[0].selected_meals
+
+    # 점심은 실패하지 않고 식당 없이 식사 슬롯만 남는다(추천 식당 없음)
+    assert (lunch.meal_type, lunch.restaurant_id, lunch.selected, lunch.alternatives) == ("lunch", None, None, [])
+    assert (dinner.meal_type, dinner.restaurant_id) == ("dinner", "1")
 
 
 def test_same_seed_gives_same_assignment(monkeypatch):
