@@ -1,6 +1,6 @@
 """A(장소 계획) 단계 노드.
 
-요청 장소 조회 → 도시 계획 → (관광지 계획 → 관광지 매핑) ∥ 숙소 검색 ∥ 공항 선정 순서로 실행한다.
+입력 초기화 → 도시 계획 → (관광지 계획 → 관광지 매핑) ∥ 숙소 검색 ∥ 공항 선정 순서로 실행한다.
 도시·관광지 계획은 LLM 응답 직후 구성을 검증하고, 문제가 있으면 이후 검색 비용이 들기 전에 중단한다.
 """
 
@@ -18,7 +18,6 @@ from backend.graphs.state import (
     PlaceIdMappingUpdate,
     PlacePlanningUpdate,
     PlaceStageState,
-    RequestedPlacesUpdate,
 )
 from backend.models.llm_outputs import (
     AirportSelectionResult,
@@ -44,9 +43,18 @@ from backend.prompts.place_planning import build_place_planning_prompt
 logger = logging.getLogger(__name__)
 
 
-# 입력 초기화: 검증된 여행 입력 모델을 그래프 상태로 바꾼다
+# 입력 초기화: 검증된 여행 입력 모델을 그래프 상태로 바꾼다.
+# 날짜별 활동 가능 시간을 계산하고, 자동완성으로 고른 요청 장소에 입력 순서대로 R1, R2… 번호를 붙인다.
 def initialize_state(state: TravelPlanningInput) -> dict:
-    return state.model_dump()
+    return {
+        # 요청 장소·숙소 모델이 dict로 바뀌지 않도록 필드 값을 그대로 옮김
+        **dict(state),
+        "trip_days": state.trip_days(),
+        "requested_places": [
+            RequestedPlace(request_id=f"R{number}", **place.model_dump())
+            for number, place in enumerate(state.visit_places, start=1)
+        ],
+    }
 
 
 # 도시 계획: 일차별 방문 도시와 방문 순서, 전체 여행의 숙박 권역을 정한다.
@@ -139,17 +147,16 @@ def draft_planning_node(
     model = runtime.context.services.llm.create("city_planning")
     structured_model = model.with_structured_output(CityPlanningResult, method="json_schema")
     # 여행 테마에서 web search는 지금은 X
-    # 요청 장소는 조회한 주소를 근거로 소재 도시를 판단하게 함
+    # 요청 장소는 자동완성으로 받은 주소를 근거로 소재 도시를 판단하게 함
     requested_places = state["requested_places"]
     name_by_request = {
-        place.request_id: place.input_name
+        place.request_id: place.place_name
         for place in requested_places
     }
 
     requested_places_text = (
         "\n\n".join(
-            f"{place.request_id}: {place.input_name}\n"
-            f"- Google 장소명: {place.place_name}\n"
+            f"{place.request_id}: {place.place_name}\n"
             f"- 주소: {place.address}"
             for place in requested_places
         )
@@ -157,9 +164,25 @@ def draft_planning_node(
         else "없음"
     )
 
-    reserved_hotel_text = state.get("reserved_hotel") or "없음"
+    reserved_hotel = state["reserved_hotel"]
+    reserved_hotel_text = (
+        f"{reserved_hotel.place_name}\n- 주소: {reserved_hotel.address}"
+        if reserved_hotel is not None
+        else "없음"
+    )
 
-    reserved_flight_text = state.get("reserved_flight") or "없음"
+    # 사용자가 고른 공항은 DB 공항명으로 알려 줌
+    if state["entry_airport_code"] is None:
+        reserved_flight_text = "없음"
+    else:
+        airport_by_code = {
+            airport.airport_code: airport
+            for airport in runtime.context.services.airports.list_candidates()
+        }
+        reserved_flight_text = (
+            f"입국 공항: {airport_by_code[state['entry_airport_code']].place_name}\n"
+            f"출국 공항: {airport_by_code[state['departure_airport_code']].place_name}"
+        )
 
     response = structured_model.invoke(
         build_city_planning_prompt(
@@ -177,16 +200,27 @@ def draft_planning_node(
         requested_places,
     )
 
+    # 이동만 하는 날은 관광지를 배정하지 않으므로 도시 계획에서 뺀다
+    move_only_days = {
+        trip_day.day
+        for trip_day in state["trip_days"]
+        if trip_day.move_only
+    }
+
     return {
-        "day_city_plans": response.day_city_plans,
+        "day_city_plans": [
+            plan
+            for plan in response.day_city_plans
+            if plan.day not in move_only_days
+        ],
         "hotel_area": response.hotel_area,
         "hotel_reason": response.hotel_reason,
         "requested_place_cities": response.requested_place_cities,
-        # 제외 기록의 단계 표시와 사용자 입력 이름은 코드가 붙임
+        # 제외 기록의 단계 표시와 요청 장소명은 코드가 붙임
         "requested_place_exclusions": [
             RequestedPlaceExclusion(
                 request_id=item.request_id,
-                input_name=name_by_request[item.request_id],
+                place_name=name_by_request[item.request_id],
                 stage="city_planning",
                 reason=item.reason,
             )
@@ -281,7 +315,7 @@ def place_planning_node(
 
     requested_places_text = (
         "\n\n".join(
-            f"{item.request_id}: {requested_by_id[item.request_id].input_name}\n"
+            f"{item.request_id}: {requested_by_id[item.request_id].place_name}\n"
             f"- 도시: {item.city}\n"
             f"- 주소: {requested_by_id[item.request_id].address}"
             for item in requested_place_cities
@@ -315,108 +349,16 @@ Day {plan.day}
     return {
         "day_place_plans": response.day_place_plans,
         "requested_place_visits": response.requested_place_visits,
-        # 제외 기록의 단계 표시와 사용자 입력 이름은 코드가 붙임
+        # 제외 기록의 단계 표시와 요청 장소명은 코드가 붙임
         "requested_place_exclusions": [
             RequestedPlaceExclusion(
                 request_id=item.request_id,
-                input_name=requested_by_id[item.request_id].input_name,
+                place_name=requested_by_id[item.request_id].place_name,
                 stage="place_planning",
                 reason=item.reason,
             )
             for item in response.excluded_requested_places
         ],
-    }
-
-
-# 요청 장소 조회: 사용자가 입력한 요청 장소를 LLM을 거치지 않고 입력 그대로 검색한다.
-# 앞뒤 공백·빈 값·같은 문자열을 정리한 뒤 검색 전에 입력 순서대로 R1, R2… 번호를 붙인다.
-# 검색 결과가 없거나 앞선 요청과 같은 Place ID면 place_lookup 단계의 제외 기록을 남기고 계속 진행한다.
-def fetch_requested_places_node(
-    state: PlaceStageState,
-    runtime: Runtime[GraphContext],
-) -> RequestedPlacesUpdate:
-    places = runtime.context.services.places
-
-    # 같은 문자열은 같은 요청으로 보고, 앞뒤 공백과 빈 값은 정리
-    input_names = list(dict.fromkeys(
-        name.strip()
-        for name in state.get("visit_place", [])
-        if name.strip()
-    ))
-
-    requested_places: list[RequestedPlace] = []
-    exclusions: list[RequestedPlaceExclusion] = []
-
-    if not input_names:
-        return {
-            "requested_places": requested_places,
-            "requested_place_exclusions": exclusions,
-        }
-
-    first_by_place_id: dict[str, RequestedPlace] = {}
-
-    # 검색 전에 번호를 붙여 검색 실패·중복 요청도 번호로 추적
-    for number, input_name in enumerate(input_names, start=1):
-        request_id = f"R{number}"
-
-        # LLM이 다시 쓴 검색어가 아니라 사용자 입력 그대로 검색
-        data = places.search_place(input_name)
-
-        if data is None:
-            logger.info("[요청 장소] %s '%s' → 검색 결과 없음, 제외", request_id, input_name)
-            exclusions.append(
-                RequestedPlaceExclusion(
-                    request_id=request_id,
-                    input_name=input_name,
-                    stage="place_lookup",
-                    reason="검색 결과 없음",
-                )
-            )
-            continue
-
-        # 공통 필드가 누락되면 모델 검증 오류 발생
-        place = RequestedPlace(
-            request_id=request_id,
-            input_name=input_name,
-            **data,
-        )
-
-        first = first_by_place_id.get(place.place_id)
-        if first is not None:
-            logger.warning(
-                "[경고] 요청 장소 중복 제외: %s '%s' (같은 장소: %s '%s')",
-                request_id,
-                input_name,
-                first.request_id,
-                first.input_name,
-            )
-            exclusions.append(
-                RequestedPlaceExclusion(
-                    request_id=request_id,
-                    input_name=input_name,
-                    stage="place_lookup",
-                    reason=(
-                        f"중복 요청 (같은 장소: "
-                        f"{first.request_id} '{first.input_name}')"
-                    ),
-                )
-            )
-            continue
-
-        # 이름이 모호하면 다른 장소가 잡힐 수 있으므로 조회 결과를 기록
-        logger.info(
-            "[요청 장소] %s '%s' → %s / %s",
-            request_id,
-            input_name,
-            place.place_name,
-            place.address,
-        )
-        first_by_place_id[place.place_id] = place
-        requested_places.append(place)
-
-    return {
-        "requested_places": requested_places,
-        "requested_place_exclusions": exclusions,
     }
 
 
@@ -459,7 +401,7 @@ def find_google_place_id_node(
                 )
             )
 
-    # 요청 장소는 다시 검색하지 않고 조회 결과와 관광지 계획의 배정으로 레코드 생성
+    # 요청 장소는 검색하지 않고 자동완성으로 받은 장소와 관광지 계획의 배정으로 레코드 생성
     requested_by_id = {
         place.request_id: place
         for place in state["requested_places"]
@@ -472,8 +414,8 @@ def find_google_place_id_node(
         GoogleMapsPlace(
             day=visit.day,
             city=city_by_request[visit.request_id],
-            # 요청 장소 조회에 실제로 사용한 검색어
-            search_name=requested_by_id[visit.request_id].input_name,
+            # 자동완성으로 고른 장소라 검색어가 없음
+            search_name=None,
             planned_activity=visit.planned_activity,
             request_id=visit.request_id,
             **requested_by_id[visit.request_id].model_dump(
@@ -526,21 +468,20 @@ def find_google_place_id_node(
     }
 
 
-# 숙소 검색: 예약한 호텔이 있으면 해당 호텔을, 없으면 추천 숙박 권역의 호텔을 검색한다.
+# 숙소 검색: 예약한 숙소가 있으면 그대로 쓰고, 없으면 추천 숙박 권역의 호텔을 검색한다.
 def hotel_planning_node(
     state: PlaceStageState,
     runtime: Runtime[GraphContext],
 ) -> HotelPlanningUpdate:
-    reserved_hotel = (state.get("reserved_hotel") or "").strip()
+    reserved_hotel = state["reserved_hotel"]
 
-    if reserved_hotel:
-        search_name = reserved_hotel
-    else:
-        hotel_area = state.get("hotel_area", "").strip()
-        if not hotel_area:
-            raise ValueError("숙박 권역이 생성되지 않았습니다.")
+    if reserved_hotel is not None:
+        return {
+            "hotel_info": HotelInfo(**reserved_hotel.model_dump()),
+        }
 
-        search_name = f"{hotel_area} 호텔"
+    # 숙박 권역이 비어 있지 않은지는 도시 계획 응답 검증에서 확인함
+    search_name = f"{state['hotel_area'].strip()} 호텔"
 
     data = runtime.context.services.places.search_place(search_name)
 
@@ -557,14 +498,12 @@ def hotel_planning_node(
     }
 
 
-# 공항 선정: 예약 공항 정보 또는 여행 지역을 바탕으로 공항 후보에서 입출국 공항을 고른다.
-# 현재는 입국·출국에 같은 공항을 사용한다.
+# 공항 선정: 사용자가 고른 입국·출국 공항이 있으면 그대로 쓰고, 없으면 여행 지역을 바탕으로 공항 후보에서 고른다.
+# 사용자가 고른 공항은 입국·출국이 달라도 되고, LLM이 고를 때는 입국·출국에 같은 공항을 쓴다.
 def airport_planning_node(
     state: PlaceStageState,
     runtime: Runtime[GraphContext],
 ) -> AirportPlanningUpdate:
-    prefecture = state["prefecture"]
-
     candidates = runtime.context.services.airports.list_candidates()
 
     airport_by_code = {
@@ -572,35 +511,10 @@ def airport_planning_node(
         for airport in candidates
     }
 
-    reserved_flight = (state.get("reserved_flight") or "").strip()
+    arrival_code = state["entry_airport_code"]
+    departure_code = state["departure_airport_code"]
 
-    if reserved_flight:
-        # 공항 코드 또는 DB 공항명으로 매칭
-        reserved_airport = airport_by_code.get(
-            reserved_flight.upper()
-        )
-
-        if reserved_airport is None:
-            matches = [
-                airport
-                for airport in candidates
-                if airport.place_name == reserved_flight
-            ]
-
-            if len(matches) != 1:
-                raise ValueError(
-                    f"예약 공항을 DB에서 하나로 매칭할 수 없습니다: "
-                    f"{reserved_flight}"
-                )
-
-            reserved_airport = matches[0]
-
-        selection = AirportSelectionResult(
-            arrival_airport_code=reserved_airport.airport_code,
-            departure_airport_code=reserved_airport.airport_code,
-        )
-
-    else:
+    if arrival_code is None:
         # 선정에는 공항 코드·이름만 제공
         candidate_text = json.dumps(
             [
@@ -621,22 +535,22 @@ def airport_planning_node(
         )
 
         selection = structured_model.invoke(
-            build_airport_selection_prompt(prefecture, candidate_text)
+            build_airport_selection_prompt(state["prefecture"], candidate_text)
         )
 
-    arrival_code = selection.arrival_airport_code.strip().upper()
-    departure_code = selection.departure_airport_code.strip().upper()
+        arrival_code = selection.arrival_airport_code.strip().upper()
+        departure_code = selection.departure_airport_code.strip().upper()
 
-    for code in {arrival_code, departure_code}:
-        if code not in airport_by_code:
+        for code in {arrival_code, departure_code}:
+            if code not in airport_by_code:
+                raise ValueError(
+                    f"공항 후보에 없는 코드가 선택되었습니다: {code}"
+                )
+
+        if arrival_code != departure_code:
             raise ValueError(
-                f"공항 후보에 없는 코드가 선택되었습니다: {code}"
+                "현재는 입국·출국 공항을 동일하게 선정해야 합니다."
             )
-
-    if arrival_code != departure_code:
-        raise ValueError(
-            "현재는 입국·출국 공항을 동일하게 선정해야 합니다."
-        )
 
     arrival_airport = airport_by_code[arrival_code]
     departure_airport = airport_by_code[departure_code]
