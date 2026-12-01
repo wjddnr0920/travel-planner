@@ -1,7 +1,8 @@
 """A(장소 계획) 단계 노드.
 
 입력 초기화 → 공항 선정 → 도시 계획 → (관광지 계획 → 관광지 매핑) ∥ 숙소 검색 순서로 실행한다.
-도시·관광지 계획은 LLM 응답 직후 구성을 검증하고, 문제가 있으면 이후 검색 비용이 들기 전에 중단한다.
+공항 선정·도시 계획·관광지 계획은 LLM 응답 직후 구성을 검증하고, 문제가 있으면 오류를 붙여 다시 묻는다.
+재질문 후에도 실패하면 이후 검색 비용이 들기 전에 중단한다(다시 시도할 수 있는 실패).
 """
 
 import json
@@ -39,6 +40,7 @@ from backend.models.trip_input import TravelPlanningInput
 from backend.prompts.airport_selection import build_airport_selection_prompt
 from backend.prompts.city_planning import build_city_planning_prompt, build_trip_days_text
 from backend.prompts.place_planning import build_place_planning_prompt
+from backend.services.llm import invoke_validated
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +61,8 @@ def initialize_state(state: TravelPlanningInput) -> dict:
 
 # 도시 계획: 이동만 하는 날을 뺀 일차별 방문 도시와 방문 순서, 전체 여행의 숙박 권역을 정한다.
 # 응답 직후 일차 누락·중복·기간 밖 일차·이동만 하는 날에 배정한 일차, 빈 도시명·숙박 권역,
-# 요청 장소의 포함·제외 누락·중복, 요청 장소 도시가 일차별 도시 목록에 있는지 확인한다. 재질문은 하지 않는다.
+# 요청 장소의 포함·제외 누락·중복, 요청 장소 도시가 일차별 도시 목록에 있는지 확인한다.
+# 검증에 실패하면 오류를 붙여 다시 묻는다.
 def find_request_id_errors(
     included_ids: list[str],
     excluded_ids: list[str],
@@ -88,7 +91,7 @@ def validate_city_plan(
     result: CityPlanningResult,
     trip_days: list[TripDay],
     requested_places: list[RequestedPlace],
-) -> None:
+) -> list[str]:
     # 이동만 하는 날을 뺀 활동하는 날만 도시 계획 대상
     expected_days = {day.day for day in trip_days if not day.move_only}
     move_only_days = {day.day for day in trip_days if day.move_only}
@@ -140,8 +143,7 @@ def validate_city_plan(
                 "일차별 도시 목록에 없습니다."
             )
 
-    if errors:
-        raise ValueError("도시 계획 응답 검증 실패: " + " / ".join(errors))
+    return errors
 
 
 def draft_planning_node(
@@ -179,25 +181,25 @@ def draft_planning_node(
     arrival_airport = state["arrival_airport_info"]
     departure_airport = state["departure_airport_info"]
 
-    response = structured_model.invoke(
-        build_city_planning_prompt(
-            state,
-            requested_places_text,
-            reserved_hotel_text,
-            f"{arrival_airport.place_name} ({arrival_airport.address})",
-            f"{departure_airport.place_name} ({departure_airport.address})",
-            build_trip_days_text(
-                state["trip_days"],
-                state["entry_time"],
-                state["departure_time"],
-            ),
-        )
+    prompt = build_city_planning_prompt(
+        state,
+        requested_places_text,
+        reserved_hotel_text,
+        f"{arrival_airport.place_name} ({arrival_airport.address})",
+        f"{departure_airport.place_name} ({departure_airport.address})",
+        build_trip_days_text(
+            state["trip_days"],
+            state["entry_time"],
+            state["departure_time"],
+        ),
     )
+
     # 이후 단계의 비용이 들기 전에 응답 구성 확인
-    validate_city_plan(
-        response,
-        state["trip_days"],
-        requested_places,
+    response = invoke_validated(
+        structured_model,
+        prompt,
+        lambda result: validate_city_plan(result, state["trip_days"], requested_places),
+        "도시 계획",
     )
 
     return {
@@ -221,11 +223,12 @@ def draft_planning_node(
 # 관광지 계획: 도시 계획을 바탕으로 관광지와 방문 활동을 정하고, 요청 장소에는 일차와 활동만 배정한다.
 # 응답 직후 모든 일차가 빠짐없이 한 번씩 있는지, 관광지 city가 그날 방문 도시와 정확히 같은지,
 # 요청 장소가 배정·제외 중 한 곳에 있고 배정한 날의 방문 도시에 그 도시가 있는지 확인한다.
+# 검증에 실패하면 오류를 붙여 다시 묻는다.
 def validate_place_plan(
     result: PlacePlanningResult,
     day_city_plans: list[DayCityPlan],
     requested_place_cities: list[RequestedPlaceCity],
-) -> None:
+) -> list[str]:
     cities_by_day = {plan.day: plan.cities for plan in day_city_plans}
     days = [plan.day for plan in result.day_place_plans]
 
@@ -285,8 +288,7 @@ def validate_place_plan(
                 f"{visit.day}일차 방문 도시 {cities}에 없습니다."
             )
 
-    if errors:
-        raise ValueError("관광지 계획 응답 검증 실패: " + " / ".join(errors))
+    return errors
 
 
 def place_planning_node(
@@ -324,15 +326,12 @@ Day {plan.day}
         ]
     )
 
-    response = structured_model.invoke(
-        build_place_planning_prompt(state, requested_places_text, day_city_text)
-    )
-
     # 이후 장소 검색 비용이 들기 전에 응답 구성 확인
-    validate_place_plan(
-        response,
-        state["day_city_plans"],
-        requested_place_cities,
+    response = invoke_validated(
+        structured_model,
+        build_place_planning_prompt(state, requested_places_text, day_city_text),
+        lambda result: validate_place_plan(result, state["day_city_plans"], requested_place_cities),
+        "관광지 계획",
     )
 
     return {
@@ -352,6 +351,7 @@ Day {plan.day}
 
 
 # 관광지 매핑: 관광지 검색어를 실제 Google Maps 장소로 연결하고 방문 활동을 같은 레코드에 담는다.
+# 검색 결과가 없는 관광지는 A 단계를 멈추지 않고 그 관광지만 뺀다.
 # 여행 전체에서 같은 Place ID가 여러 번 나오면 요청 장소를 우선하고,
 # 추가 관광지끼리는 일차가 빠른 것(같은 일차면 계획 순서가 앞선 것)만 남긴다.
 def find_google_place_id_node(
@@ -361,22 +361,23 @@ def find_google_place_id_node(
     places = runtime.context.services.places
 
     google_maps_places: list[GoogleMapsPlace] = []
-    place_cache: dict[str, dict] = {}
+    place_cache: dict[str, dict | None] = {}
 
     for day_plan in state["day_place_plans"]:
         for place in day_plan.places:
+            # 같은 검색어가 여러 번 나와도 검색은 한 번만 수행
+            # 캐시에는 Google 응답만 저장해 항목별 일차·도시·활동이 섞이지 않게 함
             if place.search_name not in place_cache:
-                data = places.search_place(place.search_name)
+                place_cache[place.search_name] = places.search_place(place.search_name)
 
-                if data is None:
-                    raise ValueError(
-                        f"관광지 검색 결과가 없습니다: "
-                        f"{place.place_name} ({place.search_name})"
-                    )
-
-                # 같은 검색어가 여러 번 나와도 검색은 한 번만 수행
-                # 캐시에는 Google 응답만 저장해 항목별 일차·도시·활동이 섞이지 않게 함
-                place_cache[place.search_name] = data
+            if place_cache[place.search_name] is None:
+                logger.warning(
+                    "[관광지 제외] 검색 결과 없음: %s일차 '%s' (검색어: %s)",
+                    day_plan.day,
+                    place.place_name,
+                    place.search_name,
+                )
+                continue
 
             # 장소와 활동을 하나의 레코드로 보존
             # 공통 필드가 누락되면 모델 검증 오류 발생
@@ -487,8 +488,29 @@ def hotel_planning_node(
     }
 
 
+# LLM이 고른 공항 코드가 후보에 있고 입국·출국 공항이 같은지 확인한다
+def validate_airport_selection(
+    result: AirportSelectionResult,
+    airport_codes: set[str],
+) -> list[str]:
+    arrival_code = result.arrival_airport_code.strip().upper()
+    departure_code = result.departure_airport_code.strip().upper()
+
+    errors = [
+        f"공항 후보에 없는 코드가 선택되었습니다: {code}"
+        for code in sorted({arrival_code, departure_code})
+        if code not in airport_codes
+    ]
+
+    if arrival_code != departure_code:
+        errors.append("현재는 입국·출국 공항을 동일하게 선정해야 합니다.")
+
+    return errors
+
+
 # 공항 선정: 사용자가 고른 입국·출국 공항이 있으면 그대로 쓰고, 없으면 여행 지역을 바탕으로 공항 후보에서 고른다.
 # 사용자가 고른 공항은 입국·출국이 달라도 되고, LLM이 고를 때는 입국·출국에 같은 공항을 쓴다.
+# LLM 응답이 검증에 실패하면 오류를 붙여 다시 묻는다.
 def airport_planning_node(
     state: PlaceStageState,
     runtime: Runtime[GraphContext],
@@ -523,23 +545,15 @@ def airport_planning_node(
             method="json_schema",
         )
 
-        selection = structured_model.invoke(
-            build_airport_selection_prompt(state["prefecture"], candidate_text)
+        selection = invoke_validated(
+            structured_model,
+            build_airport_selection_prompt(state["prefecture"], candidate_text),
+            lambda result: validate_airport_selection(result, set(airport_by_code)),
+            "공항 선정",
         )
 
         arrival_code = selection.arrival_airport_code.strip().upper()
         departure_code = selection.departure_airport_code.strip().upper()
-
-        for code in {arrival_code, departure_code}:
-            if code not in airport_by_code:
-                raise ValueError(
-                    f"공항 후보에 없는 코드가 선택되었습니다: {code}"
-                )
-
-        if arrival_code != departure_code:
-            raise ValueError(
-                "현재는 입국·출국 공항을 동일하게 선정해야 합니다."
-            )
 
     arrival_airport = airport_by_code[arrival_code]
     departure_airport = airport_by_code[departure_code]
