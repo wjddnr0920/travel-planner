@@ -7,6 +7,7 @@ import MainPage from "./pages/MainPage";
 import PlanPage from "./pages/PlanPage";
 import TopNav from "./pages/TopNav";
 import TripInfoPage from "./pages/TripInfoPage";
+import TripPage from "./pages/TripPage";
 import type { DraftPlanResponse, EditableDay, TripFormRequest } from "./types";
 
 function copyForm(source: TripFormRequest): TripFormRequest {
@@ -137,6 +138,8 @@ function AppShell() {
             />
           }
         />
+        {/* 새 API로 만든 여행의 진행 상태와 결과(읽기 전용). 링크의 여행 ID로 새로고침해도 복원한다 */}
+        <Route path="/trips/:tripId" element={<TripPage />} />
         <Route
           path="/plan"
           element={
