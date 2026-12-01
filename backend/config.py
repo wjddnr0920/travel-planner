@@ -1,0 +1,51 @@
+"""환경변수 설정과 단계별 LLM 설정."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# 실행 위치와 관계없이 저장소 루트의 .env를 읽음
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+
+
+class Settings(BaseSettings):
+    """환경변수와 루트 .env에서 읽는 설정. 이미 설정된 환경변수가 .env보다 우선한다."""
+
+    model_config = SettingsConfigDict(
+        env_file=ENV_FILE,
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # 키가 없어도 import·테스트는 가능하고, 실제 서비스 객체를 만들 때 확인한다
+    google_api_key: str | None = None  # Gemini
+    google_maps_api_key: str | None = None  # Places API
+    database_url: str | None = None  # Supabase Session pooler 연결 문자열
+    browser_use_api_key: str | None = None  # Browser Use
+
+
+@lru_cache
+def get_settings() -> Settings:
+    # 프로세스당 한 번만 읽음
+    return Settings()
+
+
+# 단계별 LLM 설정. 모델이나 옵션을 바꿀 때는 여기만 수정
+LLM_SETTINGS = {
+    "city_planning": {"model": "google_genai:gemini-3.8-flash"},
+    "place_planning": {
+        "model": "google_genai:gemini-4-hydrogen",
+        "thinking_level": "medium",
+    },
+    "airport_selection": {"model": "google_genai:gemini-3.8-flash"},
+    "stay_time": {"model": "google_genai:gemini-3.5-flash-lite"},
+    "route_optimization": {
+        "model": "google_genai:gemini-4-carbon",
+        "thinking_level": "medium",
+    },
+    "transit_parsing": {"model": "google_genai:gemini-3.5-flash-lite"},
+}
+
+# Browser Use 교통 조회 모델
+BROWSER_USE_MODEL = "bu-ultrafast"
