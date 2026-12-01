@@ -16,6 +16,7 @@ from backend.graphs.nodes.daily_plan import (
 )
 from backend.graphs.route_stage import run_daily_plan
 from backend.models.routes import PlaceVisitDetails
+from backend.services.llm import LlmValidationError
 from tests.fakes import (
     WEEKDAYS,
     FakeLlm,
@@ -165,11 +166,11 @@ def test_optimize_daily_route_rejects_missing_stop():
         return data
 
     runtime = optimize_with(response)
-    with pytest.raises(ValueError, match="방문·제외 목록에 관광지가 누락"):
+    with pytest.raises(LlmValidationError, match=r"방문·제외 목록에 관광지가 누락.*\(관광지 번호 1~2\)"):
         optimize_daily_route_node(optimize_state(runtime, [route_place("pid-a"), route_place("pid-b")]), runtime)
 
 
-def test_optimize_daily_route_rejects_meal_outside_window():
+def test_optimize_daily_route_rejects_meal_outside_window_after_retries():
     def response(prompt):
         data = route_optimization_response(prompt)
         # 점심 시작 허용 시간은 11:00~13:00
@@ -177,5 +178,25 @@ def test_optimize_daily_route_rejects_meal_outside_window():
         return data
 
     runtime = optimize_with(response)
-    with pytest.raises(ValueError, match="식사 시작 시각이 허용 시간대를 벗어났습니다"):
+    with pytest.raises(LlmValidationError, match=r"점심: 식사 시작 시각\(13:30\)이 시작 허용 시간대\(11:00~13:00\)를 벗어났습니다"):
         optimize_daily_route_node(optimize_state(runtime, [route_place("pid-a")]), runtime)
+
+    # 처음 질문과 재질문 2번
+    assert len(runtime.context.services.llm.prompts["route_optimization"]) == 3
+
+
+def test_optimize_daily_route_uses_corrected_response_after_retry():
+    def response(prompt):
+        data = route_optimization_response(prompt)
+        # 첫 응답만 저녁 시작을 허용 시간대(17:00~19:00) 밖에 둔다
+        if "[이전 응답의 오류]" not in prompt:
+            data["meal_plans"][1]["estimated_start_time"] = "19:30"
+        return data
+
+    runtime = optimize_with(response)
+    result = optimize_daily_route_node(optimize_state(runtime, [route_place("pid-a")]), runtime)["optimized_route"]
+
+    assert [meal.estimated_start_time for meal in result.meal_plans] == [time(12, 0), time(18, 0)]
+    prompts = runtime.context.services.llm.prompts["route_optimization"]
+    assert len(prompts) == 2
+    assert "- 저녁: 식사 시작 시각(19:30)이 시작 허용 시간대(17:00~19:00)를 벗어났습니다." in prompts[1]
