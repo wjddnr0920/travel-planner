@@ -7,7 +7,7 @@ from typing import Any, TypeVar
 from langchain.chat_models import init_chat_model
 from langchain_core.exceptions import OutputParserException
 from langchain_core.language_models import BaseChatModel
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from backend.config import LLM_SETTINGS
 from backend.prompts.retry import build_retry_prompt
@@ -17,7 +17,8 @@ logger = logging.getLogger(__name__)
 # 응답 검증에 실패했을 때 오류를 붙여 다시 묻는 최대 횟수(첫 질문 제외)
 MAX_VALIDATION_RETRIES = 2
 
-ResponseT = TypeVar("ResponseT")
+# 구조화 출력 응답(Pydantic 모델)
+ResponseT = TypeVar("ResponseT", bound=BaseModel)
 
 
 class LlmFactory:
@@ -52,6 +53,7 @@ def invoke_validated(
 
     for attempt in range(1, MAX_VALIDATION_RETRIES + 2):
         current_prompt = build_retry_prompt(prompt, errors) if errors else prompt
+        response_text = ""
 
         try:
             response = structured_model.invoke(current_prompt)
@@ -65,12 +67,16 @@ def invoke_validated(
             if not errors:
                 return response
 
+            # 무엇을 어겼는지 볼 수 있도록 검증에 실패한 응답을 함께 남긴다
+            response_text = f"\n응답: {response.model_dump_json()}"
+
         logger.warning(
-            "[%s 응답 검증 실패 %d/%d] %s",
+            "[%s 응답 검증 실패 %d/%d] %s%s",
             stage_label,
             attempt,
             MAX_VALIDATION_RETRIES + 1,
             " / ".join(errors),
+            response_text,
         )
 
     raise LlmValidationError(stage_label, errors)
