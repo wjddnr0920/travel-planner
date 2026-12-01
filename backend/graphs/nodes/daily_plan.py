@@ -12,6 +12,7 @@ from backend.graphs.context import GraphContext
 from backend.graphs.state import DailyPlanState
 from backend.models.llm_outputs import RouteOrderResponse, StayTimeResult
 from backend.models.routes import (
+    DailyRouteInput,
     ExcludedPlace,
     MealPlan,
     PlaceOpeningHours,
@@ -384,41 +385,21 @@ def build_restaurant_context(
     return "\n\n".join(blocks)
 
 
-# 최적화된 식사 슬롯의 예상 시작부터 종료까지 연속 영업하는 후보가 최소 한 곳 있는지 확인한다.
-# 실제 교통 조회 후의 식사 시각을 검사하는 함수는 아니다.
-def validate_meal_restaurant_candidates(
-    state: DailyPlanState,
-    meal_plans: list[MealPlan],
-) -> None:
-    for meal in meal_plans:
-        meal_start = (
-            meal.estimated_start_time.hour * 60
-            + meal.estimated_start_time.minute
-        )
-        meal_end = meal_start + meal.duration_minutes
+# 식사 시작 허용 시간대와 하루 일정 시작·종료로 그날 넣을 식사를 정한다.
+# 점심은 일정 시작이 점심 시작 허용 시간대의 끝 시각 이하이면, 저녁은 일정이 저녁 시작 허용 시간대와 겹치면 넣는다.
+def get_required_meals(daily_input: DailyRouteInput) -> list[str]:
+    _, lunch_end = MEAL_START_WINDOWS["lunch"]
+    dinner_start, dinner_end = MEAL_START_WINDOWS["dinner"]
+    start = daily_input.start_at.time()
+    end = daily_input.end_by.time()
 
-        candidates = state["restaurant_candidates"].get(
-            meal.anchor_place_id,
-            [],
-        )
+    required_meals = []
+    if start <= lunch_end:
+        required_meals.append("lunch")
+    if start <= dinner_end and end >= dinner_start:
+        required_meals.append("dinner")
 
-        has_available_candidate = any(
-            opened <= meal_start and meal_end <= closed
-            for candidate in candidates
-            for opened, closed in (
-                state["restaurant_details"][
-                    candidate.restaurant_id
-                ].opening_intervals or []
-            )
-        )
-
-        if not has_available_candidate:
-            raise ValueError(
-                f"{meal.meal_type}: "
-                f"{meal.estimated_start_time:%H:%M}부터 "
-                f"{meal.duration_minutes}분 동안 영업하는 후보가 없습니다. "
-                f"기준 장소: {meal.anchor_place_id}"
-            )
+    return required_meals
 
 
 # 동선 최적화: 하루 입력, 관광지 정보, 장소별 주변 음식점 수로 관광 순서와 점심·저녁 삽입 위치,
@@ -439,18 +420,9 @@ def optimize_daily_route_node(
     dinner_start, dinner_end = meal_windows["dinner"]
 
     # 1. 식사 시작 허용 시간대 기준으로 식사 포함 여부 결정
-    include_lunch = daily_input.start_at <= lunch_end
-
-    include_dinner = (
-        daily_input.start_at <= dinner_end
-        and daily_input.end_by >= dinner_start
-    )
-
-    required_meals = []
-    if include_lunch:
-        required_meals.append("lunch")
-    if include_dinner:
-        required_meals.append("dinner")
+    required_meals = get_required_meals(daily_input)
+    include_lunch = "lunch" in required_meals
+    include_dinner = "dinner" in required_meals
 
     meal_minutes = 60 if daily_input.pace == "빼곡" else 90
 
@@ -565,8 +537,9 @@ def optimize_daily_route_node(
             + value.second
         )
 
-    day_start = seconds_of_day(daily_input.start_at)
-    day_end = seconds_of_day(daily_input.end_by)
+    # 관광·식사가 있는 날은 일정 시작·종료가 여행 날짜 안에 있다
+    day_start = seconds_of_day(daily_input.start_at.time())
+    day_end = seconds_of_day(daily_input.end_by.time())
     duration_seconds = meal_minutes * 60
 
     previous_meal_end = None
@@ -628,7 +601,6 @@ def optimize_daily_route_node(
         previous_visit_count = meal.after_visit_count
 
     # 8. State에는 번호 대신 실제 Place ID 저장
-    validate_meal_restaurant_candidates(state, meal_plans)
     optimized_route = RouteOptimizationResult(
         ordered_place_ids=[
             place_by_number[number].place_id
