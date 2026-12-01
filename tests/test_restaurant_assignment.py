@@ -1,0 +1,130 @@
+"""B(동선 계획) 단계의 여행 전체 음식점 배정."""
+
+from datetime import date, time, timedelta
+
+import pytest
+
+from backend.graphs.nodes import restaurant_assignment
+from backend.graphs.nodes.restaurant_assignment import assign_trip_restaurants_node
+from backend.models.routes import (
+    DailyPlanResult,
+    MealPlan,
+    PlaceVisitDetails,
+    RestaurantCandidate,
+    RestaurantDetails,
+    RouteOptimizationResult,
+)
+from tests.fakes import BASE_LAT, BASE_LNG, daily_input, route_place
+
+
+def details(restaurant_id: str, google_place_id: str | None = None, intervals=((600, 1320),)) -> RestaurantDetails:
+    return RestaurantDetails(
+        restaurant_id=restaurant_id,
+        google_place_id=google_place_id or f"g-{restaurant_id}",
+        name=f"식당 {restaurant_id}",
+        latitude=BASE_LAT,
+        longitude=BASE_LNG,
+        address="주소",
+        opening_intervals=list(intervals),
+    )
+
+
+def candidate(restaurant_id: str, distance_m: float) -> RestaurantCandidate:
+    return RestaurantCandidate(restaurant_id=restaurant_id, distance_m=distance_m)
+
+
+def meal(meal_type: str, start: time, day: int = 1) -> MealPlan:
+    return MealPlan(
+        meal_type=meal_type, after_visit_count=1, anchor_place_id=f"pid-stop-{day}",
+        estimated_start_time=start, duration_minutes=60,
+    )
+
+
+def make_plan(day: int, meals: list[MealPlan], candidates: list, restaurant_details: dict) -> DailyPlanResult:
+    stop = route_place(f"pid-stop-{day}")
+    return DailyPlanResult(
+        daily_input=daily_input([stop], day=day, travel_date=date(2027, 1, 14) + timedelta(days=day)),
+        place_details={stop.place_id: PlaceVisitDetails(stay_minutes=60, stay_reason="이유")},
+        restaurant_candidates={stop.place_id: candidates},
+        restaurant_details=restaurant_details,
+        optimized_route=RouteOptimizationResult(
+            ordered_place_ids=[stop.place_id], meal_plans=meals, reason="이유",
+        ),
+    )
+
+
+def assign(*plans: DailyPlanResult):
+    return assign_trip_restaurants_node({"daily_plans": list(plans)})["assigned_daily_plans"]
+
+
+def test_spreads_restaurants_across_meals_and_keeps_alternatives():
+    plan = make_plan(
+        1,
+        [meal("lunch", time(12, 0)), meal("dinner", time(18, 0))],
+        [candidate("1", 100), candidate("2", 200)],
+        {"1": details("1"), "2": details("2")},
+    )
+
+    selected_meals = assign(plan)[0].selected_meals
+
+    # 사용 횟수가 적은 식당을 고르므로 두 식사가 서로 다른 식당을 쓴다
+    assert sorted(item.restaurant_id for item in selected_meals) == ["1", "2"]
+    assert [len(item.alternatives) for item in selected_meals] == [1, 1]
+
+
+def test_assigns_scarce_slot_first():
+    # 2일차 점심은 1번 식당만 가능(2번은 저녁 영업)하므로 먼저 배정되고, 1일차는 남은 2번을 쓴다
+    first_day = make_plan(
+        1, [meal("lunch", time(12, 0), day=1)],
+        [candidate("1", 100), candidate("2", 200)],
+        {"1": details("1"), "2": details("2")},
+    )
+    second_day = make_plan(
+        2, [meal("lunch", time(12, 0), day=2)],
+        [candidate("1", 100), candidate("2", 200)],
+        {"1": details("1"), "2": details("2", intervals=((1020, 1320),))},
+    )
+
+    first, second = assign(first_day, second_day)
+
+    assert first.selected_meals[0].restaurant_id == "2"
+    assert second.selected_meals[0].restaurant_id == "1"
+
+
+def test_merges_rows_with_same_google_place_and_keeps_nearest():
+    plan = make_plan(
+        1, [meal("lunch", time(12, 0))],
+        [candidate("1", 300), candidate("9", 100)],
+        {"1": details("1", "g-same"), "9": details("9", "g-same")},
+    )
+
+    selected = assign(plan)[0].selected_meals[0]
+
+    assert selected.restaurant_id == "9"
+    assert selected.alternatives == []
+
+
+def test_fails_when_no_restaurant_is_open_for_meal():
+    # v5 동작: 후보가 없으면 실패한다(6단계의 음식점 후보 부족 정책에서 바뀜)
+    plan = make_plan(
+        1, [meal("lunch", time(12, 0))],
+        [candidate("1", 100)],
+        {"1": details("1", intervals=((1020, 1320),))},
+    )
+
+    with pytest.raises(ValueError, match="이용 가능한 음식점 후보가 없습니다"):
+        assign(plan)
+
+
+def test_same_seed_gives_same_assignment(monkeypatch):
+    monkeypatch.setattr(restaurant_assignment, "RESTAURANT_ASSIGNMENT_SEED", 3)
+    restaurant_ids = [str(number) for number in range(1, 6)]
+
+    def plan():
+        return make_plan(
+            1, [meal("lunch", time(12, 0))],
+            [candidate(item, 100 * int(item)) for item in restaurant_ids],
+            {item: details(item) for item in restaurant_ids},
+        )
+
+    assert assign(plan())[0].selected_meals[0].restaurant_id == assign(plan())[0].selected_meals[0].restaurant_id

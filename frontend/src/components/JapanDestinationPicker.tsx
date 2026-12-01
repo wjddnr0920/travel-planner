@@ -2,15 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronLeft } from "lucide-react";
 
 import japanMapSvgMarkup from "../assets/japan_resize.svg?raw";
-import hokkaidoIntroImage from "../assets/picture/hokkaido/hokkaido.jpg";
-import tohokuIntroImage from "../assets/picture/tohoku/tohoku.jpg";
-import kantoIntroImage from "../assets/picture/kanto/kanto.jpg";
-import chubuIntroImage from "../assets/picture/chubu/chubu.jpg";
-import kansaiIntroImage from "../assets/picture/kansai/kansai.jpg";
-import chugokuIntroImage from "../assets/picture/chugoku/chugoku.jpg";
-import shikokuIntroImage from "../assets/picture/shikoku/shikoku.jpg";
-import kyushuIntroImage from "../assets/picture/kyushu/kyushu.jpg";
 import travelSelectIllust from "../assets/travel_select_illust.png";
+import { getPrefectureImages, getRegionImages } from "../lib/destinationImages";
 
 type RegionId =
   | "hokkaido"
@@ -191,63 +184,61 @@ const REGION_ENGLISH_LABEL: Record<RegionId, string> = {
   kyushu_okinawa: "Kyushu / Okinawa"
 };
 
-const DEFAULT_REGION_INTRO_IMAGE = hokkaidoIntroImage;
-
 const REGION_INTRO_DATA: Record<RegionId, RegionIntro> = {
   hokkaido: {
     heading: "넓은 대자연과 겨울 축제, 풍부한 먹거리가 중심인 지방입니다.",
     description: "사계절마다 다른 풍경과 다채로운 체험이 기다리고 있습니다.",
     tags: ["자연", "온천", "미식", "전통문화"],
-    imageSrc: hokkaidoIntroImage,
+    imageSrc: getRegionImages("hokkaido")[0].url,
     imageAlt: "홋카이도 풍경"
   },
   tohoku: {
     heading: "깊은 자연과 전통 축제, 온천과 눈 풍경이 매력적인 곳입니다.",
     description: "자연 속 드라이브와 지역 식문화를 함께 즐길 수 있습니다.",
     tags: ["자연", "온천", "로컬음식", "전통"],
-    imageSrc: tohokuIntroImage,
+    imageSrc: getRegionImages("tohoku")[0].url,
     imageAlt: "도호쿠 풍경"
   },
   kanto: {
     heading: "일본의 수도권이자 트렌디한 도심과 근교 휴양지가 조화를 이룹니다.",
     description: "도시 관광, 쇼핑, 미식, 당일치기 근교 여행을 모두 담기 좋습니다.",
     tags: ["도시", "쇼핑", "미식", "근교여행"],
-    imageSrc: kantoIntroImage,
+    imageSrc: getRegionImages("kanto")[0].url,
     imageAlt: "간토 풍경"
   },
   chubu: {
     heading: "웅장한 알프스 지형과 장인 정신이 깃든 곳입니다.",
     description: "풍경 중심 일정과 테마 여행을 구성하기 좋은 지역입니다.",
     tags: ["풍경", "역사", "온천", "자연"],
-    imageSrc: chubuIntroImage,
+    imageSrc: getRegionImages("chubu")[0].url,
     imageAlt: "주부 풍경"
   },
   kansai: {
     heading: "천 년의 역사와 독보적인 식도락 문화가 살아 숨 쉬는 서일본의 중심입니다.",
     description: "사찰, 미식, 야경 등 다양한 취향을 한 번에 만족시킬 수 있습니다.",
     tags: ["문화", "미식", "야경", "도시"],
-    imageSrc: kansaiIntroImage,
+    imageSrc: getRegionImages("kansai")[0].url,
     imageAlt: "간사이 풍경"
   },
   chugoku: {
     heading: "잔잔한 세토내해와 독특한 신화, 역사적 유산이 깊은 지방입니다.",
     description: "조용한 동선으로 깊이 있는 여행을 만들기에 적합합니다.",
     tags: ["역사", "바다", "온천", "자연"],
-    imageSrc: chugokuIntroImage,
+    imageSrc: getRegionImages("chugoku")[0].url,
     imageAlt: "주고쿠 풍경"
   },
   shikoku: {
     heading: "예술의 섬들과 영적인 순례길이 있어 고즈넉한 매력이 있습니다.",
     description: "드라이브 코스와 자연 경관을 중심으로 편안한 일정이 가능합니다.",
     tags: ["섬여행", "드라이브", "자연", "미식"],
-    imageSrc: shikokuIntroImage,
+    imageSrc: getRegionImages("shikoku")[0].url,
     imageAlt: "시코쿠 풍경"
   },
   kyushu_okinawa: {
     heading: "웅장한 화산 지형, 이국적인 역사, 아열대 휴양지가 모여 있습니다.",
     description: "온천, 해안, 지역 문화까지 폭넓은 테마를 담아낼 수 있습니다.",
     tags: ["온천", "바다", "자연", "로컬문화"],
-    imageSrc: kyushuIntroImage,
+    imageSrc: getRegionImages("kyushu_okinawa")[0].url,
     imageAlt: "규슈 오키나와 풍경"
   }
 };
@@ -302,47 +293,10 @@ const PREFECTURE_ENGLISH_BY_CODE: Record<string, string> = {
   "47": "Okinawa"
 };
 
-const PREFECTURE_IMAGE_BY_PATH = import.meta.glob("../assets/picture/**/*.jpg", {
-  eager: true,
-  import: "default"
-}) as Record<string, string>;
-
-const PREFECTURE_IMAGE_REGION_BY_ID: Record<RegionId, string> = {
-  hokkaido: "hokkaido",
-  tohoku: "tohoku",
-  kanto: "kanto",
-  chubu: "chubu",
-  kansai: "kansai",
-  chugoku: "chugoku",
-  shikoku: "shikoku",
-  kyushu_okinawa: "kyushu"
-};
-
-function toPrefectureImagePath(prefecture: PrefectureOption): string | null {
-  if (prefecture.code === "47") {
-    return "../assets/picture/okinawa/okinawa.jpg";
-  }
-
-  const english = PREFECTURE_ENGLISH_BY_CODE[prefecture.code];
-  if (!english) {
-    return null;
-  }
-
-  const slug = english.toLowerCase();
-  const regionFolder = PREFECTURE_IMAGE_REGION_BY_ID[prefecture.regionId];
-  return `../assets/picture/${regionFolder}/${slug}/${slug}.jpg`;
-}
-
+// 사진 목록의 키는 도도부현 영문 이름 소문자다. 당분간 첫 장만 쓴다.
 function toPrefectureImageSrc(prefecture: PrefectureOption): string {
-  const path = toPrefectureImagePath(prefecture);
-  if (path) {
-    const image = PREFECTURE_IMAGE_BY_PATH[path];
-    if (image) {
-      return image;
-    }
-  }
-
-  return REGION_INTRO_DATA[prefecture.regionId]?.imageSrc ?? DEFAULT_REGION_INTRO_IMAGE;
+  const slug = PREFECTURE_ENGLISH_BY_CODE[prefecture.code].toLowerCase();
+  return getPrefectureImages(slug)[0].url;
 }
 
 const PREFECTURE_FEATURE_BY_CODE: Record<string, { description: string; highlights: readonly [string, string] }> = {
@@ -854,7 +808,7 @@ export default function JapanDestinationPicker({
           <div className="jp-region-preview-hero">
             <img
               className="jp-region-preview-image"
-              src={previewIntro?.imageSrc ?? DEFAULT_REGION_INTRO_IMAGE}
+              src={previewIntro?.imageSrc}
               alt={previewIntro?.imageAlt ?? "Region"}
             />
             <div className="jp-region-preview-overlay">

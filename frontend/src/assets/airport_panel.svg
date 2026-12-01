@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   viewBox="0 0 48 48"
+   fill="none"
+   version="1.1"
+   id="svg1"
+   sodipodi:docname="airport_panel.svg"
+   width="48"
+   height="48"
+   inkscape:version="1.4.2 (f4327f4, 2025-05-13)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs1" />
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#505050"
+     bordercolor="#eeeeee"
+     borderopacity="1"
+     inkscape:showpageshadow="0"
+     inkscape:pageopacity="0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#505050"
+     inkscape:zoom="25.667976"
+     inkscape:cx="19.615882"
+     inkscape:cy="21.992384"
+     inkscape:window-width="3840"
+     inkscape:window-height="2054"
+     inkscape:window-x="-11"
+     inkscape:window-y="-11"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg1" />
+  <circle
+     cx="24"
+     cy="24"
+     r="24"
+     fill="#e8f0ff"
+     id="circle1" />
+  <path
+     d="M 41.28675,32.796956 C 41.679,32.927032 42,32.687662 42,32.264338 v -2.68926 c 0,-0.423324 -0.29025,-0.946706 -0.64425,-1.163756 L 27.64425,20.025664 C 27.29025,19.809384 27,19.285232 27,18.862678 V 9.4679702 c 0,-0.4233238 -0.126,-1.0906359 -0.2805,-1.4839421 0,0 -0.81825,-2.0842922 -2.25,-2.3167354 -0.153,-0.027709 -0.30825,-0.04772 -0.46425,-0.04772 h -0.0075 c -0.18072,-0.00154 -0.35922,0.021551 -0.53472,0.055417 L 23.301,5.7119347 23.055,5.7904417 C 21.864,6.1983719 21.250502,7.9724832 21.250502,7.9724832 21.1125,8.3719468 21,9.0446467 21,9.4679705 v 9.3947075 c 0,0.423324 -0.29025,0.946706 -0.64425,1.163756 L 6.6442502,28.411322 c -0.3539999,0.21705 -0.64425,0.740432 -0.64425,1.163756 v 2.68926 c 0,0.423324 0.321,0.662694 0.7132498,0.531849 l 13.5735,-4.521868 C 20.679,28.144243 21,28.383614 21,28.806938 v 7.337354 c 0,0.423324 -0.27,0.978263 -0.6,1.232257 l -1.8,1.386963 C 18.27,39.017506 18,39.572445 18,39.995769 v 1.798741 c 0,0.423324 0.32475,0.674239 0.72075,0.557248 L 23.277,41.008667 c 0.396,-0.116991 1.0455,-0.116991 1.4415,0 l 4.56075,1.343091 C 29.67525,42.468749 30,42.217834 30,41.79451 v -1.799511 c 0,-0.423324 -0.27,-0.978263 -0.6,-1.232257 L 27.6,37.37578 C 27.27075,37.121785 27,36.566846 27,36.143523 v -7.337355 c 0,-0.423324 0.321,-0.662694 0.71325,-0.531849 z"
+     fill="#4b74d8"
+     id="path1"
+     style="stroke-width:0.759776" />
+</svg>

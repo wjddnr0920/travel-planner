@@ -1,0 +1,169 @@
+"""A(장소 계획) 단계의 도시·관광지·요청 장소·숙소·공항 모델.
+
+- `DayCityPlan`: 하루의 권장 도시 방문 순서
+- `DayPlace`, `DayPlacePlan`: LLM이 선정한 관광지와 방문 활동, 하루의 관광지 목록
+- `GoogleMapsPlace`: 관광지 검색 결과(Place ID·좌표·주소)와 원래 일차·도시·방문 활동
+- `RequestedPlace*`: 사용자 요청 장소(R1, R2…)의 조회 결과, 도시 판단·일차 배정, 단계별 제외 기록
+- `HotelInfo`, `ArrivalAirportInfo`, `DepartureAirportInfo`, `AirportCandidate`: 숙소·공항 정보
+"""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class DayCityPlan(BaseModel):
+    day: int = Field(ge=1, description="여행 일차")
+    cities: list[str] = Field(
+        min_length=1,
+        description="해당 일차에 방문할 도시를 권장 방문 순서대로 작성",
+    )
+    reason: str = Field(description="해당 도시 조합과 방문 순서를 선정한 이유")
+
+
+class DayPlace(BaseModel):
+    city: str = Field(description="해당 관광지가 위치한 도시. 일차별 방문 도시 목록 중 하나여야 한다.")
+    place_name: str = Field(description="관광지명")
+    search_name: str = Field(description="Google Maps 검색용 이름. 여행 지역명 + 관광지명 형식")
+    reason: str = Field(description="해당 관광지를 해당 날짜와 도시에 배치한 이유")
+    planned_activity: str = Field(
+        description=(
+            "해당 관광지에서 실제로 수행할 활동과 관람 범위. 내부 관람, 외관 감상, 산책 등 체류 시간 추정에 필요한 내용을 구체적으로 작성한다."
+        ),
+    )
+
+
+class DayPlacePlan(BaseModel):
+    day: int = Field(ge=1, description="여행 일차")
+    # 기본값을 두지 않아 응답 누락과 의도적으로 비운 날을 구분
+    places: list[DayPlace] = Field(
+        description="해당 일차에 방문할 관광지 목록. 관광지를 배치할 수 없는 날은 빈 목록",
+    )
+
+
+class GoogleMapsPlace(BaseModel):
+    day: int = Field(ge=1, description="여행 일차")
+    city: str = Field(description="관광지가 위치한 도시")
+    search_name: str = Field(description="Google Maps 검색에 사용한 검색어")
+    planned_activity: str = Field(
+        description="관광지 계획 단계에서 정한 활동과 관람 범위",
+    )
+    request_id: str | None = Field(
+        default=None,
+        description="사용자 요청 장소이면 요청 장소 번호. 추가로 선정한 관광지는 None",
+    )
+
+    place_name: str = Field(
+        min_length=1, description="Google Maps 기준 관광지명"
+    )
+    place_id: str = Field(
+        min_length=1, description="Google Maps Place ID"
+    )
+    latitude: float = Field(
+        ge=-90, le=90, description="위도"
+    )
+    longitude: float = Field(
+        ge=-180, le=180, description="경도"
+    )
+    address: str = Field(
+        min_length=1, description="Google Maps 기준 주소"
+    )
+
+
+class PlaceIdMappingResult(BaseModel):
+    google_maps_places: list[GoogleMapsPlace] = Field(
+        description="관광지와 Google Maps Place ID의 매핑 결과",
+    )
+
+
+# 사용자 요청 장소: 조회 결과, 도시 판단·일차 배정, 단계별 제외 기록
+class RequestedPlace(BaseModel):
+    request_id: str = Field(description="요청 장소 번호. 입력 순서대로 R1, R2 …")
+    input_name: str = Field(min_length=1, description="사용자가 입력한 요청 장소 이름")
+
+    place_name: str = Field(min_length=1, description="Google Maps 기준 장소명")
+    place_id: str = Field(min_length=1, description="Google Maps Place ID")
+    latitude: float = Field(ge=-90, le=90, description="위도")
+    longitude: float = Field(ge=-180, le=180, description="경도")
+    address: str = Field(
+        min_length=1,
+        description="Google Maps 기준 주소. 한국어가 아닐 수 있음",
+    )
+
+
+class RequestedPlaceCity(BaseModel):
+    request_id: str = Field(description="요청 장소 번호. 예: R1")
+    city: str = Field(
+        description="요청 장소가 위치한 도시. 일차별 도시 목록에 작성한 도시명을 그대로 사용",
+    )
+    reason: str = Field(description="주소를 바탕으로 도시를 판단한 근거")
+
+
+class RequestedPlaceVisit(BaseModel):
+    request_id: str = Field(description="요청 장소 번호. 예: R1")
+    day: int = Field(ge=1, description="요청 장소를 배정한 여행 일차")
+    planned_activity: str = Field(
+        min_length=1,
+        description=(
+            "요청 장소에서 실제로 수행할 활동과 관람 범위. "
+            "주변 장소를 함께 둘러보는 일정도 여기에 작성한다."
+        ),
+    )
+    reason: str = Field(description="요청 장소를 해당 일차에 배정한 이유")
+
+
+class RequestedPlaceExclusion(BaseModel):
+    request_id: str = Field(description="요청 장소 번호")
+    input_name: str = Field(description="사용자가 입력한 요청 장소 이름")
+    stage: Literal["place_lookup", "city_planning", "place_planning"] = Field(
+        description="요청 장소를 제외한 단계",
+    )
+    reason: str = Field(description="제외 이유")
+
+
+# 숙소·공항
+class HotelInfo(BaseModel):
+    place_name: str = Field(
+        min_length=1,
+        description="Google Maps 기준 호텔명",
+    )
+    place_id: str = Field(
+        min_length=1,
+        description="Google Maps Place ID",
+    )
+    latitude: float = Field(
+        ge=-90, le=90, description="위도",
+    )
+    longitude: float = Field(
+        ge=-180, le=180, description="경도",
+    )
+    address: str = Field(
+        min_length=1,
+        description="Google Maps 기준 주소",
+    )
+
+
+class ArrivalAirportInfo(BaseModel):
+    place_name: str = Field(min_length=1, description="DB 기준 입국 공항명")
+    place_id: str = Field(min_length=1, description="Google Maps Place ID")
+    latitude: float = Field(ge=-90, le=90, description="위도")
+    longitude: float = Field(ge=-180, le=180, description="경도")
+    address: str = Field(min_length=1, description="DB 기준 공항 주소")
+
+
+class DepartureAirportInfo(BaseModel):
+    place_name: str = Field(min_length=1, description="DB 기준 출국 공항명")
+    place_id: str = Field(min_length=1, description="Google Maps Place ID")
+    latitude: float = Field(ge=-90, le=90, description="위도")
+    longitude: float = Field(ge=-180, le=180, description="경도")
+    address: str = Field(min_length=1, description="DB 기준 공항 주소")
+
+
+class AirportCandidate(BaseModel):
+    airport_code: str = Field(min_length=1, description="공항 코드")
+
+    place_name: str = Field(min_length=1, description="DB 기준 공항명")
+    place_id: str = Field(min_length=1, description="Google Maps Place ID")
+    latitude: float = Field(ge=-90, le=90, description="위도")
+    longitude: float = Field(ge=-180, le=180, description="경도")
+    address: str = Field(min_length=1, description="DB 기준 공항 주소")

@@ -1,0 +1,141 @@
+"""C(시간표) 단계의 교통 조회·시간표 모델.
+
+- `RouteVisit`: 교통 조회용 관광·식사 항목과 체류 시간
+- `TransitResult`: 교통 조회 결과. fallback 추정 여부와 원본 소요 시간을 보존한다
+- `TransitLeg`: 구간별 출발·도착 항목, 조회 결과, 일정상 도착 시각과 다음 출발 시각
+- `MoveBlock`, `VisitBlock`, `MealBlock`, `ScheduleBlock`: 시간표의 이동·관람·식사 블록
+- `DailyRouteResult`: 교통 구간과 시간표 블록까지 포함한 하루 최종 결과
+"""
+
+from datetime import date, datetime
+from typing import Annotated, Literal
+
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
+
+from backend.models.routes import (
+    PlaceVisitDetails,
+    RouteOptimizationResult,
+    RoutePlace,
+    SelectedMeal,
+)
+
+
+class RouteVisit(BaseModel):
+    place: RoutePlace
+    activity_type: Literal["start", "visit", "meal", "end"]
+    duration_minutes: int = Field(default=0, ge=0)
+
+    # 식사 항목에만 사용
+    anchor_place_id: str | None = None
+    restaurant_id: str | None = None
+    meal_type: Literal["lunch", "dinner"] | None = None
+
+
+class TransitResult(BaseModel):
+    success: bool = Field(
+        description="이동 정보를 확인했으면 true, 실패했으면 false"
+    )
+    departure_at: datetime | None = Field(
+        default=None,
+        description="출발 시각. 날짜와 시간대 포함"
+    )
+    arrival_at: datetime | None = Field(
+        default=None,
+        description="도착 시각. 날짜와 시간대 포함"
+    )
+    route_summary: str = Field(
+        description="경로 설명 또는 실패 이유"
+    )
+
+    # Python 코드에서 설정하는 fallback 정보
+    is_estimated: bool = False
+    source_duration_minutes: int | None = Field(
+        default=None,
+        gt=0,
+        description="fallback에서 읽은 원본 소요 시간(분)"
+    )
+
+
+class TransitLeg(BaseModel):
+    origin: RouteVisit = Field(description="출발 장소와 활동 종류")
+    destination: RouteVisit = Field(
+        description="도착 장소와 활동 종류, 체류 시간, 식사 정보",
+    )
+    requested_departure_at: AwareDatetime = Field(
+        description="이전 활동 종료 시각. 교통 조회의 요청 출발 시각",
+    )
+    transit: TransitResult = Field(
+        description="교통 조회 결과. 이동 생략 시 출발·도착이 같은 결과",
+    )
+    move_skipped: bool = Field(description="이동을 생략했으면 True")
+    scheduled_arrival_at: AwareDatetime = Field(
+        description="일정상 도착 시각. 일반 조회는 10분 단위로 올림",
+    )
+    travel_minutes: int = Field(
+        ge=0,
+        description="요청 출발부터 일정상 도착까지의 시간(분)",
+    )
+    next_departure_at: AwareDatetime | None = Field(
+        description="도착지 활동을 마친 뒤 다음 출발 시각. 최종 도착지는 None",
+    )
+
+    # 최종 도착지만 다음 출발이 없어야 관람·식사 블록의 종료 시각이 보장됨
+    @model_validator(mode="after")
+    def validate_next_departure(self):
+        is_end = self.destination.activity_type == "end"
+        if is_end != (self.next_departure_at is None):
+            raise ValueError(
+                "다음 출발 시각은 최종 도착지에서만 비어 있어야 합니다."
+            )
+        return self
+
+
+# 시간표 블록
+class MoveBlock(BaseModel):
+    type: Literal["move"]
+    title: str
+    start_at: AwareDatetime
+    end_at: AwareDatetime
+    minutes: int = Field(ge=0)
+    description: str = Field(description="경로 요약")
+    is_estimated: bool = Field(description="소요 시간 기반 추정이면 True")
+    source_duration_minutes: int | None = Field(
+        description="fallback에서 읽은 원본 소요 시간(분)",
+    )
+
+
+class VisitBlock(BaseModel):
+    type: Literal["visit"]
+    title: str
+    start_at: AwareDatetime
+    end_at: AwareDatetime
+    minutes: int = Field(ge=0)
+    description: str
+
+    # 지도 표시용 장소 정보
+    place_id: str
+    latitude: float
+    longitude: float
+    address: str
+
+
+class MealBlock(VisitBlock):
+    type: Literal["meal"]
+    meal_type: Literal["lunch", "dinner"]
+    restaurant_id: str = Field(description="선택한 음식점의 DB 고유 ID")
+
+
+ScheduleBlock = Annotated[
+    MoveBlock | VisitBlock | MealBlock,
+    Field(discriminator="type"),
+]
+
+
+class DailyRouteResult(BaseModel):
+    day: int = Field(ge=1, description="여행 일차")
+    travel_date: date = Field(description="해당 일차의 날짜")
+    place_details: dict[str, PlaceVisitDetails]
+    optimized_route: RouteOptimizationResult
+    selected_meals: list[SelectedMeal]
+    transit_legs: list[TransitLeg]
+    daily_schedule: list[ScheduleBlock]

@@ -1,0 +1,317 @@
+"""테스트용 가짜 외부 서비스와 모델 생성 도우미.
+
+LLM·Google Places·Browser Use·Supabase를 호출하지 않는다.
+기본 응답은 오사카 2박 3일 여행(요청 장소 R1은 2일차)을 기준으로 한다.
+"""
+
+import re
+import threading
+from collections import defaultdict
+from datetime import date, datetime, time, timedelta
+
+from backend.models.places import AirportCandidate
+from backend.models.routes import DailyRouteInput, RoutePlace
+from backend.models.schedule import TransitResult
+from backend.services.container import Services
+
+# 도톤보리 부근. 가짜 장소는 모두 이 근처에 둔다
+BASE_LAT, BASE_LNG = 34.6687, 135.5013
+WEEKDAYS = ["월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일"]
+
+
+def place_data(place_id: str, name: str, dlat: float = 0.0, dlng: float = 0.0) -> dict:
+    # GooglePlacesClient.search_place 반환 형식
+    return {
+        "place_name": name,
+        "place_id": place_id,
+        "latitude": BASE_LAT + dlat,
+        "longitude": BASE_LNG + dlng,
+        "address": f"일본 오사카부 오사카시 {name}",
+    }
+
+
+# 검색어별 가짜 검색 결과
+PLACES = {
+    "오사카성": place_data("pid-castle", "오사카성", 0.002, 0.001),
+    "Dotonbori, Osaka": place_data("pid-dotonbori", "도톤보리"),
+    "Kuromon Market, Osaka": place_data("pid-kuromon", "구로몬 시장", 0.0, 0.004),
+    "Shinsaibashi, Osaka": place_data("pid-shinsaibashi", "신사이바시", 0.005, 0.0),
+    "Ebisubashi, Osaka": place_data("pid-ebisubashi", "에비스바시", 0.001, -0.001),
+    "난바역 주변 호텔": place_data("pid-hotel", "난바 호텔", -0.002, 0.0),
+}
+
+
+# 가짜 LLM의 단계별 기본 응답
+def city_planning_response(prompt: str) -> dict:
+    return {
+        "day_city_plans": [
+            {"day": day, "cities": ["오사카시"], "reason": f"{day}일차 도시 선정 이유"}
+            for day in (1, 2, 3)
+        ],
+        "hotel_area": "난바역 주변",
+        "hotel_reason": "교통 거점",
+        "requested_place_cities": [{"request_id": "R1", "city": "오사카시", "reason": "주소 기준"}],
+        "excluded_requested_places": [],
+    }
+
+
+def place_planning_response(prompt: str) -> dict:
+    def item(name: str, search_name: str) -> dict:
+        return {
+            "city": "오사카시",
+            "place_name": name,
+            "search_name": search_name,
+            "reason": "선정 이유",
+            "planned_activity": f"{name} 산책",
+        }
+
+    return {
+        "day_place_plans": [
+            {"day": 1, "places": [item("도톤보리", "Dotonbori, Osaka")]},
+            {"day": 2, "places": [
+                item("구로몬 시장", "Kuromon Market, Osaka"),
+                item("신사이바시", "Shinsaibashi, Osaka"),
+            ]},
+            {"day": 3, "places": [item("에비스바시", "Ebisubashi, Osaka")]},
+        ],
+        "requested_place_visits": [
+            {"request_id": "R1", "day": 2, "planned_activity": "성 외관 산책", "reason": "배정 이유"},
+        ],
+        "excluded_requested_places": [],
+    }
+
+
+def airport_selection_response(prompt: str) -> dict:
+    return {"arrival_airport_code": "KIX", "departure_airport_code": "KIX"}
+
+
+def stay_time_response(prompt: str) -> dict:
+    return {"minutes": 45, "reason": "테스트 관람 시간"}
+
+
+def route_optimization_response(prompt: str) -> dict:
+    # 모든 관광지를 입력 순서대로 방문하고, 첫 관광지 뒤 점심·마지막 관광지 뒤 저녁을 둔다
+    stop_count = prompt.count("관광지 번호: ")
+    meals = []
+    if "점심 포함 대상: 예" in prompt:
+        meals.append({
+            "meal_type": "lunch",
+            "after_visit_count": min(1, stop_count),
+            "anchor_place_number": 1 if stop_count else 0,
+            "estimated_start_time": "12:00",
+        })
+    if "저녁 포함 대상: 예" in prompt:
+        meals.append({
+            "meal_type": "dinner",
+            "after_visit_count": stop_count,
+            "anchor_place_number": stop_count if stop_count else stop_count + 1,
+            "estimated_start_time": "18:00",
+        })
+    return {
+        "ordered_stop_numbers": list(range(1, stop_count + 1)),
+        "excluded_places": [],
+        "meal_plans": meals,
+        "unallocated_meals": [],
+        "reason": "테스트 동선",
+    }
+
+
+def transit_parsing_response(prompt: str) -> dict:
+    # 요청 출발 5분 뒤 출발해 15분 걸리는 경로 하나
+    requested = datetime.fromisoformat(re.search(r"요청 출발 일시는 (\S+)이다\.", prompt).group(1))
+    return {"routes": [{
+        "departure_at": (requested + timedelta(minutes=5)).isoformat(),
+        "arrival_at": (requested + timedelta(minutes=20)).isoformat(),
+        "duration_minutes": 15,
+        "walking_only": False,
+        "route_summary": "테스트 노선",
+    }]}
+
+
+DEFAULT_RESPONSES = {
+    "city_planning": city_planning_response,
+    "place_planning": place_planning_response,
+    "airport_selection": airport_selection_response,
+    "stay_time": stay_time_response,
+    "route_optimization": route_optimization_response,
+    "transit_parsing": transit_parsing_response,
+}
+
+
+class FakeLlm:
+    """LlmFactory 대신 쓰는 가짜. 단계별 응답 함수로 구조화 출력을 만들고 받은 프롬프트를 기록한다."""
+
+    def __init__(self, responses: dict | None = None):
+        self.responses = {**DEFAULT_RESPONSES, **(responses or {})}
+        self.prompts: dict[str, list[str]] = defaultdict(list)
+        self._lock = threading.Lock()
+
+    def create(self, stage: str) -> "_FakeModel":
+        return _FakeModel(self, stage)
+
+
+class _FakeModel:
+    def __init__(self, llm: FakeLlm, stage: str):
+        self._llm = llm
+        self._stage = stage
+
+    def with_structured_output(self, schema, method):
+        return _FakeStructuredModel(self._llm, self._stage, schema)
+
+
+class _FakeStructuredModel:
+    def __init__(self, llm: FakeLlm, stage: str, schema):
+        self._llm = llm
+        self._stage = stage
+        self._schema = schema
+
+    def invoke(self, prompt: str):
+        with self._llm._lock:
+            self._llm.prompts[self._stage].append(prompt)
+        return self._schema.model_validate(self._llm.responses[self._stage](prompt))
+
+    def batch(self, prompts: list[str], **kwargs):
+        return [self.invoke(prompt) for prompt in prompts]
+
+
+class FakePlaces:
+    """GooglePlacesClient 대신 쓰는 가짜. 검색어별 결과를 돌려주고 검색어를 기록한다."""
+
+    def __init__(self, places: dict | None = None):
+        self.places = dict(PLACES if places is None else places)
+        self.searches: list[str] = []
+        self.weekday_descriptions = [f"{day}: 오전 9:00~오후 9:00" for day in WEEKDAYS]
+
+    def search_place(self, search_name: str) -> dict | None:
+        self.searches.append(search_name)
+        return self.places.get(search_name)
+
+    def get_regular_opening_hours(self, place_id: str) -> dict:
+        return {"weekdayDescriptions": list(self.weekday_descriptions)}
+
+
+class FakeAirports:
+    def list_candidates(self) -> list[AirportCandidate]:
+        return [
+            AirportCandidate(
+                airport_code="ITM", place_name="오사카 국제공항", place_id="pid-itm",
+                latitude=34.7855, longitude=135.4382, address="일본 오사카부 도요나카시",
+            ),
+            AirportCandidate(
+                airport_code="KIX", place_name="간사이 국제공항", place_id="pid-kix",
+                latitude=34.4320, longitude=135.2304, address="일본 오사카부 이즈미사노시",
+            ),
+        ]
+
+
+class FakeRestaurants:
+    """RestaurantRepository 대신 쓰는 가짜.
+
+    기준 좌표마다 같은 음식점 3곳(120m·450m·900m)을 돌려주고, 모든 요일 11:00~22:00 영업으로 응답한다.
+    """
+
+    def __init__(self, open_time: str = "11:00:00", close_time: str = "22:00:00"):
+        self.open_time = open_time
+        self.close_time = close_time
+        self.radius_queries: list[tuple] = []
+        self.hour_queries: list[tuple] = []
+
+    def find_meal_restaurants_within_radius(self, latitude, longitude, radius_m, excluded_labels) -> list[dict]:
+        self.radius_queries.append((latitude, longitude, radius_m))
+        return [
+            {
+                "restaurant_id": restaurant_id,
+                "google_place_id": f"g-{restaurant_id}",
+                "display_name": f"식당 {restaurant_id}",
+                "address": f"주소 {restaurant_id}",
+                "label": "라멘 전문점",
+                "distance_m": distance,
+                "latitude": latitude + 0.001,
+                "longitude": longitude,
+            }
+            for restaurant_id, distance in (("1", 120.0), ("2", 450.0), ("3", 900.0))
+        ]
+
+    def fetch_business_day_statuses(self, restaurant_ids, day_of_week) -> dict[str, str]:
+        return {restaurant_id: "open" for restaurant_id in restaurant_ids}
+
+    def fetch_opening_hours(self, restaurant_ids, days_of_week) -> dict[str, list[dict]]:
+        self.hour_queries.append((list(restaurant_ids), list(days_of_week)))
+        return {
+            restaurant_id: [
+                {
+                    "restaurant_id": restaurant_id,
+                    "day_of_week": day,
+                    "open_time": self.open_time,
+                    "close_time": self.close_time,
+                    "close_day_offset": 0,
+                }
+                for day in days_of_week
+            ]
+            for restaurant_id in restaurant_ids
+        }
+
+
+class FakeTransit:
+    """BrowserUseTransitProvider 대신 쓰는 가짜. 모든 구간을 정해진 시간(분)으로 응답한다."""
+
+    def __init__(self, minutes: int = 15):
+        self.minutes = minutes
+        self.calls: list[tuple] = []
+
+    def lookup(self, origin, destination, departure_at) -> TransitResult:
+        self.calls.append((origin.place_id, destination.place_id, departure_at))
+        return TransitResult(
+            success=True,
+            departure_at=departure_at,
+            arrival_at=departure_at + timedelta(minutes=self.minutes),
+            route_summary=f"{origin.place_name} → {destination.place_name}",
+        )
+
+
+def build_fake_services(**overrides) -> Services:
+    services = {
+        "places": FakePlaces(),
+        "llm": FakeLlm(),
+        "transit": FakeTransit(),
+        "airports": FakeAirports(),
+        "restaurants": FakeRestaurants(),
+    }
+    services.update(overrides)
+    return Services(**services)
+
+
+# 모델 생성 도우미
+def route_place(place_id: str, place_type: str = "attraction", **fields) -> RoutePlace:
+    values = {
+        "place_name": place_id,
+        "latitude": BASE_LAT,
+        "longitude": BASE_LNG,
+        "address": f"주소 {place_id}",
+    }
+    values.update(fields)
+    return RoutePlace(place_type=place_type, place_id=place_id, **values)
+
+
+def daily_input(
+    stops: list[RoutePlace],
+    day: int = 1,
+    travel_date: date = date(2027, 1, 15),
+    start_at: time = time(9, 0),
+    end_by: time = time(21, 0),
+    end_time_is_strict: bool = False,
+    pace: str = "널널",
+) -> DailyRouteInput:
+    hotel = route_place("pid-hotel", "hotel", place_name="호텔")
+    return DailyRouteInput(
+        day=day,
+        travel_date=travel_date,
+        pace=pace,
+        start_at=start_at,
+        end_by=end_by,
+        end_time_is_strict=end_time_is_strict,
+        city_order=["오사카시"],
+        start=hotel,
+        stops=stops,
+        end=hotel,
+    )

@@ -1,0 +1,446 @@
+{
+  "regions": {
+    "chubu": [
+      {
+        "path": "picture/regions/chubu/chubu-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/regions/chubu/chubu-001.webp",
+        "width": 1200,
+        "height": 675
+      }
+    ],
+    "chugoku": [
+      {
+        "path": "picture/regions/chugoku/chugoku-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/regions/chugoku/chugoku-001.webp",
+        "width": 1200,
+        "height": 674
+      }
+    ],
+    "hokkaido": [
+      {
+        "path": "picture/regions/hokkaido/hokkaido-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/regions/hokkaido/hokkaido-001.webp",
+        "width": 1200,
+        "height": 797
+      }
+    ],
+    "kansai": [
+      {
+        "path": "picture/regions/kansai/kansai-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/regions/kansai/kansai-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "kanto": [
+      {
+        "path": "picture/regions/kanto/kanto-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/regions/kanto/kanto-001.webp",
+        "width": 1200,
+        "height": 801
+      }
+    ],
+    "kyushu_okinawa": [
+      {
+        "path": "picture/regions/kyushu_okinawa/kyushu_okinawa-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/regions/kyushu_okinawa/kyushu_okinawa-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "shikoku": [
+      {
+        "path": "picture/regions/shikoku/shikoku-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/regions/shikoku/shikoku-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "tohoku": [
+      {
+        "path": "picture/regions/tohoku/tohoku-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/regions/tohoku/tohoku-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ]
+  },
+  "prefectures": {
+    "aichi": [
+      {
+        "path": "picture/prefectures/aichi/aichi-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/aichi/aichi-001.webp",
+        "width": 1200,
+        "height": 675
+      }
+    ],
+    "fukui": [
+      {
+        "path": "picture/prefectures/fukui/fukui-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/fukui/fukui-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "gifu": [
+      {
+        "path": "picture/prefectures/gifu/gifu-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/gifu/gifu-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "ishikawa": [
+      {
+        "path": "picture/prefectures/ishikawa/ishikawa-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/ishikawa/ishikawa-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "nagano": [
+      {
+        "path": "picture/prefectures/nagano/nagano-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/nagano/nagano-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "niigata": [
+      {
+        "path": "picture/prefectures/niigata/niigata-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/niigata/niigata-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "shizuoka": [
+      {
+        "path": "picture/prefectures/shizuoka/shizuoka-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/shizuoka/shizuoka-001.webp",
+        "width": 1200,
+        "height": 2134
+      }
+    ],
+    "toyama": [
+      {
+        "path": "picture/prefectures/toyama/toyama-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/toyama/toyama-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "yamanashi": [
+      {
+        "path": "picture/prefectures/yamanashi/yamanashi-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/yamanashi/yamanashi-001.webp",
+        "width": 1200,
+        "height": 675
+      }
+    ],
+    "hiroshima": [
+      {
+        "path": "picture/prefectures/hiroshima/hiroshima-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/hiroshima/hiroshima-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "okayama": [
+      {
+        "path": "picture/prefectures/okayama/okayama-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/okayama/okayama-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "shimane": [
+      {
+        "path": "picture/prefectures/shimane/shimane-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/shimane/shimane-001.webp",
+        "width": 1200,
+        "height": 675
+      }
+    ],
+    "tottori": [
+      {
+        "path": "picture/prefectures/tottori/tottori-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/tottori/tottori-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "yamaguchi": [
+      {
+        "path": "picture/prefectures/yamaguchi/yamaguchi-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/yamaguchi/yamaguchi-001.webp",
+        "width": 1200,
+        "height": 916
+      }
+    ],
+    "hokkaido": [
+      {
+        "path": "picture/prefectures/hokkaido/hokkaido-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/hokkaido/hokkaido-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "hyogo": [
+      {
+        "path": "picture/prefectures/hyogo/hyogo-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/hyogo/hyogo-001.webp",
+        "width": 1200,
+        "height": 798
+      }
+    ],
+    "kyoto": [
+      {
+        "path": "picture/prefectures/kyoto/kyoto-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/kyoto/kyoto-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "mie": [
+      {
+        "path": "picture/prefectures/mie/mie-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/mie/mie-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "nara": [
+      {
+        "path": "picture/prefectures/nara/nara-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/nara/nara-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "osaka": [
+      {
+        "path": "picture/prefectures/osaka/osaka-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/osaka/osaka-001.webp",
+        "width": 1200,
+        "height": 901
+      }
+    ],
+    "shiga": [
+      {
+        "path": "picture/prefectures/shiga/shiga-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/shiga/shiga-001.webp",
+        "width": 1200,
+        "height": 801
+      }
+    ],
+    "wakayama": [
+      {
+        "path": "picture/prefectures/wakayama/wakayama-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/wakayama/wakayama-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "chiba": [
+      {
+        "path": "picture/prefectures/chiba/chiba-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/chiba/chiba-001.webp",
+        "width": 1200,
+        "height": 828
+      }
+    ],
+    "gunma": [
+      {
+        "path": "picture/prefectures/gunma/gunma-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/gunma/gunma-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "ibaraki": [
+      {
+        "path": "picture/prefectures/ibaraki/ibaraki-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/ibaraki/ibaraki-001.webp",
+        "width": 1200,
+        "height": 675
+      }
+    ],
+    "kanagawa": [
+      {
+        "path": "picture/prefectures/kanagawa/kanagawa-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/kanagawa/kanagawa-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "saitama": [
+      {
+        "path": "picture/prefectures/saitama/saitama-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/saitama/saitama-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "tochigi": [
+      {
+        "path": "picture/prefectures/tochigi/tochigi-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/tochigi/tochigi-001.webp",
+        "width": 1200,
+        "height": 1600
+      }
+    ],
+    "tokyo": [
+      {
+        "path": "picture/prefectures/tokyo/tokyo-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/tokyo/tokyo-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "fukuoka": [
+      {
+        "path": "picture/prefectures/fukuoka/fukuoka-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/fukuoka/fukuoka-001.webp",
+        "width": 1200,
+        "height": 801
+      }
+    ],
+    "kagoshima": [
+      {
+        "path": "picture/prefectures/kagoshima/kagoshima-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/kagoshima/kagoshima-001.webp",
+        "width": 1200,
+        "height": 808
+      }
+    ],
+    "kumamoto": [
+      {
+        "path": "picture/prefectures/kumamoto/kumamoto-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/kumamoto/kumamoto-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "miyazaki": [
+      {
+        "path": "picture/prefectures/miyazaki/miyazaki-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/miyazaki/miyazaki-001.webp",
+        "width": 1200,
+        "height": 900
+      }
+    ],
+    "nagasaki": [
+      {
+        "path": "picture/prefectures/nagasaki/nagasaki-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/nagasaki/nagasaki-001.webp",
+        "width": 1200,
+        "height": 900
+      }
+    ],
+    "oita": [
+      {
+        "path": "picture/prefectures/oita/oita-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/oita/oita-001.webp",
+        "width": 1200,
+        "height": 839
+      }
+    ],
+    "saga": [
+      {
+        "path": "picture/prefectures/saga/saga-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/saga/saga-001.webp",
+        "width": 1200,
+        "height": 801
+      }
+    ],
+    "okinawa": [
+      {
+        "path": "picture/prefectures/okinawa/okinawa-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/okinawa/okinawa-001.webp",
+        "width": 1200,
+        "height": 675
+      }
+    ],
+    "ehime": [
+      {
+        "path": "picture/prefectures/ehime/ehime-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/ehime/ehime-001.webp",
+        "width": 1200,
+        "height": 546
+      }
+    ],
+    "kagawa": [
+      {
+        "path": "picture/prefectures/kagawa/kagawa-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/kagawa/kagawa-001.webp",
+        "width": 1200,
+        "height": 900
+      }
+    ],
+    "kochi": [
+      {
+        "path": "picture/prefectures/kochi/kochi-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/kochi/kochi-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "tokushima": [
+      {
+        "path": "picture/prefectures/tokushima/tokushima-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/tokushima/tokushima-001.webp",
+        "width": 1200,
+        "height": 801
+      }
+    ],
+    "akita": [
+      {
+        "path": "picture/prefectures/akita/akita-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/akita/akita-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "aomori": [
+      {
+        "path": "picture/prefectures/aomori/aomori-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/aomori/aomori-001.webp",
+        "width": 1200,
+        "height": 801
+      }
+    ],
+    "fukushima": [
+      {
+        "path": "picture/prefectures/fukushima/fukushima-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/fukushima/fukushima-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "iwate": [
+      {
+        "path": "picture/prefectures/iwate/iwate-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/iwate/iwate-001.webp",
+        "width": 1200,
+        "height": 798
+      }
+    ],
+    "miyagi": [
+      {
+        "path": "picture/prefectures/miyagi/miyagi-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/miyagi/miyagi-001.webp",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "yamagata": [
+      {
+        "path": "picture/prefectures/yamagata/yamagata-001.webp",
+        "url": "https://dlppthcengnuvytxhfdj.supabase.co/storage/v1/object/public/region-assets/picture/prefectures/yamagata/yamagata-001.webp",
+        "width": 1200,
+        "height": 675
+      }
+    ]
+  }
+}

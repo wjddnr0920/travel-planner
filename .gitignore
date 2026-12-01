@@ -15,8 +15,15 @@ test/
 notebook/
 docs/
 scripts/
-frontend/src/assets/
 크롤링 문의/
+
+# 테스트 캐시
+.pytest_cache/
+
+# 프론트 빌드 산출물(tsc -b가 생성)
+frontend/vite.config.js
+frontend/vite.config.d.ts
+frontend/*.tsbuildinfo
 
 # Logs
 logs

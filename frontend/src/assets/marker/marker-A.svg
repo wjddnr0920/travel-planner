@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="34" height="46" viewBox="0 0 34 46" xmlns="http://www.w3.org/2000/svg">
+  <path
+    d="M17 1C8.163 1 1 8.163 1 17c0 11.68 16 28 16 28s16-16.32 16-28C33 8.163 25.837 1 17 1z"
+    fill="#8B5CD6"
+    stroke="#FFFFFF"
+    stroke-width="2"
+  />
+  <text x="17" y="24" text-anchor="middle" fill="#FFFFFF" font-size="16" font-weight="700" font-family="Arial, sans-serif">A</text>
+</svg>
