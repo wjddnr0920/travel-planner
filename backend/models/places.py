@@ -3,7 +3,7 @@
 - `DayCityPlan`: 하루의 권장 도시 방문 순서
 - `DayPlace`, `DayPlacePlan`: LLM이 선정한 관광지와 방문 활동, 하루의 관광지 목록
 - `GoogleMapsPlace`: 관광지 검색 결과(Place ID·좌표·주소)와 원래 일차·도시·방문 활동
-- `RequestedPlace*`: 사용자 요청 장소(R1, R2…)의 조회 결과, 도시 판단·일차 배정, 단계별 제외 기록
+- `RequestedPlace*`: 사용자 요청 장소(R1, R2…), 도시 판단·일차 배정, 단계별 제외 기록
 - `HotelInfo`, `ArrivalAirportInfo`, `DepartureAirportInfo`, `AirportCandidate`: 숙소·공항 정보
 """
 
@@ -44,7 +44,9 @@ class DayPlacePlan(BaseModel):
 class GoogleMapsPlace(BaseModel):
     day: int = Field(ge=1, description="여행 일차")
     city: str = Field(description="관광지가 위치한 도시")
-    search_name: str = Field(description="Google Maps 검색에 사용한 검색어")
+    search_name: str | None = Field(
+        description="Google Maps 검색에 사용한 검색어. 자동완성으로 고른 요청 장소는 None",
+    )
     planned_activity: str = Field(
         description="관광지 계획 단계에서 정한 활동과 관람 범위",
     )
@@ -76,10 +78,9 @@ class PlaceIdMappingResult(BaseModel):
     )
 
 
-# 사용자 요청 장소: 조회 결과, 도시 판단·일차 배정, 단계별 제외 기록
+# 사용자 요청 장소: 자동완성으로 고른 장소, 도시 판단·일차 배정, 단계별 제외 기록
 class RequestedPlace(BaseModel):
     request_id: str = Field(description="요청 장소 번호. 입력 순서대로 R1, R2 …")
-    input_name: str = Field(min_length=1, description="사용자가 입력한 요청 장소 이름")
 
     place_name: str = Field(min_length=1, description="Google Maps 기준 장소명")
     place_id: str = Field(min_length=1, description="Google Maps Place ID")
@@ -114,8 +115,8 @@ class RequestedPlaceVisit(BaseModel):
 
 class RequestedPlaceExclusion(BaseModel):
     request_id: str = Field(description="요청 장소 번호")
-    input_name: str = Field(description="사용자가 입력한 요청 장소 이름")
-    stage: Literal["place_lookup", "city_planning", "place_planning"] = Field(
+    place_name: str = Field(description="요청 장소명")
+    stage: Literal["city_planning", "place_planning"] = Field(
         description="요청 장소를 제외한 단계",
     )
     reason: str = Field(description="제외 이유")
