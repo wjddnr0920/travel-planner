@@ -1,6 +1,6 @@
 """C(시간표) 단계의 날짜별 교통 조회·시간표 노드."""
 
-from datetime import datetime, time
+from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from backend.graphs.nodes.daily_schedule import (
@@ -11,10 +11,12 @@ from backend.graphs.nodes.daily_schedule import (
     get_move_skip_reason,
 )
 from backend.models.routes import (
+    DailyRouteInput,
     PlaceVisitDetails,
     RestaurantDetails,
     RestaurantOption,
     RouteOptimizationResult,
+    RoutePlace,
     SelectedMeal,
 )
 from backend.models.schedule import RouteVisit
@@ -114,3 +116,73 @@ def test_transit_times_and_schedule_blocks(runtime, services):
 
     # 생략한 이동과 최종 도착지에는 블록을 만들지 않는다
     assert [block.type for block in blocks] == ["move", "visit", "meal", "move", "visit", "meal", "move"]
+
+
+def test_meal_without_restaurant_stays_at_anchor_place(runtime, services):
+    state = schedule_state()
+    # 점심 후보가 없어 식당 없이 A 주변에서 식사한다
+    lunch = state["selected_meals"][0]
+    state["selected_meals"][0] = lunch.model_copy(update={"restaurant_id": None, "selected": None})
+
+    visits = build_route_visits(state)
+    assert [(item.activity_type, item.place.place_id) for item in visits][1:3] == [
+        ("visit", "pid-a"),
+        ("meal", "pid-a"),
+    ]
+
+    state.update(collect_transit_times_node(state, runtime))
+    # A에서 그대로 식사하므로 A→점심 이동은 생략된다
+    assert state["transit_legs"][1].move_skipped
+
+    meal_block = build_daily_schedule_node(state)["daily_schedule"][2]
+    assert (meal_block.title, meal_block.description, meal_block.place_id, meal_block.restaurant_id) == (
+        "점심: 추천 식당 없음", "A 주변에서 점심 식사", "pid-a", None,
+    )
+
+
+def move_only_state(daily_input: DailyRouteInput) -> dict:
+    return {
+        "daily_input": daily_input,
+        "place_details": {},
+        "optimized_route": RouteOptimizationResult(ordered_place_ids=[], reason="이동만 하는 날"),
+        "selected_meals": [],
+    }
+
+
+def move_only_input(day: int, start: RoutePlace, end: RoutePlace, start_at: datetime, end_by: datetime) -> DailyRouteInput:
+    return DailyRouteInput(
+        day=day, travel_date=date(2027, 1, 14 + day), pace="널널", start_at=start_at, end_by=end_by,
+        end_time_is_strict=(day == 3), move_only=True, city_order=[], start=start, stops=[], end=end,
+    )
+
+
+HOTEL = route_place("pid-hotel", "hotel", place_name="호텔")
+# 호텔(도톤보리 부근)에서 직선거리 약 36km. 직선거리 추정은 대중교통 62분
+AIRPORT = route_place("pid-kix", "airport", place_name="간사이 국제공항", latitude=34.4320, longitude=135.2304)
+
+
+def test_arrival_move_only_day_departs_after_midnight(runtime, services):
+    # 23:30 입국이라 다음 날 00:30에 공항을 출발한다
+    state = move_only_state(move_only_input(
+        1, AIRPORT, HOTEL, start_at=datetime(2027, 1, 16, 0, 30), end_by=datetime(2027, 1, 15, 21, 0),
+    ))
+
+    legs = collect_transit_times_node(state, runtime)["transit_legs"]
+
+    assert [(leg.origin.place.place_id, leg.destination.place.place_id) for leg in legs] == [("pid-kix", "pid-hotel")]
+    assert legs[0].requested_departure_at == datetime(2027, 1, 16, 0, 30, tzinfo=TOKYO)
+
+
+def test_departure_move_only_day_leaves_hotel_before_airport_deadline(runtime, services):
+    # 10:30 출국이라 08:30까지 공항에 도착해야 한다
+    state = move_only_state(move_only_input(
+        3, HOTEL, AIRPORT, start_at=datetime(2027, 1, 17, 9, 0), end_by=datetime(2027, 1, 17, 8, 30),
+    ))
+
+    legs = collect_transit_times_node(state, runtime)["transit_legs"]
+
+    # 08:30에서 추정 62분을 뺀 07:28을 10분 단위로 내려 07:20에 출발
+    assert legs[0].requested_departure_at == datetime(2027, 1, 17, 7, 20, tzinfo=TOKYO)
+    assert [block.type for block in build_daily_schedule_node({**state, "transit_legs": legs})["daily_schedule"]] == [
+        "move",
+    ]
