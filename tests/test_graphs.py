@@ -5,15 +5,14 @@ from datetime import time
 from backend.graphs.context import GraphContext
 from backend.graphs.pipeline import run_all_stages
 from backend.graphs.place_stage import place_stage_graph
+from tests.fakes import place_planning_response
 
 
 def test_all_stages_with_fake_services(trip_input, services):
     result = run_all_stages(trip_input, services)
 
-    # A: 검색되지 않은 요청 장소는 조회 단계에서 제외되고 나머지는 2일차에 배정된다
-    assert [(item.request_id, item.stage) for item in result["requested_place_exclusions"]] == [
-        ("R2", "place_lookup"),
-    ]
+    # A: 요청 장소는 2일차에 배정되고, 숙소·공항을 고르지 않아 숙박 권역 호텔과 LLM이 고른 공항을 쓴다
+    assert result["requested_place_exclusions"] == []
     assert [(place.day, place.request_id) for place in result["google_maps_places"] if place.request_id] == [
         (2, "R1"),
     ]
@@ -42,3 +41,20 @@ def test_place_stage_returns_only_place_results(trip_input, services):
 
     assert "entry_date" not in output
     assert {"day_city_plans", "google_maps_places", "hotel_info", "arrival_airport_info"} <= set(output)
+
+
+def test_place_stage_skips_move_only_day(trip_input, services):
+    # 21:00 입국이라 1일차는 이동만 하는 날. 관광지 계획은 2·3일차만 받아 그 날짜만 응답한다
+    def respond(prompt: str) -> dict:
+        response = place_planning_response(prompt)
+        response["day_place_plans"] = [plan for plan in response["day_place_plans"] if plan["day"] != 1]
+        return response
+
+    services.llm.responses["place_planning"] = respond
+    trip = trip_input.model_copy(update={"entry_time": time(21, 0)})
+
+    output = place_stage_graph.invoke(trip.model_dump(), context=GraphContext(services=services))
+
+    assert [plan.day for plan in output["day_city_plans"]] == [2, 3]
+    assert "Day 1" not in services.llm.prompts["place_planning"][0]
+    assert {place.day for place in output["google_maps_places"]} == {2, 3}
