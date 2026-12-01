@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { createDraftPlan } from "./api";
@@ -20,25 +20,6 @@ function copyForm(source: TripFormRequest): TripFormRequest {
   };
 }
 
-function resetDetailFields(source: TripFormRequest): TripFormRequest {
-  return {
-    ...source,
-    duration: "",
-    styles: [],
-    pace: "",
-    desired_places: [],
-    hotel: ""
-  };
-}
-
-function hasDetailFields(source: TripFormRequest): boolean {
-  return Boolean(source.duration.trim()) ||
-    source.styles.length > 0 ||
-    Boolean(source.pace.trim()) ||
-    source.desired_places.length > 0 ||
-    Boolean((source.hotel ?? "").trim());
-}
-
 function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -52,9 +33,6 @@ function AppShell() {
   useEffect(() => {
     if (location.pathname !== "/plan") {
       setStatusMessage(null);
-    }
-    if (location.pathname !== "/trip-info") {
-      setForm((previous) => (hasDetailFields(previous) ? resetDetailFields(previous) : previous));
     }
   }, [location.pathname]);
 
@@ -101,21 +79,6 @@ function AppShell() {
     }
 
     return null;
-  }
-
-  async function handleGenerate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    const validationError = validateFormBeforeGenerate(form);
-    if (validationError) {
-      setStatusMessage(validationError);
-      return;
-    }
-
-    const payload = copyForm(form);
-    setPlannerForm(payload);
-    navigate("/plan");
-    await runPlanner(payload);
   }
 
   function startManualPlanning() {
@@ -168,9 +131,7 @@ function AppShell() {
           element={
             <TripInfoPage
               form={form}
-              isLoading={isLoading}
               onChangeForm={setForm}
-              onSubmit={handleGenerate}
               statusMessage={statusMessage}
               onStartManualPlan={startManualPlanning}
             />
