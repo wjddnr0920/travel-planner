@@ -5,6 +5,7 @@
 - `MealPlan`, `ExcludedPlace`, `UnallocatedMeal`, `RouteOptimizationResult`: ID 기반 동선·식사 슬롯과 제외·배치 불가 사유
 - `RestaurantCandidate`, `RestaurantDetails`, `RestaurantOption`, `SelectedMeal`: 음식점 후보·상세·선택
 - `DailyPlanResult`, `AssignedDailyPlan`: 날짜별 계획 결과와 여행 전체 음식점 배정 결과
+- `FailedDay`: 날짜별 처리에 실패한 일차와 이유(B·C 공통)
 """
 
 from datetime import date, datetime, time
@@ -226,3 +227,9 @@ class AssignedDailyPlan(BaseModel):
     place_details: dict[str, PlaceVisitDetails]
     optimized_route: RouteOptimizationResult
     selected_meals: list[SelectedMeal]
+
+
+# 날짜별 처리 중 오류가 나 그날 일정을 만들지 못한 기록. 나머지 날짜는 계속 진행한다
+class FailedDay(BaseModel):
+    day: int = Field(ge=1, description="실패한 여행 일차")
+    reason: str = Field(description="실패 이유")
