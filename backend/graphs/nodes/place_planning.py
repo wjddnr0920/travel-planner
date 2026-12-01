@@ -1,12 +1,11 @@
 """A(장소 계획) 단계 노드.
 
-입력 초기화 → 도시 계획 → (관광지 계획 → 관광지 매핑) ∥ 숙소 검색 ∥ 공항 선정 순서로 실행한다.
+입력 초기화 → 공항 선정 → 도시 계획 → (관광지 계획 → 관광지 매핑) ∥ 숙소 검색 순서로 실행한다.
 도시·관광지 계획은 LLM 응답 직후 구성을 검증하고, 문제가 있으면 이후 검색 비용이 들기 전에 중단한다.
 """
 
 import json
 import logging
-from datetime import date
 
 from langgraph.runtime import Runtime
 
@@ -35,9 +34,10 @@ from backend.models.places import (
     RequestedPlaceCity,
     RequestedPlaceExclusion,
 )
+from backend.models.trip_days import TripDay
 from backend.models.trip_input import TravelPlanningInput
 from backend.prompts.airport_selection import build_airport_selection_prompt
-from backend.prompts.city_planning import build_city_planning_prompt
+from backend.prompts.city_planning import build_city_planning_prompt, build_trip_days_text
 from backend.prompts.place_planning import build_place_planning_prompt
 
 logger = logging.getLogger(__name__)
@@ -57,9 +57,9 @@ def initialize_state(state: TravelPlanningInput) -> dict:
     }
 
 
-# 도시 계획: 일차별 방문 도시와 방문 순서, 전체 여행의 숙박 권역을 정한다.
-# 응답 직후 일차 누락·중복·기간 밖 일차, 빈 도시명·숙박 권역, 요청 장소의 포함·제외 누락·중복,
-# 요청 장소 도시가 일차별 도시 목록에 있는지 확인한다. 재질문은 하지 않는다.
+# 도시 계획: 이동만 하는 날을 뺀 일차별 방문 도시와 방문 순서, 전체 여행의 숙박 권역을 정한다.
+# 응답 직후 일차 누락·중복·기간 밖 일차·이동만 하는 날에 배정한 일차, 빈 도시명·숙박 권역,
+# 요청 장소의 포함·제외 누락·중복, 요청 장소 도시가 일차별 도시 목록에 있는지 확인한다. 재질문은 하지 않는다.
 def find_request_id_errors(
     included_ids: list[str],
     excluded_ids: list[str],
@@ -86,12 +86,12 @@ def find_request_id_errors(
 
 def validate_city_plan(
     result: CityPlanningResult,
-    entry_date: date,
-    departure_date: date,
+    trip_days: list[TripDay],
     requested_places: list[RequestedPlace],
 ) -> None:
-    total_days = (departure_date - entry_date).days + 1
-    expected_days = set(range(1, total_days + 1))
+    # 이동만 하는 날을 뺀 활동하는 날만 도시 계획 대상
+    expected_days = {day.day for day in trip_days if not day.move_only}
+    move_only_days = {day.day for day in trip_days if day.move_only}
     days = [plan.day for plan in result.day_city_plans]
 
     errors = []
@@ -104,9 +104,13 @@ def validate_city_plan(
     if missing_days:
         errors.append(f"누락된 일차: {missing_days}")
 
-    out_of_range_days = sorted(set(days) - expected_days)
+    planned_move_only_days = sorted(set(days) & move_only_days)
+    if planned_move_only_days:
+        errors.append(f"이동만 하는 날에 도시를 배정한 일차: {planned_move_only_days}")
+
+    out_of_range_days = sorted(set(days) - expected_days - move_only_days)
     if out_of_range_days:
-        errors.append(f"여행 기간({total_days}일) 밖의 일차: {out_of_range_days}")
+        errors.append(f"여행 기간({len(trip_days)}일) 밖의 일차: {out_of_range_days}")
 
     for plan in result.day_city_plans:
         if any(not city.strip() for city in plan.cities):
@@ -171,48 +175,33 @@ def draft_planning_node(
         else "없음"
     )
 
-    # 사용자가 고른 공항은 DB 공항명으로 알려 줌
-    if state["entry_airport_code"] is None:
-        reserved_flight_text = "없음"
-    else:
-        airport_by_code = {
-            airport.airport_code: airport
-            for airport in runtime.context.services.airports.list_candidates()
-        }
-        reserved_flight_text = (
-            f"입국 공항: {airport_by_code[state['entry_airport_code']].place_name}\n"
-            f"출국 공항: {airport_by_code[state['departure_airport_code']].place_name}"
-        )
+    # 공항은 도시 계획보다 먼저 정해지므로 실제 입국·출국 공항을 알려 줌
+    arrival_airport = state["arrival_airport_info"]
+    departure_airport = state["departure_airport_info"]
 
     response = structured_model.invoke(
         build_city_planning_prompt(
             state,
             requested_places_text,
             reserved_hotel_text,
-            reserved_flight_text,
+            f"{arrival_airport.place_name} ({arrival_airport.address})",
+            f"{departure_airport.place_name} ({departure_airport.address})",
+            build_trip_days_text(
+                state["trip_days"],
+                state["entry_time"],
+                state["departure_time"],
+            ),
         )
     )
     # 이후 단계의 비용이 들기 전에 응답 구성 확인
     validate_city_plan(
         response,
-        state["entry_date"],
-        state["departure_date"],
+        state["trip_days"],
         requested_places,
     )
 
-    # 이동만 하는 날은 관광지를 배정하지 않으므로 도시 계획에서 뺀다
-    move_only_days = {
-        trip_day.day
-        for trip_day in state["trip_days"]
-        if trip_day.move_only
-    }
-
     return {
-        "day_city_plans": [
-            plan
-            for plan in response.day_city_plans
-            if plan.day not in move_only_days
-        ],
+        "day_city_plans": response.day_city_plans,
         "hotel_area": response.hotel_area,
         "hotel_reason": response.hotel_reason,
         "requested_place_cities": response.requested_place_cities,
