@@ -308,13 +308,14 @@ def daily_input(
     end_time_is_strict: bool = False,
     pace: str = "널널",
 ) -> DailyRouteInput:
+    # 일정 시작·종료는 여행 날짜의 시각으로 받는다
     hotel = route_place("pid-hotel", "hotel", place_name="호텔")
     return DailyRouteInput(
         day=day,
         travel_date=travel_date,
         pace=pace,
-        start_at=start_at,
-        end_by=end_by,
+        start_at=datetime.combine(travel_date, start_at),
+        end_by=datetime.combine(travel_date, end_by),
         end_time_is_strict=end_time_is_strict,
         city_order=["오사카시"],
         start=hotel,
