@@ -1,0 +1,222 @@
+"""B(동선 계획) 단계의 일차 입력·관광지 정보·동선·음식점 모델.
+
+- `RoutePlace`, `DailyRouteInput`: 관광지·호텔·공항·음식점 공통 장소와 하루 입력
+- `PlaceStayTime`, `PlaceOpeningHours`, `PlaceVisitDetails`: 관광지별 관람 시간·영업시간
+- `MealPlan`, `ExcludedPlace`, `UnallocatedMeal`, `RouteOptimizationResult`: ID 기반 동선·식사 슬롯과 제외·배치 불가 사유
+- `RestaurantCandidate`, `RestaurantDetails`, `RestaurantOption`, `SelectedMeal`: 음식점 후보·상세·선택
+- `DailyPlanResult`, `AssignedDailyPlan`: 날짜별 계획 결과와 여행 전체 음식점 배정 결과
+"""
+
+from datetime import date, time
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from backend.rules import DEPARTURE_AIRPORT_ARRIVAL_HOURS, ENTRY_AIRPORT_EXIT_HOURS
+
+
+class RoutePlace(BaseModel):
+    place_type: Literal["attraction", "hotel", "airport", "restaurant"] = Field(
+        description="장소 종류"
+    )
+
+    place_name: str = Field(min_length=1)
+    place_id: str = Field(min_length=1)
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    address: str = Field(min_length=1)
+
+    city: str | None = Field(
+        default=None,
+        description="관광지가 속한 도시. 호텔·공항은 생략 가능",
+    )
+
+    planned_activity: str | None = Field(
+        default=None,
+        description="관광지에서 수행할 활동과 관람 범위. 호텔·공항은 생략",
+    )
+
+    request_id: str | None = Field(
+        default=None,
+        description="사용자 요청 장소이면 요청 장소 번호. 그 외 관광지·호텔·공항·음식점은 None",
+    )
+
+
+class DailyRouteInput(BaseModel):
+    day: int = Field(
+        ge=1,
+        description="여행 일차",
+    )
+    travel_date: date = Field(
+        description="해당 일차의 실제 날짜",
+    )
+
+    pace: Literal["널널", "빼곡"] = Field(
+        description="사용자가 원하는 여행 페이스"
+    )
+    start_at: time = Field(
+        description=(
+            "해당 날짜의 일정 시작 시각. "
+            f"입국일에는 입국 {ENTRY_AIRPORT_EXIT_HOURS}시간 후 공항 출발 시각"
+        ),
+    )
+    end_by: time = Field(
+        description=(
+            "해당 날짜의 일정 종료 한계. "
+            f"출국일에는 출국 {DEPARTURE_AIRPORT_ARRIVAL_HOURS}시간 전 공항 도착 시각"
+        ),
+    )
+    city_order: list[str] = Field(
+        description=(
+            "도시 계획 단계의 권장 방문 순서. 동선 최적화에서는 참고 정보로 사용"
+        ),
+    )
+
+    start: RoutePlace = Field(
+        description="고정 출발 장소",
+    )
+    stops: list[RoutePlace] = Field(
+        description="해당 일차에 방문할 관광지 목록. 순서는 아직 최적화되지 않음",
+    )
+    end: RoutePlace = Field(
+        description="고정 도착 장소",
+    )
+
+    end_time_is_strict: bool = Field(
+        default=False,
+        description="종료 시각이 필수 마감이면 True, 권장 시각이면 False",
+    )
+
+
+# 관광지별 관람 시간·영업시간
+class PlaceStayTime(BaseModel):
+    stay_minutes: int = Field(
+        ge=1,
+        description="10분 단위로 올림한 관람 시간(분)",
+    )
+    stay_reason: str = Field(
+        description="관람 시간 산정 근거",
+    )
+
+
+class PlaceOpeningHours(BaseModel):
+    opening_hours: str | None = Field(
+        default=None,
+        description="여행 날짜의 요일에 해당하는 정규 영업시간",
+    )
+    weekday_descriptions: list[str] | None = Field(
+        default=None,
+        description="Google Places weekdayDescriptions 원본 배열",
+    )
+
+
+class PlaceVisitDetails(BaseModel):
+    stay_minutes: int = Field(
+        ge=1,
+        description="10분 단위로 올림한 관람 시간(분)",
+    )
+    stay_reason: str = Field(
+        description="관람 시간 산정 근거",
+    )
+    opening_hours: str | None = Field(
+        default=None,
+        description="여행 날짜의 요일에 해당하는 정규 영업시간",
+    )
+    weekday_descriptions: list[str] | None = Field(
+        default=None,
+        description="Google Places weekdayDescriptions 원본 배열",
+    )
+
+
+# 동선과 식사 슬롯
+class MealPlan(BaseModel):
+    meal_type: Literal["lunch", "dinner"]
+    after_visit_count: int = Field(ge=0)
+    anchor_place_id: str
+    estimated_start_time: time
+    duration_minutes: int = Field(gt=0)
+
+
+class ExcludedPlace(BaseModel):
+    place_id: str
+    reason: str
+
+
+class UnallocatedMeal(BaseModel):
+    meal_type: Literal["lunch", "dinner"]
+    reason: str = Field(
+        min_length=1,
+        description="포함 대상 식사를 배치하지 못한 이유",
+    )
+
+
+class RouteOptimizationResult(BaseModel):
+    ordered_place_ids: list[str]
+    meal_plans: list[MealPlan] = Field(default_factory=list)
+    excluded_places: list[ExcludedPlace] = Field(default_factory=list)
+    unallocated_meals: list[UnallocatedMeal] = Field(default_factory=list)
+    reason: str
+
+
+# 음식점 후보·상세·선택
+class RestaurantCandidate(BaseModel):
+    restaurant_id: str
+    distance_m: float = Field(ge=0)
+
+
+class RestaurantDetails(BaseModel):
+    restaurant_id: str
+    google_place_id: str = Field(
+        min_length=1,
+        description="Google Place ID. DB에서 NOT NULL·UNIQUE로 보장",
+    )
+    name: str
+    label: str | None = None
+
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    address: str = Field(min_length=1)
+
+    # 여행 날짜 0시 기준 분 단위 영업 구간
+    # None: 미확인(DB 미수집 또는 Google 영업시간 정보 없음)
+    # []: 해당 날짜에 영업 구간 없음
+    # 예: [(660, 900), (1020, 1260)]
+    #     11:00~15:00, 17:00~21:00
+    opening_intervals: list[tuple[int, int]] | None = None
+
+
+class RestaurantOption(BaseModel):
+    restaurant: RestaurantDetails
+    distance_m: float = Field(
+        ge=0,
+        description="식사 기준 장소에서 음식점까지의 직선거리(m)",
+    )
+
+
+class SelectedMeal(MealPlan):
+    restaurant_id: str = Field(
+        description="선택한 음식점의 DB 고유 ID",
+    )
+    selected: RestaurantOption = Field(
+        description="선택한 음식점과 기준 장소와의 거리",
+    )
+    alternatives: list[RestaurantOption] = Field(
+        default_factory=list,
+        description="같은 기준 장소·식사 시간에 선택 가능했던 나머지 음식점. 거리순",
+    )
+
+
+# 날짜별 계획 결과와 음식점 배정 결과
+class DailyPlanResult(BaseModel):
+    daily_input: DailyRouteInput
+    place_details: dict[str, PlaceVisitDetails]
+    restaurant_candidates: dict[str, list[RestaurantCandidate]]
+    restaurant_details: dict[str, RestaurantDetails]
+    optimized_route: RouteOptimizationResult
+
+
+class AssignedDailyPlan(BaseModel):
+    daily_input: DailyRouteInput
+    place_details: dict[str, PlaceVisitDetails]
+    optimized_route: RouteOptimizationResult
+    selected_meals: list[SelectedMeal]
