@@ -1,16 +1,54 @@
 """도시 계획 프롬프트."""
 
 from collections.abc import Mapping
+from datetime import time
 from typing import Any
 
+from backend.models.trip_days import TripDay
 from backend.rules import DEPARTURE_AIRPORT_ARRIVAL_HOURS, ENTRY_AIRPORT_EXIT_HOURS
+
+WEEKDAY_NAMES = "월화수목금토일"
+
+
+def build_trip_days_text(
+    trip_days: list[TripDay],
+    entry_time: time,
+    departure_time: time,
+) -> str:
+    # 일차별 활동 가능 시간. 입국일·출국일에는 항공편 시각과 공항 출발·도착 마감을 함께 적는다
+    last_day = len(trip_days)
+    lines = []
+
+    for trip_day in trip_days:
+        weekday = WEEKDAY_NAMES[trip_day.travel_date.weekday()]
+        label = f"{trip_day.day}일차({trip_day.travel_date}, {weekday})"
+
+        # 이동만 하는 날은 입국일 또는 출국일뿐이다
+        if trip_day.move_only:
+            if trip_day.day == 1:
+                detail = f"{entry_time:%H:%M} 입국, 입국 공항→숙소"
+            else:
+                detail = f"{departure_time:%H:%M} 출국, 숙소→출국 공항"
+            lines.append(f"- {label}: 이동만 하는 날({detail}). 도시를 배정하지 않는다.")
+            continue
+
+        parts = [f"{trip_day.start_at:%H:%M}~{trip_day.end_by:%H:%M}"]
+        if trip_day.day == 1:
+            parts.append(f"입국 공항에서 출발({entry_time:%H:%M} 입국)")
+        if trip_day.day == last_day:
+            parts.append(f"출국 공항 도착 마감({departure_time:%H:%M} 출국)")
+        lines.append(f"- {label}: " + ", ".join(parts))
+
+    return "\n".join(lines)
 
 
 def build_city_planning_prompt(
     state: Mapping[str, Any],
     requested_places_text: str,
     reserved_hotel_text: str,
-    reserved_flight_text: str,
+    arrival_airport_text: str,
+    departure_airport_text: str,
+    trip_days_text: str,
 ) -> str:
     # 일차별 방문 도시와 방문 순서, 숙박 권역을 정하는 프롬프트
     return f"""
@@ -38,11 +76,11 @@ def build_city_planning_prompt(
 여행 기간:
 {state.get("entry_date")} ~ {state.get("departure_date")}
 
-입국 시간:
-{state.get("entry_time")}
+입국 공항:
+{arrival_airport_text}
 
-출국 시간:
-{state.get("departure_time")}
+출국 공항:
+{departure_airport_text}
 
 여행 페이스:
 {state.get("pace")}
@@ -50,8 +88,8 @@ def build_city_planning_prompt(
 여행 스타일:
 {state.get("style")}
 
-하루 활동 가능 시간:
-{state.get("daily_start_time")} ~ {state.get("daily_end_time")}
+일차별 활동 가능 시간:
+{trip_days_text}
 
 사용자 요청 장소:
 {requested_places_text}
@@ -59,22 +97,20 @@ def build_city_planning_prompt(
 예약한 호텔:
 {reserved_hotel_text}
 
-예약한 항공편:
-{reserved_flight_text}
-
 --------------------------------
 
-[입출국일 시간 기준]
+[일차별 활동 가능 시간 기준]
 
-- 입국일에는 입국 시각으로부터 {ENTRY_AIRPORT_EXIT_HOURS}시간 후 공항에서 출발한다.
-- 출국일에는 출국 시각보다 {DEPARTURE_AIRPORT_ARRIVAL_HOURS}시간 일찍 공항에 도착해야 한다.
-- 입국일의 공항 출발 시각과 출국일의 공항 도착 시각은
-  일반적인 하루 활동 시작·종료 시간보다 우선한다.
+- 일차별 활동 가능 시간에는 입국 {ENTRY_AIRPORT_EXIT_HOURS}시간 후 공항 출발과
+  출국 {DEPARTURE_AIRPORT_ARRIVAL_HOURS}시간 전 공항 도착 마감이 이미 반영되어 있다.
+- 입국일에는 입국 공항에서 출발하고, 출국일에는 출국 공항에 도착해야 한다.
+- 이동만 하는 날은 활동 가능 시간이 없어 공항과 숙소 사이를 이동하기만 하는 날이다.
+  이동만 하는 날에는 도시를 배정하지 않는다.
 
 
 [일차별 도시 선정 원칙]
 
-1. 각 일차마다 관광할 도시를 하나 이상 선정한다.
+1. 이동만 하는 날을 제외한 각 일차마다 관광할 도시를 하나 이상 선정한다.
 
 하루에 한 도시만 배정할 수도 있고, 대중교통 이동과 관광 시간을 고려하여 두 개 이상의 도시를 함께 배정할 수도 있다.
 
@@ -151,7 +187,7 @@ def build_city_planning_prompt(
 - 환승, 대기 및 도시 내부 이동까지 고려했을 때 이동 부담이 과도하지 않은지
 - 하루 활동 시간 중 이동이 과도한 비중을 차지하지 않는지
 
-입국일에는 공항을 출발점으로, 출국일에는 공항을 도착점으로 고려한다.
+입국일에는 입국 공항을 출발점으로, 출국일에는 출국 공항을 도착점으로 고려한다.
 예약된 호텔이 날짜별로 다르면 해당 날짜의 실제 출발·도착 숙박지를 기준으로 판단한다.
 
 확인되지 않은 교통편이나 소요 시간을 확정적인 사실처럼 설명하지 않는다.
@@ -221,7 +257,8 @@ def build_city_planning_prompt(
 
 [출력 규칙]
 
-- 여행 기간의 모든 날짜에 대해 빠짐없이 도시를 배정한다.
+- 이동만 하는 날을 제외한 모든 날짜에 대해 빠짐없이 도시를 배정한다.
+- 이동만 하는 날은 day_city_plans에 작성하지 않는다.
 - 각 일차에는 관광할 도시를 하나 이상 작성한다.
 - 같은 날짜의 도시는 권장 방문 순서대로 작성한다.
 - 각 도시의 선정 이유를 간결하게 작성한다.
