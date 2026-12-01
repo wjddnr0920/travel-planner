@@ -1,0 +1,20 @@
+// 여행 날짜·시각 표시. 시각은 브라우저 시간대로 바꾸지 않고 일본 현지 시각 그대로 보여 준다
+
+const WEEKDAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"];
+
+// "2027-01-15" → "1/15(금)"
+export function formatTripDate(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const weekday = WEEKDAY_NAMES[new Date(year, month - 1, day).getDay()];
+  return `${month}/${day}(${weekday})`;
+}
+
+// "2027-01-15T11:00:00" 또는 "2027-01-15T11:00:00+09:00" → "11:00"
+export function formatClock(dateTime: string): string {
+  return dateTime.slice(11, 16);
+}
+
+// 일수 → "2박 3일". 하루면 "당일치기"
+export function formatTripLength(dayCount: number): string {
+  return dayCount === 1 ? "당일치기" : `${dayCount - 1}박 ${dayCount}일`;
+}
