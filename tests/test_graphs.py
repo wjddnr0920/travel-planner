@@ -1,12 +1,13 @@
 """가짜 서비스로 A(장소 계획) → B(동선 계획) → C(시간표) 그래프 실행."""
 
-from datetime import datetime, time
+from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from backend.graphs.context import GraphContext
 from backend.graphs.pipeline import run_all_stages
 from backend.graphs.place_stage import place_stage_graph
-from tests.fakes import place_planning_response
+from backend.graphs.schedule_stage import schedule_stage_graph
+from tests.fakes import place_planning_response, route_optimization_response
 
 
 def test_all_stages_with_fake_services(trip_input, services):
@@ -30,6 +31,8 @@ def test_all_stages_with_fake_services(trip_input, services):
     assert [len(item.stops) for item in inputs] == [1, 3, 1]
 
     # C: 날짜마다 점심·저녁 식당이 배정되고 이동부터 시작하는 시간표가 만들어진다
+    assert result["failed_route_days"] == []
+    assert result["failed_schedule_days"] == []
     routes = result["daily_routes"]
     assert [route.day for route in routes] == [1, 2, 3]
     for route in routes:
@@ -93,3 +96,46 @@ def test_all_stages_with_move_only_first_and_last_days(trip_input, services):
     assert (last.transit_legs[0].origin.place.place_type, last.transit_legs[0].destination.place.place_type) == (
         "hotel", "airport",
     )
+
+
+def test_failed_route_day_does_not_stop_other_days(trip_input, services):
+    # 2일차 동선 최적화 호출에서 외부 오류가 나면 그날만 실패한다
+    def respond(prompt: str) -> dict:
+        if "여행 날짜: 2027-01-16" in prompt:
+            raise RuntimeError("LLM 호출 실패")
+        return route_optimization_response(prompt)
+
+    services.llm.responses["route_optimization"] = respond
+
+    result = run_all_stages(trip_input, services)
+
+    assert [(item.day, item.reason) for item in result["failed_route_days"]] == [(2, "LLM 호출 실패")]
+    # 음식점 배정과 시간표는 성공한 날끼리만 한다
+    assert [plan.daily_input.day for plan in result["assigned_daily_plans"]] == [1, 3]
+    assert [route.day for route in result["daily_routes"]] == [1, 3]
+    assert result["failed_schedule_days"] == []
+
+
+def test_failed_schedule_day_does_not_stop_other_days(trip_input, services, monkeypatch):
+    # 3일차 교통 조회에서 오류가 나면 그날 시간표만 실패한다
+    lookup = services.transit.lookup
+
+    def failing_lookup(origin, destination, departure_at):
+        if departure_at.date() == date(2027, 1, 17):
+            raise RuntimeError("교통 조회 오류")
+        return lookup(origin, destination, departure_at)
+
+    monkeypatch.setattr(services.transit, "lookup", failing_lookup)
+
+    result = run_all_stages(trip_input, services)
+
+    assert [(item.day, item.reason) for item in result["failed_schedule_days"]] == [(3, "교통 조회 오류")]
+    assert [route.day for route in result["daily_routes"]] == [1, 2]
+    assert result["failed_route_days"] == []
+
+
+def test_schedule_stage_returns_empty_lists_without_plans(services):
+    # B에서 모든 날이 실패해 시간표로 보낼 날이 없는 경우
+    output = schedule_stage_graph.invoke({"assigned_daily_plans": []}, context=GraphContext(services=services))
+
+    assert output == {"daily_routes": [], "failed_schedule_days": []}
