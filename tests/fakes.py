@@ -1,4 +1,4 @@
-"""테스트용 가짜 외부 서비스와 모델 생성 도우미.
+"""테스트용 가짜 외부 서비스·저장소·실행기와 모델 생성 도우미.
 
 LLM·Google Places·Browser Use·Supabase를 호출하지 않는다.
 기본 응답은 오사카 2박 3일 여행(요청 장소 R1은 2일차)을 기준으로 한다.
@@ -7,11 +7,14 @@ LLM·Google Places·Browser Use·Supabase를 호출하지 않는다.
 import re
 import threading
 from collections import defaultdict
-from datetime import date, datetime, time, timedelta
+from concurrent.futures import Executor, Future
+from datetime import date, datetime, time, timedelta, timezone
+from uuid import UUID, uuid4
 
-from backend.models.places import AirportCandidate
+from backend.models.places import AirportCandidate, AirportDirectoryItem
 from backend.models.routes import DailyRouteInput, RoutePlace
 from backend.models.schedule import TransitResult
+from backend.models.trip_document import TripDocument, TripRun
 from backend.services.container import Services
 
 # 도톤보리 부근. 가짜 장소는 모두 이 근처에 둔다
@@ -209,6 +212,16 @@ class FakeAirports:
             ),
         ]
 
+    def list_directory(self) -> list[AirportDirectoryItem]:
+        return [
+            AirportDirectoryItem(
+                airport_code=airport.airport_code, airport_name=airport.place_name, prefecture="오사카부",
+                service_area="간사이", google_place_id=airport.place_id, lat=airport.latitude,
+                lng=airport.longitude, address=airport.address, airlines=["대한항공"],
+            )
+            for airport in self.list_candidates()
+        ]
+
 
 class FakeRestaurants:
     """RestaurantRepository 대신 쓰는 가짜.
@@ -285,6 +298,89 @@ def build_fake_services(**overrides) -> Services:
     }
     services.update(overrides)
     return Services(**services)
+
+
+class RecordingReporter:
+    """파이프라인 진행 보고를 받은 순서대로 기록한다. 단계 결과는 최상위 키만 남긴다."""
+
+    def __init__(self):
+        self.events: list[tuple] = []
+
+    def stage_started(self, stage, total_days) -> None:
+        self.events.append(("started", stage, total_days))
+
+    def day_finished(self, stage, done_days, total_days) -> None:
+        self.events.append(("day", stage, done_days, total_days))
+
+    def stage_finished(self, stage, result) -> None:
+        self.events.append(("finished", stage, sorted(result)))
+
+
+class FakeTripRepository:
+    """TripRepository 대신 쓰는 메모리 저장소. 실행 진행 갱신을 순서대로 기록한다."""
+
+    def __init__(self):
+        self.trips: dict[UUID, TripDocument] = {}
+        self.runs: dict[UUID, TripRun] = {}
+        self.progress: list[tuple] = []
+
+    def create_trip_with_run(self, mode, trip_input) -> tuple[TripDocument, TripRun]:
+        now = datetime.now(timezone.utc)
+        trip = TripDocument(
+            id=uuid4(), mode=mode, stage="input", revision=1, input=trip_input,
+            places=None, routes=None, schedule=None, created_at=now, updated_at=now,
+        )
+        run = TripRun(
+            id=uuid4(), trip_id=trip.id, status="queued", stage=None, done_days=None, total_days=None,
+            error=None, base_revision=trip.revision, created_at=now, started_at=None, finished_at=None,
+        )
+        self.trips[trip.id] = trip
+        self.runs[run.id] = run
+        return trip, run
+
+    def get_trip(self, trip_id) -> TripDocument | None:
+        return self.trips.get(trip_id)
+
+    def get_latest_run(self, trip_id) -> TripRun | None:
+        runs = [run for run in self.runs.values() if run.trip_id == trip_id]
+        return max(runs, key=lambda run: run.created_at) if runs else None
+
+    def get_run(self, trip_id, run_id) -> TripRun | None:
+        run = self.runs.get(run_id)
+        return run if run is not None and run.trip_id == trip_id else None
+
+    def _update_run(self, run_id, **fields) -> None:
+        self.runs[run_id] = self.runs[run_id].model_copy(update=fields)
+
+    def start_run(self, run_id) -> None:
+        self._update_run(run_id, status="running", started_at=datetime.now(timezone.utc))
+
+    def update_run_progress(self, run_id, stage, done_days, total_days) -> None:
+        self.progress.append((stage, done_days, total_days))
+        self._update_run(run_id, stage=stage, done_days=done_days, total_days=total_days)
+
+    def finish_run(self, run_id, status, error) -> None:
+        self._update_run(run_id, status=status, error=error, finished_at=datetime.now(timezone.utc))
+
+    def save_stage_result(self, trip_id, stage, result) -> int:
+        trip = self.trips[trip_id]
+        self.trips[trip_id] = trip.model_copy(update={
+            stage: result, "stage": stage, "revision": trip.revision + 1,
+            "updated_at": datetime.now(timezone.utc),
+        })
+        return trip.revision + 1
+
+
+class ImmediateExecutor(Executor):
+    """작업을 제출하는 자리에서 바로 실행한다. API 테스트에서 요청 안에 실행을 끝낸다."""
+
+    def submit(self, fn, /, *args, **kwargs) -> Future:
+        future = Future()
+        try:
+            future.set_result(fn(*args, **kwargs))
+        except BaseException as error:
+            future.set_exception(error)
+        return future
 
 
 # 모델 생성 도우미
