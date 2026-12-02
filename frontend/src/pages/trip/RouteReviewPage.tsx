@@ -1,31 +1,55 @@
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { confirmTripStage } from "../../api";
+import { confirmTripStage, saveTripRoutes } from "../../api";
 import GooglePlanMap from "../../components/GooglePlanMap";
 import PlannerLayout from "../../components/planner/PlannerLayout";
+import { MealPositionSelect, VisitEditControls } from "../../components/trip/RouteEditControls";
 import TripDaySection from "../../components/trip/TripDaySection";
 import TripReviewBar, { changedDaysText } from "../../components/trip/TripReviewBar";
 import { AnchorStop, MealStop, PlaceStop, dayAnchorKinds } from "../../components/trip/TripStops";
-import { formatTime } from "../../lib/tripFormat";
+import {
+  MEAL_NEARBY_MAX_M,
+  excludeVisit,
+  includeVisit,
+  isSameRouteEdits,
+  mealOrderErrorDays,
+  mealPosition,
+  mealPositionKey,
+  mealPositionOptions,
+  moveMeal,
+  moveVisit,
+  toRouteEditDays,
+  type MealPositionOption
+} from "../../lib/routesDraft";
+import { formatDays, formatTime } from "../../lib/tripFormat";
 import { mapFallbackQuery, toMapPoint } from "../../lib/tripMap";
 import type {
   PlanRoutePoint,
   TripAssignedDailyPlan,
   TripDailyRouteInput,
   TripRoutesResult,
-  TripSelectedMeal
+  TripSelectedMeal,
+  TripWithRun
 } from "../../types";
 import type { TripStagePageProps } from "./tripStagePage";
+import { useUnsavedEdits } from "./useUnsavedEdits";
 
 const MEAL_LABELS = { lunch: "점심", dinner: "저녁" } as const;
 
 interface RouteReviewPageProps extends TripStagePageProps {
   routes: TripRoutesResult;
+  // 저장하지 않은 편집이 있는지 알린다. 페이지를 떠날 때 확인하는 데 쓴다
+  onDirtyChange: (dirty: boolean) => void;
 }
 
 // 식사 전에 방문한 관광지 수(after_visit_count)가 visitCount인 식사. 그만큼 방문한 뒤에 식사를 넣는다
 function mealsAfter(plan: TripAssignedDailyPlan, visitCount: number): TripSelectedMeal[] {
   return plan.selected_meals.filter((meal) => meal.after_visit_count === visitCount);
+}
+
+// 거리 문구. 1,000m부터는 km로 보여 준다
+function formatDistance(meters: number): string {
+  return meters < 1000 ? `${Math.round(meters)}m` : `${(meters / 1000).toFixed(1)}km`;
 }
 
 // 고른 날의 지도 마커: 출발지 → 방문 순서(사이에 식당) → 도착지. 동선이 실패한 날은 출발지·도착지만 찍는다
@@ -65,30 +89,62 @@ function routeMapPoints(dayInput: TripDailyRouteInput, plan: TripAssignedDailyPl
   return points;
 }
 
+// 하루 동선의 편집 동작. 고칠 수 없는 날(실행 중, 이동만 하는 날 등)은 넘기지 않는다
+interface DailyRouteEdits {
+  disabled: boolean;
+  onMoveVisit: (index: number, delta: -1 | 1) => void;
+  onExcludeVisit: (placeId: string) => void;
+  onIncludeVisit: (placeId: string) => void;
+  onMoveMeal: (mealType: TripSelectedMeal["meal_type"], option: MealPositionOption) => void;
+}
+
 interface DailyRouteProps {
   plan: TripAssignedDailyPlan;
   lastDay: number;
+  edits: DailyRouteEdits | null;
 }
 
 // 하루 동선: 출발지 → 방문 순서(사이에 점심·저녁) → 도착지, 동선에서 뺀 관광지와 넣지 못한 식사
-function DailyRoute({ plan, lastDay }: DailyRouteProps) {
+function DailyRoute({ plan, lastDay, edits }: DailyRouteProps) {
   const { daily_input: dayInput, optimized_route: route } = plan;
   const anchors = dayAnchorKinds(dayInput.day, lastDay);
+  const places = new Map([dayInput.start, ...dayInput.stops, dayInput.end].map((place) => [place.place_id, place]));
   const stopsById = new Map(dayInput.stops.map((stop) => [stop.place_id, stop]));
+  const positionOptions = edits ? mealPositionOptions(plan) : [];
   const items: ReactNode[] = [];
 
   const pushMeals = (visitCount: number) => {
     for (const meal of mealsAfter(plan, visitCount)) {
+      const anchorName = places.get(meal.anchor_place_id)!.place_name;
+      const notes = [
+        meal.selected && meal.selected.distance_m > MEAL_NEARBY_MAX_M
+          ? `식당이 ${anchorName}에서 ${formatDistance(meal.selected.distance_m)} 떨어져 있어요.`
+          : null,
+        meal.released_pin_note
+      ].filter((note): note is string => note !== null);
+
       items.push(
         <MealStop
           key={`meal-${meal.meal_type}`}
           title={`${MEAL_LABELS[meal.meal_type]} ${formatTime(meal.estimated_start_time)}`}
+          badge={meal.pinned ? "고른 식당" : undefined}
           memo={
             meal.selected
-              ? `${meal.selected.restaurant.name} · ${Math.round(meal.selected.distance_m)}m`
-              : "추천 식당 없음"
+              ? `${meal.selected.restaurant.name} · ${anchorName}에서 ${formatDistance(meal.selected.distance_m)}`
+              : `${anchorName} 주변 · 추천 식당 없음`
           }
-        />
+          notes={notes}
+        >
+          {edits ? (
+            <MealPositionSelect
+              mealLabel={MEAL_LABELS[meal.meal_type]}
+              options={positionOptions}
+              value={mealPositionKey(mealPosition(plan, meal))}
+              disabled={edits.disabled}
+              onChange={(option) => edits.onMoveMeal(meal.meal_type, option)}
+            />
+          ) : null}
+        </MealStop>
       );
     }
   };
@@ -96,7 +152,21 @@ function DailyRoute({ plan, lastDay }: DailyRouteProps) {
   pushMeals(0);
   route.ordered_place_ids.forEach((placeId, index) => {
     const stop = stopsById.get(placeId)!;
-    items.push(<PlaceStop key={placeId} number={index + 1} title={stop.place_name} memo={stop.planned_activity} />);
+    items.push(
+      <PlaceStop key={placeId} number={index + 1} title={stop.place_name} memo={stop.planned_activity}>
+        {edits ? (
+          <VisitEditControls
+            placeName={stop.place_name}
+            canMoveUp={index > 0}
+            canMoveDown={index < route.ordered_place_ids.length - 1}
+            disabled={edits.disabled}
+            onMoveUp={() => edits.onMoveVisit(index, -1)}
+            onMoveDown={() => edits.onMoveVisit(index, 1)}
+            onExclude={() => edits.onExcludeVisit(placeId)}
+          />
+        ) : null}
+      </PlaceStop>
+    );
     pushMeals(index + 1);
   });
 
@@ -108,9 +178,21 @@ function DailyRoute({ plan, lastDay }: DailyRouteProps) {
         <AnchorStop kind={anchors.end} placeName={dayInput.end.place_name} />
       </ul>
       {route.excluded_places.map((excluded) => (
-        <p key={excluded.place_id} className="trip-day-note">
-          동선에서 뺀 곳: {stopsById.get(excluded.place_id)!.place_name} — {excluded.reason}
-        </p>
+        <div key={excluded.place_id} className="trip-excluded-place">
+          <p className="trip-day-note">
+            동선에서 뺀 곳: {stopsById.get(excluded.place_id)!.place_name} — {excluded.reason}
+          </p>
+          {edits ? (
+            <button
+              type="button"
+              className="trip-place-move"
+              disabled={edits.disabled}
+              onClick={() => edits.onIncludeVisit(excluded.place_id)}
+            >
+              다시 넣기
+            </button>
+          ) : null}
+        </div>
       ))}
       {route.unallocated_meals.map((meal) => (
         <p key={meal.meal_type} className="trip-day-note">
@@ -121,7 +203,7 @@ function DailyRoute({ plan, lastDay }: DailyRouteProps) {
   );
 }
 
-// ② 동선: 일차별 방문 순서와 식당(읽기 전용)과 확정
+// ② 동선: 일차별 방문 순서와 식사 위치를 고치고 저장·확정한다. 편집은 화면의 편집본에만 반영하고 [저장]이나 확정할 때 저장한다
 export default function RouteReviewPage({
   data,
   routes,
@@ -131,16 +213,77 @@ export default function RouteReviewPage({
   rail,
   head,
   actionPending,
-  runAction
+  runAction,
+  onDirtyChange
 }: RouteReviewPageProps) {
   const { trip } = data;
+  const [draft, setDraft] = useState(routes);
+  const savedRoutesRef = useRef(routes);
+
+  // 편집하지 않은 상태에서 저장된 동선이 바뀌면(다른 곳에서 저장, 다시 최적화, 거절된 뒤 다시 불러오기) 편집본도 따라간다
+  useEffect(() => {
+    setDraft((current) => (isSameRouteEdits(current, savedRoutesRef.current) ? routes : current));
+    savedRoutesRef.current = routes;
+  }, [routes]);
+
   // 동선 결과에는 모든 일차의 입력이 있다
-  const lastDay = routes.daily_route_inputs.length;
+  const lastDay = draft.daily_route_inputs.length;
+  const dirty = !isSameRouteEdits(draft, routes);
+  // 실행 중이거나, 장소를 고쳐 아직 동선을 다시 만들지 않았으면(문서 단계가 장소) 고칠 수 없다(서버도 거절한다)
+  const canEdit = data.status !== "running" && trip.stage !== "places";
+  const orderErrorDays = mealOrderErrorDays(draft);
+  const orderError =
+    orderErrorDays.length > 0 ? `${formatDays(orderErrorDays)}는 점심이 저녁보다 뒤에 있어요. 식사 위치를 바꿔 주세요.` : null;
+
+  useUnsavedEdits(dirty, onDirtyChange);
+
   const mapPoints = useMemo(() => {
-    const dayInput = routes.daily_route_inputs.find((item) => item.day === selectedDay)!;
-    const plan = routes.assigned_daily_plans.find((item) => item.daily_input.day === selectedDay);
+    const dayInput = draft.daily_route_inputs.find((item) => item.day === selectedDay)!;
+    const plan = draft.assigned_daily_plans.find((item) => item.daily_input.day === selectedDay);
     return routeMapPoints(dayInput, plan);
-  }, [routes, selectedDay]);
+  }, [draft, selectedDay]);
+
+  async function save(): Promise<TripWithRun | null> {
+    const result = await runAction(() => saveTripRoutes(trip.id, trip.revision, toRouteEditDays(draft)));
+    if (result) {
+      // 서버가 다시 잰 거리와 뺀 관광지 이유로 편집본을 맞춘다. 동선을 저장한 응답에는 동선이 있다
+      setDraft(result.trip.routes!);
+    }
+    return result;
+  }
+
+  // 저장하지 않은 편집이 있으면 먼저 저장하고, 그 동선으로 시간표를 만든다
+  async function saveAndConfirm() {
+    let revision = trip.revision;
+    if (dirty) {
+      const saved = await save();
+      if (!saved) {
+        return;
+      }
+      revision = saved.trip.revision;
+    }
+    await runAction(() => confirmTripStage(trip.id, "routes", revision));
+  }
+
+  // 그날 동선을 B로 다시 만든다(실패한 날 다시 만들기와 같은 확정). AI를 부르므로 확인을 받는다
+  async function reoptimizeDay(day: number) {
+    if (
+      !window.confirm(
+        `${day}일차 동선을 AI가 다시 짜요. 관람 시간과 동선을 다시 계산해 1~3분쯤 걸려요.\n` +
+          "이 날 손으로 고친 순서와 식사 위치는 사라지고, 고른 식당은 조건이 맞으면 그대로 둬요. 다시 최적화할까요?"
+      )
+    ) {
+      return;
+    }
+    await runAction(() => confirmTripStage(trip.id, "places", trip.revision, [day]));
+  }
+
+  const reviewing = data.status === "review" && trip.stage === "routes";
+  const reviewMessage = dirty
+    ? "저장하지 않은 편집이 있어요."
+    : trip.schedule
+      ? "저장한 동선으로 시간표를 다시 만들어요."
+      : "동선 계획이 끝났어요. 방문 순서와 식당을 확인한 뒤 시간표를 만들어요.";
 
   return (
     <PlannerLayout
@@ -148,33 +291,71 @@ export default function RouteReviewPage({
       sidebar={
         <>
           {head}
-          {data.status === "review" && trip.stage === "routes" ? (
-            <TripReviewBar
-              message="동선 계획이 끝났어요. 방문 순서와 식당을 확인한 뒤 시간표를 만들어요."
-              notes={[changedDaysText(data.changed_days, "시간표를")]}
-            >
-              <button
-                type="button"
-                className="trip-primary-button"
-                disabled={actionPending}
-                onClick={() => runAction(() => confirmTripStage(trip.id, "routes", trip.revision))}
+          {canEdit && (dirty || reviewing) ? (
+            <div className="trip-edit-sticky">
+              <TripReviewBar
+                message={reviewMessage}
+                notes={
+                  dirty
+                    ? [
+                        trip.schedule ? "저장하면 시간표를 다시 확정해야 해요. 확정할 때 바뀐 날만 다시 만들어요." : null,
+                        "다시 최적화는 저장한 뒤에 할 수 있어요."
+                      ]
+                    : [changedDaysText(data.changed_days, "시간표를")]
+                }
               >
-                이 동선으로 시간표 만들기
-              </button>
-            </TripReviewBar>
+                {dirty ? (
+                  <button
+                    type="button"
+                    className="trip-secondary-button"
+                    disabled={actionPending || orderError !== null}
+                    onClick={save}
+                  >
+                    저장
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="trip-primary-button"
+                  disabled={actionPending || orderError !== null}
+                  onClick={saveAndConfirm}
+                >
+                  이 동선으로 시간표 만들기
+                </button>
+              </TripReviewBar>
+              {orderError ? <p className="trip-action-error">{orderError}</p> : null}
+            </div>
+          ) : null}
+          {trip.stage === "places" ? (
+            <p className="trip-day-notice">장소를 고친 뒤라 지금은 동선을 고칠 수 없어요. 장소 페이지에서 동선을 다시 만들어 주세요.</p>
           ) : null}
           <div className="itinerary-stack">
-            {routes.daily_route_inputs.map((dayInput) => {
-              const plan = routes.assigned_daily_plans.find((item) => item.daily_input.day === dayInput.day);
-              const failure = routes.failed_route_days.find((item) => item.day === dayInput.day);
+            {draft.daily_route_inputs.map((dayInput) => {
+              const day = dayInput.day;
+              const plan = draft.assigned_daily_plans.find((item) => item.daily_input.day === day);
+              const failure = draft.failed_route_days.find((item) => item.day === day);
+              const editable = canEdit && plan !== undefined && !dayInput.move_only;
 
               return (
                 <TripDaySection
-                  key={dayInput.day}
-                  day={dayInput.day}
+                  key={day}
+                  day={day}
                   travelDate={dayInput.travel_date}
+                  badge={!dirty && data.changed_days?.includes(day) ? "다시 만들 날" : undefined}
+                  actions={
+                    editable ? (
+                      <button
+                        type="button"
+                        className="trip-day-reoptimize-button"
+                        disabled={actionPending || dirty}
+                        onClick={() => reoptimizeDay(day)}
+                      >
+                        이 날 다시 최적화
+                      </button>
+                    ) : undefined
+                  }
                   moveOnly={dayInput.move_only}
-                  selected={dayInput.day === selectedDay}
+                  selected={day === selectedDay}
                   onSelect={onSelectDay}
                 >
                   {failure ? (
@@ -183,7 +364,23 @@ export default function RouteReviewPage({
                       <span className="trip-day-notice-reason">{failure.reason}</span>
                     </p>
                   ) : null}
-                  {plan ? <DailyRoute plan={plan} lastDay={lastDay} /> : null}
+                  {plan ? (
+                    <DailyRoute
+                      plan={plan}
+                      lastDay={lastDay}
+                      edits={
+                        editable
+                          ? {
+                              disabled: actionPending,
+                              onMoveVisit: (index, delta) => setDraft(moveVisit(draft, day, index, delta)),
+                              onExcludeVisit: (placeId) => setDraft(excludeVisit(draft, day, placeId)),
+                              onIncludeVisit: (placeId) => setDraft(includeVisit(draft, day, placeId)),
+                              onMoveMeal: (mealType, option) => setDraft(moveMeal(draft, day, mealType, option.position))
+                            }
+                          : null
+                      }
+                    />
+                  ) : null}
                 </TripDaySection>
               );
             })}
