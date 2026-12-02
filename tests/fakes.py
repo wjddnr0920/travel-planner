@@ -329,6 +329,11 @@ class FakeTripRepository:
         self.trips[trip.id] = trip
         return trip, self.create_run(trip.id, "places", None, trip.revision)
 
+    def create_manual_trip(self, trip_input, places) -> TripDocument:
+        trip = new_trip_document(trip_input, "manual").model_copy(update={"stage": "places", "places": places})
+        self.trips[trip.id] = trip
+        return trip
+
     def _has_active_run(self, trip_id) -> bool:
         return any(run.trip_id == trip_id and run.status in ("queued", "running") for run in self.runs.values())
 
@@ -345,14 +350,14 @@ class FakeTripRepository:
         self.runs[run.id] = run
         return run
 
-    def save_edit(self, trip_id, stage, result, revision) -> TripDocument | None:
+    def save_edit(self, trip_id, stage, result, revision, trip_input=None) -> TripDocument | None:
         trip = self.trips[trip_id]
         if trip.revision != revision or self._has_active_run(trip_id):
             return None
 
         self.trips[trip_id] = trip.model_copy(update={
-            stage: result, "stage": stage, "revision": trip.revision + 1,
-            "updated_at": datetime.now(timezone.utc),
+            stage: result, "input": trip.input if trip_input is None else trip_input, "stage": stage,
+            "revision": trip.revision + 1, "updated_at": datetime.now(timezone.utc),
         })
         return self.trips[trip_id]
 
