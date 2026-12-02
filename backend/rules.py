@@ -71,5 +71,8 @@ RESTAURANT_RADII_M = (500, 1000)
 # 음식점 반경 조회의 상한(m). 반경 조회 DB 함수가 3,000m를 넘으면 예외를 낸다
 MAX_RESTAURANT_RADIUS_M = 3000
 
+# 식사 기준 장소와 식당 사이 이동을 생략하는 직선거리 상한(m). 더 먼 식당은 시간표에서 이동을 실제로 조회한다
+MEAL_MOVE_SKIP_MAX_M = 1000
+
 # 음식점 무작위 배정 시드. None이면 실행마다 다른 결과
 RESTAURANT_ASSIGNMENT_SEED = None
