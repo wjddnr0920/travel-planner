@@ -15,10 +15,12 @@ interface TripStageRailProps {
   // 문서의 지금 단계 페이지와 보고 있는 단계 페이지
   currentPage: RunStage;
   viewStage: RunStage;
+  // 저장하지 않은 편집이 있으면 떠날지 묻는다. 떠나도 되면 true
+  confirmLeave: () => boolean;
 }
 
 // 레일의 단계 메뉴. 결과가 있는 단계와 문서의 지금 단계만 누를 수 있다
-export default function TripStageRail({ trip, currentPage, viewStage }: TripStageRailProps) {
+export default function TripStageRail({ trip, currentPage, viewStage, confirmLeave }: TripStageRailProps) {
   return (
     <nav className="plan-sidebar-rail" aria-label="여행 단계">
       <ul className="plan-sidebar-rail-menu">
@@ -40,6 +42,11 @@ export default function TripStageRail({ trip, currentPage, viewStage }: TripStag
                   to={`/trips/${trip.id}/${stage}`}
                   className={`plan-sidebar-rail-item ${stage === viewStage ? "is-active" : ""}`.trim()}
                   aria-current={stage === viewStage ? "page" : undefined}
+                  onClick={(event) => {
+                    if (stage !== viewStage && !confirmLeave()) {
+                      event.preventDefault();
+                    }
+                  }}
                 >
                   {content}
                 </Link>
