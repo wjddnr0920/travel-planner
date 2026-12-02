@@ -1,7 +1,8 @@
 """여행 문서·실행 기록 저장소 통합 테스트(실제 DB에 쓰고 지운다).
 
-`supabase/migrations`의 trips 마이그레이션을 적용한 뒤 `uv run pytest -m integration`으로 실행한다.
+`supabase/migrations`의 마이그레이션을 모두 적용한 뒤 `uv run pytest -m integration`으로 실행한다.
 테스트가 만든 여행은 끝날 때 지우며, 실행 기록은 여행과 함께 지워진다.
+중단된 실행 처리 테스트는 DB의 대기·실행 중 실행을 모두 실패로 바꾸므로, 서버로 여행을 만드는 중에는 실행하지 않는다.
 """
 
 from uuid import uuid4
@@ -47,21 +48,22 @@ def test_trip_document_and_run_lifecycle(repository, created_trip_ids):
     created_trip_ids.append(str(trip.id))
 
     assert (trip.mode, trip.stage, trip.revision, trip.input, trip.places) == ("ai", "input", 1, {"prefecture": "오사카"}, None)
-    assert (run.trip_id, run.status, run.base_revision, run.started_at) == (trip.id, "queued", 1, None)
+    # 첫 실행은 A(장소 계획)이고 날짜를 지정하지 않는다
+    assert (run.trip_id, run.status, run.stage, run.days, run.base_revision, run.started_at) == (
+        trip.id, "queued", "places", None, 1, None,
+    )
 
     repository.start_run(run.id)
-    repository.update_run_progress(run.id, "routes", 1, 3)
-    revision = repository.save_stage_result(trip.id, "places", {"day_city_plans": []})
-    repository.finish_run(run.id, "succeeded", None)
+    repository.update_run_progress(run.id, 1, 3)
+    assert repository.save_run_result(run, {"day_city_plans": []})
 
     saved = repository.get_trip(trip.id)
-    assert revision == 2
     assert (saved.stage, saved.revision, saved.places, saved.routes) == ("places", 2, {"day_city_plans": []}, None)
     assert saved.updated_at >= trip.updated_at
 
     finished = repository.get_run(trip.id, run.id)
     assert (finished.status, finished.stage, finished.done_days, finished.total_days, finished.error) == (
-        "succeeded", "routes", 1, 3, None,
+        "succeeded", "places", 1, 3, None,
     )
     assert finished.started_at is not None
     assert finished.finished_at is not None
@@ -77,3 +79,68 @@ def test_unknown_trip_and_other_trips_run_are_not_found(repository, created_trip
     # 실행 ID가 맞아도 다른 여행 ID로는 찾지 않는다
     assert repository.get_run(uuid4(), run.id) is None
     assert repository.get_run(trip.id, run.id) is not None
+
+
+def test_run_result_is_not_saved_after_document_changed(engine, repository, created_trip_ids):
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
+    created_trip_ids.append(str(trip.id))
+
+    # 실행을 만든 뒤 편집 저장 등으로 문서 revision이 바뀐 경우
+    with engine.begin() as conn:
+        conn.execute(
+            text("update public.trips set revision = revision + 1 where id = :trip_id"),
+            {"trip_id": str(trip.id)},
+        )
+
+    assert not repository.save_run_result(run, {"day_city_plans": []})
+    repository.fail_run(run.id, "결과를 저장하지 않음")
+
+    saved = repository.get_trip(trip.id)
+    assert (saved.stage, saved.revision, saved.places) == ("input", 2, None)
+    failed = repository.get_run(trip.id, run.id)
+    assert (failed.status, failed.error) == ("failed", "결과를 저장하지 않음")
+    assert failed.finished_at is not None
+
+
+def test_create_run_checks_revision_and_one_active_run(repository, created_trip_ids):
+    trip, first = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
+    created_trip_ids.append(str(trip.id))
+
+    # 첫 실행(A)이 대기 중이라 같은 여행에 실행을 하나 더 만들 수 없다(여행당 실행 하나 인덱스)
+    assert repository.create_run(trip.id, "routes", [2], 1) is None
+
+    repository.fail_run(first.id, "실패 이유")
+    # 문서 revision이 화면이 본 값과 다르면 만들지 않는다
+    assert repository.create_run(trip.id, "routes", [2], 2) is None
+
+    run = repository.create_run(trip.id, "routes", [2, 3], 1)
+    assert (run.trip_id, run.status, run.stage, run.days, run.base_revision) == (trip.id, "queued", "routes", [2, 3], 1)
+    assert repository.get_latest_run(trip.id).id == run.id
+
+
+def test_save_edit_checks_revision_and_active_run(repository, created_trip_ids):
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
+    created_trip_ids.append(str(trip.id))
+
+    # A가 대기 중이면 편집을 저장하지 않는다
+    assert repository.save_edit(trip.id, "places", {"day_city_plans": ["고침"]}, 1) is None
+
+    repository.save_run_result(run, {"day_city_plans": []})
+    # 화면이 본 revision이 문서와 다르면 저장하지 않는다
+    assert repository.save_edit(trip.id, "places", {"day_city_plans": ["고침"]}, 1) is None
+
+    saved = repository.save_edit(trip.id, "places", {"day_city_plans": ["고침"]}, 2)
+    assert (saved.stage, saved.revision, saved.places) == ("places", 3, {"day_city_plans": ["고침"]})
+    assert repository.get_trip(trip.id) == saved
+
+
+def test_fail_active_runs(repository, created_trip_ids):
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
+    created_trip_ids.append(str(trip.id))
+    repository.start_run(run.id)
+
+    assert repository.fail_active_runs("서버가 다시 시작되어 중단되었습니다.") >= 1
+
+    failed = repository.get_run(trip.id, run.id)
+    assert (failed.status, failed.error) == ("failed", "서버가 다시 시작되어 중단되었습니다.")
+    assert failed.finished_at is not None

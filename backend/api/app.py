@@ -1,8 +1,10 @@
 """새 API 서버(FastAPI).
 
-`uv run uvicorn backend.api.app:app --port 8001 --reload`로 실행한다. 기존 서버(chatbot/web/app.py)는
-8단계까지 기존 화면용으로 따로 띄우고, 프론트 개발 서버는 `/api/v2` 요청만 이 서버로 보낸다.
-시작할 때 DB 연결 하나로 외부 서비스 묶음·여행 저장소·실행기를 만들고, 끝날 때 정리한다.
+`uv run uvicorn backend.api.app:app --port 8001 --reload`로 실행한다. LangSmith trace를 남기려면
+`--env-file .env`를 붙여 .env의 LANGSMITH_* 값을 환경변수로 올린다(설정은 .env를 환경변수로 올리지 않고 읽는다).
+기존 서버(chatbot/web/app.py)는 8단계까지 기존 화면용으로 따로 띄우고, 프론트 개발 서버는 `/api/v2` 요청만 이 서버로 보낸다.
+시작할 때 DB 연결 하나로 외부 서비스 묶음·여행 저장소·실행기를 만들고, 지난번에 멈춘 실행을 실패로 바꾼다.
+끝날 때 정리한다.
 """
 
 import logging
@@ -19,6 +21,8 @@ from backend.config import get_settings
 from backend.repositories.db import create_db_engine
 from backend.repositories.trips import TripRepository
 from backend.services.container import build_services
+
+logger = logging.getLogger(__name__)
 
 # 동시에 실행하는 여행 수. 한 여행 안에서도 날짜별 처리가 병렬이라 늘리면 외부 호출도 함께 늘어난다
 MAX_CONCURRENT_RUNS = 2
@@ -43,9 +47,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.trips = TripRepository(engine)
     app.state.runner = TripRunner(app.state.services, app.state.trips, executor)
 
+    # 지난번 서버가 꺼질 때 대기·실행 중이던 실행은 화면에서 다시 시도할 수 있게 실패로 바꾼다
+    interrupted = app.state.runner.fail_interrupted_runs()
+    if interrupted:
+        logger.warning("[서버 시작] 중단된 실행 %d건을 실패로 바꿈", interrupted)
+
     yield
 
-    # 대기 중인 실행은 취소한다. 실행 중이던 여행을 실패로 표시하는 일은 4단계에서 한다
+    # 대기 중인 실행은 취소한다. 실행 중이던 실행은 다음에 서버를 시작할 때 실패로 바뀐다
     executor.shutdown(wait=False, cancel_futures=True)
     engine.dispose()
 

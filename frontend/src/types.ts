@@ -140,12 +140,16 @@ export interface TripDay {
 export type TripStage = "input" | "places" | "routes" | "schedule";
 export type RunStage = "places" | "routes" | "schedule";
 export type RunStatus = "queued" | "running" | "succeeded" | "failed";
+// 화면 상태: 실행 중·확인 대기·실패·완료
+export type TripStatus = "running" | "review" | "failed" | "done";
 
 export interface TripRun {
   id: string;
   trip_id: string;
   status: RunStatus;
-  stage: RunStage | null;
+  stage: RunStage;
+  // B·C에서 다시 계산하는 일차. null이면 모든 일차
+  days: number[] | null;
   done_days: number | null;
   total_days: number | null;
   error: string | null;
@@ -167,6 +171,7 @@ export interface TripRoutePlace {
   latitude: number;
   longitude: number;
   address: string;
+  planned_activity: string | null;
 }
 
 export interface TripRouteVisit {
@@ -226,11 +231,63 @@ export interface TripDailyRouteInput {
   start_at: string;
   end_by: string;
   move_only: boolean;
+  start: TripRoutePlace;
+  stops: TripRoutePlace[];
+  end: TripRoutePlace;
+}
+
+// 시각은 일본 현지 시각(HH:MM:SS)
+export interface TripSelectedMeal {
+  meal_type: "lunch" | "dinner";
+  // 식사 전에 방문한 관광지 수
+  after_visit_count: number;
+  estimated_start_time: string;
+  duration_minutes: number;
+  // 추천 식당이 없으면 null
+  selected: { restaurant: { name: string }; distance_m: number } | null;
+}
+
+export interface TripOptimizedRoute {
+  ordered_place_ids: string[];
+  excluded_places: Array<{ place_id: string; reason: string }>;
+  unallocated_meals: Array<{ meal_type: "lunch" | "dinner"; reason: string }>;
+}
+
+export interface TripAssignedDailyPlan {
+  daily_input: TripDailyRouteInput;
+  optimized_route: TripOptimizedRoute;
+  selected_meals: TripSelectedMeal[];
+}
+
+export interface TripDayCityPlan {
+  day: number;
+  cities: string[];
+}
+
+export interface TripMappedPlace {
+  day: number;
+  place_id: string;
+  place_name: string;
+  planned_activity: string;
+  // 사용자가 요청한 장소이면 요청 번호
+  request_id: string | null;
 }
 
 // 문서의 단계 결과 중 화면에서 쓰는 부분
+export interface TripPlacesResult {
+  day_city_plans: TripDayCityPlan[];
+  google_maps_places: TripMappedPlace[];
+  hotel_area: string;
+  hotel_reason: string;
+  hotel_info: { place_name: string };
+  arrival_airport_info: { place_name: string };
+  departure_airport_info: { place_name: string };
+  requested_place_exclusions: Array<{ request_id: string; place_name: string; reason: string }>;
+}
+
 export interface TripRoutesResult {
   daily_route_inputs: TripDailyRouteInput[];
+  assigned_daily_plans: TripAssignedDailyPlan[];
   failed_route_days: FailedDay[];
 }
 
@@ -245,7 +302,7 @@ export interface TripDocument {
   stage: TripStage;
   revision: number;
   input: TripCreateRequest;
-  places: Record<string, unknown> | null;
+  places: TripPlacesResult | null;
   routes: TripRoutesResult | null;
   schedule: TripScheduleResult | null;
   created_at: string;
@@ -254,6 +311,7 @@ export interface TripDocument {
 
 export interface TripWithRun {
   trip: TripDocument;
-  // 생성 응답은 첫 실행, 조회 응답은 가장 최근 실행
-  run: TripRun | null;
+  // 생성·확정·다시 시도 응답은 새 실행, 그 밖의 응답은 가장 최근 실행
+  run: TripRun;
+  status: TripStatus;
 }

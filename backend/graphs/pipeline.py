@@ -1,12 +1,15 @@
-"""A → B → C 그래프 연속 실행.
+"""여행 문서로 A·B·C 중 한 단계를 실행한다.
 
-사용자 확인 없이 세 단계를 이어서 실행한다(3단계의 end-to-end 실행). 단계 시작, 날짜별 작업 완료, 단계 결과를
-진행 보고 객체에 알리고, 단계 결과는 여행 문서에 저장할 수 있게 JSON으로 바꿔 넘긴다. 노드는 DB를 모른다.
+실행 한 번에 한 단계만 실행한다. 단계 입력은 저장된 여행 문서의 JSON을 단계 출력 형식으로 다시 읽어 만든다.
+B·C는 지정한 일차만 다시 계산하고, 문서의 기존 결과에서 그 일차의 항목만 새 결과로 바꾼다.
+날짜를 지정하지 않으면 모든 일차를 계산해 결과 전체를 바꾼다. 노드는 DB를 모른다.
+실행 설정(config)은 그래프에 그대로 넘겨, LangSmith trace에 실행 이름과 메타데이터가 붙게 한다.
 """
 
 from collections.abc import Callable
-from typing import Any, Protocol
+from typing import Any, TypeVar
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 from pydantic import TypeAdapter
 
@@ -18,37 +21,35 @@ from backend.graphs.state import (
     PlaceStageOutput,
     RouteStageInput,
     RouteStageOutput,
-    ScheduleStageInput,
     ScheduleStageOutput,
 )
-from backend.models.trip_document import RunStage
+from backend.models.trip_document import RunStage, TripDocument
 from backend.models.trip_input import TravelPlanningInput
 from backend.services.container import Services
 
-# 단계 결과를 JSON으로 바꾼다. 4단계에서는 같은 형식으로 다시 읽어 B·C를 재실행한다
+# 단계 결과를 문서에 저장할 JSON으로 바꾸고, 저장된 JSON을 다음 단계 입력이나 합칠 기존 결과로 다시 읽는다
 STAGE_OUTPUT_ADAPTERS = {
     "places": TypeAdapter(PlaceStageOutput),
     "routes": TypeAdapter(RouteStageOutput),
     "schedule": TypeAdapter(ScheduleStageOutput),
 }
 
+# 아직 결과가 없는 단계를 처음 실행할 때 합칠 빈 결과
+EMPTY_ROUTES: RouteStageOutput = {"daily_route_inputs": [], "assigned_daily_plans": [], "failed_route_days": []}
+EMPTY_SCHEDULE: ScheduleStageOutput = {"daily_routes": [], "failed_schedule_days": []}
 
-class StageReporter(Protocol):
-    """단계 진행을 받는 쪽. 실행기는 실행 기록과 여행 문서에 저장한다."""
+# B·C에서 끝난 일차 수와 이번 실행이 계산하는 일차 수를 받는다
+ProgressCallback = Callable[[int, int], None]
 
-    # B·C는 전체 일차 수를, A는 None을 넘긴다
-    def stage_started(self, stage: RunStage, total_days: int | None) -> None: ...
-
-    def day_finished(self, stage: RunStage, done_days: int, total_days: int) -> None: ...
-
-    # 단계 결과(JSON)
-    def stage_finished(self, stage: RunStage, result: dict[str, Any]) -> None: ...
+# 일차별 결과 항목(동선 입력·배정 결과·시간표·실패한 날)
+ItemT = TypeVar("ItemT")
 
 
 def stream_stage(
     graph: CompiledStateGraph,
     graph_input: dict[str, Any],
     context: GraphContext,
+    config: RunnableConfig,
     output_keys: list[str],
     worker_node: str,
     on_day_finished: Callable[[int], None],
@@ -59,6 +60,7 @@ def stream_stage(
 
     for mode, chunk in graph.stream(
         graph_input,
+        config=config,
         context=context,
         stream_mode=["updates", "values"],
     ):
@@ -72,52 +74,146 @@ def stream_stage(
     return {key: state[key] for key in output_keys}
 
 
-def run_all_stages(
-    trip_input: TravelPlanningInput,
-    services: Services,
-    reporter: StageReporter,
-) -> dict[str, Any]:
-    """세 그래프를 이어서 실행하고 출력을 하나로 합쳐 반환한다."""
-    context = GraphContext(services=services)
+def replace_days(
+    previous: list[ItemT],
+    new: list[ItemT],
+    days: list[int],
+    day_of: Callable[[ItemT], int],
+) -> list[ItemT]:
+    """기존 결과에서 이번에 계산한 일차의 항목을 새 결과로 바꾸고 일차순으로 정렬한다."""
+    kept = [item for item in previous if day_of(item) not in days]
+    return sorted(kept + new, key=day_of)
 
-    reporter.stage_started("places", None)
-    place_result = place_stage_graph.invoke(trip_input.model_dump(), context=context)
-    reporter.stage_finished(
-        "places",
-        STAGE_OUTPUT_ADAPTERS["places"].dump_python(place_result, mode="json"),
-    )
 
-    # B 입력: 여행 입력 일부 + A 결과
-    available = {**trip_input.model_dump(), **place_result}
-    route_days = len(trip_input.trip_days())
-    reporter.stage_started("routes", route_days)
-    route_result = stream_stage(
+def resolve_days(trip_input: TravelPlanningInput, days: list[int] | None) -> list[int]:
+    """날짜를 지정하지 않은 실행은 모든 일차를 계산한다."""
+    if days is None:
+        return [trip_day.day for trip_day in trip_input.trip_days()]
+    return days
+
+
+def run_place_stage(
+    document: TripDocument,
+    context: GraphContext,
+    config: RunnableConfig,
+) -> PlaceStageOutput:
+    """여행 입력으로 도시·관광지·숙소·공항을 정한다. 일차를 나누지 않고 전체를 계획한다."""
+    trip_input = TravelPlanningInput.model_validate(document.input)
+    return place_stage_graph.invoke(trip_input.model_dump(), config=config, context=context)
+
+
+def run_route_stage(
+    document: TripDocument,
+    days: list[int] | None,
+    context: GraphContext,
+    config: RunnableConfig,
+    on_progress: ProgressCallback,
+) -> RouteStageOutput:
+    """확정된 장소 계획으로 지정한 일차의 동선을 계획하고 문서의 기존 동선 결과와 합친다."""
+    trip_input = TravelPlanningInput.model_validate(document.input)
+    places = STAGE_OUTPUT_ADAPTERS["places"].validate_python(document.places)
+    previous = STAGE_OUTPUT_ADAPTERS["routes"].validate_python(document.routes or EMPTY_ROUTES)
+    run_days = resolve_days(trip_input, days)
+
+    # B 입력: 여행 입력 일부 + A 결과 + 계획할 일차
+    available = {
+        **trip_input.model_dump(),
+        **places,
+        "days": run_days,
+        "kept_assigned_plans": [
+            plan for plan in previous["assigned_daily_plans"]
+            if plan.daily_input.day not in run_days
+        ],
+    }
+    on_progress(0, len(run_days))
+    result = stream_stage(
         route_stage_graph,
         {key: available[key] for key in RouteStageInput.__annotations__},
         context,
+        config,
         list(RouteStageOutput.__annotations__),
         "run_daily_plan",
-        lambda done_days: reporter.day_finished("routes", done_days, route_days),
-    )
-    reporter.stage_finished(
-        "routes",
-        STAGE_OUTPUT_ADAPTERS["routes"].dump_python(route_result, mode="json"),
+        lambda done_days: on_progress(done_days, len(run_days)),
     )
 
-    # C는 B에서 성공한 날만 실행한다
-    schedule_days = len(route_result["assigned_daily_plans"])
-    reporter.stage_started("schedule", schedule_days)
-    schedule_result = stream_stage(
+    return {
+        "daily_route_inputs": replace_days(
+            previous["daily_route_inputs"], result["daily_route_inputs"], run_days,
+            lambda item: item.day,
+        ),
+        "assigned_daily_plans": replace_days(
+            previous["assigned_daily_plans"], result["assigned_daily_plans"], run_days,
+            lambda plan: plan.daily_input.day,
+        ),
+        "failed_route_days": replace_days(
+            previous["failed_route_days"], result["failed_route_days"], run_days,
+            lambda failure: failure.day,
+        ),
+    }
+
+
+def run_schedule_stage(
+    document: TripDocument,
+    days: list[int] | None,
+    context: GraphContext,
+    config: RunnableConfig,
+    on_progress: ProgressCallback,
+) -> ScheduleStageOutput:
+    """확정된 동선으로 지정한 일차의 시간표를 만들고 문서의 기존 시간표 결과와 합친다.
+
+    지정한 일차 중 B 계획이 없는 날(B에서 실패한 날)은 시간표를 만들 수 없어 예전 시간표만 지운다.
+    예전 시간표는 바뀌기 전 동선으로 만든 것이고, 그날이 실패했다는 기록은 B 결과에 남아 있다.
+    """
+    trip_input = TravelPlanningInput.model_validate(document.input)
+    routes = STAGE_OUTPUT_ADAPTERS["routes"].validate_python(document.routes)
+    previous = STAGE_OUTPUT_ADAPTERS["schedule"].validate_python(document.schedule or EMPTY_SCHEDULE)
+    run_days = resolve_days(trip_input, days)
+
+    plans = [plan for plan in routes["assigned_daily_plans"] if plan.daily_input.day in run_days]
+    on_progress(0, len(plans))
+    result = stream_stage(
         schedule_stage_graph,
-        {key: route_result[key] for key in ScheduleStageInput.__annotations__},
+        {"assigned_daily_plans": plans},
         context,
+        config,
         list(ScheduleStageOutput.__annotations__),
         "run_daily_schedule",
-        lambda done_days: reporter.day_finished("schedule", done_days, schedule_days),
-    )
-    reporter.stage_finished(
-        "schedule",
-        STAGE_OUTPUT_ADAPTERS["schedule"].dump_python(schedule_result, mode="json"),
+        lambda done_days: on_progress(done_days, len(plans)),
     )
 
-    return {**place_result, **route_result, **schedule_result}
+    return {
+        "daily_routes": replace_days(
+            previous["daily_routes"], result["daily_routes"], run_days,
+            lambda route: route.day,
+        ),
+        "failed_schedule_days": replace_days(
+            previous["failed_schedule_days"], result["failed_schedule_days"], run_days,
+            lambda failure: failure.day,
+        ),
+    }
+
+
+def run_stage(
+    stage: RunStage,
+    document: TripDocument,
+    days: list[int] | None,
+    services: Services,
+    on_progress: ProgressCallback,
+    config: RunnableConfig,
+) -> dict[str, Any]:
+    """문서로 단계 하나를 실행하고, 문서에 저장할 단계 결과(JSON)를 돌려준다.
+
+    days는 B·C에서 다시 계산할 일차이고 None이면 모든 일차다. A는 일차를 나누지 않아 진행을 알리지 않는다.
+    config는 그래프 실행 설정(LangSmith trace 이름·메타데이터)이다.
+    """
+    context = GraphContext(services=services)
+
+    match stage:
+        case "places":
+            result = run_place_stage(document, context, config)
+        case "routes":
+            result = run_route_stage(document, days, context, config, on_progress)
+        case "schedule":
+            result = run_schedule_stage(document, days, context, config, on_progress)
+
+    return STAGE_OUTPUT_ADAPTERS[stage].dump_python(result, mode="json")

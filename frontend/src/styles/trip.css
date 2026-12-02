@@ -1,4 +1,4 @@
-/* 여행 진행·결과 화면(/trips/:tripId) */
+/* 여행 단계별 화면(/trips/:tripId/{places|routes|schedule}) */
 
 .trip-page-panel {
   width: min(1320px, 100%);
@@ -38,6 +38,123 @@
   background: #f2f4f8;
   border-color: #bbc4d2;
   transform: translateY(-1px);
+}
+
+.trip-primary-button {
+  justify-self: start;
+  border: none;
+  border-radius: 10px;
+  background: #2b68eb;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 900;
+  padding: 11px 16px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.trip-primary-button:hover {
+  background: #2259cc;
+  transform: translateY(-1px);
+}
+
+.trip-primary-button:disabled,
+.trip-secondary-button:disabled {
+  opacity: 0.55;
+  cursor: progress;
+  transform: none;
+}
+
+/* 단계 탭: 결과가 있는 단계와 지금 단계만 누를 수 있다 */
+.trip-stage-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid #e3e7ee;
+  padding-bottom: 12px;
+}
+
+.trip-stage-tab {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: #f4f4f5;
+  color: #3f4a5e;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 800;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.trip-stage-tab:hover {
+  background: #eceef2;
+}
+
+.trip-stage-tab.active {
+  border-color: #2b68eb;
+  background: #e9f0ff;
+  color: #183f98;
+}
+
+.trip-stage-tab.is-disabled {
+  background: #f8f8f9;
+  color: #b3b8c2;
+  cursor: not-allowed;
+}
+
+/* 확인 대기 안내와 확정 버튼 */
+.trip-review-bar {
+  border: 1px solid #cfe0ff;
+  border-radius: 16px;
+  background: #f5f9ff;
+  padding: 14px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trip-review-bar p {
+  margin: 0;
+  color: #24324a;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+/* 실패한 날 다시 만들기 */
+.trip-retry-days {
+  border: 1px solid #f3dcc0;
+  border-radius: 16px;
+  background: #fffaf3;
+  padding: 14px 18px;
+  display: grid;
+  gap: 10px;
+}
+
+.trip-retry-days p {
+  margin: 0;
+  color: #7a5115;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.trip-retry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trip-action-error {
+  margin: 0;
+  border-radius: 10px;
+  background: #fff1f1;
+  color: #9a3434;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .trip-progress {
@@ -310,4 +427,146 @@
 .trip-result-map .map-canvas-wrap,
 .trip-result-map .map-canvas {
   min-height: 620px;
+}
+
+/* 장소·동선 요약(읽기 전용) */
+.trip-summary {
+  display: grid;
+  gap: 14px;
+}
+
+.trip-summary-section {
+  border: 1px solid #e3e7ee;
+  border-radius: 14px;
+  background: #ffffff;
+  padding: 14px 16px;
+  display: grid;
+  gap: 10px;
+}
+
+.trip-summary-title {
+  margin: 0;
+  color: #1c2432;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.trip-summary-facts {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.trip-summary-facts div {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.trip-summary-facts dt {
+  color: #6d7482;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.trip-summary-facts dd {
+  margin: 0;
+  color: #1c2432;
+  font-size: 14px;
+  font-weight: 800;
+  display: grid;
+  gap: 2px;
+}
+
+.trip-summary-subtext {
+  color: #7f8592;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.trip-summary-days {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.trip-summary-day {
+  border: 1px solid #e3e7ee;
+  border-radius: 14px;
+  background: #ffffff;
+  padding: 14px 16px;
+  display: grid;
+  gap: 10px;
+}
+
+.trip-summary-day-head {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.trip-summary-day-head strong {
+  color: #131924;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.trip-summary-day-head span {
+  color: #6d7482;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.trip-summary-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.trip-summary-item {
+  border-radius: 10px;
+  background: #f7f9fc;
+  color: #4a5262;
+  padding: 8px 10px;
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.trip-summary-item strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #1c2432;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.trip-summary-item--meal {
+  background: #fffaf2;
+}
+
+.trip-summary-item--endpoint {
+  background: transparent;
+  padding: 2px 10px;
+}
+
+.trip-summary-note {
+  margin: 0;
+  color: #7f8592;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  word-break: break-word;
 }

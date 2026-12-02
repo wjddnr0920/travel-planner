@@ -194,6 +194,29 @@ export function getTripRun(tripId: string, runId: string, signal?: AbortSignal):
   );
 }
 
+// 확정한 단계로 다음 단계를 실행한다. days를 넣으면 그 일차만 다시 계산한다(실패한 날 다시 만들기)
+export function confirmTripStage(
+  tripId: string,
+  stage: "places" | "routes",
+  revision: number,
+  days: number[] | null = null
+): Promise<TripWithRun> {
+  return requestJson<TripWithRun>(
+    `/api/v2/trips/${encodeURIComponent(tripId)}/stages/${stage}/confirm`,
+    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ revision, days }) },
+    "다음 단계를 시작하지 못했어요. 잠시 후 다시 시도해 주세요."
+  );
+}
+
+// 실패한 실행을 같은 단계·일차로 다시 실행한다
+export function retryTripRun(tripId: string, runId: string, revision: number): Promise<TripWithRun> {
+  return requestJson<TripWithRun>(
+    `/api/v2/trips/${encodeURIComponent(tripId)}/runs/${encodeURIComponent(runId)}/retry`,
+    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ revision }) },
+    "다시 시도하지 못했어요. 잠시 후 다시 시도해 주세요."
+  );
+}
+
 // 입력 화면에서 일차별 활동 가능 시간과 이동만 하는 날을 미리 판정한다
 export function checkTripDays(period: TripPeriodRequest, signal?: AbortSignal): Promise<TripDay[]> {
   return requestJson<TripDay[]>(
