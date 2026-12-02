@@ -5,6 +5,7 @@ from datetime import date, time, timedelta
 from backend.graphs.nodes import restaurant_assignment
 from backend.graphs.nodes.restaurant_assignment import assign_trip_restaurants_node
 from backend.models.routes import (
+    AssignedDailyPlan,
     DailyPlanResult,
     MealPlan,
     PlaceVisitDetails,
@@ -51,8 +52,11 @@ def make_plan(day: int, meals: list[MealPlan], candidates: list, restaurant_deta
     )
 
 
-def assign(*plans: DailyPlanResult):
-    return assign_trip_restaurants_node({"daily_plans": list(plans)})["assigned_daily_plans"]
+def assign(*plans: DailyPlanResult, kept: list[AssignedDailyPlan] | None = None):
+    # kept: 다시 계산하지 않는 날의 배정 결과
+    return assign_trip_restaurants_node(
+        {"daily_plans": list(plans), "kept_assigned_plans": kept or []}
+    )["assigned_daily_plans"]
 
 
 def test_spreads_restaurants_across_meals_and_keeps_alternatives():
@@ -129,3 +133,25 @@ def test_same_seed_gives_same_assignment(monkeypatch):
         )
 
     assert assign(plan())[0].selected_meals[0].restaurant_id == assign(plan())[0].selected_meals[0].restaurant_id
+
+
+def test_counts_restaurants_of_kept_days():
+    # 다시 계산하지 않는 1일차가 1·2번 식당을 쓰므로, 2일차 점심은 아직 쓰지 않은 3번을 고른다
+    restaurants = {item: details(item) for item in ("1", "2", "3")}
+    kept = assign(make_plan(
+        1, [meal("lunch", time(12, 0), day=1), meal("dinner", time(18, 0), day=1)],
+        [candidate("1", 100), candidate("2", 200)],
+        restaurants,
+    ))
+    second_day = make_plan(
+        2, [meal("lunch", time(12, 0), day=2)],
+        [candidate("1", 100), candidate("2", 200), candidate("3", 300)],
+        restaurants,
+    )
+
+    assigned = assign(second_day, kept=kept)
+
+    assert sorted(item.restaurant_id for item in kept[0].selected_meals) == ["1", "2"]
+    # 결과에는 이번에 배정한 2일차만 담긴다
+    assert [plan.daily_input.day for plan in assigned] == [2]
+    assert assigned[0].selected_meals[0].restaurant_id == "3"
