@@ -2,7 +2,8 @@
 
 출발지, 최적화된 관광지, 선택 음식점, 도착지를 방문 목록으로 만들고 구간을 순서대로 조회한다.
 도착 후 관람·식사 시간을 더해 다음 출발 시각을 정하고, 이동·관람·식사 블록으로 시간표를 만든다.
-기준 장소와 그 주변 음식점 사이 이동은 생략(0분)하며, 예상 식사 시각에 맞춘 대기나 실제 영업시간 재검증은 하지 않는다.
+기준 장소와 직선거리 1,000m 안의 음식점 사이 이동은 생략(0분)하고, 더 먼 음식점(반경을 넓혀 고른 식당, 사용자가 고른 식당)은
+실제로 조회한다. 예상 식사 시각에 맞춘 대기나 실제 영업시간 재검증은 하지 않는다.
 추천 식당이 없는 식사는 기준 장소에서 하는 것으로 본다. 출국일에 이동만 하면 공항 도착 마감에서 거꾸로 출발 시각을 정한다.
 """
 
@@ -24,7 +25,7 @@ from backend.models.schedule import (
     TransitResult,
     VisitBlock,
 )
-from backend.rules import TIMEZONE_NAME
+from backend.rules import MEAL_MOVE_SKIP_MAX_M, TIMEZONE_NAME
 from backend.services.transit import estimate_travel, straight_distance_km
 
 logger = logging.getLogger(__name__)
@@ -117,12 +118,16 @@ def build_route_visits(
 
 
 # 같은 장소이거나 음식점과 그 기준 장소가 연속한 구간이면 이동 생략 사유를 반환한다(양방향).
+# 음식점이 기준 장소에서 직선거리 1,000m보다 멀면 생략하지 않고 이동을 조회한다.
 def get_move_skip_reason(
     origin: RouteVisit,
     destination: RouteVisit,
 ) -> str | None:
     if origin.place.place_id == destination.place.place_id:
         return "동일 장소이므로 이동 없음"
+
+    if straight_distance_km(origin.place, destination.place) * 1000 > MEAL_MOVE_SKIP_MAX_M:
+        return None
 
     # 기준 장소 → 주변 음식점
     if (
@@ -295,8 +300,9 @@ def build_daily_schedule_node(
         if destination.activity_type == "meal":
             meal_label = meal_labels[destination.meal_type]
 
-            # 추천 식당이 없으면 식사 기준 장소 주변에서 식사하는 것으로 표시
-            if destination.restaurant_id is None:
+            # 식당이 없으면 식사 장소가 기준 장소라 그 주변에서 식사하는 것으로 표시.
+            # 지도에서 직접 지정한 식당은 DB ID가 없으므로 장소 종류로 판단한다
+            if place.place_type != "restaurant":
                 title = f"{meal_label}: 추천 식당 없음"
                 description = f"{place.place_name} 주변에서 {meal_label} 식사"
             else:
