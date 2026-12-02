@@ -5,6 +5,7 @@ import type {
   TripDay,
   TripPeriodRequest,
   TripPlacesDocument,
+  TripRouteEditDay,
   TripRun,
   TripWithRun
 } from "./types";
@@ -110,7 +111,16 @@ export function saveTripPlaces(
   );
 }
 
-// 확정한 단계로 다음 단계를 실행한다. days를 넣으면 그 일차만 다시 계산한다(실패한 날 다시 만들기)
+// 고친 동선(날짜별 방문 순서와 식사)을 저장한다. 문서 단계가 동선으로 돌아가고, 시간표가 있으면 다시 만들 날도 돌려준다
+export function saveTripRoutes(tripId: string, revision: number, days: TripRouteEditDay[]): Promise<TripWithRun> {
+  return requestJson<TripWithRun>(
+    `/api/v2/trips/${encodeURIComponent(tripId)}`,
+    { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ revision, stage: "routes", days }) },
+    "동선을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
+  );
+}
+
+// 확정한 단계로 다음 단계를 실행한다. days를 넣으면 그 일차만 다시 계산한다(실패한 날 다시 만들기, 그날 다시 최적화)
 export function confirmTripStage(
   tripId: string,
   stage: "places" | "routes",
