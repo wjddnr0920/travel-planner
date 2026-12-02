@@ -4,7 +4,7 @@
 - `TransitResult`: 교통 조회 결과. fallback 추정 여부와 원본 소요 시간을 보존한다
 - `TransitLeg`: 구간별 출발·도착 항목, 조회 결과, 일정상 도착 시각과 다음 출발 시각
 - `MoveBlock`, `VisitBlock`, `MealBlock`, `ScheduleBlock`: 시간표의 이동·관람·식사 블록
-- `DailyRouteResult`: 교통 구간과 시간표 블록까지 포함한 하루 최종 결과
+- `DailyRouteResult`: 교통 구간과 시간표 블록까지 포함한 하루 최종 결과. 그 시간표를 만든 동선 계획도 담는다
 """
 
 from datetime import date, datetime
@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from backend.models.routes import (
+    DailyRouteInput,
     PlaceVisitDetails,
     RouteOptimizationResult,
     RoutePlace,
@@ -135,6 +136,9 @@ ScheduleBlock = Annotated[
 class DailyRouteResult(BaseModel):
     day: int = Field(ge=1, description="여행 일차")
     travel_date: date = Field(description="해당 일차의 날짜")
+    # 하루 입력·관람 정보·방문 순서·식당은 이 시간표를 만든 동선 계획 그대로다.
+    # 지금 동선 계획과 비교해 시간표를 다시 만들 날을 찾는다
+    daily_input: DailyRouteInput
     place_details: dict[str, PlaceVisitDetails]
     optimized_route: RouteOptimizationResult
     selected_meals: list[SelectedMeal]
