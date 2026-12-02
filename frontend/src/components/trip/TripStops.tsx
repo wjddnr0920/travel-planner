@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Utensils } from "lucide-react";
 
 import hotelIcon from "../../assets/hotel.svg";
@@ -51,10 +52,12 @@ interface PlaceStopProps {
   title: string;
   badge?: string;
   memo?: string | null;
+  // 카드 아래쪽에 넣는 내용(예: 편집 컨트롤)
+  children?: ReactNode;
 }
 
 // 순서 번호가 붙은 관광지
-export function PlaceStop({ number, title, badge, memo }: PlaceStopProps) {
+export function PlaceStop({ number, title, badge, memo, children }: PlaceStopProps) {
   return (
     <li className="itinerary-stop-item">
       <div className="stop-rail">
@@ -69,6 +72,7 @@ export function PlaceStop({ number, title, badge, memo }: PlaceStopProps) {
               {badge ? <span className="trip-badge">{badge}</span> : null}
             </h4>
             {memo ? <p className="stop-memo">{memo}</p> : null}
+            {children}
           </div>
         </div>
       </div>
