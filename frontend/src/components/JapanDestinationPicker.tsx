@@ -694,9 +694,9 @@ export default function JapanDestinationPicker({
                       직접 일정 만들기
                     </button>
                     <p className="jp-prefecture-start-helper jp-prefecture-start-helper--manual">
-                      <span className="jp-prefecture-start-helper-muted">추가 정보 입력 없이</span>
+                      <span className="jp-prefecture-start-helper-muted">날짜와 숙소·공항만 입력하고</span>
                       <br />
-                      <strong>바로 일정을 직접 구성</strong>할 수 있어요
+                      <strong>일정을 직접 구성</strong>할 수 있어요
                     </p>
                   </div>
                 </div>
