@@ -530,3 +530,105 @@ def test_retry_rejects_runs_that_cannot_be_retried(client, trips):
 
     assert restore(client, trip_id)["status"] == "review"
     assert client.post(f"{runs_url}/{run.id}/retry", json={"revision": 3}).status_code == 409
+
+
+def manual_payload(**fields) -> dict:
+    # 오사카 2박 3일 직접 일정. 숙소는 난바 호텔, 입국·출국 공항은 간사이
+    payload = {
+        "entry_date": "2027-01-15",
+        "entry_time": "10:00",
+        "departure_date": "2027-01-17",
+        "departure_time": "22:00",
+        "prefecture": "오사카",
+        "hotel": PLACES["난바역 주변 호텔"],
+        "entry_airport_code": "KIX",
+        "departure_airport_code": "KIX",
+    }
+    payload.update(fields)
+    return payload
+
+
+def save_places(client, trip_id: str, revision: int, places: dict, **fields):
+    return client.patch(
+        f"/api/v2/trips/{trip_id}",
+        json={"revision": revision, "stage": "places", "result": places, **fields},
+    )
+
+
+def test_create_manual_trip_starts_with_empty_places_and_no_run(client, trips):
+    response = client.post("/api/v2/trips/manual", json=manual_payload())
+
+    assert response.status_code == 201
+    created = response.json()
+    trip = created["trip"]
+    # 실행 없이 장소 단계로 시작하고, 모든 날이 빈 장소 문서에 고른 숙소·공항이 들어 있다
+    assert (trip["mode"], trip["stage"], trip["revision"], created["run"], created["status"]) == (
+        "manual", "places", 1, None, "review",
+    )
+    assert [(day["day"], day["places"]) for day in trip["places"]["days"]] == [(1, []), (2, []), (3, [])]
+    assert (trip["places"]["hotel"]["place_id"], trip["places"]["arrival_airport"]["place_id"]) == ("pid-hotel", "pid-kix")
+    assert trip["places"]["ai_notes"] is None
+    # 여행 입력에는 기간과 지역만 저장한다
+    assert set(trip["input"]) == {
+        "entry_date", "entry_time", "departure_date", "departure_time", "daily_start_time", "daily_end_time", "prefecture",
+    }
+    assert trips.runs == {}
+
+    # 새로고침해도 실행 없이 복원한다
+    restored = restore(client, trip["id"])
+    assert (restored["run"], restored["status"], restored["changed_days"]) == (None, "review", None)
+    assert [day["day"] for day in restored["trip_days"]] == [1, 2, 3]
+
+
+def test_create_manual_trip_rejects_unknown_airport_and_missing_hotel(client, trips):
+    unknown = client.post("/api/v2/trips/manual", json=manual_payload(departure_airport_code="XXX"))
+    assert (unknown.status_code, unknown.json()["detail"]) == (422, "공항 목록에 없는 공항 코드입니다: XXX")
+
+    payload = manual_payload()
+    del payload["hotel"]
+    assert client.post("/api/v2/trips/manual", json=payload).status_code == 422
+    assert trips.trips == {}
+
+
+def test_manual_trip_saves_places_with_added_day(client):
+    trip = client.post("/api/v2/trips/manual", json=manual_payload()).json()
+    trip_id, places = trip["trip"]["id"], trip["trip"]["places"]
+    # 2일차에 도톤보리를 넣고, 마지막 날 앞에 빈 날을 더해 출국일을 하루 늦춘다
+    places["days"][1]["places"].append(
+        {**PLACES["Dotonbori, Osaka"], "city": None, "planned_activity": "", "request_id": None}
+    )
+    places["days"] = [*places["days"][:2], {"day": 3, "places": []}, {**places["days"][2], "day": 4}]
+
+    response = save_places(client, trip_id, 1, places, departure_date="2027-01-18")
+
+    assert response.status_code == 200
+    saved = response.json()
+    assert (saved["trip"]["revision"], saved["trip"]["input"]["departure_date"]) == (2, "2027-01-18")
+    assert [day["day"] for day in saved["trip_days"]] == [1, 2, 3, 4]
+    assert [len(day["places"]) for day in saved["trip"]["places"]["days"]] == [0, 1, 0, 0]
+    assert saved["trip"]["places"]["days"][1]["places"][0]["planned_activity"] == "일반 관람"
+
+
+def test_manual_trip_rejects_invalid_days_and_confirm(client):
+    trip = client.post("/api/v2/trips/manual", json=manual_payload()).json()
+    trip_id, places = trip["trip"]["id"], trip["trip"]["places"]
+
+    # 바뀐 기간의 일차와 장소 문서의 일차가 맞지 않는 경우
+    mismatch = save_places(client, trip_id, 1, places, departure_date="2027-01-18")
+    assert (mismatch.status_code, mismatch.json()["detail"]) == (422, "모든 일차의 관광지를 일차 순서대로 한 번씩 넣어 주세요.")
+    # 최대 기간(7박 8일)을 넘는 경우
+    too_long = save_places(client, trip_id, 1, places, departure_date="2027-01-23")
+    assert (too_long.status_code, too_long.json()["detail"]) == (422, "여행 기간은 최대 7박 8일입니다.")
+
+    # 직접 일정은 아직 동선을 자동으로 만들 수 없다
+    confirmed = confirm(client, trip, "places")
+    assert (confirmed.status_code, confirmed.json()["detail"]) == (409, "직접 만든 일정은 아직 동선을 자동으로 만들 수 없습니다.")
+    assert restore(client, trip_id)["trip"]["revision"] == 1
+
+
+def test_ai_trip_rejects_day_count_change(client):
+    trip = create_trip(client)
+
+    response = save_places(client, trip["trip"]["id"], 2, trip["trip"]["places"], departure_date="2027-01-18")
+
+    assert (response.status_code, response.json()["detail"]) == (422, "AI로 만든 여행은 일차 수를 바꿀 수 없습니다.")
