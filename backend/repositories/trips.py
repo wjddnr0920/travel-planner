@@ -1,6 +1,7 @@
 """여행 문서와 실행 기록 저장·조회(trips, trip_runs).
 
 문서의 입력과 A·B·C 결과는 JSON으로 다룬다. 그래프 결과를 JSON으로 바꾸는 일은 실행 코드가 한다.
+실행 결과는 실행을 만들 때의 문서 revision이 그대로일 때만 저장한다.
 """
 
 import json
@@ -9,11 +10,11 @@ from uuid import UUID
 
 from sqlalchemy import Engine, text
 
-from backend.models.trip_document import RunStage, TripDocument, TripRun
+from backend.models.trip_document import TripDocument, TripRun
 
 TRIP_COLUMNS = "id, mode, stage, revision, input, places, routes, schedule, created_at, updated_at"
 RUN_COLUMNS = (
-    "id, trip_id, status, stage, done_days, total_days, error, base_revision, "
+    "id, trip_id, status, stage, days, done_days, total_days, error, base_revision, "
     "created_at, started_at, finished_at"
 )
 
@@ -27,7 +28,7 @@ class TripRepository:
         mode: Literal["ai", "manual"],
         trip_input: dict[str, Any],
     ) -> tuple[TripDocument, TripRun]:
-        """여행 문서와 첫 실행(대기)을 한 트랜잭션으로 만든다."""
+        """여행 문서와 첫 실행(A 장소 계획, 대기)을 한 트랜잭션으로 만든다."""
         with self._engine.begin() as conn:
             trip = conn.execute(
                 text(
@@ -43,8 +44,8 @@ class TripRepository:
             run = conn.execute(
                 text(
                     f"""
-                    insert into public.trip_runs (trip_id, base_revision)
-                    values (:trip_id, :base_revision)
+                    insert into public.trip_runs (trip_id, stage, base_revision)
+                    values (:trip_id, 'places', :base_revision)
                     returning {RUN_COLUMNS}
                     """
                 ),
@@ -109,72 +110,71 @@ class TripRepository:
                 {"run_id": str(run_id)},
             )
 
-    def update_run_progress(
-        self,
-        run_id: UUID,
-        stage: RunStage,
-        done_days: int | None,
-        total_days: int | None,
-    ) -> None:
-        """실행 중인 단계와 B·C의 끝난 일차 수를 갱신한다. A는 일차 수가 없다."""
+    def update_run_progress(self, run_id: UUID, done_days: int, total_days: int) -> None:
+        """B·C에서 끝난 일차 수와 이번 실행이 계산하는 일차 수를 갱신한다."""
         with self._engine.begin() as conn:
             conn.execute(
                 text(
                     """
                     update public.trip_runs
-                    set stage = :stage, done_days = :done_days, total_days = :total_days
+                    set done_days = :done_days, total_days = :total_days
                     where id = :run_id
                     """
                 ),
-                {
-                    "run_id": str(run_id),
-                    "stage": stage,
-                    "done_days": done_days,
-                    "total_days": total_days,
-                },
+                {"run_id": str(run_id), "done_days": done_days, "total_days": total_days},
             )
 
-    def finish_run(
-        self,
-        run_id: UUID,
-        status: Literal["succeeded", "failed"],
-        error: str | None,
-    ) -> None:
-        with self._engine.begin() as conn:
-            conn.execute(
-                text(
-                    """
-                    update public.trip_runs
-                    set status = :status, error = :error, finished_at = now()
-                    where id = :run_id
-                    """
-                ),
-                {"run_id": str(run_id), "status": status, "error": error},
-            )
+    def save_run_result(self, run: TripRun, result: dict[str, Any]) -> bool:
+        """단계 결과를 같은 이름의 칼럼에 저장하고 실행을 완료로 끝낸다(한 트랜잭션).
 
-    def save_stage_result(
-        self,
-        trip_id: UUID,
-        stage: RunStage,
-        result: dict[str, Any],
-    ) -> int:
-        """단계 결과를 같은 이름의 칼럼에 저장하고 문서 단계와 revision을 올린다. 새 revision을 돌려준다."""
+        문서 단계를 실행한 단계로 바꾸고 revision을 올린다. 실행을 만든 뒤 문서 revision이 바뀌었으면
+        아무것도 바꾸지 않고 False를 돌려준다.
+        """
         with self._engine.begin() as conn:
-            return conn.execute(
+            saved = conn.execute(
                 text(
                     f"""
                     update public.trips
-                    set {stage} = cast(:result as jsonb),
+                    set {run.stage} = cast(:result as jsonb),
                         stage = :stage,
                         revision = revision + 1,
                         updated_at = now()
-                    where id = :trip_id
-                    returning revision
+                    where id = :trip_id and revision = :base_revision
                     """
                 ),
                 {
-                    "trip_id": str(trip_id),
-                    "stage": stage,
+                    "trip_id": str(run.trip_id),
+                    "stage": run.stage,
+                    "base_revision": run.base_revision,
                     "result": json.dumps(result, ensure_ascii=False),
                 },
-            ).scalar_one()
+            ).rowcount == 1
+
+            if not saved:
+                return False
+
+            conn.execute(
+                text(
+                    """
+                    update public.trip_runs
+                    set status = 'succeeded', finished_at = now()
+                    where id = :run_id
+                    """
+                ),
+                {"run_id": str(run.id)},
+            )
+
+        return True
+
+    def fail_run(self, run_id: UUID, error: str) -> None:
+        with self._engine.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    update public.trip_runs
+                    set status = 'failed', error = :error, finished_at = now()
+                    where id = :run_id
+                    """
+                ),
+                {"run_id": str(run_id), "error": error},
+            )
