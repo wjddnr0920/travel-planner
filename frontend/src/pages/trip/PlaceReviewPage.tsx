@@ -34,6 +34,7 @@ import type {
   TripWithRun
 } from "../../types";
 import type { TripStagePageProps } from "./tripStagePage";
+import { useUnsavedEdits } from "./useUnsavedEdits";
 import { usePlaceAnchorPickers } from "./usePlaceAnchorPickers";
 
 interface PlaceReviewPageProps extends TripStagePageProps {
@@ -155,25 +156,7 @@ function PlaceEditor({
   // 실행 중에는 고칠 수 없다(서버도 실행 중인 여행의 저장을 거절한다)
   const canEdit = data.status !== "running";
 
-  useEffect(() => {
-    onDirtyChange(dirty);
-  }, [dirty, onDirtyChange]);
-
-  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
-
-  // 저장하지 않은 편집이 있으면 새로고침·창 닫기 전에 브라우저가 묻는다
-  useEffect(() => {
-    if (!dirty) {
-      return;
-    }
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      // 브라우저마다 preventDefault와 returnValue 중 하나만 보는 경우가 있다
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedEdits(dirty, onDirtyChange);
 
   // 일차별 날짜와 이동만 하는 날. AI 계획은 여행 입력으로 계산한 일차 정보를 쓴다.
   // 직접 일정은 입출국 시각이 없어 일차 정보가 없으므로, 정한 입국일부터 하루씩 세고(날짜를 정하지 않았으면 없음)
