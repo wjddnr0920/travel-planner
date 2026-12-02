@@ -420,3 +420,34 @@ def test_airport_deadline_notice_on_departure_day(runtime, services):
 
     assert notice_texts(blocks[0]) == [("airport_deadline", "notice", "공항 도착 마감 08:30보다 20분 늦어요")]
     assert blocks[0].notices[0].over_minutes == 20
+
+
+@pytest.mark.parametrize(
+    ("departure", "expected"),
+    [
+        # 09:10 출발 요청에 같은 날 18:24 교통편
+        (
+            datetime(2027, 1, 15, 18, 24, tzinfo=TOKYO),
+            [("late_departure", "notice", "09:10에는 탈 수 있는 교통편이 없어 18:24에 출발해요")],
+        ),
+        # 운행이 끝나 다음 날 첫 운행
+        (
+            datetime(2027, 1, 16, 8, 47, tzinfo=TOKYO),
+            [("late_departure", "notice", "09:10에는 탈 수 있는 교통편이 없어 다음 날 08:47에 출발해요")],
+        ),
+        # 40분 기다리는 버스는 안내하지 않는다
+        (datetime(2027, 1, 15, 9, 50, tzinfo=TOKYO), []),
+    ],
+)
+def test_late_departure_notice(runtime, services, departure, expected):
+    state = schedule_state()
+    state.update(collect_transit_times_node(state, runtime))
+    first = state["transit_legs"][0]
+    state["transit_legs"][0] = first.model_copy(
+        update={"transit": first.transit.model_copy(update={"departure_at": departure})},
+    )
+    state.update(build_daily_schedule_node(state))
+
+    blocks = attach_schedule_notices_node(state)["daily_schedule"]
+
+    assert notice_texts(blocks[0]) == expected
