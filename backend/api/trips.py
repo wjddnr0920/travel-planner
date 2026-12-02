@@ -11,7 +11,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, computed_field
 
 from backend.graphs.pipeline import STAGE_OUTPUT_ADAPTERS
-from backend.graphs.state import PlaceStageOutput, RouteStageOutput
+from backend.graphs.state import RouteStageOutput
+from backend.models.places import PlacesDocument
 from backend.models.trip_days import TripDay
 from backend.models.trip_document import (
     RunStage,
@@ -45,6 +46,11 @@ class TripWithRun(BaseModel):
     def status(self) -> TripStatus:
         return trip_status(self.trip, self.run)
 
+    @computed_field(description="일차별 날짜·활동 가능 시간과 이동만 하는 날. 여행 입력으로 계산한다")
+    @property
+    def trip_days(self) -> list[TripDay]:
+        return TravelPlanningInput.model_validate(self.trip.input).trip_days()
+
 
 class RevisionRequest(BaseModel):
     revision: int = Field(description="화면이 가진 문서 revision. 문서와 다르면 409")
@@ -52,7 +58,7 @@ class RevisionRequest(BaseModel):
 
 class PlaceEdit(RevisionRequest):
     stage: Literal["places"]
-    result: PlaceStageOutput = Field(description="고친 A(장소 계획) 결과 전체")
+    result: PlacesDocument = Field(description="고친 장소 문서 전체")
 
 
 class RouteEdit(RevisionRequest):
