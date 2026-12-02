@@ -3,11 +3,13 @@
 실행 한 번에 한 단계만 실행한다. 단계 입력은 저장된 여행 문서의 JSON을 단계 출력 형식으로 다시 읽어 만든다.
 B·C는 지정한 일차만 다시 계산하고, 문서의 기존 결과에서 그 일차의 항목만 새 결과로 바꾼다.
 날짜를 지정하지 않으면 모든 일차를 계산해 결과 전체를 바꾼다. 노드는 DB를 모른다.
+실행 설정(config)은 그래프에 그대로 넘겨, LangSmith trace에 실행 이름과 메타데이터가 붙게 한다.
 """
 
 from collections.abc import Callable
 from typing import Any, TypeVar
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 from pydantic import TypeAdapter
 
@@ -47,6 +49,7 @@ def stream_stage(
     graph: CompiledStateGraph,
     graph_input: dict[str, Any],
     context: GraphContext,
+    config: RunnableConfig,
     output_keys: list[str],
     worker_node: str,
     on_day_finished: Callable[[int], None],
@@ -57,6 +60,7 @@ def stream_stage(
 
     for mode, chunk in graph.stream(
         graph_input,
+        config=config,
         context=context,
         stream_mode=["updates", "values"],
     ):
@@ -88,16 +92,21 @@ def resolve_days(trip_input: TravelPlanningInput, days: list[int] | None) -> lis
     return days
 
 
-def run_place_stage(document: TripDocument, context: GraphContext) -> PlaceStageOutput:
+def run_place_stage(
+    document: TripDocument,
+    context: GraphContext,
+    config: RunnableConfig,
+) -> PlaceStageOutput:
     """여행 입력으로 도시·관광지·숙소·공항을 정한다. 일차를 나누지 않고 전체를 계획한다."""
     trip_input = TravelPlanningInput.model_validate(document.input)
-    return place_stage_graph.invoke(trip_input.model_dump(), context=context)
+    return place_stage_graph.invoke(trip_input.model_dump(), config=config, context=context)
 
 
 def run_route_stage(
     document: TripDocument,
     days: list[int] | None,
     context: GraphContext,
+    config: RunnableConfig,
     on_progress: ProgressCallback,
 ) -> RouteStageOutput:
     """확정된 장소 계획으로 지정한 일차의 동선을 계획하고 문서의 기존 동선 결과와 합친다."""
@@ -121,6 +130,7 @@ def run_route_stage(
         route_stage_graph,
         {key: available[key] for key in RouteStageInput.__annotations__},
         context,
+        config,
         list(RouteStageOutput.__annotations__),
         "run_daily_plan",
         lambda done_days: on_progress(done_days, len(run_days)),
@@ -146,6 +156,7 @@ def run_schedule_stage(
     document: TripDocument,
     days: list[int] | None,
     context: GraphContext,
+    config: RunnableConfig,
     on_progress: ProgressCallback,
 ) -> ScheduleStageOutput:
     """확정된 동선으로 지정한 일차의 시간표를 만들고 문서의 기존 시간표 결과와 합친다.
@@ -164,6 +175,7 @@ def run_schedule_stage(
         schedule_stage_graph,
         {"assigned_daily_plans": plans},
         context,
+        config,
         list(ScheduleStageOutput.__annotations__),
         "run_daily_schedule",
         lambda done_days: on_progress(done_days, len(plans)),
@@ -187,19 +199,21 @@ def run_stage(
     days: list[int] | None,
     services: Services,
     on_progress: ProgressCallback,
+    config: RunnableConfig,
 ) -> dict[str, Any]:
     """문서로 단계 하나를 실행하고, 문서에 저장할 단계 결과(JSON)를 돌려준다.
 
     days는 B·C에서 다시 계산할 일차이고 None이면 모든 일차다. A는 일차를 나누지 않아 진행을 알리지 않는다.
+    config는 그래프 실행 설정(LangSmith trace 이름·메타데이터)이다.
     """
     context = GraphContext(services=services)
 
     match stage:
         case "places":
-            result = run_place_stage(document, context)
+            result = run_place_stage(document, context, config)
         case "routes":
-            result = run_route_stage(document, days, context, on_progress)
+            result = run_route_stage(document, days, context, config, on_progress)
         case "schedule":
-            result = run_schedule_stage(document, days, context, on_progress)
+            result = run_schedule_stage(document, days, context, config, on_progress)
 
     return STAGE_OUTPUT_ADAPTERS[stage].dump_python(result, mode="json")
