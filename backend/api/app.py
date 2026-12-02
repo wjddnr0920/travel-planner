@@ -1,8 +1,8 @@
-"""새 API 서버(FastAPI).
+"""API 서버(FastAPI).
 
 `uv run uvicorn backend.api.app:app --port 8001 --reload`로 실행한다. LangSmith trace를 남기려면
 `--env-file .env`를 붙여 .env의 LANGSMITH_* 값을 환경변수로 올린다(설정은 .env를 환경변수로 올리지 않고 읽는다).
-기존 서버(chatbot/web/app.py)는 8단계까지 기존 화면용으로 따로 띄우고, 프론트 개발 서버는 `/api/v2` 요청만 이 서버로 보낸다.
+프론트 개발 서버는 `/api/v2` 요청을 이 서버로 보낸다.
 시작할 때 DB 연결 하나로 외부 서비스 묶음·여행 저장소·실행기를 만들고, 지난번에 멈춘 실행을 실패로 바꾼다.
 끝날 때 정리한다.
 """
