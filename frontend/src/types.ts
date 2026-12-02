@@ -118,14 +118,25 @@ export interface TripPeriodRequest {
 export type TripPace = "널널" | "빼곡";
 export type TripStyle = "근교 위주" | "도시 위주" | "균형 있게";
 
-export interface TripCreateRequest extends TripPeriodRequest {
+// 여행 문서의 입력 중 화면이 쓰는 부분(기간과 지역). AI 계획·직접 일정 모두 있다
+export interface TripInput extends TripPeriodRequest {
   prefecture: string;
+}
+
+export interface TripCreateRequest extends TripInput {
   pace: TripPace;
   style: TripStyle;
   visit_places: SelectedPlace[];
   reserved_hotel: SelectedPlace | null;
   entry_airport_code: string | null;
   departure_airport_code: string | null;
+}
+
+// 직접 일정 만들기: 기간·지역과 숙소·공항. 숙소·공항은 장소 문서에 들어간다
+export interface ManualTripCreateRequest extends TripInput {
+  hotel: SelectedPlace;
+  entry_airport_code: string;
+  departure_airport_code: string;
 }
 
 // 일시는 시간대 없는 일본 현지 일시
@@ -315,7 +326,7 @@ export interface TripDocument {
   mode: "ai" | "manual";
   stage: TripStage;
   revision: number;
-  input: TripCreateRequest;
+  input: TripInput;
   places: TripPlacesDocument | null;
   routes: TripRoutesResult | null;
   schedule: TripScheduleResult | null;
@@ -325,8 +336,8 @@ export interface TripDocument {
 
 export interface TripWithRun {
   trip: TripDocument;
-  // 생성·확정·다시 시도 응답은 새 실행, 그 밖의 응답은 가장 최근 실행
-  run: TripRun;
+  // 생성·확정·다시 시도 응답은 새 실행, 그 밖의 응답은 가장 최근 실행. 실행 기록이 없는 직접 일정은 null
+  run: TripRun | null;
   status: TripStatus;
   // 여행 입력으로 계산한 일차별 날짜와 이동만 하는 날
   trip_days: TripDay[];
