@@ -85,5 +85,9 @@ MEAL_WAIT_MAX_MINUTES = 60
 # 출국일에 이동만 하는 날, 숙소 출발 시각을 직선거리 추정보다 더 앞당기는 여유(분)
 DEPARTURE_MOVE_BUFFER_MINUTES = 30
 
+# 교통편이 요청한 출발 시각보다 이만큼 넘게 늦게 출발하면, 그 시각엔 탈 수 있는 교통편이 없다고 안내한다(분).
+# 운행이 끝난 로프웨이처럼 다음 날 첫 운행이 나오는 경우다. 배차가 드문 버스(30~40분 간격)는 안내하지 않는다
+LATE_DEPARTURE_NOTICE_MINUTES = 60
+
 # 음식점 무작위 배정 시드. None이면 실행마다 다른 결과
 RESTAURANT_ASSIGNMENT_SEED = None
