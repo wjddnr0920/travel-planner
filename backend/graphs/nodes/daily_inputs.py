@@ -3,6 +3,7 @@
 도시·관광지·호텔·공항 정보를 하루 입력으로 묶는다. 날짜별 활동 가능 시간과 이동만 하는 날은
 여행 입력의 판정(`build_trip_days`)을 그대로 쓰고, 관광지가 없는 날짜도 포함한다.
 이동만 하는 날은 관광지 없이 1일차는 공항→숙소, 마지막 날은 숙소→공항만 둔다.
+날짜를 지정한 실행이면 지정한 일차의 입력만 만든다.
 """
 
 from backend.graphs.state import DailyRouteInputsUpdate, RouteStageState
@@ -64,6 +65,10 @@ def build_daily_route_inputs_node(
 
     for trip_day in trip_days:
         day = trip_day.day
+
+        # 지정하지 않은 일차는 이번 실행에서 계획하지 않는다
+        if day not in state["days"]:
+            continue
 
         start = arrival_airport if day == 1 else hotel
         end = departure_airport if day == total_days else hotel
