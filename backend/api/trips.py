@@ -4,13 +4,14 @@
 확인한 뒤 쓰기 전에 다른 요청이 끼어들어도 저장소가 쓰는 순간에 revision과 실행 중 여부를 다시 확인한다.
 """
 
+from collections import Counter
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, computed_field
 
-from backend.graphs.pipeline import STAGE_OUTPUT_ADAPTERS
+from backend.graphs.pipeline import STAGE_OUTPUT_ADAPTERS, find_changed_days
 from backend.graphs.state import RouteStageOutput
 from backend.models.places import PlacesDocument
 from backend.models.trip_days import TripDay
@@ -51,6 +52,18 @@ class TripWithRun(BaseModel):
     def trip_days(self) -> list[TripDay]:
         return TravelPlanningInput.model_validate(self.trip.input).trip_days()
 
+    @computed_field(
+        description=(
+            "장소를 고쳐 확정을 기다리는 동안(문서 단계 places, 동선 결과 있음) 날짜 없이 확정하면 동선을 다시 만들 일차. "
+            "그 밖에는 None"
+        ),
+    )
+    @property
+    def changed_days(self) -> list[int] | None:
+        if self.trip.stage != "places" or self.trip.routes is None:
+            return None
+        return find_changed_days(self.trip)
+
 
 class RevisionRequest(BaseModel):
     revision: int = Field(description="화면이 가진 문서 revision. 문서와 다르면 409")
@@ -74,7 +87,7 @@ class StageConfirm(RevisionRequest):
     days: list[int] | None = Field(
         default=None,
         min_length=1,
-        description="다음 단계에서 다시 계산할 일차. 비우면 모든 일차",
+        description="다음 단계에서 다시 계산할 일차. 비우면 모든 일차이고, 동선이 있는 여행의 장소 확정은 장소가 바뀐 날",
     )
 
 
@@ -97,6 +110,65 @@ def load_trip_for_change(request: Request, trip_id: UUID, revision: int) -> tupl
         raise HTTPException(status_code=409, detail=STALE_REVISION_ERROR)
 
     return trip, run
+
+
+def check_places_edit(request: Request, trip: TripDocument, edited: PlacesDocument) -> PlacesDocument:
+    """고친 장소 문서를 확인하고, A의 기록은 화면이 보낸 값 대신 저장된 값을 그대로 둔다. 어긋나면 422.
+
+    모든 일차가 순서대로 한 번씩 있어야 하고, 이동만 하는 날에는 관광지가 없어야 한다.
+    같은 관광지는 여행에 한 번만 넣을 수 있다(B가 그날 관광지 정보를 장소 ID로 묶는다).
+    요청 장소 번호는 그 번호로 요청한 장소에만 붙고, 공항은 공항 목록에 있어야 한다.
+    """
+    stored = STAGE_OUTPUT_ADAPTERS["places"].validate_python(trip.places)
+    trip_days = TravelPlanningInput.model_validate(trip.input).trip_days()
+
+    if [day_places.day for day_places in edited.days] != [trip_day.day for trip_day in trip_days]:
+        raise HTTPException(status_code=422, detail="모든 일차의 관광지를 일차 순서대로 한 번씩 넣어 주세요.")
+
+    move_only_days = [
+        day_places.day
+        for day_places, trip_day in zip(edited.days, trip_days)
+        if trip_day.move_only and day_places.places
+    ]
+    if move_only_days:
+        raise HTTPException(
+            status_code=422,
+            detail=f"이동만 하는 날에는 관광지를 넣을 수 없습니다: {', '.join(f'{day}일차' for day in move_only_days)}",
+        )
+
+    places = [place for day_places in edited.days for place in day_places.places]
+    place_counts = Counter(place.place_id for place in places)
+    duplicated = list(dict.fromkeys(place.place_name for place in places if place_counts[place.place_id] > 1))
+    if duplicated:
+        raise HTTPException(status_code=422, detail=f"같은 관광지가 두 번 들어 있습니다: {', '.join(duplicated)}")
+
+    # 직접 일정 만들기에는 요청 장소가 없다
+    requested_place_ids = (
+        {requested.request_id: requested.place_id for requested in stored.ai_notes.requested_places}
+        if stored.ai_notes
+        else {}
+    )
+    mismatched = [
+        place.place_name
+        for place in places
+        if place.request_id is not None and requested_place_ids.get(place.request_id) != place.place_id
+    ]
+    if mismatched:
+        raise HTTPException(
+            status_code=422,
+            detail=f"요청 장소 번호가 요청한 장소와 맞지 않습니다: {', '.join(mismatched)}",
+        )
+
+    airport_place_ids = {airport.place_id for airport in request.app.state.services.airports.list_candidates()}
+    unknown_airports = sorted({
+        airport.place_name
+        for airport in (edited.arrival_airport, edited.departure_airport)
+        if airport.place_id not in airport_place_ids
+    })
+    if unknown_airports:
+        raise HTTPException(status_code=422, detail=f"공항 목록에 없는 공항입니다: {', '.join(unknown_airports)}")
+
+    return edited.model_copy(update={"ai_notes": stored.ai_notes})
 
 
 def resolve_confirm_days(trip: TripDocument, stage: RunStage, days: list[int] | None) -> list[int] | None:
@@ -129,6 +201,21 @@ def submit_run(request: Request, trip: TripDocument, stage: RunStage, days: list
 
     state.runner.submit(run)
     return TripWithRun(trip=trip, run=run)
+
+
+def keep_routes(request: Request, trip: TripDocument, run: TripRun) -> TripWithRun:
+    """장소를 다시 확정했는데 바뀐 날이 없어 지금 동선을 그대로 쓴다.
+
+    문서 단계가 places이면 실행 없이 routes로 넘기고, 이미 동선 단계 이후이면 그대로 둔다. 응답의 실행은 가장 최근 실행이다.
+    """
+    if trip.stage != "places":
+        return TripWithRun(trip=trip, run=run)
+
+    saved = request.app.state.trips.advance_stage(trip.id, "routes", trip.revision)
+    if saved is None:
+        raise HTTPException(status_code=409, detail=OVERLAPPED_REQUEST_ERROR)
+
+    return TripWithRun(trip=saved, run=run)
 
 
 @router.post("/trips", status_code=201)
@@ -174,16 +261,18 @@ def edit_trip(trip_id: UUID, edit: TripEdit, request: Request) -> TripWithRun:
     """고친 단계 결과를 저장한다. 지금 단계나 그 앞 단계만 고칠 수 있다.
 
     고치면 문서 단계가 그 단계로 돌아가고 뒤 단계 결과는 남는다. 다시 계산하려면 고친 단계를 확정한다.
+    장소는 일차·관광지·공항을 확인하고(422), A의 기록은 저장된 값을 그대로 둔다.
     """
     trip, run = load_trip_for_change(request, trip_id, edit.revision)
 
     if STAGE_ORDER.index(edit.stage) > STAGE_ORDER.index(trip.stage):
         raise HTTPException(status_code=409, detail="아직 확인할 차례가 아닌 단계는 수정할 수 없습니다.")
 
+    result = check_places_edit(request, trip, edit.result) if isinstance(edit, PlaceEdit) else edit.result
     saved = request.app.state.trips.save_edit(
         trip_id,
         edit.stage,
-        STAGE_OUTPUT_ADAPTERS[edit.stage].dump_python(edit.result, mode="json"),
+        STAGE_OUTPUT_ADAPTERS[edit.stage].dump_python(result, mode="json"),
         edit.revision,
     )
     if saved is None:
@@ -198,13 +287,16 @@ def confirm_stage(
     stage: Literal["places", "routes"],
     confirm: StageConfirm,
     request: Request,
+    response: Response,
 ) -> TripWithRun:
     """확정한 단계로 다음 단계(places → B 동선 계획, routes → C 시간표)를 실행한다.
 
     날짜를 고르면 그 일차만 다시 계산한다. 실패한 날 다시 만들기도 날짜를 넣어 부르므로
     (동선이 실패한 날은 places, 시간표가 실패한 날은 routes 확정) 문서 단계가 더 뒤에 있어도 받는다.
+    동선이 있는데 날짜 없이 장소를 확정하면 장소가 바뀐 날만 동선을 다시 만든다.
+    바뀐 날이 없으면 지금 동선이 그대로 맞으므로 실행하지 않고 끝낸다(200).
     """
-    trip, _ = load_trip_for_change(request, trip_id, confirm.revision)
+    trip, run = load_trip_for_change(request, trip_id, confirm.revision)
     next_stage = NEXT_STAGE[stage]
 
     # 장소를 고쳐 문서 단계가 places로 돌아갔는데 동선을 확정하는 경우 등
@@ -212,6 +304,13 @@ def confirm_stage(
         raise HTTPException(status_code=409, detail="아직 확정할 수 없는 단계입니다.")
 
     days = resolve_confirm_days(trip, next_stage, confirm.days)
+
+    # 동선이 있는 여행에서 날짜 없이 장소를 확정하면 장소가 바뀐 날만 다시 만든다
+    if stage == "places" and days is None and trip.routes is not None:
+        days = find_changed_days(trip)
+        if not days:
+            response.status_code = 200
+            return keep_routes(request, trip, run)
 
     # 시간표는 동선 계획이 있는 날만 만들 수 있다
     if stage == "routes" and not any(
