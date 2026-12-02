@@ -102,6 +102,7 @@ class ScheduleNotice(BaseModel):
     kind: Literal[
         "closed_on_arrival",
         "closes_during",
+        "late_departure",
         "airport_deadline",
         "late_meal",
         "hours_unknown",
@@ -109,7 +110,8 @@ class ScheduleNotice(BaseModel):
         "no_restaurant",
     ] = Field(
         description=(
-            "시작할 때 영업 안 함, 관람·식사 중 영업 종료, 출국일 공항 도착 마감 초과, 식사 시간대보다 늦은 시작, "
+            "시작할 때 영업 안 함, 관람·식사 중 영업 종료, 요청 시각에 탈 교통편 없음(한참 늦은 출발), "
+            "출국일 공항 도착 마감 초과, 식사 시간대보다 늦은 시작, "
             "영업시간 미확인, 추정 이동 시간, 추천 식당 없음"
         ),
     )
@@ -132,7 +134,10 @@ class MoveBlock(BaseModel):
     source_duration_minutes: int | None = Field(
         description="fallback에서 읽은 원본 소요 시간(분)",
     )
-    notices: list[ScheduleNotice] = Field(default_factory=list, description="추정 이동 시간, 출국일 공항 도착 마감 초과")
+    notices: list[ScheduleNotice] = Field(
+        default_factory=list,
+        description="추정 이동 시간, 요청 시각에 탈 교통편 없음, 출국일 공항 도착 마감 초과",
+    )
 
 
 # 일찍 도착해 활동 시작까지 기다리는 시간
