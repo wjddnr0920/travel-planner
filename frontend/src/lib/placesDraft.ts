@@ -1,0 +1,66 @@
+// 장소 문서 편집본을 바꾸는 함수. 받은 문서는 그대로 두고 바뀐 새 문서를 돌려준다.
+// 장소 문서는 여행의 모든 일차를 일차순으로 담는다(서버가 저장할 때 확인한다)
+
+import type { SelectedPlace, TripPlace, TripPlacesDocument } from "../types";
+
+function updateDay(
+  document: TripPlacesDocument,
+  day: number,
+  update: (places: TripPlace[]) => TripPlace[]
+): TripPlacesDocument {
+  return {
+    ...document,
+    days: document.days.map((dayPlaces) =>
+      dayPlaces.day === day ? { ...dayPlaces, places: update(dayPlaces.places) } : dayPlaces
+    )
+  };
+}
+
+// 검색하거나 지도에서 고른 장소로 관광지를 만든다.
+// 도시는 비워 두고(직접 추가한 관광지의 도시는 나중에 정한다), 활동은 비워 두면 저장할 때 "일반 관람"이 된다
+export function toTripPlace(place: SelectedPlace, requestId: string | null): TripPlace {
+  return { ...place, city: null, planned_activity: "", request_id: requestId };
+}
+
+// 관광지가 들어 있는 일차. 없으면 null
+export function findPlaceDay(document: TripPlacesDocument, placeId: string): number | null {
+  return document.days.find((dayPlaces) => dayPlaces.places.some((place) => place.place_id === placeId))?.day ?? null;
+}
+
+// 관광지를 그날 맨 뒤에 넣는다. 방문 순서는 B가 다시 정한다
+export function addPlace(document: TripPlacesDocument, day: number, place: TripPlace): TripPlacesDocument {
+  return updateDay(document, day, (places) => [...places, place]);
+}
+
+export function removePlace(document: TripPlacesDocument, day: number, placeId: string): TripPlacesDocument {
+  return updateDay(document, day, (places) => places.filter((place) => place.place_id !== placeId));
+}
+
+// 관광지를 다른 날 맨 뒤로 옮긴다
+export function movePlace(
+  document: TripPlacesDocument,
+  fromDay: number,
+  placeId: string,
+  toDay: number
+): TripPlacesDocument {
+  const place = document.days[fromDay - 1].places.find((item) => item.place_id === placeId)!;
+  return addPlace(removePlace(document, fromDay, placeId), toDay, place);
+}
+
+export function setActivity(
+  document: TripPlacesDocument,
+  day: number,
+  placeId: string,
+  activity: string
+): TripPlacesDocument {
+  return updateDay(document, day, (places) =>
+    places.map((place) => (place.place_id === placeId ? { ...place, planned_activity: activity } : place))
+  );
+}
+
+// 두 날의 관광지를 맞바꾼다. 날짜는 그대로다
+export function swapDays(document: TripPlacesDocument, dayA: number, dayB: number): TripPlacesDocument {
+  const placesA = document.days[dayA - 1].places;
+  const placesB = document.days[dayB - 1].places;
+  return updateDay(updateDay(document, dayA, () => placesB), dayB, () => placesA);
+}
