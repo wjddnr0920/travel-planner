@@ -104,7 +104,8 @@ export function toMapSearchDestination(value: string): string {
   return MAP_SEARCH_DESTINATION_BY_PREFECTURE.get(prefecture) ?? prefecture;
 }
 
-function haversineDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+// 두 좌표 사이의 직선거리(m, 하버사인 공식)
+export function haversineDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const toRadians = (value: number) => (value * Math.PI) / 180;
   const earthRadiusMeters = 6371000;
   const dLat = toRadians(lat2 - lat1);
