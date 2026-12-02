@@ -121,30 +121,34 @@ export function saveTripRoutes(tripId: string, revision: number, days: TripRoute
   );
 }
 
-export interface MealRestaurantQuery {
-  // 식사 기준 장소 좌표
+export interface RestaurantCandidateQuery {
+  // 찾는 중심(식사 기준 장소나 관광지) 좌표
   latitude: number;
   longitude: number;
   radiusM: number;
-  travelDate: string;
-  // 식사 시작 시각(HH:MM 또는 HH:MM:SS)과 소요 시간(분)
-  mealStart: string;
-  mealMinutes: number;
+  // 그날 영업 구간을 볼 날짜. 날짜를 정하지 않은 직접 일정이면 null
+  travelDate: string | null;
+  // 식사 시작 시각(HH:MM 또는 HH:MM:SS)과 소요 시간(분). 주면 식당마다 식사 판정이 붙는다
+  meal: { start: string; minutes: number } | null;
 }
 
-// 식사 기준 장소 반경 안의 DB 음식점을 거리순으로 받는다. 식당마다 그날 영업 구간과 식사 판정이 붙는다(DB만 조회)
-export function listMealRestaurantCandidates(
-  query: MealRestaurantQuery,
+// 중심 반경 안의 DB 음식점을 거리순으로 받는다(DB만 조회). 날짜를 주면 그날 영업 구간이 붙는다
+export function listRestaurantCandidates(
+  query: RestaurantCandidateQuery,
   signal?: AbortSignal
 ): Promise<TripRestaurantCandidate[]> {
   const params = new URLSearchParams({
     latitude: String(query.latitude),
     longitude: String(query.longitude),
-    radius_m: String(query.radiusM),
-    travel_date: query.travelDate,
-    meal_start: query.mealStart,
-    meal_minutes: String(query.mealMinutes)
+    radius_m: String(query.radiusM)
   });
+  if (query.travelDate !== null) {
+    params.set("travel_date", query.travelDate);
+  }
+  if (query.meal !== null) {
+    params.set("meal_start", query.meal.start);
+    params.set("meal_minutes", String(query.meal.minutes));
+  }
   return requestJson<TripRestaurantCandidate[]>(
     `/api/v2/restaurant-candidates?${params.toString()}`,
     { method: "GET", signal },
