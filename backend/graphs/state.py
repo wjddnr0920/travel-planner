@@ -4,6 +4,8 @@
 - B(동선 계획): 여행 입력 일부 + A 결과 → 일차별 입력, 날짜별 계획, 여행 전체 음식점 배정
 - C(시간표): B의 배정 결과 → 날짜별 교통 조회·시간표
 
+B·C는 지정한 일차만 계산할 수 있고, 출력에는 계산한 일차의 결과만 담긴다.
+
 `operator.add`로 누적하는 필드는 병렬 노드·날짜별 작업의 결과를 모은다.
 매 실행이 새 State로 시작하므로 이전 실행 결과가 남지 않는다.
 """
@@ -157,6 +159,11 @@ class RouteStageInput(TypedDict):
     hotel_info: HotelInfo
     arrival_airport_info: ArrivalAirportInfo
     departure_airport_info: DepartureAirportInfo
+
+    # 이번 실행에서 계획할 일차. 날짜를 지정하지 않은 실행이면 모든 일차
+    days: list[int]
+    # 다시 계산하지 않는 날의 음식점 배정 결과. 식당 중복을 줄이는 사용 횟수 계산에만 쓴다
+    kept_assigned_plans: list[AssignedDailyPlan]
 
 
 class RouteStageState(RouteStageInput, total=False):
