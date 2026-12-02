@@ -330,6 +330,135 @@ a.plan-sidebar-rail-item {
   font-size: 17px;
 }
 
+/* 장소 편집 막대(저장·확정). 사이드바를 스크롤해도 위쪽에 붙어 있다 */
+.trip-edit-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 4px 0;
+  background: #f5f7fb;
+}
+
+.trip-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 관광지 카드의 편집: 활동 입력, 다른 날로 옮기기, 삭제 */
+.trip-place-edit {
+  margin-top: 10px;
+  display: grid;
+  gap: 8px;
+}
+
+.trip-activity-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: #607185;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.trip-activity-field input {
+  min-width: 0;
+  border: 1px solid #d5dcea;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #172131;
+  padding: 8px 10px;
+  font: inherit;
+  font-weight: 600;
+}
+
+.trip-activity-field input:focus-visible {
+  outline: 2px solid #3f66ab;
+  outline-offset: 1px;
+}
+
+.trip-place-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.trip-place-move,
+.trip-place-remove {
+  border: 1px solid #d5dcea;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #2f446c;
+  padding: 7px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.trip-place-remove {
+  color: #a23b3b;
+}
+
+.trip-place-move:disabled,
+.trip-place-remove:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* 일차에 관광지 더하기 */
+.trip-add-place-button {
+  margin-top: 12px;
+  width: 100%;
+  border: 1.5px dashed #b8caf1;
+  border-radius: 14px;
+  background: #f8faff;
+  color: #2f4f90;
+  padding: 12px;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.trip-add-place-button:hover {
+  border-color: #a8bfe9;
+}
+
+.trip-add-place-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.trip-add-place {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+
+/* 중간 일차의 관광지를 옆 날과 바꾸기 */
+.trip-day-move-button {
+  width: 36px;
+  height: 32px;
+  border: 1px solid #d5dcea;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #2f446c;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.trip-day-move-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .trip-day-notice {
   margin: 0;
   border-radius: 10px;
