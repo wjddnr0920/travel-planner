@@ -1,34 +1,31 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
-import { confirmTripStage, getTrip, getTripRun, retryTripRun } from "../api";
-import TripPlacesSummary from "../components/trip/TripPlacesSummary";
-import TripRoutesSummary from "../components/trip/TripRoutesSummary";
-import TripScheduleView from "../components/trip/TripScheduleView";
-import { countTripDays, formatTime, formatTripDate, formatTripLength } from "../lib/tripFormat";
-import type { FailedDay, RunStage, TripDocument, TripRun, TripWithRun } from "../types";
+import { confirmTripStage, getTrip, getTripRun, retryTripRun } from "../../api";
+import { RunFailure, RunProgress } from "../../components/trip/TripRunStatus";
+import TripStageRail from "../../components/trip/TripStageRail";
+import { countTripDays, formatDays, formatTime, formatTripDate, formatTripLength } from "../../lib/tripFormat";
+import { STAGES, currentStagePage } from "../../lib/tripStages";
+import type { TripRun, TripWithRun } from "../../types";
+import PlaceReviewPage from "./PlaceReviewPage";
+import RouteReviewPage from "./RouteReviewPage";
+import SchedulePage from "./SchedulePage";
+import type { TripStagePageProps } from "./tripStagePage";
 
 // 실행 진행 상태를 다시 조회하는 간격(ms)
 const RUN_POLL_INTERVAL_MS = 3000;
 
-// 단계 순서. 단계 이름은 페이지 주소, 문서 결과 칼럼 이름과 같다
-const STAGES: RunStage[] = ["places", "routes", "schedule"];
-
-const STAGE_TEXT: Record<RunStage, { tab: string; step: string; running: string; failed: string }> = {
-  places: { tab: "① 장소", step: "장소 계획", running: "장소를 계획하고 있어요", failed: "장소를 계획하지 못했어요" },
-  routes: { tab: "② 동선", step: "동선 계획", running: "동선을 짜고 있어요", failed: "동선을 짜지 못했어요" },
-  schedule: { tab: "③ 시간표", step: "시간표", running: "시간표를 만들고 있어요", failed: "시간표를 만들지 못했어요" }
-};
-
-// 확인을 기다리는 단계의 안내와 확정 버튼
+// 확인을 기다리는 단계의 안내와 확정 버튼. next는 확정하면 다시 만드는 다음 단계 결과
 const REVIEW_TEXT = {
   places: {
     message: "장소 계획이 끝났어요. 도시와 관광지를 확인한 뒤 동선을 만들어요.",
-    action: "이 장소로 동선 만들기"
+    action: "이 장소로 동선 만들기",
+    next: "동선을"
   },
   routes: {
     message: "동선 계획이 끝났어요. 방문 순서와 식당을 확인한 뒤 시간표를 만들어요.",
-    action: "이 동선으로 시간표 만들기"
+    action: "이 동선으로 시간표 만들기",
+    next: "시간표를"
   }
 } as const;
 
@@ -36,70 +33,19 @@ function isRunActive(run: TripRun): boolean {
   return run.status === "queued" || run.status === "running";
 }
 
-// 문서의 지금 단계 페이지. A가 끝나기 전(input)에는 장소 페이지에서 진행 상태를 보여 준다
-function currentStagePage(trip: TripDocument): RunStage {
-  return trip.stage === "input" ? "places" : trip.stage;
+// 확정하면 다음 단계를 다시 만들 날. 다음 단계 결과가 아직 없어 모든 날을 처음 만들 때는 안내하지 않는다
+function changedDaysText(changedDays: number[] | null, next: string): string | null {
+  if (changedDays === null) {
+    return null;
+  }
+  return changedDays.length > 0
+    ? `확정하면 ${formatDays(changedDays)}만 ${next} 다시 만들어요.`
+    : `바뀐 날이 없어 ${next} 다시 만들지 않고 넘어가요.`;
 }
 
-// [{day: 2}, {day: 3}] → "2·3일차"
-function formatDays(days: FailedDay[]): string {
-  return `${days.map((failedDay) => failedDay.day).join("·")}일차`;
-}
-
-function RunProgress({ run, pollError }: { run: TripRun; pollError: string | null }) {
-  const activeIndex = STAGES.indexOf(run.stage);
-
-  return (
-    <section className="trip-progress">
-      <p className="trip-progress-title">
-        {run.status === "queued" ? "앞선 여행이 끝나기를 기다리고 있어요" : STAGE_TEXT[run.stage].running}
-      </p>
-      <ol className="trip-progress-steps">
-        {STAGES.map((stage, index) => (
-          <li
-            key={stage}
-            className={`trip-progress-step ${index < activeIndex ? "is-done" : ""} ${index === activeIndex ? "is-active" : ""}`.trim()}
-          >
-            <span className="trip-progress-step-label">{STAGE_TEXT[stage].step}</span>
-            {index === activeIndex && run.total_days ? (
-              <span className="trip-progress-days">
-                {run.done_days}/{run.total_days}일
-              </span>
-            ) : null}
-          </li>
-        ))}
-      </ol>
-      <p className="trip-progress-help">몇 분 걸릴 수 있어요. 이 페이지 주소로 나중에 다시 확인할 수 있어요.</p>
-      {pollError ? <p className="trip-progress-error">{pollError}</p> : null}
-    </section>
-  );
-}
-
-interface RunFailureProps {
-  run: TripRun;
-  pending: boolean;
-  onRetry: () => void;
-}
-
-function RunFailure({ run, pending, onRetry }: RunFailureProps) {
-  return (
-    <section className="trip-failure">
-      <p className="trip-failure-title">{STAGE_TEXT[run.stage].failed}</p>
-      <p className="trip-progress-help">같은 조건으로 다시 시도할 수 있어요.</p>
-      {run.error ? (
-        <details className="trip-failure-detail">
-          <summary>자세한 이유</summary>
-          <p>{run.error}</p>
-        </details>
-      ) : null}
-      <button type="button" className="trip-primary-button" disabled={pending} onClick={onRetry}>
-        다시 시도
-      </button>
-    </section>
-  );
-}
-
-export default function TripPage() {
+// 여행 단계 페이지(/trips/:tripId/:stage): 문서·실행 상태를 불러오고 진행 조회·확정·다시 시도를 맡는다.
+// 레일과 사이드바 위쪽은 여기서 만들고, 사이드바 내용과 지도는 단계 페이지가 그린다
+export default function TripPlannerPage() {
   const { tripId = "", stage } = useParams();
   const navigate = useNavigate();
   const [data, setData] = useState<TripWithRun | null>(null);
@@ -107,6 +53,9 @@ export default function TripPage() {
   const [pollError, setPollError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionPending, setActionPending] = useState(false);
+  // 지도에 보여 줄 일차. 단계를 옮겨도 유지한다
+  const [selectedDay, setSelectedDay] = useState(1);
+  const [mapFitRequestId, setMapFitRequestId] = useState(0);
 
   // 링크의 여행 ID로 문서·최근 실행·화면 상태를 불러온다
   useEffect(() => {
@@ -176,7 +125,13 @@ export default function TripPage() {
     setActionPending(true);
     setActionError(null);
     try {
-      setData(await request());
+      const result = await request();
+      setData(result);
+      // 바뀐 날이 없어 실행 없이 단계만 넘어갔으면 다음 단계 페이지로 옮긴다. 실행을 시작했으면 끝날 때 옮긴다
+      const stagePage = currentStagePage(result.trip);
+      if (result.status !== "running" && stagePage !== stage) {
+        navigate(`/trips/${tripId}/${stagePage}`);
+      }
     } catch (error: unknown) {
       setActionError(error instanceof Error ? error.message : "요청을 처리하지 못했어요.");
       // 다시 불러오기까지 실패하면 위의 이유만 남긴다
@@ -186,9 +141,15 @@ export default function TripPage() {
     }
   }
 
+  // 일차를 고르면 지도를 그날 장소에 맞춘다
+  function selectDay(day: number) {
+    setSelectedDay(day);
+    setMapFitRequestId((current) => current + 1);
+  }
+
   if (loadError) {
     return (
-      <main className="page-stack">
+      <main className="trip-planner-message">
         <section className="panel trip-page-panel">
           <p className="trip-failure-title">{loadError}</p>
           <button type="button" className="trip-secondary-button" onClick={() => navigate("/trip-info")}>
@@ -201,7 +162,7 @@ export default function TripPage() {
 
   if (!data) {
     return (
-      <main className="page-stack">
+      <main className="trip-planner-message">
         <section className="panel trip-page-panel">
           <p className="trip-progress-help">여행을 불러오고 있어요...</p>
         </section>
@@ -219,53 +180,42 @@ export default function TripPage() {
   }
 
   const tripInput = trip.input;
+  // 확인을 기다리는 지금 단계 페이지에서만 확정 버튼을 보여 준다
+  const reviewStage = status === "review" && viewStage === currentPage && viewStage !== "schedule" ? viewStage : null;
+  const changedNotice = reviewStage ? changedDaysText(data.changed_days, REVIEW_TEXT[reviewStage].next) : null;
   // 실행 중이거나 실패한 실행이 있으면 실패한 날 다시 만들기를 숨긴다(실패는 다시 시도로 처리)
   const idle = status === "review" || status === "done";
   // 동선이 실패한 날은 동선·시간표 페이지에서, 시간표가 실패한 날은 시간표 페이지에서 다시 만든다
-  const routeFailures = viewStage !== "places" && trip.routes ? trip.routes.failed_route_days : [];
-  const scheduleFailures = viewStage === "schedule" && trip.schedule ? trip.schedule.failed_schedule_days : [];
+  const routeFailures = viewStage !== "places" && trip.routes ? trip.routes.failed_route_days.map((item) => item.day) : [];
+  const scheduleFailures =
+    viewStage === "schedule" && trip.schedule ? trip.schedule.failed_schedule_days.map((item) => item.day) : [];
 
   const confirm = (confirmedStage: "places" | "routes", days: number[] | null = null) =>
     runAction(() => confirmTripStage(tripId, confirmedStage, trip.revision, days));
 
-  return (
-    <main className="page-stack">
-      <section className="panel trip-page-panel">
-        <header className="trip-result-head">
-          <div>
-            <p className="section-label">Trip Plan</p>
-            <h2>
-              {tripInput.prefecture} {formatTripLength(countTripDays(tripInput.entry_date, tripInput.departure_date))}
-            </h2>
-            <p className="trip-result-period">
-              {formatTripDate(tripInput.entry_date)} {formatTime(tripInput.entry_time)} 입국 ~{" "}
-              {formatTripDate(tripInput.departure_date)} {formatTime(tripInput.departure_time)} 출국
-            </p>
-          </div>
+  const head = (
+    <>
+      <div className="plan-sidebar-head">
+        <div>
+          <Link to="/" className="plan-sidebar-brand">
+            JOURNEY
+          </Link>
+          <h2 className="trip-planner-title">
+            {tripInput.prefecture} {formatTripLength(countTripDays(tripInput.entry_date, tripInput.departure_date))}
+          </h2>
+          <p className="trip-planner-period">
+            {formatTripDate(tripInput.entry_date)} {formatTime(tripInput.entry_time)} 입국 ~{" "}
+            {formatTripDate(tripInput.departure_date)} {formatTime(tripInput.departure_time)} 출국
+          </p>
+        </div>
+        <div className="plan-sidebar-head-actions">
           <button type="button" className="trip-secondary-button" onClick={() => navigate("/trip-info")}>
             새 여행 만들기
           </button>
-        </header>
+        </div>
+      </div>
 
-        <nav className="trip-stage-tabs" aria-label="여행 단계">
-          {STAGES.map((item) =>
-            item === currentPage || trip[item] !== null ? (
-              <Link
-                key={item}
-                to={`/trips/${tripId}/${item}`}
-                className={`trip-stage-tab ${item === viewStage ? "active" : ""}`.trim()}
-                aria-current={item === viewStage ? "page" : undefined}
-              >
-                {STAGE_TEXT[item].tab}
-              </Link>
-            ) : (
-              <span key={item} className="trip-stage-tab is-disabled">
-                {STAGE_TEXT[item].tab}
-              </span>
-            )
-          )}
-        </nav>
-
+      <div className="trip-planner-status">
         {status === "running" ? <RunProgress run={run} pollError={pollError} /> : null}
         {status === "failed" ? (
           <RunFailure
@@ -276,16 +226,19 @@ export default function TripPage() {
         ) : null}
         {actionError ? <p className="trip-action-error">{actionError}</p> : null}
 
-        {status === "review" && viewStage === currentPage && viewStage !== "schedule" ? (
+        {reviewStage ? (
           <section className="trip-review-bar">
-            <p>{REVIEW_TEXT[viewStage].message}</p>
+            <div className="trip-review-text">
+              <p>{REVIEW_TEXT[reviewStage].message}</p>
+              {changedNotice ? <p className="trip-review-changed">{changedNotice}</p> : null}
+            </div>
             <button
               type="button"
               className="trip-primary-button"
               disabled={actionPending}
-              onClick={() => confirm(viewStage)}
+              onClick={() => confirm(reviewStage)}
             >
-              {REVIEW_TEXT[viewStage].action}
+              {REVIEW_TEXT[reviewStage].action}
             </button>
           </section>
         ) : null}
@@ -299,7 +252,7 @@ export default function TripPage() {
                   type="button"
                   className="trip-secondary-button"
                   disabled={actionPending}
-                  onClick={() => confirm("places", routeFailures.map((failedDay) => failedDay.day))}
+                  onClick={() => confirm("places", routeFailures)}
                 >
                   {formatDays(routeFailures)} 동선 다시 만들기
                 </button>
@@ -309,7 +262,7 @@ export default function TripPage() {
                   type="button"
                   className="trip-secondary-button"
                   disabled={actionPending}
-                  onClick={() => confirm("routes", scheduleFailures.map((failedDay) => failedDay.day))}
+                  onClick={() => confirm("routes", scheduleFailures)}
                 >
                   {formatDays(scheduleFailures)} 시간표 다시 만들기
                 </button>
@@ -317,15 +270,25 @@ export default function TripPage() {
             </div>
           </section>
         ) : null}
-
-        {viewStage === "places" && trip.places ? (
-          <TripPlacesSummary tripDays={data.trip_days} places={trip.places} />
-        ) : null}
-        {viewStage === "routes" && trip.routes ? <TripRoutesSummary routes={trip.routes} /> : null}
-        {viewStage === "schedule" && trip.routes && trip.schedule ? (
-          <TripScheduleView trip={trip} routes={trip.routes} schedule={trip.schedule} />
-        ) : null}
-      </section>
-    </main>
+      </div>
+    </>
   );
+
+  const pageProps: TripStagePageProps = {
+    data,
+    selectedDay,
+    onSelectDay: selectDay,
+    mapFitRequestId,
+    rail: <TripStageRail trip={trip} currentPage={currentPage} viewStage={viewStage} />,
+    head
+  };
+
+  // 위의 주소 확인을 거치면 동선·시간표 페이지는 그 단계 결과가 있다(지금 단계여도 결과를 저장한 뒤에 그 단계가 된다)
+  if (viewStage === "places") {
+    return <PlaceReviewPage {...pageProps} places={trip.places} />;
+  }
+  if (viewStage === "routes") {
+    return <RouteReviewPage {...pageProps} routes={trip.routes!} />;
+  }
+  return <SchedulePage {...pageProps} routes={trip.routes!} schedule={trip.schedule!} />;
 }
