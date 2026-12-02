@@ -190,6 +190,8 @@ export interface TripSelectedMeal {
   } | null;
   // 사용자가 고른 식당이면 true. 그날을 다시 계산할 때 조건이 맞으면 유지한다
   pinned: boolean;
+  // 그날을 다시 계산하며 고른 식당을 유지하지 못했을 때의 안내(식당 이름과 이유)
+  released_pin_note: string | null;
 }
 
 export interface TripOptimizedRoute {
