@@ -31,6 +31,7 @@ from backend.models.schedule import (
 )
 from backend.rules import (
     DEPARTURE_MOVE_BUFFER_MINUTES,
+    LATE_DEPARTURE_NOTICE_MINUTES,
     MEAL_MOVE_SKIP_MAX_M,
     MEAL_START_WINDOWS,
     MEAL_WAIT_MAX_MINUTES,
@@ -439,7 +440,8 @@ def opening_notices(
 # 시간표 블록에 여행자가 알아야 할 사실을 붙인다. 계획을 평가하지 않고 사실만 적는다.
 # 관람: 영업시간 미확인, 도착했을 때 영업 안 함, 관람 중 영업 종료.
 # 식사: 추천 식당 없음, 식당 영업시간 미확인·식사 시각에 영업 안 함·식사 중 영업 종료, 식사 시간대 끝보다 늦은 시작.
-# 이동: 추정 이동 시간, 출국일 마지막 이동의 공항 도착 마감 초과.
+# 이동: 추정 이동 시간, 요청 시각에 탈 교통편 없음(한참 늦은 출발), 출국일 마지막 이동의 공항 도착 마감 초과.
+# 안내는 매번 처음부터 다시 채운다(여유 시간 블록에는 안내가 없다).
 def attach_schedule_notices_node(state: DailyScheduleState) -> dict:
     daily_input = state["daily_input"]
     japan_tz = ZoneInfo(TIMEZONE_NAME)
@@ -449,6 +451,9 @@ def attach_schedule_notices_node(state: DailyScheduleState) -> dict:
 
     def day_minute(value: datetime) -> int:
         return int((value - day_start).total_seconds() // 60)
+
+    # 이동 블록은 생략하지 않은 구간마다 같은 순서로 만들어진다(build_daily_schedule_node)
+    moved_legs = iter([leg for leg in state["transit_legs"] if not leg.move_skipped])
 
     noticed_blocks: list[ScheduleBlock] = []
 
@@ -490,8 +495,26 @@ def attach_schedule_notices_node(state: DailyScheduleState) -> dict:
                 )
 
         elif block.type == "move":
+            leg = next(moved_legs)
             if block.is_estimated:
                 notices.append(ScheduleNotice(kind="estimated_move", level="check", message="이동 시간은 추정값이에요"))
+
+            # 교통편이 요청 시각보다 한참 늦게 출발하면 그 시각엔 탈 수 있는 교통편이 없다(예: 운행이 끝난 로프웨이)
+            departure = leg.transit.departure_at
+            if departure is not None:
+                waited = int((departure - leg.requested_departure_at).total_seconds() // 60)
+                if waited > LATE_DEPARTURE_NOTICE_MINUTES:
+                    notices.append(
+                        ScheduleNotice(
+                            kind="late_departure",
+                            level="notice",
+                            message=(
+                                f"{format_day_minute(day_minute(leg.requested_departure_at))}에는 탈 수 있는 교통편이 없어 "
+                                f"{format_day_minute(day_minute(departure))}에 출발해요"
+                            ),
+                            over_minutes=waited,
+                        )
+                    )
 
             # 종료 시각이 필수 마감인 날(출국일)의 마지막 이동은 공항으로 가는 이동이다
             if index == len(blocks) - 1 and daily_input.end_time_is_strict:
@@ -507,6 +530,6 @@ def attach_schedule_notices_node(state: DailyScheduleState) -> dict:
                         )
                     )
 
-        noticed_blocks.append(block.model_copy(update={"notices": notices}) if notices else block)
+        noticed_blocks.append(block if block.type == "wait" else block.model_copy(update={"notices": notices}))
 
     return {"daily_schedule": noticed_blocks}
