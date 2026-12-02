@@ -488,6 +488,31 @@ def test_confirm_places_recalculates_only_changed_days(client, services):
     )
 
 
+def test_swapping_days_recalculates_both_days_with_their_own_weekday(client, services):
+    trip = create_trip(client)
+    confirm(client, trip, "places")
+    trip = restore(client, trip["trip"]["id"])
+    places = trip["trip"]["places"]
+    # 1일차(금요일)와 2일차(토요일)의 관광지를 통째로 맞바꾼다. 날짜는 그대로다
+    first, second = places["days"][0]["places"], places["days"][1]["places"]
+    places["days"][0]["places"], places["days"][1]["places"] = second, first
+
+    edited = edit(client, trip["trip"]["id"], 3, "places", places).json()
+    assert edited["changed_days"] == [1, 2]
+
+    services.llm.prompts["route_optimization"].clear()
+    confirm(client, edited, "places")
+
+    # 옮겨 간 관광지는 새 날짜의 요일 영업시간으로 다시 계산한다
+    prompts = services.llm.prompts["route_optimization"]
+    friday = next(prompt for prompt in prompts if "여행 날짜: 2027-01-15" in prompt)
+    saturday = next(prompt for prompt in prompts if "여행 날짜: 2027-01-16" in prompt)
+    assert second[0]["place_name"] in friday
+    assert "해당 요일 정규 영업시간: 금요일" in friday and "토요일" not in friday
+    assert first[0]["place_name"] in saturday
+    assert "해당 요일 정규 영업시간: 토요일" in saturday and "금요일" not in saturday
+
+
 def test_confirm_places_without_changed_days_keeps_routes(client, trips):
     trip = create_trip(client)
     confirm(client, trip, "places")
