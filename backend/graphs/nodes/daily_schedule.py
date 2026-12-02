@@ -3,12 +3,14 @@
 출발지, 최적화된 관광지, 선택 음식점, 도착지를 방문 목록으로 만들고 구간을 순서대로 조회한다.
 도착 후 관람·식사 시간을 더해 다음 출발 시각을 정하고, 이동·관람·식사 블록으로 시간표를 만든다.
 기준 장소와 직선거리 1,000m 안의 음식점 사이 이동은 생략(0분)하고, 더 먼 음식점(반경을 넓혀 고른 식당, 사용자가 고른 식당)은
-실제로 조회한다. 예상 식사 시각에 맞춘 대기나 실제 영업시간 재검증은 하지 않는다.
-추천 식당이 없는 식사는 기준 장소에서 하는 것으로 본다. 출국일에 이동만 하면 공항 도착 마감에서 거꾸로 출발 시각을 정한다.
+실제로 조회한다. 일찍 도착하면 식사는 계획 시각까지(오래 기다려야 하면 식사 시작 허용 시간대의 시작까지만),
+관광지는 여는 시각까지 기다리고 여유 시간 블록으로 보여 준다.
+추천 식당이 없는 식사는 기준 장소에서 하는 것으로 본다. 출국일에 이동만 하면 공항 도착 마감에서 직선거리 추정과 여유 시간을 빼
+출발 시각을 정한다.
 """
 
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from langgraph.runtime import Runtime
@@ -24,8 +26,15 @@ from backend.models.schedule import (
     TransitLeg,
     TransitResult,
     VisitBlock,
+    WaitBlock,
 )
-from backend.rules import MEAL_MOVE_SKIP_MAX_M, TIMEZONE_NAME
+from backend.rules import (
+    DEPARTURE_MOVE_BUFFER_MINUTES,
+    MEAL_MOVE_SKIP_MAX_M,
+    MEAL_START_WINDOWS,
+    MEAL_WAIT_MAX_MINUTES,
+    TIMEZONE_NAME,
+)
 from backend.services.transit import estimate_travel, straight_distance_km
 
 logger = logging.getLogger(__name__)
@@ -163,9 +172,43 @@ def ceil_to_10_minutes(value: datetime) -> datetime:
     return rounded if value == rounded else rounded + timedelta(minutes=10)
 
 
+# 일찍 도착했을 때 관람·식사를 시작하기까지 기다리는 시간(분). 시작 시각은 10분 단위로 올린다.
+# 식사는 계획 시각(동선 최적화가 정한 예상 시작 시각)까지 기다리되, MEAL_WAIT_MAX_MINUTES보다 오래 기다려야 하면
+# 식사 시작 허용 시간대의 시작까지만 기다린다. 관광지는 영업 구간 밖에 도착하면 그날 다음으로 여는 시각까지 기다리고,
+# 영업시간을 모르거나 그날 더 열지 않으면 기다리지 않는다.
+def get_wait_minutes(state: DailyScheduleState, destination: RouteVisit, arrival: datetime) -> int:
+    day_start = datetime.combine(state["daily_input"].travel_date, time(0), tzinfo=arrival.tzinfo)
+    arrival_minute = (arrival - day_start).total_seconds() / 60
+
+    if destination.activity_type == "meal":
+        meal = next(item for item in state["selected_meals"] if item.meal_type == destination.meal_type)
+        start = meal.estimated_start_time
+        if start.hour * 60 + start.minute - arrival_minute > MEAL_WAIT_MAX_MINUTES:
+            start = MEAL_START_WINDOWS[destination.meal_type][0]
+        target_minute = start.hour * 60 + start.minute
+
+    elif destination.activity_type == "visit":
+        intervals = state["place_details"][destination.place.place_id].opening_intervals
+        if intervals is None or any(open_at <= arrival_minute < close_at for open_at, close_at in intervals):
+            return 0
+        next_opens = [open_at for open_at, _ in intervals if open_at > arrival_minute]
+        if not next_opens:
+            return 0
+        target_minute = min(next_opens)
+
+    else:
+        return 0
+
+    if target_minute <= arrival_minute:
+        return 0
+    start_at = ceil_to_10_minutes(day_start + timedelta(minutes=target_minute))
+    return int((start_at - arrival).total_seconds() // 60)
+
+
 # 교통 조회와 활동 시간 누적: 생략 구간은 조회 없이 0분, 나머지는 재시도·fallback을 포함해 조회한다.
-# 일반 조회의 일정상 도착은 10분 단위로 올리고, 이동 생략 시 이전 활동 종료 직후 다음 활동을 시작한다.
-# 출국일에 이동만 하면 공항 도착 마감에서 직선거리로 추정한 이동 시간을 빼 숙소 출발 시각으로 삼는다.
+# 일반 조회의 일정상 도착은 10분 단위로 올리고, 이동 생략 시 이전 활동 종료 직후 도착한다.
+# 일찍 도착하면 기다린 뒤 관람·식사를 시작한다(get_wait_minutes).
+# 출국일에 이동만 하면 공항 도착 마감에서 직선거리로 추정한 이동 시간과 여유 시간을 빼 숙소 출발 시각으로 삼는다.
 def collect_transit_times_node(
     state: DailyScheduleState,
     runtime: Runtime[GraphContext],
@@ -180,9 +223,10 @@ def collect_transit_times_node(
         minutes, _ = estimate_travel(
             straight_distance_km(daily_input.start, daily_input.end)
         )
+        # 직선거리 추정은 실제보다 짧을 수 있어 여유를 더 둔다
         current_time = floor_to_10_minutes(
             daily_input.end_by.replace(tzinfo=japan_tz)
-            - timedelta(minutes=minutes)
+            - timedelta(minutes=minutes + DEPARTURE_MOVE_BUFFER_MINUTES)
         )
     else:
         current_time = ceil_to_10_minutes(
@@ -226,9 +270,12 @@ def collect_transit_times_node(
                 transit.arrival_at.astimezone(japan_tz)
             )
 
+        # 일찍 도착하면 기다린 뒤 관람·식사를 시작한다
+        wait_minutes = get_wait_minutes(state, destination, scheduled_arrival)
+
         # 관광지는 관람 시간, 음식점은 식사 시간 반영
         activity_end = scheduled_arrival + timedelta(
-            minutes=destination.duration_minutes
+            minutes=wait_minutes + destination.duration_minutes
         )
 
         # 출발·도착 항목과 조회 결과를 그대로 보존
@@ -243,6 +290,7 @@ def collect_transit_times_node(
                 travel_minutes=int(
                     (scheduled_arrival - current_time).total_seconds() / 60
                 ),
+                wait_minutes=wait_minutes,
                 next_departure_at=(
                     activity_end
                     if destination.activity_type != "end"
@@ -256,7 +304,7 @@ def collect_transit_times_node(
     return {"transit_legs": transit_legs}
 
 
-# 표시용 시간표 구성: 교통 구간을 이동·관람·식사 블록으로 바꾼다.
+# 표시용 시간표 구성: 교통 구간을 이동·여유 시간·관람·식사 블록으로 바꾼다.
 # 생략한 이동과 최종 도착지의 활동 블록은 만들지 않는다.
 def build_daily_schedule_node(
     state: DailyScheduleState,
@@ -286,9 +334,27 @@ def build_daily_schedule_node(
         if destination.activity_type == "end":
             continue
 
+        # 일찍 도착해 기다리면 도착부터 시작까지 여유 시간 블록을 넣는다
+        activity_start = leg.scheduled_arrival_at + timedelta(minutes=leg.wait_minutes)
+        if leg.wait_minutes:
+            daily_schedule.append(
+                WaitBlock(
+                    type="wait",
+                    title="여유 시간",
+                    start_at=leg.scheduled_arrival_at,
+                    end_at=activity_start,
+                    minutes=leg.wait_minutes,
+                    description=(
+                        f"{meal_labels[destination.meal_type]} 시각까지"
+                        if destination.activity_type == "meal"
+                        else "여는 시각까지"
+                    ),
+                )
+            )
+
         # 관람·식사 공통 시각과 지도 표시용 장소 정보
         place_fields = dict(
-            start_at=leg.scheduled_arrival_at,
+            start_at=activity_start,
             end_at=leg.next_departure_at,
             minutes=destination.duration_minutes,
             place_id=place.place_id,
