@@ -7,9 +7,10 @@ from zoneinfo import ZoneInfo
 from langchain_core.callbacks import BaseCallbackHandler
 
 from backend.graphs.context import GraphContext
-from backend.graphs.pipeline import STAGE_OUTPUT_ADAPTERS, run_stage
+from backend.graphs.pipeline import STAGE_OUTPUT_ADAPTERS, find_changed_days, run_stage
 from backend.graphs.place_stage import place_stage_graph
 from backend.graphs.schedule_stage import schedule_stage_graph
+from backend.models.places import ArrivalAirportInfo, DepartureAirportInfo
 from backend.models.trip_document import TripDocument
 from tests.fakes import new_trip_document, place_planning_response, route_optimization_response
 
@@ -328,3 +329,36 @@ def test_route_stage_uses_edited_places_document(trip_input, services):
     )
     kuromon_block = first_day_prompt.split("관광지명: 구로몬 시장", 1)[1].split("관광지 번호:", 1)[0]
     assert "도시: 미확인" in kuromon_block
+
+
+def test_changed_days_compare_places_with_route_inputs(trip_input, services):
+    document = run_stages(new_trip_document(trip_input.model_dump(mode="json")), services, "places", "routes")
+    itm = services.airports.list_candidates()[0].model_dump(exclude={"airport_code"})
+
+    def changed(edit) -> list[int]:
+        # 동선을 만든 뒤 장소 문서를 고쳐 저장한 문서에서 바뀐 날을 찾는다
+        places = load(document, "places")
+        edit(places)
+        return find_changed_days(
+            document.model_copy(update={"places": STAGE_OUTPUT_ADAPTERS["places"].dump_python(places, mode="json")}),
+        )
+
+    # 고치지 않았거나 그날 관광지 순서만 바꿨으면(B가 방문 순서를 다시 정한다) 바뀐 날이 없다
+    assert changed(lambda places: None) == []
+    assert changed(lambda places: places.days[1].places.reverse()) == []
+    # 관광지를 다른 날로 옮기면 두 날이, 활동이나 도시를 바꾸면 그날이 바뀐다
+    assert changed(lambda places: places.days[0].places.append(places.days[1].places.pop())) == [1, 2]
+    assert changed(lambda places: setattr(places.days[2].places[0], "planned_activity", "야경 감상")) == [3]
+    assert changed(lambda places: setattr(places.days[1].places[0], "city", None)) == [2]
+    # 숙소는 모든 날의 출발이나 도착이고, 입국 공항은 첫날 출발, 출국 공항은 마지막 날 도착이다
+    assert changed(
+        lambda places: setattr(places, "hotel", places.hotel.model_copy(update={"place_id": "pid-hotel-2"})),
+    ) == [1, 2, 3]
+    assert changed(lambda places: setattr(places, "arrival_airport", ArrivalAirportInfo(**itm))) == [1]
+    assert changed(lambda places: setattr(places, "departure_airport", DepartureAirportInfo(**itm))) == [3]
+
+    # 권장 도시 순서는 관광지의 도시에서 나오는 값이라, 동선 입력의 순서가 달라도(예전 여행은 A의 도시 계획) 바뀐 날이 아니다
+    routes = load(document, "routes")
+    routes["daily_route_inputs"][0].city_order = ["교토시", "오사카시"]
+    old = document.model_copy(update={"routes": STAGE_OUTPUT_ADAPTERS["routes"].dump_python(routes, mode="json")})
+    assert find_changed_days(old) == []
