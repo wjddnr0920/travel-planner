@@ -300,20 +300,13 @@ def build_fake_services(**overrides) -> Services:
     return Services(**services)
 
 
-class RecordingReporter:
-    """파이프라인 진행 보고를 받은 순서대로 기록한다. 단계 결과는 최상위 키만 남긴다."""
-
-    def __init__(self):
-        self.events: list[tuple] = []
-
-    def stage_started(self, stage, total_days) -> None:
-        self.events.append(("started", stage, total_days))
-
-    def day_finished(self, stage, done_days, total_days) -> None:
-        self.events.append(("day", stage, done_days, total_days))
-
-    def stage_finished(self, stage, result) -> None:
-        self.events.append(("finished", stage, sorted(result)))
+def new_trip_document(trip_input: dict, mode: str = "ai") -> TripDocument:
+    # 생성 직후의 여행 문서. 입력만 있고 단계 결과는 없다
+    now = datetime.now(timezone.utc)
+    return TripDocument(
+        id=uuid4(), mode=mode, stage="input", revision=1, input=trip_input,
+        places=None, routes=None, schedule=None, created_at=now, updated_at=now,
+    )
 
 
 class FakeTripRepository:
@@ -325,18 +318,19 @@ class FakeTripRepository:
         self.progress: list[tuple] = []
 
     def create_trip_with_run(self, mode, trip_input) -> tuple[TripDocument, TripRun]:
-        now = datetime.now(timezone.utc)
-        trip = TripDocument(
-            id=uuid4(), mode=mode, stage="input", revision=1, input=trip_input,
-            places=None, routes=None, schedule=None, created_at=now, updated_at=now,
-        )
-        run = TripRun(
-            id=uuid4(), trip_id=trip.id, status="queued", stage=None, done_days=None, total_days=None,
-            error=None, base_revision=trip.revision, created_at=now, started_at=None, finished_at=None,
-        )
+        trip = new_trip_document(trip_input, mode)
         self.trips[trip.id] = trip
+        return trip, self.add_run(trip.id, "places")
+
+    def add_run(self, trip_id, stage, days=None) -> TripRun:
+        """단계·일차를 지정한 대기 실행을 지금 문서 revision으로 만든다."""
+        run = TripRun(
+            id=uuid4(), trip_id=trip_id, status="queued", stage=stage, days=days, done_days=None,
+            total_days=None, error=None, base_revision=self.trips[trip_id].revision,
+            created_at=datetime.now(timezone.utc), started_at=None, finished_at=None,
+        )
         self.runs[run.id] = run
-        return trip, run
+        return run
 
     def get_trip(self, trip_id) -> TripDocument | None:
         return self.trips.get(trip_id)
@@ -355,20 +349,24 @@ class FakeTripRepository:
     def start_run(self, run_id) -> None:
         self._update_run(run_id, status="running", started_at=datetime.now(timezone.utc))
 
-    def update_run_progress(self, run_id, stage, done_days, total_days) -> None:
-        self.progress.append((stage, done_days, total_days))
-        self._update_run(run_id, stage=stage, done_days=done_days, total_days=total_days)
+    def update_run_progress(self, run_id, done_days, total_days) -> None:
+        self.progress.append((self.runs[run_id].stage, done_days, total_days))
+        self._update_run(run_id, done_days=done_days, total_days=total_days)
 
-    def finish_run(self, run_id, status, error) -> None:
-        self._update_run(run_id, status=status, error=error, finished_at=datetime.now(timezone.utc))
+    def save_run_result(self, run, result) -> bool:
+        trip = self.trips[run.trip_id]
+        if trip.revision != run.base_revision:
+            return False
 
-    def save_stage_result(self, trip_id, stage, result) -> int:
-        trip = self.trips[trip_id]
-        self.trips[trip_id] = trip.model_copy(update={
-            stage: result, "stage": stage, "revision": trip.revision + 1,
+        self.trips[run.trip_id] = trip.model_copy(update={
+            run.stage: result, "stage": run.stage, "revision": trip.revision + 1,
             "updated_at": datetime.now(timezone.utc),
         })
-        return trip.revision + 1
+        self._update_run(run.id, status="succeeded", finished_at=datetime.now(timezone.utc))
+        return True
+
+    def fail_run(self, run_id, error) -> None:
+        self._update_run(run_id, status="failed", error=error, finished_at=datetime.now(timezone.utc))
 
 
 class ImmediateExecutor(Executor):
