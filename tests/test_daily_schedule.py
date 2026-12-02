@@ -3,12 +3,15 @@
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from backend.graphs.nodes.daily_schedule import (
     build_daily_schedule_node,
     build_route_visits,
     ceil_to_10_minutes,
     collect_transit_times_node,
     get_move_skip_reason,
+    get_wait_minutes,
 )
 from backend.models.routes import (
     DailyRouteInput,
@@ -70,13 +73,14 @@ def schedule_state() -> dict:
         # 09:05 시작은 10분 단위로 올려 09:10에 출발
         "daily_input": daily_input(stops, start_at=time(9, 5)),
         "place_details": {
-            "pid-a": PlaceVisitDetails(stay_minutes=60, stay_reason="이유"),
-            "pid-b": PlaceVisitDetails(stay_minutes=30, stay_reason="이유"),
+            "pid-a": PlaceVisitDetails(stay_minutes=150, stay_reason="이유"),
+            "pid-b": PlaceVisitDetails(stay_minutes=270, stay_reason="이유"),
         },
         "optimized_route": RouteOptimizationResult(ordered_place_ids=["pid-a", "pid-b"], reason="이유"),
+        # 식당에 도착하는 시각(12:00, 17:50)이 계획 시각과 같아 기다리지 않는다
         "selected_meals": [
             selected_meal("lunch", 1, "pid-a", time(12, 0), "1"),
-            selected_meal("dinner", 2, "pid-b", time(18, 0), "2"),
+            selected_meal("dinner", 2, "pid-b", time(17, 50), "2"),
         ],
     }
 
@@ -107,9 +111,10 @@ def test_transit_times_and_schedule_blocks(runtime, services):
     # 가짜 교통은 15분: 09:10 출발 → 09:25 도착을 09:30으로 올림
     assert legs[0].requested_departure_at.strftime("%H:%M") == "09:10"
     assert legs[0].scheduled_arrival_at.strftime("%H:%M") == "09:30"
-    # A 관람 60분 뒤 식당에 바로 도착(이동 생략), 식사 60분 뒤 출발
-    assert legs[1].scheduled_arrival_at.strftime("%H:%M") == "10:30"
-    assert legs[1].next_departure_at.strftime("%H:%M") == "11:30"
+    # A 관람 150분 뒤 식당에 바로 도착(이동 생략), 식사 60분 뒤 출발
+    assert legs[1].scheduled_arrival_at.strftime("%H:%M") == "12:00"
+    assert legs[1].next_departure_at.strftime("%H:%M") == "13:00"
+    assert [leg.wait_minutes for leg in legs] == [0, 0, 0, 0, 0]
     assert legs[-1].next_departure_at is None
 
     blocks = build_daily_schedule_node(state)["daily_schedule"]
@@ -221,8 +226,83 @@ def test_departure_move_only_day_leaves_hotel_before_airport_deadline(runtime, s
 
     legs = collect_transit_times_node(state, runtime)["transit_legs"]
 
-    # 08:30에서 추정 62분을 뺀 07:28을 10분 단위로 내려 07:20에 출발
-    assert legs[0].requested_departure_at == datetime(2027, 1, 17, 7, 20, tzinfo=TOKYO)
+    # 08:30에서 추정 62분과 여유 30분을 뺀 06:58을 10분 단위로 내려 06:50에 출발
+    assert legs[0].requested_departure_at == datetime(2027, 1, 17, 6, 50, tzinfo=TOKYO)
     assert [block.type for block in build_daily_schedule_node({**state, "transit_legs": legs})["daily_schedule"]] == [
         "move",
     ]
+
+
+def test_early_meal_waits_until_planned_time(runtime, services):
+    state = schedule_state()
+    # A를 12:00에 다 봤는데 점심 계획은 12:40이라 40분 기다린다
+    lunch = state["selected_meals"][0]
+    state["selected_meals"][0] = lunch.model_copy(update={"estimated_start_time": time(12, 40)})
+
+    state.update(collect_transit_times_node(state, runtime))
+
+    lunch_leg = state["transit_legs"][1]
+    assert (lunch_leg.scheduled_arrival_at.strftime("%H:%M"), lunch_leg.wait_minutes) == ("12:00", 40)
+    assert lunch_leg.next_departure_at.strftime("%H:%M") == "13:40"
+
+    blocks = build_daily_schedule_node(state)["daily_schedule"]
+    wait, meal = blocks[2], blocks[3]
+    assert (wait.type, wait.title, wait.description, wait.minutes) == ("wait", "여유 시간", "점심 시각까지", 40)
+    assert (wait.start_at.strftime("%H:%M"), wait.end_at.strftime("%H:%M")) == ("12:00", "12:40")
+    assert (meal.type, meal.start_at.strftime("%H:%M")) == ("meal", "12:40")
+
+
+def test_meal_planned_much_later_waits_only_until_meal_window(runtime, services):
+    state = schedule_state()
+    # A를 60분만 보면 10:30에 식당에 도착한다. 계획 12:00까지는 90분이라 점심 시간대 시작 11:00까지만 기다린다
+    state["place_details"]["pid-a"] = PlaceVisitDetails(stay_minutes=60, stay_reason="이유")
+
+    state.update(collect_transit_times_node(state, runtime))
+
+    lunch_leg = state["transit_legs"][1]
+    assert (lunch_leg.scheduled_arrival_at.strftime("%H:%M"), lunch_leg.wait_minutes) == ("10:30", 30)
+    assert lunch_leg.next_departure_at.strftime("%H:%M") == "12:00"
+
+
+def test_visit_before_opening_waits_until_open(runtime, services):
+    state = schedule_state()
+    # A는 10:00에 열어 09:30에 도착하면 30분 기다린다
+    state["place_details"]["pid-a"] = PlaceVisitDetails(
+        stay_minutes=150, stay_reason="이유", opening_intervals=[(600, 1080)],
+    )
+
+    state.update(collect_transit_times_node(state, runtime))
+
+    first_leg = state["transit_legs"][0]
+    assert (first_leg.scheduled_arrival_at.strftime("%H:%M"), first_leg.wait_minutes) == ("09:30", 30)
+    assert first_leg.next_departure_at.strftime("%H:%M") == "12:30"
+
+    wait = build_daily_schedule_node(state)["daily_schedule"][1]
+    assert (wait.type, wait.description) == ("wait", "여는 시각까지")
+
+
+@pytest.mark.parametrize(
+    ("intervals", "arrival", "expected"),
+    [
+        # 브레이크(12:00~13:00) 중에 도착하면 다시 여는 13:00까지
+        ([(540, 720), (780, 1020)], time(12, 10), 50),
+        # 여는 시각이 10분 단위가 아니면 올린 시각(09:50)까지
+        ([(585, 1020)], time(9, 30), 20),
+        # 영업 중
+        ([(540, 1020)], time(9, 30), 0),
+        # 그날 더 열지 않음(폐점 뒤)
+        ([(540, 600)], time(10, 30), 0),
+        # 쉬는 날
+        ([], time(9, 30), 0),
+        # 영업시간 미확인
+        (None, time(9, 30), 0),
+    ],
+)
+def test_visit_wait_follows_opening_intervals(intervals, arrival, expected):
+    state = schedule_state()
+    state["place_details"]["pid-a"] = PlaceVisitDetails(
+        stay_minutes=60, stay_reason="이유", opening_intervals=intervals,
+    )
+    arrival_at = datetime.combine(state["daily_input"].travel_date, arrival, tzinfo=TOKYO)
+
+    assert get_wait_minutes(state, visit("pid-a", "visit"), arrival_at) == expected

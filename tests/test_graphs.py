@@ -155,9 +155,9 @@ def test_all_stages_with_move_only_first_and_last_days(trip_input, services):
     assert [block.type for block in first.daily_schedule] == ["move"]
     assert first.transit_legs[0].requested_departure_at == datetime(2027, 1, 15, 22, 0, tzinfo=tokyo)
     assert first.selected_meals == []
-    # 3일차: 08:30 공항 도착 마감에서 추정 62분을 빼 07:20에 숙소를 출발한다
+    # 3일차: 08:30 공항 도착 마감에서 추정 62분과 여유 30분을 빼 06:50에 숙소를 출발한다
     assert [block.type for block in last.daily_schedule] == ["move"]
-    assert last.transit_legs[0].requested_departure_at == datetime(2027, 1, 17, 7, 20, tzinfo=tokyo)
+    assert last.transit_legs[0].requested_departure_at == datetime(2027, 1, 17, 6, 50, tzinfo=tokyo)
     assert (last.transit_legs[0].origin.place.place_type, last.transit_legs[0].destination.place.place_type) == (
         "hotel", "airport",
     )
