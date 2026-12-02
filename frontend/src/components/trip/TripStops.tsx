@@ -24,7 +24,8 @@ export function dayAnchorKinds(day: number, lastDay: number): { start: AnchorKin
 
 interface AnchorStopProps {
   kind: AnchorKind;
-  placeName: string;
+  // 직접 일정에서 아직 고르지 않았으면 null
+  placeName: string | null;
 }
 
 // 하루 일정의 처음과 끝에 오는 숙소·공항
@@ -39,7 +40,7 @@ export function AnchorStop({ kind, placeName }: AnchorStopProps) {
         </div>
         <div className="anchor-card-content">
           <p className="anchor-card-label">{meta.label}</p>
-          <h4 className="anchor-card-title">{placeName}</h4>
+          <h4 className={`anchor-card-title ${placeName === null ? "is-unset" : ""}`.trim()}>{placeName ?? "미정"}</h4>
         </div>
       </div>
     </li>

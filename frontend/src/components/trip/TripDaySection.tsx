@@ -4,7 +4,8 @@ import { formatTripDate } from "../../lib/tripFormat";
 
 interface TripDaySectionProps {
   day: number;
-  travelDate: string;
+  // 날짜를 정하지 않은 직접 일정은 null
+  travelDate: string | null;
   // 일차 옆에 붙이는 표시(예: 다시 만들 날)
   badge?: string;
   // 일차 오른쪽 버튼(예: 일차 순서 바꾸기)
@@ -35,7 +36,7 @@ export default function TripDaySection({
       <div className="itinerary-header">
         <button type="button" className="day-select-button" aria-pressed={selected} onClick={() => onSelect(day)}>
           <strong>{day}일차</strong>
-          <span className="trip-day-date">{formatTripDate(travelDate)}</span>
+          {travelDate ? <span className="trip-day-date">{formatTripDate(travelDate)}</span> : null}
           {badge ? <span className="trip-badge">{badge}</span> : null}
         </button>
         {actions ? <div className="day-header-actions">{actions}</div> : null}
