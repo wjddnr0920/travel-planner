@@ -128,6 +128,7 @@ export interface TripScheduleNotice {
   kind:
     | "closed_on_arrival"
     | "closes_during"
+    | "late_departure"
     | "airport_deadline"
     | "late_meal"
     | "hours_unknown"
