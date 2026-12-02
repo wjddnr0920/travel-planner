@@ -4,6 +4,8 @@ from collections import Counter
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
+from langchain_core.callbacks import BaseCallbackHandler
+
 from backend.graphs.context import GraphContext
 from backend.graphs.pipeline import STAGE_OUTPUT_ADAPTERS, run_stage
 from backend.graphs.place_stage import place_stage_graph
@@ -18,6 +20,7 @@ def run_stages(
     *stages: str,
     days: list[int] | None = None,
     progress: list | None = None,
+    config: dict | None = None,
 ) -> TripDocument:
     """단계를 차례로 실행하고 결과(JSON)를 문서에 넣는다. 저장소 없이 문서만 바꾼다."""
     progress = [] if progress is None else progress
@@ -25,6 +28,7 @@ def run_stages(
         result = run_stage(
             stage, document, days, services,
             lambda done_days, total_days: progress.append((stage, done_days, total_days)),
+            config or {},
         )
         document = document.model_copy(update={stage: result, "stage": stage})
     return document
@@ -33,6 +37,17 @@ def run_stages(
 def load(document: TripDocument, stage: str) -> dict:
     # 문서에 저장된 단계 결과(JSON)를 단계 출력 모델로 다시 읽는다
     return STAGE_OUTPUT_ADAPTERS[stage].validate_python(getattr(document, stage))
+
+
+class RootRunRecorder(BaseCallbackHandler):
+    """그래프 실행마다 가장 바깥 실행(LangSmith trace의 최상위)의 이름과 메타데이터를 기록한다."""
+
+    def __init__(self):
+        self.roots: list[tuple] = []
+
+    def on_chain_start(self, serialized, inputs, *, run_id, parent_run_id=None, metadata=None, **kwargs):
+        if parent_run_id is None:
+            self.roots.append((kwargs.get("name"), metadata))
 
 
 def fail_second_day_route(prompt: str) -> dict:
@@ -264,3 +279,19 @@ def test_schedule_stage_drops_old_schedule_of_day_without_route_plan(trip_input,
     # 2일차는 B 계획이 없어 시간표를 만들 수 없으므로 예전 시간표만 지운다
     assert [route.day for route in schedule["daily_routes"]] == [1, 3]
     assert schedule["failed_schedule_days"] == []
+
+
+def test_stage_runs_carry_trace_name_and_metadata(trip_input, services):
+    # 실행 설정의 이름·메타데이터가 단계마다 trace의 최상위 실행에 붙는다
+    recorder = RootRunRecorder()
+    document = new_trip_document(trip_input.model_dump(mode="json"))
+
+    for stage in ("places", "routes", "schedule"):
+        document = run_stages(
+            document, services, stage,
+            config={"run_name": f"{stage} 실행", "metadata": {"trip_id": "trip-1"}, "callbacks": [recorder]},
+        )
+
+    assert [(name, metadata["trip_id"]) for name, metadata in recorder.roots] == [
+        ("places 실행", "trip-1"), ("routes 실행", "trip-1"), ("schedule 실행", "trip-1"),
+    ]
