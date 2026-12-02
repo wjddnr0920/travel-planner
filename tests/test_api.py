@@ -89,7 +89,9 @@ def test_create_trip_runs_place_stage_and_waits_for_review(client, trips):
     # A 결과만 저장하고 ① 확인을 기다린다. B·C는 확정해야 실행한다
     assert (trip["stage"], trip["revision"], restored["status"]) == ("places", 2, "review")
     assert trip["input"]["visit_places"][0]["place_id"] == "pid-castle"
-    assert trip["places"]["hotel_info"]["place_id"] == "pid-hotel"
+    assert trip["places"]["hotel"]["place_id"] == "pid-hotel"
+    # 화면이 쓰도록 여행 입력으로 계산한 일차 정보를 함께 준다
+    assert [(day["day"], day["move_only"]) for day in restored["trip_days"]] == [(1, False), (2, False), (3, False)]
     assert (trip["routes"], trip["schedule"]) == (None, None)
     assert restored["run"]["id"] == run_id
 
@@ -264,7 +266,8 @@ def test_edit_saves_stage_and_moves_back_keeping_later_results(client):
     trip = create_trip(client)
     confirm(client, trip, "places")
     trip = restore(client, trip["trip"]["id"])
-    places = {**trip["trip"]["places"], "hotel_reason": "직접 고친 이유"}
+    places = trip["trip"]["places"]
+    places["days"][0]["places"][0]["planned_activity"] = "직접 고친 활동"
 
     response = edit(client, trip["trip"]["id"], 3, "places", places)
 
@@ -272,7 +275,7 @@ def test_edit_saves_stage_and_moves_back_keeping_later_results(client):
     edited = response.json()
     # 장소를 고치면 문서 단계가 places로 돌아가고, 동선 결과는 다시 확정할 때까지 남는다
     assert (edited["trip"]["stage"], edited["trip"]["revision"], edited["status"]) == ("places", 4, "review")
-    assert edited["trip"]["places"]["hotel_reason"] == "직접 고친 이유"
+    assert edited["trip"]["places"]["days"][0]["places"][0]["planned_activity"] == "직접 고친 활동"
     assert edited["trip"]["routes"] == trip["trip"]["routes"]
 
 
