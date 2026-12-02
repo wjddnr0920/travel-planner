@@ -77,3 +77,22 @@ def test_fail_interrupted_runs(trips, runner, trip_input):
     assert (interrupted.status, interrupted.error) == ("failed", INTERRUPTED_RUN_ERROR)
     # 화면에서는 실패로 보여 다시 시도할 수 있다
     assert trip_status(trips.get_trip(trip.id), interrupted) == "failed"
+
+
+def test_run_names_trace_and_attaches_trip_ids(trips, runner, trip_input, monkeypatch):
+    # LangSmith에서 찾을 수 있도록 단계 이름과 여행·실행 ID를 그래프 실행 설정으로 넘긴다
+    configs = []
+
+    def record_run_stage(stage, document, days, services, on_progress, config):
+        configs.append(config)
+        return {"day_city_plans": []}
+
+    monkeypatch.setattr("backend.api.runner.run_stage", record_run_stage)
+    trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"))
+
+    runner.submit(run)
+
+    assert configs == [{
+        "run_name": "A 장소 계획",
+        "metadata": {"trip_id": str(trip.id), "trip_run_id": str(run.id), "days": None},
+    }]
