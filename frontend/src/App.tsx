@@ -138,8 +138,8 @@ function AppShell() {
             />
           }
         />
-        {/* 새 API로 만든 여행의 진행 상태와 결과(읽기 전용). 링크의 여행 ID로 새로고침해도 복원한다 */}
-        <Route path="/trips/:tripId" element={<TripPage />} />
+        {/* 새 API로 만든 여행의 단계별 페이지(장소·동선·시간표). 단계가 없는 주소는 지금 단계로 옮기고, 새로고침해도 복원한다 */}
+        <Route path="/trips/:tripId/:stage?" element={<TripPage />} />
         <Route
           path="/plan"
           element={
