@@ -1,7 +1,7 @@
 """C(시간표) 그래프.
 
 [날짜별 교통 조회·시간표 병렬 실행] → 일차순 정렬
-날짜별 시간표 서브그래프: 교통 조회 → 시간표 생성. 음식점 후보 조회나 동선 최적화는 다시 하지 않는다.
+날짜별 시간표 서브그래프: 교통 조회 → 시간표 생성 → 사실 안내 붙이기. 음식점 후보 조회나 동선 최적화는 다시 하지 않는다.
 날짜별 시간표가 실패하면 그날만 실패한 날로 남긴다. B에서 모든 날이 실패해 보낼 날이 없으면 바로 정렬로 끝낸다.
 """
 
@@ -14,6 +14,7 @@ from langgraph.types import Send
 
 from backend.graphs.context import GraphContext
 from backend.graphs.nodes.daily_schedule import (
+    attach_schedule_notices_node,
     build_daily_schedule_node,
     collect_transit_times_node,
 )
@@ -33,9 +34,11 @@ logger = logging.getLogger(__name__)
 daily_schedule_builder = StateGraph(DailyScheduleState, context_schema=GraphContext)
 daily_schedule_builder.add_node("collect_transit_times", collect_transit_times_node)
 daily_schedule_builder.add_node("build_daily_schedule", build_daily_schedule_node)
+daily_schedule_builder.add_node("attach_schedule_notices", attach_schedule_notices_node)
 daily_schedule_builder.add_edge(START, "collect_transit_times")
 daily_schedule_builder.add_edge("collect_transit_times", "build_daily_schedule")
-daily_schedule_builder.add_edge("build_daily_schedule", END)
+daily_schedule_builder.add_edge("build_daily_schedule", "attach_schedule_notices")
+daily_schedule_builder.add_edge("attach_schedule_notices", END)
 daily_schedule_subgraph = daily_schedule_builder.compile()
 
 
