@@ -198,7 +198,8 @@ export interface TripRestaurantCandidate {
     opening_intervals: Array<[number, number]> | null;
   };
   distance_m: number;
-  meal_fit: TripMealFit;
+  // 식사 시각을 보내지 않았으면(직접 일정의 주변 식당 보기) null
+  meal_fit: TripMealFit | null;
 }
 
 // 시각은 일본 현지 시각(HH:MM:SS)
@@ -262,9 +263,13 @@ export interface TripPlace {
   address: string;
   // A가 고른 관광지는 LLM이 정한 도시, 직접 추가한 관광지는 비어 있을 수 있다
   city: string | null;
+  // 관광지 또는 식당. 식당은 직접 일정에만 넣는다
+  kind: "attraction" | "restaurant";
   planned_activity: string;
   // 사용자가 요청한 장소이면 요청 번호
   request_id: string | null;
+  // 식당이면 DB 음식점 ID. 지도에서 직접 고른 식당과 관광지는 null
+  restaurant_id: string | null;
 }
 
 export interface TripDayPlaces {
