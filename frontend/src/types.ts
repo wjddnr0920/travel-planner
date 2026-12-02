@@ -259,30 +259,38 @@ export interface TripAssignedDailyPlan {
   selected_meals: TripSelectedMeal[];
 }
 
-export interface TripDayCityPlan {
-  day: number;
-  cities: string[];
-}
-
-export interface TripMappedPlace {
-  day: number;
+// 편집용 장소 문서(trips.places)의 관광지
+export interface TripPlace {
   place_id: string;
   place_name: string;
+  latitude: number;
+  longitude: number;
+  address: string;
+  // A가 고른 관광지는 LLM이 정한 도시, 직접 추가한 관광지는 비어 있을 수 있다
+  city: string | null;
   planned_activity: string;
   // 사용자가 요청한 장소이면 요청 번호
   request_id: string | null;
 }
 
+export interface TripDayPlaces {
+  day: number;
+  // 이동만 하는 날은 비어 있다
+  places: TripPlace[];
+}
+
 // 문서의 단계 결과 중 화면에서 쓰는 부분
-export interface TripPlacesResult {
-  day_city_plans: TripDayCityPlan[];
-  google_maps_places: TripMappedPlace[];
-  hotel_area: string;
-  hotel_reason: string;
-  hotel_info: { place_name: string };
-  arrival_airport_info: { place_name: string };
-  departure_airport_info: { place_name: string };
-  requested_place_exclusions: Array<{ request_id: string; place_name: string; reason: string }>;
+export interface TripPlacesDocument {
+  days: TripDayPlaces[];
+  hotel: { place_name: string };
+  arrival_airport: { place_name: string };
+  departure_airport: { place_name: string };
+  // A의 기록. 직접 일정 만들기는 null
+  ai_notes: {
+    hotel_area: string;
+    hotel_reason: string;
+    requested_place_exclusions: Array<{ request_id: string; place_name: string; reason: string }>;
+  } | null;
 }
 
 export interface TripRoutesResult {
@@ -302,7 +310,7 @@ export interface TripDocument {
   stage: TripStage;
   revision: number;
   input: TripCreateRequest;
-  places: TripPlacesResult | null;
+  places: TripPlacesDocument | null;
   routes: TripRoutesResult | null;
   schedule: TripScheduleResult | null;
   created_at: string;
@@ -314,4 +322,6 @@ export interface TripWithRun {
   // 생성·확정·다시 시도 응답은 새 실행, 그 밖의 응답은 가장 최근 실행
   run: TripRun;
   status: TripStatus;
+  // 여행 입력으로 계산한 일차별 날짜와 이동만 하는 날
+  trip_days: TripDay[];
 }
