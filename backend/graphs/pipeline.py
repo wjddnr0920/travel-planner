@@ -132,7 +132,10 @@ def build_route_stage_input(
     days: list[int],
     kept_assigned_plans: list[AssignedDailyPlan],
 ) -> RouteStageInput:
-    """B 입력: 여행 입력 일부 + 장소 문서의 일차별 관광지·숙소·공항 + 계획할 일차."""
+    """B 입력: 여행 입력 일부 + 장소 문서의 일차별 관광지·숙소·공항 + 계획할 일차.
+
+    B는 AI 계획에만 실행하고, AI 계획의 장소 문서는 숙소·공항을 비울 수 없다(장소 저장에서 확인).
+    """
     available = {
         **trip_input.model_dump(),
         "day_places": places.days,
