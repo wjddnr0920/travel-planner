@@ -68,5 +68,8 @@ MEAL_SLOT_INTERVAL_MINUTES = 30
 # 음식점 수를 집계하는 반경(m). 작은 반경부터 나열
 RESTAURANT_RADII_M = (500, 1000)
 
+# 음식점 반경 조회의 상한(m). 반경 조회 DB 함수가 3,000m를 넘으면 예외를 낸다
+MAX_RESTAURANT_RADIUS_M = 3000
+
 # 음식점 무작위 배정 시드. None이면 실행마다 다른 결과
 RESTAURANT_ASSIGNMENT_SEED = None
