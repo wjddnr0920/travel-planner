@@ -3,6 +3,7 @@
 - `SelectedPlace`: 자동완성으로 고른 장소(요청 장소·예약한 숙소)
 - `TripPeriod`: 입국·출국 일시와 하루 활동 시간. 입력 화면의 이동만 하는 날 안내도 이 모델로 판정한다
 - `TravelPlanningInput`: 여행 기간과 지역, 페이스, 선호, 요청 장소·숙소·공항을 받는 외부 입력 모델
+- `ManualTripInput`: 직접 일정 만들기의 여행 입력(기간과 지역). 숙소·공항은 장소 문서에 둔다
 """
 
 from datetime import date, datetime, time
@@ -104,3 +105,8 @@ class TravelPlanningInput(TripPeriod):
             raise ValueError("입국·출국 공항은 함께 지정하거나 둘 다 비워야 합니다.")
 
         return self
+
+
+class ManualTripInput(TripPeriod):
+    # 일정 밀도·스타일·요청 장소는 AI가 계획할 때만 쓰여 받지 않는다
+    prefecture: str = Field(min_length=1, description="여행 지역(도도부현)")
