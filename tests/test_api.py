@@ -15,6 +15,7 @@ from tests.fakes import (
     FakeTripRepository,
     ImmediateExecutor,
     city_planning_response,
+    fail_second_day_route,
     place_planning_response,
 )
 
@@ -67,6 +68,15 @@ def confirm(client, trip: dict, stage: str, **fields):
         f"/api/v2/trips/{trip['trip']['id']}/stages/{stage}/confirm",
         json={"revision": trip["trip"]["revision"], **fields},
     )
+
+
+def scheduled_trip(client) -> dict:
+    # 시간표까지 만든 여행(revision 4)을 복원한 결과
+    trip = create_trip(client)
+    confirm(client, trip, "places")
+    trip = restore(client, trip["trip"]["id"])
+    confirm(client, trip, "routes")
+    return restore(client, trip["trip"]["id"])
 
 
 def edit(client, trip_id: str, revision: int, stage: str, result: dict):
@@ -421,6 +431,71 @@ def test_confirm_places_without_changed_days_keeps_routes(client, trips):
     # 이미 동선 단계이면 아무것도 바꾸지 않는다
     again = confirm(client, kept, "places")
     assert (again.status_code, again.json()["trip"]["revision"]) == (200, 5)
+
+
+def test_confirm_routes_recalculates_only_changed_days(client, services):
+    trip = scheduled_trip(client)
+    before = trip["trip"]["schedule"]
+    places = trip["trip"]["places"]
+    # 2일차 신사이바시를 1일차로 옮기고 바뀐 1·2일차 동선만 다시 짠다
+    places["days"][0]["places"].append(places["days"][1]["places"].pop())
+    edited = edit(client, trip["trip"]["id"], 4, "places", places).json()
+    confirm(client, edited, "places")
+    trip = restore(client, trip["trip"]["id"])
+    # 시간표가 지금 동선을 반영하지 않는 날
+    assert (trip["trip"]["stage"], trip["changed_days"]) == ("routes", [1, 2])
+    services.transit.calls.clear()
+
+    response = confirm(client, trip, "routes")
+
+    assert response.status_code == 202
+    assert response.json()["run"]["days"] == [1, 2]
+    # 1·2일차 구간만 다시 조회하고 3일차 시간표는 그대로 둔다
+    assert {departure_at.date() for _, _, departure_at in services.transit.calls} == {
+        date(2027, 1, 15), date(2027, 1, 16),
+    }
+    trip = restore(client, trip["trip"]["id"])
+    assert (trip["trip"]["stage"], trip["trip"]["revision"], trip["status"]) == ("schedule", 7, "done")
+    assert trip["trip"]["schedule"]["daily_routes"][2] == before["daily_routes"][2]
+
+
+def test_confirm_routes_without_changed_days_keeps_schedule(client, trips):
+    trip = scheduled_trip(client)
+    schedule_run_id, run_count = trip["run"]["id"], len(trips.runs)
+    # 장소를 되돌려 저장하고 확정해, 동선을 다시 만들지 않고 동선 단계로 돌아온다
+    edited = edit(client, trip["trip"]["id"], 4, "places", trip["trip"]["places"]).json()
+    routes_stage = confirm(client, edited, "places").json()
+    assert (routes_stage["trip"]["stage"], routes_stage["changed_days"]) == ("routes", [])
+
+    response = confirm(client, routes_stage, "routes")
+
+    # 시간표를 다시 만들지 않고 문서 단계만 시간표로 넘긴다. 응답의 실행은 지금 시간표를 만든 실행이다
+    assert response.status_code == 200
+    kept = response.json()
+    assert (kept["trip"]["stage"], kept["trip"]["revision"], kept["status"], kept["run"]["id"]) == (
+        "schedule", 7, "done", schedule_run_id,
+    )
+    assert kept["trip"]["schedule"] == trip["trip"]["schedule"]
+    assert len(trips.runs) == run_count
+
+
+def test_confirm_routes_drops_schedule_of_day_without_route_plan(client, services):
+    trip = scheduled_trip(client)
+    # 2일차 동선을 다시 짜다 실패해, 예전 2일차 시간표만 남는다
+    services.llm.responses["route_optimization"] = fail_second_day_route
+    confirm(client, trip, "places", days=[2])
+    trip = restore(client, trip["trip"]["id"])
+    assert (trip["trip"]["stage"], trip["changed_days"]) == ("routes", [2])
+    services.transit.calls.clear()
+
+    response = confirm(client, trip, "routes")
+
+    # 동선 계획이 있는 날이 있어 확정할 수 있고, 2일차는 교통 조회 없이 예전 시간표만 지운다
+    assert (response.status_code, response.json()["run"]["days"]) == (202, [2])
+    assert services.transit.calls == []
+    trip = restore(client, trip["trip"]["id"])
+    assert (trip["trip"]["stage"], trip["status"]) == ("schedule", "done")
+    assert [route["day"] for route in trip["trip"]["schedule"]["daily_routes"]] == [1, 3]
 
 
 def test_retry_reruns_interrupted_route_run(client, trips):
