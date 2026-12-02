@@ -124,10 +124,12 @@ export default function TripPlannerPage() {
     }
   }
 
-  // 일차를 고르면 지도를 그날 장소에 맞춘다
-  function selectDay(day: number) {
+  // 일차를 고르면 지도를 그날 장소에 맞춘다. fitMap이 false면 날만 바꾸고 지도는 그대로 둔다
+  function selectDay(day: number, fitMap = true) {
     setSelectedDay(day);
-    setMapFitRequestId((current) => current + 1);
+    if (fitMap) {
+      setMapFitRequestId((current) => current + 1);
+    }
   }
 
   // 저장하지 않은 편집이 있으면 떠날지 묻는다. 떠나도 되면 true
