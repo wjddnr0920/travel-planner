@@ -26,6 +26,7 @@ from backend.prompts.route_optimization import build_route_optimization_prompt, 
 from backend.prompts.stay_time import build_stay_time_prompt
 from backend.rules import (
     EXCLUDED_RESTAURANT_LABELS,
+    MEAL_RESTAURANT_RADII_M,
     MEAL_SLOT_INTERVAL_MINUTES,
     MEAL_START_WINDOWS,
     RESTAURANT_RADII_M,
@@ -140,9 +141,10 @@ def collect_opening_hours_node(
     return {"place_opening_hours": opening_hours_by_place}
 
 
-# 주변 음식점 후보 수집: 출발지·관광지·도착지 좌표로 가장 큰 반경 안의 식사 후보를 조회하고,
-# 여행 날짜 요일과 전날 요일의 영업 구간을 한 번에 읽어 변환한다(후보 조회 API와 같은 함수).
+# 주변 음식점 후보 수집: 출발지·관광지·도착지 좌표로 자동 배정이 넓혀 찾는 가장 큰 반경(3,000m) 안의 식사 후보를
+# 조회하고, 여행 날짜 요일과 전날 요일의 영업 구간을 한 번에 읽어 변환한다(후보 조회 API와 같은 함수).
 # 장소별 후보 관계는 restaurant_candidates, 음식점별 공통 정보는 restaurant_details에 저장한다.
+# LLM에 주는 음식점 수는 이 중 RESTAURANT_RADII_M(1,000m까지) 안에서만 센다.
 def collect_restaurant_candidates_node(
     state: DailyPlanState,
     runtime: Runtime[GraphContext],
@@ -150,7 +152,7 @@ def collect_restaurant_candidates_node(
     daily_input = state["daily_input"]
     restaurants = runtime.context.services.restaurants
 
-    search_radius_m = max(RESTAURANT_RADII_M)
+    search_radius_m = max(MEAL_RESTAURANT_RADII_M)
 
     # 동일한 출발지·도착지 등의 중복 검색 방지
     places_by_id = {
@@ -213,7 +215,7 @@ def merge_place_details_node(state: DailyPlanState) -> dict:
 
 # 장소별 주변 음식점 수를 LLM에 전달할 텍스트로 구성한다. 음식점 상세 목록은 전달하지 않는다.
 # 반경마다 음식점 수와 영업시간 확인·미확인 수, 식사 시작 시각별로 식사가 끝날 때까지 연속 영업하는 음식점 수를 센다.
-# 영업시간 미확인 음식점은 시각별 개수에서 제외하고, 같은 Google Place ID는 한 음식점으로 센다.
+# 영업시간 미확인 음식점은 시각별 개수에서 제외한다.
 def format_minutes(value: int) -> str:
     return f"{value // 60:02d}:{value % 60:02d}"
 
@@ -247,19 +249,13 @@ def build_restaurant_context(
             f"기준 장소명: {place.place_name}",
         ]
 
-        # 후보는 거리순. 같은 Google Place ID는 가장 가까운 행만 사용
-        restaurants = {}
-        for candidate in state["restaurant_candidates"][place.place_id]:
-            details = state["restaurant_details"][candidate.restaurant_id]
-            key = details.google_place_id
-            if key not in restaurants:
-                restaurants[key] = (candidate.distance_m, details)
+        candidates = state["restaurant_candidates"][place.place_id]
 
         for radius in RESTAURANT_RADII_M:
             in_radius = [
-                details
-                for distance, details in restaurants.values()
-                if distance <= radius
+                state["restaurant_details"][candidate.restaurant_id]
+                for candidate in candidates
+                if candidate.distance_m <= radius
             ]
             known = [
                 details for details in in_radius
