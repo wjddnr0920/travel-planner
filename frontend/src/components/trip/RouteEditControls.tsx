@@ -47,33 +47,50 @@ export function VisitEditControls({
   );
 }
 
-interface MealPositionSelectProps {
+interface MealEditControlsProps {
   // 점심·저녁
   mealLabel: string;
   options: MealPositionOption[];
   // 지금 위치의 key
   value: string;
+  hasRestaurant: boolean;
   disabled: boolean;
-  onChange: (option: MealPositionOption) => void;
+  onMove: (option: MealPositionOption) => void;
+  onPickRestaurant: () => void;
 }
 
-// 동선의 식사 카드 편집: 어느 장소 근처에서, 그 장소를 보기 전·본 뒤에 먹을지 고른다
-export function MealPositionSelect({ mealLabel, options, value, disabled, onChange }: MealPositionSelectProps) {
+// 동선의 식사 카드 편집: 어느 장소 근처에서 그 장소를 보기 전·본 뒤에 먹을지 고르고, 식당 고르기 창을 연다
+export function MealEditControls({
+  mealLabel,
+  options,
+  value,
+  hasRestaurant,
+  disabled,
+  onMove,
+  onPickRestaurant
+}: MealEditControlsProps) {
   return (
-    <label className="trip-meal-position">
-      <span>위치</span>
-      <select
-        value={value}
-        disabled={disabled}
-        aria-label={`${mealLabel} 위치 바꾸기`}
-        onChange={(event) => onChange(options.find((option) => option.key === event.target.value)!)}
-      >
-        {options.map((option) => (
-          <option key={option.key} value={option.key}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="trip-meal-edit">
+      <label className="trip-meal-position">
+        <span>위치</span>
+        <select
+          value={value}
+          disabled={disabled}
+          aria-label={`${mealLabel} 위치 바꾸기`}
+          onChange={(event) => onMove(options.find((option) => option.key === event.target.value)!)}
+        >
+          {options.map((option) => (
+            <option key={option.key} value={option.key}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="trip-place-actions">
+        <button type="button" className="trip-place-move" disabled={disabled} onClick={onPickRestaurant}>
+          {hasRestaurant ? "식당 바꾸기" : "식당 고르기"}
+        </button>
+      </div>
+    </div>
   );
 }
