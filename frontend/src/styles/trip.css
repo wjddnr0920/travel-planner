@@ -724,6 +724,13 @@ a.plan-sidebar-rail-item {
   background: #f7f9fc;
 }
 
+/* 일찍 도착해 기다리는 여유 시간 */
+.trip-timeline-item--wait {
+  border-style: dashed;
+  background: #fbfbf8;
+  color: #6b7280;
+}
+
 .trip-timeline-item--meal {
   border-color: #f1dfc0;
   background: #fffaf2;
