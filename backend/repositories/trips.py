@@ -1,7 +1,8 @@
 """여행 문서와 실행 기록 저장·조회(trips, trip_runs).
 
 문서의 입력과 A·B·C 결과는 JSON으로 다룬다. 그래프 결과를 JSON으로 바꾸는 일은 실행 코드가 한다.
-실행 결과는 실행을 만들 때의 문서 revision이 그대로일 때만 저장한다.
+실행 만들기·편집 저장·실행 결과 저장은 문서 revision이 기대한 값 그대로일 때만 한다.
+요청이 겹쳐도 확인과 쓰기가 SQL 한 문장 안에서 일어나게 하고, 여행당 대기·실행 중인 실행 하나는 DB 인덱스가 보장한다.
 """
 
 import json
@@ -9,8 +10,9 @@ from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import Engine, text
+from sqlalchemy.exc import IntegrityError
 
-from backend.models.trip_document import TripDocument, TripRun
+from backend.models.trip_document import RunStage, TripDocument, TripRun
 
 TRIP_COLUMNS = "id, mode, stage, revision, input, places, routes, schedule, created_at, updated_at"
 RUN_COLUMNS = (
@@ -97,6 +99,83 @@ class TripRepository:
 
         return TripRun(**row) if row else None
 
+    def create_run(
+        self,
+        trip_id: UUID,
+        stage: RunStage,
+        days: list[int] | None,
+        base_revision: int,
+    ) -> TripRun | None:
+        """문서 revision이 base_revision 그대로일 때만 대기 실행을 만든다.
+
+        revision이 바뀌었거나 같은 여행에 대기·실행 중인 실행이 이미 있으면 만들지 않고 None을 돌려준다.
+        """
+        try:
+            with self._engine.begin() as conn:
+                row = conn.execute(
+                    text(
+                        f"""
+                        insert into public.trip_runs (trip_id, stage, days, base_revision)
+                        select id, :stage, cast(:days as integer[]), revision
+                        from public.trips
+                        where id = :trip_id and revision = :base_revision
+                        returning {RUN_COLUMNS}
+                        """
+                    ),
+                    {
+                        "trip_id": str(trip_id),
+                        "stage": stage,
+                        "days": days,
+                        "base_revision": base_revision,
+                    },
+                ).mappings().one_or_none()
+
+        # 여행당 실행 하나 인덱스에 걸림(확정·다시 시도가 동시에 들어온 경우)
+        except IntegrityError:
+            return None
+
+        return TripRun(**row) if row else None
+
+    def save_edit(
+        self,
+        trip_id: UUID,
+        stage: Literal["places", "routes"],
+        result: dict[str, Any],
+        revision: int,
+    ) -> TripDocument | None:
+        """편집한 단계 결과를 저장하고 문서 단계를 그 단계로 바꾼다. 뒤 단계 결과는 남긴다.
+
+        문서 revision이 화면의 revision과 다르거나 대기·실행 중인 실행이 있으면 저장하지 않고 None을 돌려준다.
+        """
+        with self._engine.begin() as conn:
+            row = conn.execute(
+                text(
+                    f"""
+                    update public.trips
+                    set {stage} = cast(:result as jsonb),
+                        stage = :stage,
+                        revision = revision + 1,
+                        updated_at = now()
+                    where id = :trip_id
+                      and revision = :revision
+                      and not exists (
+                          select 1
+                          from public.trip_runs
+                          where trip_id = :trip_id and status in ('queued', 'running')
+                      )
+                    returning {TRIP_COLUMNS}
+                    """
+                ),
+                {
+                    "trip_id": str(trip_id),
+                    "stage": stage,
+                    "revision": revision,
+                    "result": json.dumps(result, ensure_ascii=False),
+                },
+            ).mappings().one_or_none()
+
+        return TripDocument(**row) if row else None
+
     def start_run(self, run_id: UUID) -> None:
         with self._engine.begin() as conn:
             conn.execute(
@@ -178,3 +257,17 @@ class TripRepository:
                 ),
                 {"run_id": str(run_id), "error": error},
             )
+
+    def fail_active_runs(self, error: str) -> int:
+        """대기·실행 중인 실행을 모두 실패로 끝내고 그 수를 돌려준다. 서버를 시작할 때 쓴다."""
+        with self._engine.begin() as conn:
+            return conn.execute(
+                text(
+                    """
+                    update public.trip_runs
+                    set status = 'failed', error = :error, finished_at = now()
+                    where status in ('queued', 'running')
+                    """
+                ),
+                {"error": error},
+            ).rowcount
