@@ -64,3 +64,22 @@ export function swapDays(document: TripPlacesDocument, dayA: number, dayB: numbe
   const placesB = document.days[dayB - 1].places;
   return updateDay(updateDay(document, dayA, () => placesB), dayB, () => placesA);
 }
+
+// 일차를 1부터 다시 매긴다
+function renumberDays(days: TripPlacesDocument["days"]): TripPlacesDocument["days"] {
+  return days.map((dayPlaces, index) => ({ ...dayPlaces, day: index + 1 }));
+}
+
+// 마지막 날(출국일) 바로 앞에 빈 날을 넣는다. 출국일 일정은 그대로 마지막 날에 남는다
+export function insertDayBeforeLast(document: TripPlacesDocument): TripPlacesDocument {
+  const lastIndex = document.days.length - 1;
+  return {
+    ...document,
+    days: renumberDays([...document.days.slice(0, lastIndex), { day: 0, places: [] }, document.days[lastIndex]])
+  };
+}
+
+// 그날과 그날 관광지를 지우고 뒷날들을 하루씩 당긴다
+export function removeDay(document: TripPlacesDocument, day: number): TripPlacesDocument {
+  return { ...document, days: renumberDays(document.days.filter((dayPlaces) => dayPlaces.day !== day)) };
+}
