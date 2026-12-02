@@ -938,3 +938,42 @@ def test_edit_routes_rejects_invalid_edit(client, change, detail):
         assert response.json()["detail"] == detail
     # 거절한 편집은 문서를 바꾸지 않는다
     assert restore(client, trip["trip"]["id"])["trip"]["revision"] == 4
+
+
+def pin_second_day_lunch(client, trip: dict, place: dict) -> dict:
+    # 2일차 점심을 지도에서 고른 식당으로 바꿔 저장한다(고정)
+    days = route_days(trip["trip"]["routes"])
+    days[1]["meals"][0]["restaurant"] = {"place": place}
+    response = edit_routes(client, trip["trip"]["id"], trip["trip"]["revision"], days)
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_recalculating_day_keeps_pinned_restaurant(client):
+    trip = pin_second_day_lunch(client, scheduled_trip(client), CUSTOM_RESTAURANT)
+
+    # 2일차 동선을 다시 만든다(그날 다시 최적화와 같은 확정)
+    assert confirm(client, trip, "places", days=[2]).status_code == 202
+    lunch = restore(client, trip["trip"]["id"])["trip"]["routes"]["assigned_daily_plans"][1]["selected_meals"][0]
+
+    assert (lunch["selected"]["restaurant"]["google_place_id"], lunch["pinned"], lunch["released_pin_note"]) == (
+        "pid-custom", True, None,
+    )
+
+
+def test_recalculating_day_releases_far_pinned_restaurant_and_keeps_note_on_edit(client):
+    # 기준 장소에서 약 5.5km 떨어진 식당을 고른다
+    far = {**CUSTOM_RESTAURANT, "latitude": CUSTOM_RESTAURANT["latitude"] + 0.05}
+    trip = pin_second_day_lunch(client, scheduled_trip(client), far)
+
+    confirm(client, trip, "places", days=[2])
+    trip = restore(client, trip["trip"]["id"])
+    lunch = trip["trip"]["routes"]["assigned_daily_plans"][1]["selected_meals"][0]
+
+    # 새로 배정하고 유지하지 못한 이유를 남긴다
+    assert lunch["restaurant_id"] in ("1", "2", "3")
+    assert lunch["pinned"] is False
+    assert lunch["released_pin_note"] == "고른 식당(직접 고른 식당)을 유지하지 못했어요: 새 기준 장소에서 3,000m 안에 없어요"
+    # 고치지 않고 저장하면 안내를 포함해 동선 결과가 그대로다
+    edited = edit_routes(client, trip["trip"]["id"], trip["trip"]["revision"], route_days(trip["trip"]["routes"]))
+    assert edited.json()["trip"]["routes"] == trip["trip"]["routes"]
