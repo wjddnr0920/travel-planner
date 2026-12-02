@@ -33,6 +33,7 @@ from backend.rules import (
     TIME_BLOCK_MINUTES,
 )
 from backend.services.llm import invoke_validated
+from backend.services.opening_hours import google_opening_intervals
 from backend.services.restaurant_candidates import judge_meal_fit, load_restaurant_details
 
 
@@ -111,7 +112,8 @@ def select_opening_hours_for_date(
     return None
 
 
-# 관광지 영업시간 조회: Google Places의 regularOpeningHours에서 여행 날짜 요일의 영업시간과 원본 설명을 저장한다.
+# 관광지 영업시간 조회: Google Places의 regularOpeningHours에서 여행 날짜 요일의 영업시간과 원본 설명,
+# 계산용 영업 구간(periods를 여행 날짜 0시 기준 분 단위로 바꾼 것)을 저장한다.
 def collect_opening_hours_node(
     state: DailyPlanState,
     runtime: Runtime[GraphContext],
@@ -136,6 +138,7 @@ def collect_opening_hours_node(
         opening_hours_by_place[place.place_id] = PlaceOpeningHours(
             opening_hours=opening_hours,
             weekday_descriptions=weekday_descriptions,
+            opening_intervals=google_opening_intervals(regular_hours, daily_input.travel_date),
         )
 
     return {"place_opening_hours": opening_hours_by_place}

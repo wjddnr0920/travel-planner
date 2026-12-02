@@ -724,6 +724,30 @@ a.plan-sidebar-rail-item {
   background: #f7f9fc;
 }
 
+/* 시간표 블록의 사실 안내: 실제로 어긋나는 사실(주황)과 확인 필요(회색) */
+.trip-timeline-notice {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.trip-timeline-notice.is-notice {
+  color: #b45309;
+}
+
+.trip-timeline-notice.is-check {
+  color: #6b7280;
+}
+
+/* 일찍 도착해 기다리는 여유 시간 */
+.trip-timeline-item--wait {
+  border-style: dashed;
+  background: #fbfbf8;
+  color: #6b7280;
+}
+
 .trip-timeline-item--meal {
   border-color: #f1dfc0;
   background: #fffaf2;

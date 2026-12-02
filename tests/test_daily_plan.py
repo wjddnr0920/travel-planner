@@ -8,6 +8,7 @@ import pytest
 from backend.graphs.context import GraphContext
 from backend.graphs.nodes.daily_plan import (
     build_restaurant_context,
+    collect_opening_hours_node,
     collect_restaurant_candidates_node,
     get_required_meals,
     optimize_daily_route_node,
@@ -35,6 +36,16 @@ def test_select_opening_hours_for_travel_weekday():
     assert select_opening_hours_for_date(descriptions, FRIDAY) == "금요일: 오전 9:00~오후 5:00"
     assert select_opening_hours_for_date(None, FRIDAY) is None
     assert select_opening_hours_for_date(["월요일: 휴무"], FRIDAY) is None
+
+
+def test_collect_opening_hours_stores_description_and_intervals_for_travel_date(runtime):
+    stop = route_place("pid-stop")
+
+    result = collect_opening_hours_node({"daily_input": daily_input([stop], travel_date=FRIDAY)}, runtime)
+
+    hours = result["place_opening_hours"]["pid-stop"]
+    assert hours.opening_hours == "금요일: 오전 9:00~오후 9:00"
+    assert hours.opening_intervals == [(540, 1260)]
 
 
 def test_collect_restaurant_candidates_dedupes_places_and_builds_intervals(runtime, services):

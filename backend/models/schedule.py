@@ -2,8 +2,9 @@
 
 - `RouteVisit`: 교통 조회용 관광·식사 항목과 체류 시간
 - `TransitResult`: 교통 조회 결과. fallback 추정 여부와 원본 소요 시간을 보존한다
-- `TransitLeg`: 구간별 출발·도착 항목, 조회 결과, 일정상 도착 시각과 다음 출발 시각
-- `MoveBlock`, `VisitBlock`, `MealBlock`, `ScheduleBlock`: 시간표의 이동·관람·식사 블록
+- `TransitLeg`: 구간별 출발·도착 항목, 조회 결과, 일정상 도착 시각, 기다린 시간, 다음 출발 시각
+- `ScheduleNotice`: 시간표 블록에 붙는 사실 안내(영업 안 함·영업 종료·공항 마감·늦은 식사·확인 필요)
+- `MoveBlock`, `WaitBlock`, `VisitBlock`, `MealBlock`, `ScheduleBlock`: 시간표의 이동·여유 시간·관람·식사 블록
 - `DailyRouteResult`: 교통 구간과 시간표 블록까지 포함한 하루 최종 결과. 그 시간표를 만든 동선 계획도 담는다
 """
 
@@ -76,6 +77,11 @@ class TransitLeg(BaseModel):
         ge=0,
         description="요청 출발부터 일정상 도착까지의 시간(분)",
     )
+    wait_minutes: int = Field(
+        default=0,
+        ge=0,
+        description="일찍 도착해 활동을 시작하기까지 기다린 시간(분). 식사는 계획 시각, 관광지는 여는 시각까지 기다린다",
+    )
     next_departure_at: AwareDatetime | None = Field(
         description="도착지 활동을 마친 뒤 다음 출발 시각. 최종 도착지는 None",
     )
@@ -91,6 +97,31 @@ class TransitLeg(BaseModel):
         return self
 
 
+# 시간표 블록에 붙는 사실 안내. 계획을 평가하지 않고 여행자가 알아야 할 사실만 담는다
+class ScheduleNotice(BaseModel):
+    kind: Literal[
+        "closed_on_arrival",
+        "closes_during",
+        "late_departure",
+        "airport_deadline",
+        "late_meal",
+        "hours_unknown",
+        "estimated_move",
+        "no_restaurant",
+    ] = Field(
+        description=(
+            "시작할 때 영업 안 함, 관람·식사 중 영업 종료, 요청 시각에 탈 교통편 없음(한참 늦은 출발), "
+            "출국일 공항 도착 마감 초과, 식사 시간대보다 늦은 시작, "
+            "영업시간 미확인, 추정 이동 시간, 추천 식당 없음"
+        ),
+    )
+    level: Literal["notice", "check"] = Field(
+        description="notice: 실제로 어긋나는 사실, check: 정보가 불확실해 확인이 필요함",
+    )
+    message: str = Field(description="화면에 보여 줄 짧은 문장")
+    over_minutes: int | None = Field(default=None, ge=1, description="넘거나 늦는 분 수. 해당 없으면 None")
+
+
 # 시간표 블록
 class MoveBlock(BaseModel):
     type: Literal["move"]
@@ -103,6 +134,20 @@ class MoveBlock(BaseModel):
     source_duration_minutes: int | None = Field(
         description="fallback에서 읽은 원본 소요 시간(분)",
     )
+    notices: list[ScheduleNotice] = Field(
+        default_factory=list,
+        description="추정 이동 시간, 요청 시각에 탈 교통편 없음, 출국일 공항 도착 마감 초과",
+    )
+
+
+# 일찍 도착해 활동 시작까지 기다리는 시간
+class WaitBlock(BaseModel):
+    type: Literal["wait"]
+    title: str
+    start_at: AwareDatetime
+    end_at: AwareDatetime
+    minutes: int = Field(ge=0)
+    description: str = Field(description="기다리는 이유(예: 점심 시각까지, 여는 시각까지)")
 
 
 class VisitBlock(BaseModel):
@@ -119,6 +164,11 @@ class VisitBlock(BaseModel):
     longitude: float
     address: str
 
+    notices: list[ScheduleNotice] = Field(
+        default_factory=list,
+        description="영업시간 미확인, 시작할 때 영업 안 함, 관람·식사 중 영업 종료(식사는 추천 식당 없음, 늦은 시작도)",
+    )
+
 
 class MealBlock(VisitBlock):
     type: Literal["meal"]
@@ -130,7 +180,7 @@ class MealBlock(VisitBlock):
 
 
 ScheduleBlock = Annotated[
-    MoveBlock | VisitBlock | MealBlock,
+    MoveBlock | WaitBlock | VisitBlock | MealBlock,
     Field(discriminator="type"),
 ]
 

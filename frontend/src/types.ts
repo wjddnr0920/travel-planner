@@ -123,6 +123,22 @@ export interface TripTransitLeg {
 }
 
 // 시간표 블록의 일시는 시간대가 붙은 ISO 문자열
+// 시간표 블록에 붙는 사실 안내. notice는 실제로 어긋나는 사실, check는 정보가 불확실해 확인이 필요함
+export interface TripScheduleNotice {
+  kind:
+    | "closed_on_arrival"
+    | "closes_during"
+    | "late_departure"
+    | "airport_deadline"
+    | "late_meal"
+    | "hours_unknown"
+    | "estimated_move"
+    | "no_restaurant";
+  level: "notice" | "check";
+  message: string;
+  over_minutes: number | null;
+}
+
 export interface TripMoveBlock {
   type: "move";
   title: string;
@@ -132,6 +148,18 @@ export interface TripMoveBlock {
   description: string;
   is_estimated: boolean;
   source_duration_minutes: number | null;
+  // 안내를 붙이기 전에 만든 시간표에는 없다
+  notices?: TripScheduleNotice[];
+}
+
+// 일찍 도착해 관람·식사 시작까지 기다리는 시간(식사는 계획 시각, 관광지는 여는 시각까지)
+export interface TripWaitBlock {
+  type: "wait";
+  title: string;
+  start_at: string;
+  end_at: string;
+  minutes: number;
+  description: string;
 }
 
 export interface TripVisitBlock {
@@ -145,6 +173,8 @@ export interface TripVisitBlock {
   latitude: number;
   longitude: number;
   address: string;
+  // 안내를 붙이기 전에 만든 시간표에는 없다
+  notices?: TripScheduleNotice[];
 }
 
 export interface TripMealBlock extends Omit<TripVisitBlock, "type"> {
@@ -154,7 +184,7 @@ export interface TripMealBlock extends Omit<TripVisitBlock, "type"> {
   restaurant_id: string | null;
 }
 
-export type TripScheduleBlock = TripMoveBlock | TripVisitBlock | TripMealBlock;
+export type TripScheduleBlock = TripMoveBlock | TripWaitBlock | TripVisitBlock | TripMealBlock;
 
 export interface TripDailyRoute {
   day: number;
