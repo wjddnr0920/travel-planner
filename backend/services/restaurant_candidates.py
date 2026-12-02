@@ -1,10 +1,11 @@
 """음식점 후보 조회와 식사 판정. B(동선 계획)와 음식점 후보 조회 API가 함께 쓴다.
 
-- `build_opening_intervals`: DB의 요일별 영업 상태·영업 구간을 여행 날짜 0시 기준 분 단위 영업 구간으로 바꾼다
 - `load_restaurant_details`: 반경 조회 행을 음식점별 상세로 바꾸고 여행 날짜의 영업 구간을 채운다
 - `judge_meal_fit`: 식사 시간 내내 영업하는지 판정한다. B의 자동 배정은 open인 식당만 쓴다
 - `restaurant_distance_m`: 식사 기준 장소에서 음식점까지의 직선거리(동선 편집, 고른 식당 지키기)
 - `find_restaurant_candidates`: 기준 좌표 반경 안의 식사 후보를 거리순으로 찾는다(후보 조회 API)
+
+영업 구간 변환은 `backend.services.opening_hours`에 있다(관광지와 같은 형식).
 """
 
 from datetime import date
@@ -12,58 +13,8 @@ from datetime import date
 from backend.models.routes import MealFit, RestaurantCandidateItem, RestaurantDetails, RoutePlace
 from backend.repositories.restaurants import RestaurantRepository
 from backend.rules import EXCLUDED_RESTAURANT_LABELS
+from backend.services.opening_hours import build_opening_intervals
 from backend.services.transit import straight_distance_km
-
-
-# DB의 요일별 상태와 영업 구간을 여행 날짜 0시 기준 분 단위 영업 구간으로 바꾼다.
-# 요일 상태가 없거나 unknown이면 None(미확인), closed여도 전날 시작해 자정을 넘긴 구간은 반영한다.
-# 겹치거나 맞닿은 구간은 병합한다.
-def build_opening_intervals(
-    day_status: str | None,
-    hour_rows: list[dict],
-    travel_date: date,
-) -> list[tuple[int, int]] | None:
-    # 요일 상태가 없거나(미수집) unknown이면 미확인
-    if day_status not in ("open", "closed"):
-        return None
-
-    # Google·DB: 일요일=0 / Python: 월요일=0
-    google_weekday = (travel_date.weekday() + 1) % 7
-    previous_weekday = (google_weekday - 1) % 7
-
-    def to_minutes(value: str) -> int:
-        hour, minute = value.split(":")[:2]
-        return int(hour) * 60 + int(minute)
-
-    intervals = []
-
-    for row in hour_rows:
-        start = to_minutes(row["open_time"])
-        end = (
-            to_minutes(row["close_time"])
-            + row["close_day_offset"] * 1440
-        )
-
-        if row["day_of_week"] == google_weekday:
-            intervals.append((start, end))
-
-        elif row["day_of_week"] == previous_weekday:
-            # 전날 시작해 자정을 넘긴 구간은 당일 0시 이후 부분만 사용
-            start -= 1440
-            end -= 1440
-
-            if end > 0:
-                intervals.append((max(start, 0), end))
-
-    # 겹치거나 연속된 구간 병합
-    merged = []
-    for start, end in sorted(intervals):
-        if merged and start <= merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
-        else:
-            merged.append((start, end))
-
-    return merged
 
 
 def load_restaurant_details(
