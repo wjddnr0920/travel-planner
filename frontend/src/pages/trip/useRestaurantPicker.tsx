@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 
-import { listMealRestaurantCandidates, type MealRestaurantQuery } from "../../api";
+import { listRestaurantCandidates, type RestaurantCandidateQuery } from "../../api";
 import RestaurantPickerDrawer, { type RestaurantSearchStatus } from "../../components/RestaurantPickerDrawer";
 import type {
   GooglePlanMapProps,
@@ -11,53 +11,38 @@ import type {
   RestaurantSearchArea
 } from "../../components/googlePlanMap/types";
 import { PLACE_LOAD_ERROR, toSelectedPlace } from "../../lib/selectedPlace";
-import type { TripMealRestaurant, TripRestaurantCandidate, TripRoutesResult, TripSelectedMeal } from "../../types";
+import type { TripMealRestaurant, TripRestaurantCandidate } from "../../types";
 
 // 식당 고르기 창이 처음 여는 반경과 넓힐 수 있는 반경(m). 서버 자동 배정의 반경 단계와 같다
 const RADIUS_OPTIONS_M = [1000, 2000, 3000] as const;
 
-const MEAL_LABELS = { lunch: "점심", dinner: "저녁" } as const;
-
-export interface RestaurantPickTarget {
-  day: number;
-  mealType: TripSelectedMeal["meal_type"];
+// 식당 고르기 창을 여는 쪽이 정하는 내용(동선의 식사 식당 바꾸기, 직접 일정의 관광지 주변 식당 넣기)
+export interface RestaurantPickRequest {
+  title: string;
+  subtitle: ReactNode;
+  confirmLabel: string;
+  // 지도 장소 정보창 메뉴 항목 문구(예: "점심 식당으로 고르기", "식당으로 넣기")
+  mapPickLabel: string;
+  // 찾는 중심(식사 기준 장소나 관광지)
+  center: { latitude: number; longitude: number };
+  // 그날 영업시간을 볼 날짜. 날짜를 정하지 않은 직접 일정이면 null
+  travelDate: string | null;
+  // 식사 시작 시각과 소요 시간. 주면 식당을 식사 판정별로 묶는다
+  meal: { start: string; minutes: number } | null;
+  currentRestaurant: TripMealRestaurant | null;
+  // 같은 여행에 이미 쓴 식당(Google Place ID → "1일차 저녁", "2일차")
+  usedBy: Map<string, string>;
 }
 
-interface UseRestaurantPickerParams {
-  // 동선 편집본. 고를 식사의 기준 장소와 같은 여행의 다른 식사를 본다
-  routes: TripRoutesResult;
-  onPick: (target: RestaurantPickTarget, restaurant: TripMealRestaurant) => void;
-}
+// 고른 식당을 반영한다. 넣을 수 없으면 그 이유를 돌려주고 창을 닫지 않는다
+export type RestaurantPickHandler = (restaurant: TripMealRestaurant) => string | null;
 
-// 고를 식사와 그 기준 장소. 창은 편집할 수 있는 식사에서만 연다
-function pickContext(routes: TripRoutesResult, target: RestaurantPickTarget) {
-  const plan = routes.assigned_daily_plans.find((item) => item.daily_input.day === target.day)!;
-  const meal = plan.selected_meals.find((item) => item.meal_type === target.mealType)!;
-  const { start, stops, end } = plan.daily_input;
-  const anchor = [start, ...stops, end].find((place) => place.place_id === meal.anchor_place_id)!;
-  return { plan, meal, anchor };
-}
-
-// 같은 여행의 다른 식사에 쓴 식당(Google Place ID → "1일차 저녁")
-function usedRestaurants(routes: TripRoutesResult, target: RestaurantPickTarget): Map<string, string> {
-  const used = new Map<string, string>();
-  for (const plan of routes.assigned_daily_plans) {
-    for (const meal of plan.selected_meals) {
-      const isTarget = plan.daily_input.day === target.day && meal.meal_type === target.mealType;
-      if (meal.selected && !isTarget) {
-        used.set(meal.selected.restaurant.google_place_id, `${plan.daily_input.day}일차 ${MEAL_LABELS[meal.meal_type]}`);
-      }
-    }
-  }
-  return used;
-}
-
-// 식사의 식당 고르기 창과 지도 연동. 창을 연 동안 지도에 검색 반경과 후보 식당을 찍고,
+// 식당 고르기 창과 지도 연동. 창을 연 동안 지도에 찾는 반경과 후보 식당을 찍고,
 // 지도 장소 정보창의 메뉴로 목록에 없는 식당(DB에 없는 곳)을 직접 고르게 한다
-export function useRestaurantPicker({ routes, onPick }: UseRestaurantPickerParams) {
-  const [target, setTarget] = useState<RestaurantPickTarget | null>(null);
-  // 창이 닫히는 동안에도 내용을 보여 주도록 마지막으로 연 식사를 남긴다
-  const [shownTarget, setShownTarget] = useState<RestaurantPickTarget | null>(null);
+export function useRestaurantPicker() {
+  // 창을 닫는 동안에도 내용을 보여 주도록 마지막으로 연 요청을 남긴다
+  const [session, setSession] = useState<{ request: RestaurantPickRequest; onPick: RestaurantPickHandler } | null>(null);
+  const [isOpen, setIsOpen] = useState(false);
   const [radiusM, setRadiusM] = useState<number>(RADIUS_OPTIONS_M[0]);
   const [candidates, setCandidates] = useState<TripRestaurantCandidate[]>([]);
   const [status, setStatus] = useState<RestaurantSearchStatus>("loading");
@@ -66,26 +51,21 @@ export function useRestaurantPicker({ routes, onPick }: UseRestaurantPickerParam
   const [focusRequest, setFocusRequest] = useState<RestaurantFocusRequest | null>(null);
   const [pickError, setPickError] = useState<string | null>(null);
 
-  const context = shownTarget ? pickContext(routes, shownTarget) : null;
-  const isOpen = target !== null;
-  const latitude = context?.anchor.latitude;
-  const longitude = context?.anchor.longitude;
-  const travelDate = context?.plan.daily_input.travel_date;
-  const mealStart = context?.meal.estimated_start_time;
-  const mealMinutes = context?.meal.duration_minutes;
+  const request = session?.request ?? null;
 
-  // 창을 연 식사의 후보 조회 조건. 값이 같으면 다시 조회하지 않는다
-  const query = useMemo<MealRestaurantQuery | null>(
+  // 창을 연 요청의 후보 조회 조건. 값이 같으면 다시 조회하지 않는다
+  const query = useMemo<RestaurantCandidateQuery | null>(
     () =>
-      isOpen &&
-      latitude !== undefined &&
-      longitude !== undefined &&
-      travelDate !== undefined &&
-      mealStart !== undefined &&
-      mealMinutes !== undefined
-        ? { latitude, longitude, radiusM, travelDate, mealStart, mealMinutes }
+      isOpen && request
+        ? {
+            latitude: request.center.latitude,
+            longitude: request.center.longitude,
+            radiusM,
+            travelDate: request.travelDate,
+            meal: request.meal
+          }
         : null,
-    [isOpen, latitude, longitude, radiusM, travelDate, mealStart, mealMinutes]
+    [isOpen, request, radiusM]
   );
 
   useEffect(() => {
@@ -96,7 +76,7 @@ export function useRestaurantPicker({ routes, onPick }: UseRestaurantPickerParam
     setStatus("loading");
     setErrorMessage(null);
     setCandidates([]);
-    listMealRestaurantCandidates(query, controller.signal)
+    listRestaurantCandidates(query, controller.signal)
       .then((items) => {
         setCandidates(items);
         setStatus("done");
@@ -118,7 +98,8 @@ export function useRestaurantPicker({ routes, onPick }: UseRestaurantPickerParam
         name: candidate.restaurant.name,
         lat: candidate.restaurant.latitude,
         lng: candidate.restaurant.longitude,
-        fit: candidate.meal_fit
+        // 식사 시각이 없으면 판정 없이 모두 또렷하게 찍는다
+        fit: candidate.meal_fit ?? "open"
       })),
     [candidates]
   );
@@ -126,12 +107,12 @@ export function useRestaurantPicker({ routes, onPick }: UseRestaurantPickerParam
     () => (query ? { lat: query.latitude, lng: query.longitude, radiusM: query.radiusM } : null),
     [query]
   );
-  const mealLabel = shownTarget ? MEAL_LABELS[shownTarget.mealType] : "";
-  const poiOptions = useMemo<MapItineraryDayOption[]>(() => [{ dayIndex: 0, label: `${mealLabel} 식당으로 고르기` }], [mealLabel]);
+  const mapPickLabel = request?.mapPickLabel ?? "";
+  const poiOptions = useMemo<MapItineraryDayOption[]>(() => [{ dayIndex: 0, label: mapPickLabel }], [mapPickLabel]);
 
-  function open(nextTarget: RestaurantPickTarget) {
-    setTarget(nextTarget);
-    setShownTarget(nextTarget);
+  function open(nextRequest: RestaurantPickRequest, onPick: RestaurantPickHandler) {
+    setSession({ request: nextRequest, onPick });
+    setIsOpen(true);
     setRadiusM(RADIUS_OPTIONS_M[0]);
     setSelectedId(null);
     setFocusRequest(null);
@@ -139,11 +120,15 @@ export function useRestaurantPicker({ routes, onPick }: UseRestaurantPickerParam
   }
 
   function close() {
-    setTarget(null);
+    setIsOpen(false);
   }
 
   function pick(restaurant: TripMealRestaurant) {
-    onPick(target!, restaurant);
+    const reason = session!.onPick(restaurant);
+    if (reason !== null) {
+      setPickError(reason);
+      return;
+    }
     close();
   }
 
@@ -193,31 +178,33 @@ export function useRestaurantPicker({ routes, onPick }: UseRestaurantPickerParam
       }
     : {};
 
-  const drawer =
-    shownTarget && context ? (
-      <RestaurantPickerDrawer
-        open={isOpen}
-        title={`${shownTarget.day}일차 ${mealLabel} 식당 고르기`}
-        mealLabel={mealLabel}
-        anchorName={context.anchor.place_name}
-        currentRestaurant={context.meal.selected?.restaurant ?? null}
-        radiusM={radiusM}
-        radiusOptions={RADIUS_OPTIONS_M}
-        status={status}
-        errorMessage={errorMessage}
-        candidates={candidates}
-        usedBy={usedRestaurants(routes, shownTarget)}
-        selectedId={selectedId}
-        pickError={pickError}
-        onRadiusChange={(nextRadiusM) => {
-          setRadiusM(nextRadiusM);
-          setSelectedId(null);
-        }}
-        onSelect={selectFromList}
-        onConfirm={confirm}
-        onClose={close}
-      />
-    ) : null;
+  const drawer = request ? (
+    <RestaurantPickerDrawer
+      open={isOpen}
+      title={request.title}
+      subtitle={request.subtitle}
+      confirmLabel={request.confirmLabel}
+      mapPickLabel={request.mapPickLabel}
+      groupByMealFit={request.meal !== null}
+      travelDateKnown={request.travelDate !== null}
+      currentRestaurant={request.currentRestaurant}
+      radiusM={radiusM}
+      radiusOptions={RADIUS_OPTIONS_M}
+      status={status}
+      errorMessage={errorMessage}
+      candidates={candidates}
+      usedBy={request.usedBy}
+      selectedId={selectedId}
+      pickError={pickError}
+      onRadiusChange={(nextRadiusM) => {
+        setRadiusM(nextRadiusM);
+        setSelectedId(null);
+      }}
+      onSelect={selectFromList}
+      onConfirm={confirm}
+      onClose={close}
+    />
+  ) : null;
 
   return { open, drawer, mapProps };
 }
