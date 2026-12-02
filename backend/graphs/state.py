@@ -1,7 +1,7 @@
 """A·B·C 그래프와 날짜별 서브그래프의 State, 단계별 입력·출력.
 
 - A(장소 계획): 여행 입력 → 요청 장소·도시·관광지·숙소·공항
-- B(동선 계획): 여행 입력 일부 + A 결과 → 일차별 입력, 날짜별 계획, 여행 전체 음식점 배정
+- B(동선 계획): 여행 입력 일부 + 장소 문서(일차별 관광지·숙소·공항) → 일차별 입력, 날짜별 계획, 여행 전체 음식점 배정
 - C(시간표): B의 배정 결과 → 날짜별 교통 조회·시간표
 
 B·C는 지정한 일차만 계산할 수 있고, 출력에는 계산한 일차의 결과만 담긴다.
@@ -19,6 +19,7 @@ from typing_extensions import TypedDict
 from backend.models.places import (
     ArrivalAirportInfo,
     DayCityPlan,
+    DayPlaces,
     DayPlacePlan,
     DepartureAirportInfo,
     GoogleMapsPlace,
@@ -153,9 +154,8 @@ class RouteStageInput(TypedDict):
     daily_start_time: time
     daily_end_time: time
 
-    # 확정된 A 결과
-    day_city_plans: list[DayCityPlan]
-    google_maps_places: list[GoogleMapsPlace]
+    # 확정된 장소 문서의 일차별 관광지와 숙소·공항
+    day_places: list[DayPlaces]
     hotel_info: HotelInfo
     arrival_airport_info: ArrivalAirportInfo
     departure_airport_info: DepartureAirportInfo
