@@ -357,6 +357,9 @@ interface JapanDestinationPickerProps {
   onBackToRegionStep?: () => void;
   onProceedToDetailsStep?: () => void;
   onStartManualPlan?: () => void;
+  // 직접 일정을 만드는 중인지와 만들지 못한 이유
+  manualPlanPending?: boolean;
+  manualPlanError?: string | null;
 }
 
 function fitViewBox(mapSvg: SVGSVGElement, pathElements: SVGPathElement[], padding: number) {
@@ -415,7 +418,9 @@ export default function JapanDestinationPicker({
   onProceedToPrefectureStep,
   onBackToRegionStep,
   onProceedToDetailsStep,
-  onStartManualPlan
+  onStartManualPlan,
+  manualPlanPending = false,
+  manualPlanError = null
 }: JapanDestinationPickerProps) {
   const isRegionMode = mode === "region";
   const isPrefectureMode = mode === "prefecture";
@@ -675,7 +680,12 @@ export default function JapanDestinationPicker({
 
                 <div className="jp-prefecture-start-actions">
                   <div className="jp-prefecture-start-action-card is-ai">
-                    <button type="button" className="primary-button jp-prefecture-start-ai-button" onClick={onProceedToDetailsStep}>
+                    <button
+                      type="button"
+                      className="primary-button jp-prefecture-start-ai-button"
+                      disabled={manualPlanPending}
+                      onClick={onProceedToDetailsStep}
+                    >
                       AI 추천 코스 보기
                     </button>
                     <p className="jp-prefecture-start-helper">
@@ -690,14 +700,20 @@ export default function JapanDestinationPicker({
                   </div>
 
                   <div className="jp-prefecture-start-action-card is-manual">
-                    <button type="button" className="secondary-button jp-prefecture-start-manual-button" onClick={onStartManualPlan}>
-                      직접 일정 만들기
+                    <button
+                      type="button"
+                      className="secondary-button jp-prefecture-start-manual-button"
+                      disabled={manualPlanPending}
+                      onClick={onStartManualPlan}
+                    >
+                      {manualPlanPending ? "일정을 만드는 중..." : "직접 일정 만들기"}
                     </button>
                     <p className="jp-prefecture-start-helper jp-prefecture-start-helper--manual">
-                      <span className="jp-prefecture-start-helper-muted">날짜와 숙소·공항만 입력하고</span>
+                      <span className="jp-prefecture-start-helper-muted">추가 정보 입력 없이</span>
                       <br />
-                      <strong>일정을 직접 구성</strong>할 수 있어요
+                      <strong>바로 일정을 직접 구성</strong>할 수 있어요
                     </p>
+                    {manualPlanError ? <p className="jp-prefecture-start-error">{manualPlanError}</p> : null}
                   </div>
                 </div>
 
