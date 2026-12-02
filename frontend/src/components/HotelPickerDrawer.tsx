@@ -11,6 +11,7 @@ export interface HotelOption {
   name: string;
   lat?: number;
   lng?: number;
+  address?: string;
 }
 
 interface HotelPickerDrawerProps {
@@ -129,12 +130,13 @@ export default function HotelPickerDrawer({
             placeTypes={HOTEL_PLACE_TYPES}
             locationBiasQuery={locationBiasQuery}
             placeholder="숙소 이름 또는 호텔명을 검색하세요"
-            onSelectPlace={({ placeName, placeId, lat, lng }) => {
+            onSelectPlace={({ placeName, placeId, lat, lng, address }) => {
               const nextHotel: HotelOption = {
                 placeId: placeId.trim(),
                 name: placeName.trim(),
                 lat,
-                lng
+                lng,
+                address
               };
               setDraftHotels((prev) => upsertHotelOption(prev, nextHotel));
               setDraftHotel(nextHotel);
