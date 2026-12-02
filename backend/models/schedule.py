@@ -2,8 +2,8 @@
 
 - `RouteVisit`: 교통 조회용 관광·식사 항목과 체류 시간
 - `TransitResult`: 교통 조회 결과. fallback 추정 여부와 원본 소요 시간을 보존한다
-- `TransitLeg`: 구간별 출발·도착 항목, 조회 결과, 일정상 도착 시각과 다음 출발 시각
-- `MoveBlock`, `VisitBlock`, `MealBlock`, `ScheduleBlock`: 시간표의 이동·관람·식사 블록
+- `TransitLeg`: 구간별 출발·도착 항목, 조회 결과, 일정상 도착 시각, 기다린 시간, 다음 출발 시각
+- `MoveBlock`, `WaitBlock`, `VisitBlock`, `MealBlock`, `ScheduleBlock`: 시간표의 이동·여유 시간·관람·식사 블록
 - `DailyRouteResult`: 교통 구간과 시간표 블록까지 포함한 하루 최종 결과. 그 시간표를 만든 동선 계획도 담는다
 """
 
@@ -76,6 +76,11 @@ class TransitLeg(BaseModel):
         ge=0,
         description="요청 출발부터 일정상 도착까지의 시간(분)",
     )
+    wait_minutes: int = Field(
+        default=0,
+        ge=0,
+        description="일찍 도착해 활동을 시작하기까지 기다린 시간(분). 식사는 계획 시각, 관광지는 여는 시각까지 기다린다",
+    )
     next_departure_at: AwareDatetime | None = Field(
         description="도착지 활동을 마친 뒤 다음 출발 시각. 최종 도착지는 None",
     )
@@ -105,6 +110,16 @@ class MoveBlock(BaseModel):
     )
 
 
+# 일찍 도착해 활동 시작까지 기다리는 시간
+class WaitBlock(BaseModel):
+    type: Literal["wait"]
+    title: str
+    start_at: AwareDatetime
+    end_at: AwareDatetime
+    minutes: int = Field(ge=0)
+    description: str = Field(description="기다리는 이유(예: 점심 시각까지, 여는 시각까지)")
+
+
 class VisitBlock(BaseModel):
     type: Literal["visit"]
     title: str
@@ -130,7 +145,7 @@ class MealBlock(VisitBlock):
 
 
 ScheduleBlock = Annotated[
-    MoveBlock | VisitBlock | MealBlock,
+    MoveBlock | WaitBlock | VisitBlock | MealBlock,
     Field(discriminator="type"),
 ]
 
