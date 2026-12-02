@@ -12,7 +12,12 @@ from backend.graphs.place_stage import place_stage_graph
 from backend.graphs.schedule_stage import schedule_stage_graph
 from backend.models.places import ArrivalAirportInfo, DepartureAirportInfo
 from backend.models.trip_document import TripDocument
-from tests.fakes import new_trip_document, place_planning_response, route_optimization_response
+from tests.fakes import (
+    fail_second_day_route,
+    new_trip_document,
+    place_planning_response,
+    route_optimization_response,
+)
 
 
 def run_stages(
@@ -49,13 +54,6 @@ class RootRunRecorder(BaseCallbackHandler):
     def on_chain_start(self, serialized, inputs, *, run_id, parent_run_id=None, metadata=None, **kwargs):
         if parent_run_id is None:
             self.roots.append((kwargs.get("name"), metadata))
-
-
-def fail_second_day_route(prompt: str) -> dict:
-    # 2일차 동선 최적화 호출에서만 외부 오류가 난다
-    if "여행 날짜: 2027-01-16" in prompt:
-        raise RuntimeError("LLM 호출 실패")
-    return route_optimization_response(prompt)
 
 
 def test_runs_each_stage_from_document(trip_input, services):
@@ -331,16 +329,17 @@ def test_route_stage_uses_edited_places_document(trip_input, services):
     assert "도시: 미확인" in kuromon_block
 
 
-def test_changed_days_compare_places_with_route_inputs(trip_input, services):
+def test_changed_route_days_compare_places_with_route_inputs(trip_input, services):
     document = run_stages(new_trip_document(trip_input.model_dump(mode="json")), services, "places", "routes")
     itm = services.airports.list_candidates()[0].model_dump(exclude={"airport_code"})
 
     def changed(edit) -> list[int]:
-        # 동선을 만든 뒤 장소 문서를 고쳐 저장한 문서에서 바뀐 날을 찾는다
+        # 동선을 만든 뒤 장소 문서를 고쳐 저장한 문서에서 동선을 다시 만들 날을 찾는다
         places = load(document, "places")
         edit(places)
         return find_changed_days(
             document.model_copy(update={"places": STAGE_OUTPUT_ADAPTERS["places"].dump_python(places, mode="json")}),
+            "routes",
         )
 
     # 고치지 않았거나 그날 관광지 순서만 바꿨으면(B가 방문 순서를 다시 정한다) 바뀐 날이 없다
@@ -361,4 +360,42 @@ def test_changed_days_compare_places_with_route_inputs(trip_input, services):
     routes = load(document, "routes")
     routes["daily_route_inputs"][0].city_order = ["교토시", "오사카시"]
     old = document.model_copy(update={"routes": STAGE_OUTPUT_ADAPTERS["routes"].dump_python(routes, mode="json")})
-    assert find_changed_days(old) == []
+    assert find_changed_days(old, "routes") == []
+
+
+def test_changed_schedule_days_compare_route_plans_with_schedule(trip_input, services, monkeypatch):
+    document = run_stages(
+        new_trip_document(trip_input.model_dump(mode="json")), services, "places", "routes", "schedule",
+    )
+    routes, schedule = load(document, "routes"), load(document, "schedule")
+
+    # 시간표에는 그 시간표를 만든 동선 계획의 하루 입력이 함께 저장되고, 동선을 다시 짜지 않았으면 바뀐 날이 없다
+    assert [route.daily_input for route in schedule["daily_routes"]] == [
+        plan.daily_input for plan in routes["assigned_daily_plans"]
+    ]
+    assert find_changed_days(document, "schedule") == []
+
+    # 2일차 동선을 다시 짜 계획이 달라지면 2일차 시간표가 지금 동선을 반영하지 않는다
+    def respond(prompt: str) -> dict:
+        return {**route_optimization_response(prompt), "reason": "다시 계산한 동선"}
+
+    services.llm.responses["route_optimization"] = respond
+    assert find_changed_days(run_stages(document, services, "routes", days=[2]), "schedule") == [2]
+
+    # 2일차 동선이 실패하면 예전 2일차 시간표를 지워야 하고, C로 지운 뒤에는 바뀐 날이 없다
+    services.llm.responses["route_optimization"] = fail_second_day_route
+    failed = run_stages(document, services, "routes", days=[2])
+    assert find_changed_days(failed, "schedule") == [2]
+    assert find_changed_days(run_stages(failed, services, "schedule", days=[2]), "schedule") == []
+
+    # 3일차 시간표가 실패하면 그날은 시간표가 없어 바뀐 날이다
+    services.llm.responses["route_optimization"] = route_optimization_response
+    lookup = services.transit.lookup
+
+    def failing_lookup(origin, destination, departure_at):
+        if departure_at.date() == date(2027, 1, 17):
+            raise RuntimeError("교통 조회 오류")
+        return lookup(origin, destination, departure_at)
+
+    monkeypatch.setattr(services.transit, "lookup", failing_lookup)
+    assert find_changed_days(run_stages(document, services, "schedule", days=[3]), "schedule") == [3]
