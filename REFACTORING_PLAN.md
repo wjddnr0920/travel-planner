@@ -689,7 +689,7 @@ v5에서 활용할 데이터:
 - [ ] 프론트엔드 타입 검사와 빌드를 통과한다.
 - [x] 새 프론트엔드를 새 API로 전환한다(프론트는 `/api/v2`만 부르고, 개발 서버의 예전 서버 경로를 8-b에서 지웠다).
 - [x] `chatbot/` 패키지와 `/api/trips/draft` 등 이전 경로를 삭제한다(8-b).
-- [ ] 사용하지 않는 패키지 의존성과 정적 자원을 정리한다.
+- [x] 사용하지 않는 패키지 의존성과 정적 자원을 정리한다(8-c: 파이썬 11개, 프론트 `@googlemaps/markerclusterer`, 지도 이미지 2개).
 - [x] 프론트의 Places API(Legacy) 호출(`usePlaceVisuals`의 `PlacesService`)을 Place 클래스로 바꾼다. Legacy는 2026년 10월부터 새 Google Cloud 프로젝트에서 활성화할 수 없다. 5-e에서 `usePlaceVisuals`를 예전 `/plan` 화면과 함께 지워 Legacy 호출이 남지 않았다(2026-12-02).
 - [ ] README와 환경변수 문서를 실제 실행 방식에 맞춘다.
 - [ ] 깨끗한 체크아웃에서 필수 코드·정적 자원·테스트가 갖춰지는지 확인한다.
