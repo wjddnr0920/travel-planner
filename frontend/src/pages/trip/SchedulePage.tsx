@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { MapPin, TrainFront, Utensils } from "lucide-react";
+import { Hourglass, MapPin, TrainFront, Utensils } from "lucide-react";
 
 import GooglePlanMap from "../../components/GooglePlanMap";
 import PlannerLayout from "../../components/planner/PlannerLayout";
@@ -71,6 +71,23 @@ function TimelineBlock({
     );
   }
 
+  if (block.type === "wait") {
+    return (
+      <li className="trip-timeline-item trip-timeline-item--wait">
+        <span className="trip-timeline-time">{timeRange}</span>
+        <div className="trip-timeline-body">
+          <p className="trip-timeline-title">
+            <Hourglass className="trip-timeline-icon" aria-hidden="true" />
+            {block.title}
+          </p>
+          <p className="trip-timeline-meta">
+            {block.minutes}분 · {block.description}
+          </p>
+        </div>
+      </li>
+    );
+  }
+
   if (block.type === "meal") {
     return (
       <li
@@ -104,7 +121,7 @@ function TimelineBlock({
   );
 }
 
-// ③ 시간표: 일차별 이동·관람·식사 시간표(읽기 전용)
+// ③ 시간표: 일차별 이동·여유 시간·관람·식사 시간표(읽기 전용)
 export default function SchedulePage({
   data,
   routes,
