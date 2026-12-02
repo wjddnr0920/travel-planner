@@ -177,7 +177,7 @@ class TripRepository:
         return TripDocument(**row) if row else None
 
     def advance_stage(self, trip_id: UUID, stage: RunStage, revision: int) -> TripDocument | None:
-        """실행 없이 문서 단계만 바꾼다. 장소를 다시 확정했는데 바뀐 날이 없어 지금 동선을 그대로 쓸 때 쓴다.
+        """실행 없이 문서 단계만 바꾼다. 단계를 다시 확정했는데 바뀐 날이 없어 다음 단계 결과를 그대로 쓸 때 쓴다.
 
         문서 revision이 화면의 revision과 다르거나 대기·실행 중인 실행이 있으면 바꾸지 않고 None을 돌려준다.
         """
