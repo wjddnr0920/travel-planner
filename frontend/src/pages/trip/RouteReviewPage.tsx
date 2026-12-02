@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { confirmTripStage, saveTripRoutes } from "../../api";
 import GooglePlanMap from "../../components/GooglePlanMap";
 import PlannerLayout from "../../components/planner/PlannerLayout";
-import { MealPositionSelect, VisitEditControls } from "../../components/trip/RouteEditControls";
+import { MealEditControls, VisitEditControls } from "../../components/trip/RouteEditControls";
 import TripDaySection from "../../components/trip/TripDaySection";
 import TripReviewBar, { changedDaysText } from "../../components/trip/TripReviewBar";
 import { AnchorStop, MealStop, PlaceStop, dayAnchorKinds } from "../../components/trip/TripStops";
@@ -18,10 +18,11 @@ import {
   mealPositionOptions,
   moveMeal,
   moveVisit,
+  setMealRestaurant,
   toRouteEditDays,
   type MealPositionOption
 } from "../../lib/routesDraft";
-import { formatDays, formatTime } from "../../lib/tripFormat";
+import { formatDays, formatDistance, formatTime } from "../../lib/tripFormat";
 import { mapFallbackQuery, toMapPoint } from "../../lib/tripMap";
 import type {
   PlanRoutePoint,
@@ -32,6 +33,7 @@ import type {
   TripWithRun
 } from "../../types";
 import type { TripStagePageProps } from "./tripStagePage";
+import { useRestaurantPicker } from "./useRestaurantPicker";
 import { useUnsavedEdits } from "./useUnsavedEdits";
 
 const MEAL_LABELS = { lunch: "점심", dinner: "저녁" } as const;
@@ -45,11 +47,6 @@ interface RouteReviewPageProps extends TripStagePageProps {
 // 식사 전에 방문한 관광지 수(after_visit_count)가 visitCount인 식사. 그만큼 방문한 뒤에 식사를 넣는다
 function mealsAfter(plan: TripAssignedDailyPlan, visitCount: number): TripSelectedMeal[] {
   return plan.selected_meals.filter((meal) => meal.after_visit_count === visitCount);
-}
-
-// 거리 문구. 1,000m부터는 km로 보여 준다
-function formatDistance(meters: number): string {
-  return meters < 1000 ? `${Math.round(meters)}m` : `${(meters / 1000).toFixed(1)}km`;
 }
 
 // 고른 날의 지도 마커: 출발지 → 방문 순서(사이에 식당) → 도착지. 동선이 실패한 날은 출발지·도착지만 찍는다
@@ -96,6 +93,7 @@ interface DailyRouteEdits {
   onExcludeVisit: (placeId: string) => void;
   onIncludeVisit: (placeId: string) => void;
   onMoveMeal: (mealType: TripSelectedMeal["meal_type"], option: MealPositionOption) => void;
+  onPickRestaurant: (mealType: TripSelectedMeal["meal_type"]) => void;
 }
 
 interface DailyRouteProps {
@@ -136,12 +134,14 @@ function DailyRoute({ plan, lastDay, edits }: DailyRouteProps) {
           notes={notes}
         >
           {edits ? (
-            <MealPositionSelect
+            <MealEditControls
               mealLabel={MEAL_LABELS[meal.meal_type]}
               options={positionOptions}
               value={mealPositionKey(mealPosition(plan, meal))}
+              hasRestaurant={meal.selected !== null}
               disabled={edits.disabled}
-              onChange={(option) => edits.onMoveMeal(meal.meal_type, option)}
+              onMove={(option) => edits.onMoveMeal(meal.meal_type, option)}
+              onPickRestaurant={() => edits.onPickRestaurant(meal.meal_type)}
             />
           ) : null}
         </MealStop>
@@ -236,6 +236,12 @@ export default function RouteReviewPage({
     orderErrorDays.length > 0 ? `${formatDays(orderErrorDays)}는 점심이 저녁보다 뒤에 있어요. 식사 위치를 바꿔 주세요.` : null;
 
   useUnsavedEdits(dirty, onDirtyChange);
+
+  const restaurantPicker = useRestaurantPicker({
+    routes: draft,
+    onPick: (target, restaurant) =>
+      setDraft((current) => setMealRestaurant(current, target.day, target.mealType, restaurant))
+  });
 
   const mapPoints = useMemo(() => {
     const dayInput = draft.daily_route_inputs.find((item) => item.day === selectedDay)!;
@@ -375,7 +381,14 @@ export default function RouteReviewPage({
                               onMoveVisit: (index, delta) => setDraft(moveVisit(draft, day, index, delta)),
                               onExcludeVisit: (placeId) => setDraft(excludeVisit(draft, day, placeId)),
                               onIncludeVisit: (placeId) => setDraft(includeVisit(draft, day, placeId)),
-                              onMoveMeal: (mealType, option) => setDraft(moveMeal(draft, day, mealType, option.position))
+                              onMoveMeal: (mealType, option) => setDraft(moveMeal(draft, day, mealType, option.position)),
+                              // 지도에 그날 동선과 후보 식당을 함께 보여 준다
+                              onPickRestaurant: (mealType) => {
+                                if (day !== selectedDay) {
+                                  onSelectDay(day);
+                                }
+                                restaurantPicker.open({ day, mealType });
+                              }
                             }
                           : null
                       }
@@ -387,11 +400,13 @@ export default function RouteReviewPage({
           </div>
         </>
       }
+      drawers={restaurantPicker.drawer}
       map={
         <GooglePlanMap
           points={mapPoints}
           fallbackQuery={mapFallbackQuery(data.trip.input.prefecture)}
           routeFitRequestId={mapFitRequestId}
+          {...restaurantPicker.mapProps}
         />
       }
     />
