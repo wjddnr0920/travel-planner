@@ -172,7 +172,9 @@ class RestaurantCandidate(BaseModel):
 
 
 class RestaurantDetails(BaseModel):
-    restaurant_id: str
+    restaurant_id: str | None = Field(
+        description="DB 음식점 고유 ID. 지도에서 직접 지정한 식당(DB에 없음)은 None",
+    )
     google_place_id: str = Field(
         min_length=1,
         description="Google Place ID. DB에서 NOT NULL·UNIQUE로 보장",
@@ -214,14 +216,18 @@ class RestaurantCandidateItem(RestaurantOption):
 # 식사 시간에 영업하는 후보가 없으면 식당 없이 식사 슬롯만 남긴다(추천 식당 없음)
 class SelectedMeal(MealPlan):
     restaurant_id: str | None = Field(
-        description="선택한 음식점의 DB 고유 ID. 추천 식당이 없으면 None",
+        description="선택한 음식점의 DB 고유 ID. 식당이 없거나 지도에서 직접 지정한 식당이면 None",
     )
     selected: RestaurantOption | None = Field(
-        description="선택한 음식점과 기준 장소와의 거리. 추천 식당이 없으면 None",
+        description="선택한 음식점과 기준 장소와의 거리. 식당이 없으면 None",
     )
     alternatives: list[RestaurantOption] = Field(
         default_factory=list,
-        description="같은 기준 장소·식사 시간에 선택 가능했던 나머지 음식점. 거리순",
+        description="같은 기준 장소·식사 시간에 선택 가능했던 나머지 음식점. 거리순. 편집으로 기준 장소나 식당이 바뀌면 비운다",
+    )
+    pinned: bool = Field(
+        default=False,
+        description="사용자가 고른 식당이면 True. 그날을 다시 계산할 때 조건이 맞으면 유지한다",
     )
 
 
