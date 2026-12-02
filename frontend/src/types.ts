@@ -41,7 +41,7 @@ export interface TripPeriodRequest {
 export type TripPace = "널널" | "빼곡";
 export type TripStyle = "근교 위주" | "도시 위주" | "균형 있게";
 
-// 여행 문서의 입력 중 화면이 쓰는 부분(기간과 지역). AI 계획·직접 일정 모두 있다
+// AI 계획 여행 문서의 입력 중 화면이 쓰는 부분(기간과 지역)
 export interface TripInput extends TripPeriodRequest {
   prefecture: string;
 }
@@ -55,12 +55,15 @@ export interface TripCreateRequest extends TripInput {
   departure_airport_code: string | null;
 }
 
-// 직접 일정 만들기: 기간·지역과 숙소·공항. 숙소·공항은 장소 문서에 들어간다
-export interface ManualTripCreateRequest extends TripInput {
-  hotel: SelectedPlace;
-  entry_airport_code: string;
-  departure_airport_code: string;
+// 직접 일정의 여행 날짜(YYYY-MM-DD). 입출국 시각은 받지 않는다
+export interface TripDates {
+  entry_date: string;
+  departure_date: string;
 }
+
+// 직접 일정 만들기의 여행 입력: 지역과, 정했으면 입국일·출국일. 두 날짜는 함께 정하거나 둘 다 비어 있다.
+// 숙소·공항은 장소 문서에 둔다
+export type ManualTripInput = { prefecture: string } & (TripDates | { entry_date: null; departure_date: null });
 
 // 일시는 시간대 없는 일본 현지 일시
 export interface TripDay {
@@ -219,10 +222,11 @@ export interface TripDayPlaces {
 // 문서의 단계 결과 중 화면에서 쓰는 부분
 export interface TripPlacesDocument {
   days: TripDayPlaces[];
-  // 숙소·공항은 입력에서 고른 장소와 같은 형식(장소 ID·이름·좌표·주소)
-  hotel: SelectedPlace;
-  arrival_airport: SelectedPlace;
-  departure_airport: SelectedPlace;
+  // 숙소·공항은 입력에서 고른 장소와 같은 형식(장소 ID·이름·좌표·주소).
+  // AI 계획은 항상 있고, 직접 일정은 고르기 전까지 null이다
+  hotel: SelectedPlace | null;
+  arrival_airport: SelectedPlace | null;
+  departure_airport: SelectedPlace | null;
   // A의 기록. 직접 일정 만들기는 null
   ai_notes: {
     hotel_area: string;
@@ -244,12 +248,10 @@ export interface TripScheduleResult {
   failed_schedule_days: FailedDay[];
 }
 
-export interface TripDocument {
+interface TripDocumentBase {
   id: string;
-  mode: "ai" | "manual";
   stage: TripStage;
   revision: number;
-  input: TripInput;
   places: TripPlacesDocument | null;
   routes: TripRoutesResult | null;
   schedule: TripScheduleResult | null;
@@ -257,13 +259,18 @@ export interface TripDocument {
   updated_at: string;
 }
 
+// AI 계획과 직접 일정은 여행 입력이 다르다
+export type TripDocument =
+  | (TripDocumentBase & { mode: "ai"; input: TripInput })
+  | (TripDocumentBase & { mode: "manual"; input: ManualTripInput });
+
 export interface TripWithRun {
   trip: TripDocument;
   // 생성·확정·다시 시도 응답은 새 실행, 그 밖의 응답은 가장 최근 실행. 실행 기록이 없는 직접 일정은 null
   run: TripRun | null;
   status: TripStatus;
-  // 여행 입력으로 계산한 일차별 날짜와 이동만 하는 날
-  trip_days: TripDay[];
+  // AI 계획의 여행 입력으로 계산한 일차별 날짜와 이동만 하는 날. 입출국 시각이 없는 직접 일정은 null
+  trip_days: TripDay[] | null;
   // 확정을 기다리는 단계(장소·동선)에서 다음 단계 결과가 있으면, 확정할 때 다음 단계를 다시 만들 일차. 그 밖에는 null
   changed_days: number[] | null;
 }
