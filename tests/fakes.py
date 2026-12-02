@@ -234,11 +234,13 @@ class FakeRestaurants:
     """RestaurantRepository 대신 쓰는 가짜.
 
     기준 좌표마다 같은 음식점 3곳(120m·450m·900m)을 돌려주고, 모든 요일 11:00~22:00 영업으로 응답한다.
+    unknown_ids에 넣은 음식점은 요일 영업 상태를 unknown(영업시간 미확인)으로 응답한다.
     """
 
     def __init__(self, open_time: str = "11:00:00", close_time: str = "22:00:00"):
         self.open_time = open_time
         self.close_time = close_time
+        self.unknown_ids: frozenset[str] = frozenset()
         self.radius_queries: list[tuple] = []
         self.hour_queries: list[tuple] = []
 
@@ -259,7 +261,10 @@ class FakeRestaurants:
         ]
 
     def fetch_business_day_statuses(self, restaurant_ids, day_of_week) -> dict[str, str]:
-        return {restaurant_id: "open" for restaurant_id in restaurant_ids}
+        return {
+            restaurant_id: "unknown" if restaurant_id in self.unknown_ids else "open"
+            for restaurant_id in restaurant_ids
+        }
 
     def fetch_opening_hours(self, restaurant_ids, days_of_week) -> dict[str, list[dict]]:
         self.hour_queries.append((list(restaurant_ids), list(days_of_week)))
