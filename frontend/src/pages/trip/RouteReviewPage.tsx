@@ -1,8 +1,10 @@
 import { useMemo, type ReactNode } from "react";
 
+import { confirmTripStage } from "../../api";
 import GooglePlanMap from "../../components/GooglePlanMap";
 import PlannerLayout from "../../components/planner/PlannerLayout";
 import TripDaySection from "../../components/trip/TripDaySection";
+import TripReviewBar, { changedDaysText } from "../../components/trip/TripReviewBar";
 import { AnchorStop, MealStop, PlaceStop, dayAnchorKinds } from "../../components/trip/TripStops";
 import { formatTime } from "../../lib/tripFormat";
 import { mapFallbackQuery, toMapPoint } from "../../lib/tripMap";
@@ -119,7 +121,7 @@ function DailyRoute({ plan, lastDay }: DailyRouteProps) {
   );
 }
 
-// ② 동선: 일차별 방문 순서와 식당(읽기 전용)
+// ② 동선: 일차별 방문 순서와 식당(읽기 전용)과 확정
 export default function RouteReviewPage({
   data,
   routes,
@@ -127,8 +129,11 @@ export default function RouteReviewPage({
   onSelectDay,
   mapFitRequestId,
   rail,
-  head
+  head,
+  actionPending,
+  runAction
 }: RouteReviewPageProps) {
+  const { trip } = data;
   const lastDay = data.trip_days.length;
   const mapPoints = useMemo(() => {
     // 동선 결과에는 모든 일차의 입력이 있다
@@ -143,6 +148,21 @@ export default function RouteReviewPage({
       sidebar={
         <>
           {head}
+          {data.status === "review" && trip.stage === "routes" ? (
+            <TripReviewBar
+              message="동선 계획이 끝났어요. 방문 순서와 식당을 확인한 뒤 시간표를 만들어요."
+              notes={[changedDaysText(data.changed_days, "시간표를")]}
+            >
+              <button
+                type="button"
+                className="trip-primary-button"
+                disabled={actionPending}
+                onClick={() => runAction(() => confirmTripStage(trip.id, "routes", trip.revision))}
+              >
+                이 동선으로 시간표 만들기
+              </button>
+            </TripReviewBar>
+          ) : null}
           <div className="itinerary-stack">
             {routes.daily_route_inputs.map((dayInput) => {
               const plan = routes.assigned_daily_plans.find((item) => item.daily_input.day === dayInput.day);
