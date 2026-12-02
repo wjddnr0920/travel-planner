@@ -414,7 +414,7 @@ def test_edit_places_rejects_invalid_document(client, trips):
     # 2일차 오사카성을 3일차에도 넣은 경우
     assert rejected(
         lambda places: places["days"][2]["places"].append(places["days"][1]["places"][0]),
-    ) == "같은 관광지가 두 번 들어 있습니다: 오사카성"
+    ) == "같은 장소가 두 번 들어 있습니다: 오사카성"
     # 요청 장소 번호를 다른 장소에 붙이거나 없는 번호를 붙인 경우
     assert rejected(
         lambda places: places["days"][0]["places"][0].update(request_id="R1"),
@@ -977,3 +977,48 @@ def test_recalculating_day_releases_far_pinned_restaurant_and_keeps_note_on_edit
     # 고치지 않고 저장하면 안내를 포함해 동선 결과가 그대로다
     edited = edit_routes(client, trip["trip"]["id"], trip["trip"]["revision"], route_days(trip["trip"]["routes"]))
     assert edited.json()["trip"]["routes"] == trip["trip"]["routes"]
+
+
+def place_item(place_id: str, name: str, **fields) -> dict:
+    # 장소 문서의 관광지(종류를 주지 않으면 관광지)
+    return {
+        "place_id": place_id, "place_name": name, "latitude": 34.6687, "longitude": 135.5013,
+        "address": f"주소 {name}", "city": None, "planned_activity": "", "request_id": None, **fields,
+    }
+
+
+def test_manual_trip_saves_restaurants_in_user_order(client):
+    trip = create_manual_trip(client)
+    days = [{
+        "day": 1,
+        "places": [
+            place_item("pid-a", "관광지 A"),
+            place_item("pid-r1", "DB 식당", kind="restaurant", restaurant_id="1"),
+            place_item("pid-b", "관광지 B"),
+            place_item("pid-r2", "지도에서 고른 식당", kind="restaurant"),
+        ],
+    }]
+
+    response = save_places(client, trip["trip"]["id"], 1, {**trip["trip"]["places"], "days": days})
+
+    assert response.status_code == 200
+    saved = response.json()["trip"]["places"]["days"][0]["places"]
+    # 사용자가 정한 순서 그대로이고, 식당의 빈 활동은 "식사", 관광지는 "일반 관람"이다
+    assert [(place["place_id"], place["kind"], place["restaurant_id"], place["planned_activity"]) for place in saved] == [
+        ("pid-a", "attraction", None, "일반 관람"),
+        ("pid-r1", "restaurant", "1", "식사"),
+        ("pid-b", "attraction", None, "일반 관람"),
+        ("pid-r2", "restaurant", None, "식사"),
+    ]
+
+
+def test_ai_trip_rejects_restaurant_in_places(client):
+    trip = create_trip(client)
+    places = trip["trip"]["places"]
+    places["days"][0]["places"].append(place_item("pid-r1", "DB 식당", kind="restaurant", restaurant_id="1"))
+
+    response = save_places(client, trip["trip"]["id"], 2, places)
+
+    assert (response.status_code, response.json()["detail"]) == (
+        422, "AI로 만든 여행의 장소에는 관광지만 넣을 수 있습니다. 식당은 동선 단계에서 고릅니다.",
+    )
