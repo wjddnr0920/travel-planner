@@ -6,7 +6,7 @@
 실제로 조회한다. 일찍 도착하면 식사는 계획 시각까지(오래 기다려야 하면 식사 시작 허용 시간대의 시작까지만),
 관광지는 여는 시각까지 기다리고 여유 시간 블록으로 보여 준다.
 추천 식당이 없는 식사는 기준 장소에서 하는 것으로 본다. 출국일에 이동만 하면 공항 도착 마감에서 직선거리 추정과 여유 시간을 빼
-출발 시각을 정한다.
+출발 시각을 정한다. 마지막으로 시간표 블록에 여행자가 알아야 할 사실(영업 안 함·영업 종료·공항 마감·늦은 식사·확인 필요)을 붙인다.
 """
 
 import logging
@@ -23,6 +23,7 @@ from backend.models.schedule import (
     MoveBlock,
     RouteVisit,
     ScheduleBlock,
+    ScheduleNotice,
     TransitLeg,
     TransitResult,
     VisitBlock,
@@ -38,6 +39,8 @@ from backend.rules import (
 from backend.services.transit import estimate_travel, straight_distance_km
 
 logger = logging.getLogger(__name__)
+
+MEAL_LABELS = {"lunch": "점심", "dinner": "저녁"}
 
 
 # 출발지, 최적화된 관광지 목록, 선택 음식점, 도착지를 방문 목록으로 만든다.
@@ -310,7 +313,6 @@ def build_daily_schedule_node(
     state: DailyScheduleState,
 ) -> dict:
     daily_schedule: list[ScheduleBlock] = []
-    meal_labels = {"lunch": "점심", "dinner": "저녁"}
 
     for leg in state["transit_legs"]:
         destination = leg.destination
@@ -345,7 +347,7 @@ def build_daily_schedule_node(
                     end_at=activity_start,
                     minutes=leg.wait_minutes,
                     description=(
-                        f"{meal_labels[destination.meal_type]} 시각까지"
+                        f"{MEAL_LABELS[destination.meal_type]} 시각까지"
                         if destination.activity_type == "meal"
                         else "여는 시각까지"
                     ),
@@ -364,7 +366,7 @@ def build_daily_schedule_node(
         )
 
         if destination.activity_type == "meal":
-            meal_label = meal_labels[destination.meal_type]
+            meal_label = MEAL_LABELS[destination.meal_type]
 
             # 식당이 없으면 식사 장소가 기준 장소라 그 주변에서 식사하는 것으로 표시.
             # 지도에서 직접 지정한 식당은 DB ID가 없으므로 장소 종류로 판단한다
@@ -396,3 +398,115 @@ def build_daily_schedule_node(
             )
 
     return {"daily_schedule": daily_schedule}
+
+
+# 여행 날짜 0시 기준 분을 "HH:MM"으로 쓴다. 자정을 넘기면 "다음 날 HH:MM"
+def format_day_minute(minute: int) -> str:
+    hour, rest = divmod(minute % 1440, 60)
+    text = f"{hour:02d}:{rest:02d}"
+    return f"다음 날 {text}" if minute >= 1440 else text
+
+
+# 관람·식사 시간(여행 날짜 0시 기준 분)이 영업 구간 안인지 보고 안내를 만든다.
+# 영업시간을 모르면 확인 필요, 시작할 때 영업하지 않으면 closed_message, 끝나기 전에 문을 닫으면 넘는 분 수를 안내한다
+def opening_notices(
+    intervals: list[tuple[int, int]] | None,
+    start: int,
+    end: int,
+    closed_message: str,
+) -> list[ScheduleNotice]:
+    if intervals is None:
+        return [ScheduleNotice(kind="hours_unknown", level="check", message="영업시간을 확인하지 못했어요")]
+
+    current = next(((open_at, close_at) for open_at, close_at in intervals if open_at <= start < close_at), None)
+    if current is None:
+        message = "이날은 쉬는 날이에요" if not intervals else closed_message
+        return [ScheduleNotice(kind="closed_on_arrival", level="notice", message=message)]
+
+    over = end - current[1]
+    if over > 0:
+        return [
+            ScheduleNotice(
+                kind="closes_during",
+                level="notice",
+                message=f"{format_day_minute(current[1])}에 문을 닫아 {over}분 넘어요",
+                over_minutes=over,
+            )
+        ]
+    return []
+
+
+# 시간표 블록에 여행자가 알아야 할 사실을 붙인다. 계획을 평가하지 않고 사실만 적는다.
+# 관람: 영업시간 미확인, 도착했을 때 영업 안 함, 관람 중 영업 종료.
+# 식사: 추천 식당 없음, 식당 영업시간 미확인·식사 시각에 영업 안 함·식사 중 영업 종료, 식사 시간대 끝보다 늦은 시작.
+# 이동: 추정 이동 시간, 출국일 마지막 이동의 공항 도착 마감 초과.
+def attach_schedule_notices_node(state: DailyScheduleState) -> dict:
+    daily_input = state["daily_input"]
+    japan_tz = ZoneInfo(TIMEZONE_NAME)
+    day_start = datetime.combine(daily_input.travel_date, time(0), tzinfo=japan_tz)
+    meals = {meal.meal_type: meal for meal in state["selected_meals"]}
+    blocks = state["daily_schedule"]
+
+    def day_minute(value: datetime) -> int:
+        return int((value - day_start).total_seconds() // 60)
+
+    noticed_blocks: list[ScheduleBlock] = []
+
+    for index, block in enumerate(blocks):
+        notices: list[ScheduleNotice] = []
+
+        if block.type == "visit":
+            notices = opening_notices(
+                state["place_details"][block.place_id].opening_intervals,
+                day_minute(block.start_at),
+                day_minute(block.end_at),
+                "도착했을 때 영업하지 않아요",
+            )
+
+        elif block.type == "meal":
+            meal = meals[block.meal_type]
+            label = MEAL_LABELS[block.meal_type]
+
+            if meal.selected is None:
+                notices.append(ScheduleNotice(kind="no_restaurant", level="check", message="추천 식당이 없어요"))
+            else:
+                notices += opening_notices(
+                    meal.selected.restaurant.opening_intervals,
+                    day_minute(block.start_at),
+                    day_minute(block.end_at),
+                    f"{label} 시각에 영업하지 않아요",
+                )
+
+            window_end = MEAL_START_WINDOWS[block.meal_type][1]
+            late = day_minute(block.start_at) - (window_end.hour * 60 + window_end.minute)
+            if late > 0:
+                notices.append(
+                    ScheduleNotice(
+                        kind="late_meal",
+                        level="notice",
+                        message=f"{label}이 {window_end:%H:%M}보다 {late}분 늦게 시작해요",
+                        over_minutes=late,
+                    )
+                )
+
+        elif block.type == "move":
+            if block.is_estimated:
+                notices.append(ScheduleNotice(kind="estimated_move", level="check", message="이동 시간은 추정값이에요"))
+
+            # 종료 시각이 필수 마감인 날(출국일)의 마지막 이동은 공항으로 가는 이동이다
+            if index == len(blocks) - 1 and daily_input.end_time_is_strict:
+                deadline = daily_input.end_by.replace(tzinfo=japan_tz)
+                late = int((block.end_at - deadline).total_seconds() // 60)
+                if late > 0:
+                    notices.append(
+                        ScheduleNotice(
+                            kind="airport_deadline",
+                            level="notice",
+                            message=f"공항 도착 마감 {deadline:%H:%M}보다 {late}분 늦어요",
+                            over_minutes=late,
+                        )
+                    )
+
+        noticed_blocks.append(block.model_copy(update={"notices": notices}) if notices else block)
+
+    return {"daily_schedule": noticed_blocks}
