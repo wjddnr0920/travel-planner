@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Hourglass, MapPin, TrainFront, Utensils } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 import GooglePlanMap from "../../components/GooglePlanMap";
 import PlannerLayout from "../../components/planner/PlannerLayout";
@@ -12,6 +13,7 @@ import type {
   TripDailyRouteInput,
   TripRoutesResult,
   TripScheduleBlock,
+  TripScheduleNotice,
   TripScheduleResult,
   TripSelectedMeal
 } from "../../types";
@@ -41,6 +43,32 @@ function scheduleMapPoints(dayInput: TripDailyRouteInput, route: TripDailyRoute 
   return points;
 }
 
+// 블록 아래의 사실 안내. 확인 필요는 앞에 표시를 붙여 실제로 어긋나는 사실과 구분한다
+function BlockNotices({ notices }: { notices: TripScheduleNotice[] | undefined }) {
+  if (!notices || notices.length === 0) {
+    return null;
+  }
+
+  return (
+    <>
+      {notices.map((notice) => (
+        <p key={notice.kind} className={`trip-timeline-notice is-${notice.level}`}>
+          {notice.level === "check" ? `확인 필요 · ${notice.message}` : notice.message}
+        </p>
+      ))}
+    </>
+  );
+}
+
+// 그날 실제로 어긋나는 사실(확인 필요 제외)의 수
+function countDayNotices(blocks: TripScheduleBlock[]): number {
+  return blocks.reduce(
+    (count, block) =>
+      count + (block.type === "wait" ? 0 : (block.notices ?? []).filter((notice) => notice.level === "notice").length),
+    0
+  );
+}
+
 // mealsWithRestaurant: 그 시간표를 만든 식사 계획에서 식당이 있는 식사 종류.
 // 지도에서 직접 지정한 식당은 DB ID가 없어서 식사 블록의 restaurant_id로는 식당 유무를 알 수 없다
 function TimelineBlock({
@@ -66,6 +94,7 @@ function TimelineBlock({
             {block.is_estimated ? <span className="trip-badge">추정</span> : null}
           </p>
           <p className="trip-timeline-description">{block.description}</p>
+          <BlockNotices notices={block.notices} />
         </div>
       </li>
     );
@@ -102,6 +131,7 @@ function TimelineBlock({
             {block.title}
           </p>
           <p className="trip-timeline-meta">{block.description}</p>
+          <BlockNotices notices={block.notices} />
         </div>
       </li>
     );
@@ -116,6 +146,7 @@ function TimelineBlock({
           {block.title}
         </p>
         <p className="trip-timeline-meta">{block.minutes}분 관람</p>
+        <BlockNotices notices={block.notices} />
       </div>
     </li>
   );
@@ -132,6 +163,7 @@ export default function SchedulePage({
   rail,
   head
 }: SchedulePageProps) {
+  const navigate = useNavigate();
   const mapPoints = useMemo(() => {
     // 동선 결과에는 모든 일차의 입력이 있다
     const dayInput = routes.daily_route_inputs.find((item) => item.day === selectedDay)!;
@@ -155,12 +187,29 @@ export default function SchedulePage({
               const failure = [...routes.failed_route_days, ...schedule.failed_schedule_days].find(
                 (failedDay) => failedDay.day === dayInput.day
               );
+              const noticeCount = dailyRoute ? countDayNotices(dailyRoute.daily_schedule) : 0;
 
               return (
                 <TripDaySection
                   key={dayInput.day}
                   day={dayInput.day}
                   travelDate={dayInput.travel_date}
+                  badge={noticeCount > 0 ? `안내 ${noticeCount}` : undefined}
+                  actions={
+                    noticeCount > 0 ? (
+                      // 그날을 고른 채 동선 페이지로 가서 순서·식사 위치·식당을 고친다
+                      <button
+                        type="button"
+                        className="trip-place-move"
+                        onClick={() => {
+                          onSelectDay(dayInput.day);
+                          navigate(`/trips/${data.trip.id}/routes`);
+                        }}
+                      >
+                        동선에서 고치기
+                      </button>
+                    ) : undefined
+                  }
                   moveOnly={dayInput.move_only}
                   selected={dayInput.day === selectedDay}
                   onSelect={onSelectDay}
