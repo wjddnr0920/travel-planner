@@ -24,12 +24,6 @@ export function formatTime(time: string): string {
   return time.slice(0, 5);
 }
 
-// 입국일 기준 n일차의 날짜. "2027-01-15", 2 → "2027-01-16"
-export function tripDayDate(entryDate: string, day: number): string {
-  const [year, month, date] = entryDate.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, date + day - 1)).toISOString().slice(0, 10);
-}
-
 // 입국일부터 출국일까지의 일수(양 끝 포함)
 export function countTripDays(entryDate: string, departureDate: string): number {
   const toUtcTime = (date: string) => {
