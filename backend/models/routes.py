@@ -115,6 +115,10 @@ class PlaceOpeningHours(BaseModel):
         default=None,
         description="Google Places weekdayDescriptions 원본 배열",
     )
+    opening_intervals: list[tuple[int, int]] | None = Field(
+        default=None,
+        description="여행 날짜 0시 기준 분 단위 영업 구간(자정을 넘기면 끝이 1,440보다 큼). 영업시간을 모르면 None",
+    )
 
 
 class PlaceVisitDetails(BaseModel):
@@ -132,6 +136,13 @@ class PlaceVisitDetails(BaseModel):
     weekday_descriptions: list[str] | None = Field(
         default=None,
         description="Google Places weekdayDescriptions 원본 배열",
+    )
+    opening_intervals: list[tuple[int, int]] | None = Field(
+        default=None,
+        description=(
+            "여행 날짜 0시 기준 분 단위 영업 구간(자정을 넘기면 끝이 1,440보다 큼). "
+            "영업시간을 모르거나 이 칸이 생기기 전에 만든 동선이면 None"
+        ),
     )
 
 
