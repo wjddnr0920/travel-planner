@@ -382,10 +382,11 @@ export default function RouteReviewPage({
                               onExcludeVisit: (placeId) => setDraft(excludeVisit(draft, day, placeId)),
                               onIncludeVisit: (placeId) => setDraft(includeVisit(draft, day, placeId)),
                               onMoveMeal: (mealType, option) => setDraft(moveMeal(draft, day, mealType, option.position)),
-                              // 지도에 그날 동선과 후보 식당을 함께 보여 준다
+                              // 지도에 그날 동선과 후보 식당을 함께 보여 준다. 지도는 식당 고르기 창이 반경 원에 맞추므로
+                              // 날만 바꾼다(그날 장소에 맞추는 움직임이 반경 원 맞추기를 덮지 않게)
                               onPickRestaurant: (mealType) => {
                                 if (day !== selectedDay) {
-                                  onSelectDay(day);
+                                  onSelectDay(day, false);
                                 }
                                 restaurantPicker.open({ day, mealType });
                               }
