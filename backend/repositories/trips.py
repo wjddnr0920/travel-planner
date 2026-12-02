@@ -56,6 +56,25 @@ class TripRepository:
 
         return TripDocument(**trip), TripRun(**run)
 
+    def create_manual_trip(self, trip_input: dict[str, Any], places: dict[str, Any]) -> TripDocument:
+        """직접 일정 만들기의 여행 문서를 장소 단계로 만든다. 실행할 단계가 없어 실행 기록은 만들지 않는다."""
+        with self._engine.begin() as conn:
+            row = conn.execute(
+                text(
+                    f"""
+                    insert into public.trips (mode, stage, input, places)
+                    values ('manual', 'places', cast(:input as jsonb), cast(:places as jsonb))
+                    returning {TRIP_COLUMNS}
+                    """
+                ),
+                {
+                    "input": json.dumps(trip_input, ensure_ascii=False),
+                    "places": json.dumps(places, ensure_ascii=False),
+                },
+            ).mappings().one()
+
+        return TripDocument(**row)
+
     def get_trip(self, trip_id: UUID) -> TripDocument | None:
         with self._engine.connect() as conn:
             row = conn.execute(
@@ -142,9 +161,11 @@ class TripRepository:
         stage: Literal["places", "routes"],
         result: dict[str, Any],
         revision: int,
+        trip_input: dict[str, Any] | None = None,
     ) -> TripDocument | None:
         """편집한 단계 결과를 저장하고 문서 단계를 그 단계로 바꾼다. 뒤 단계 결과는 남긴다.
 
+        trip_input을 주면 여행 입력도 함께 바꾼다(직접 일정에서 일차를 더하거나 빼 출국일이 바뀐 경우).
         문서 revision이 화면의 revision과 다르거나 대기·실행 중인 실행이 있으면 저장하지 않고 None을 돌려준다.
         """
         with self._engine.begin() as conn:
@@ -153,6 +174,7 @@ class TripRepository:
                     f"""
                     update public.trips
                     set {stage} = cast(:result as jsonb),
+                        input = coalesce(cast(:input as jsonb), input),
                         stage = :stage,
                         revision = revision + 1,
                         updated_at = now()
@@ -171,6 +193,7 @@ class TripRepository:
                     "stage": stage,
                     "revision": revision,
                     "result": json.dumps(result, ensure_ascii=False),
+                    "input": None if trip_input is None else json.dumps(trip_input, ensure_ascii=False),
                 },
             ).mappings().one_or_none()
 
