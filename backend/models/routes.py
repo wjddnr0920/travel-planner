@@ -229,6 +229,13 @@ class SelectedMeal(MealPlan):
         default=False,
         description="사용자가 고른 식당이면 True. 그날을 다시 계산할 때 조건이 맞으면 유지한다",
     )
+    released_pin_note: str | None = Field(
+        default=None,
+        description=(
+            "그날을 다시 계산하며 사용자가 고른 식당을 유지하지 못했을 때의 안내(식당 이름과 이유). "
+            "동선 편집에서 식당을 바꾸면 지운다"
+        ),
+    )
 
 
 # 날짜별 계획 결과와 음식점 배정 결과
