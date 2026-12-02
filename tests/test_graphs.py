@@ -71,13 +71,18 @@ def test_runs_each_stage_from_document(trip_input, services):
     ]
     places, routes, schedule = (load(document, stage) for stage in ("places", "routes", "schedule"))
 
-    # A: 요청 장소는 2일차에 배정되고, 숙소·공항을 고르지 않아 숙박 권역 호텔과 LLM이 고른 공항을 쓴다
-    assert places["requested_place_exclusions"] == []
-    assert [(place.day, place.request_id) for place in places["google_maps_places"] if place.request_id] == [
+    # A: 장소 문서는 모든 일차를 담고, 요청 장소(R1)는 2일차 맨 앞에 온다. 숙소·공항을 고르지 않아
+    # 숙박 권역 호텔과 LLM이 고른 공항을 쓰며, LLM 계획과 요청 장소 처리 기록은 A의 기록으로 남는다
+    assert [[place.place_id for place in day.places] for day in places.days] == [
+        ["pid-dotonbori"], ["pid-castle", "pid-kuromon", "pid-shinsaibashi"], ["pid-ebisubashi"],
+    ]
+    assert [(day.day, place.request_id) for day in places.days for place in day.places if place.request_id] == [
         (2, "R1"),
     ]
-    assert places["hotel_info"].place_id == "pid-hotel"
-    assert places["arrival_airport_info"].place_id == "pid-kix"
+    assert places.hotel.place_id == "pid-hotel"
+    assert places.arrival_airport.place_id == "pid-kix"
+    assert places.ai_notes.requested_place_exclusions == []
+    assert [plan.day for plan in places.ai_notes.day_city_plans] == [1, 2, 3]
 
     # B: 입국 1시간 뒤 공항 출발, 출국 2시간 전 공항 도착 마감
     inputs = routes["daily_route_inputs"]
@@ -87,6 +92,8 @@ def test_runs_each_stage_from_document(trip_input, services):
     assert inputs[-1].end_by == datetime(2027, 1, 17, 20, 0)
     assert inputs[-1].end_time_is_strict
     assert [len(item.stops) for item in inputs] == [1, 3, 1]
+    # 권장 도시 방문 순서는 그날 관광지들의 도시로 만든다
+    assert [item.city_order for item in inputs] == [["오사카시"], ["오사카시"], ["오사카시"]]
 
     # C: 날짜마다 점심·저녁 식당이 배정되고 이동부터 시작하는 시간표가 만들어진다
     assert routes["failed_route_days"] == []
@@ -137,6 +144,8 @@ def test_all_stages_with_move_only_first_and_last_days(trip_input, services):
 
     document = run_stages(new_trip_document(trip.model_dump(mode="json")), services, "places", "routes", "schedule")
 
+    # 이동만 하는 날도 장소 문서에 빈 일차로 들어 있다
+    assert [len(day.places) for day in load(document, "places").days] == [0, 3, 0]
     assert [item.move_only for item in load(document, "routes")["daily_route_inputs"]] == [True, False, True]
     # 동선 최적화는 2일차만 실행한다
     assert len(services.llm.prompts["route_optimization"]) == 1
@@ -295,3 +304,27 @@ def test_stage_runs_carry_trace_name_and_metadata(trip_input, services):
     assert [(name, metadata["trip_id"]) for name, metadata in recorder.roots] == [
         ("places 실행", "trip-1"), ("routes 실행", "trip-1"), ("schedule 실행", "trip-1"),
     ]
+
+
+def test_route_stage_uses_edited_places_document(trip_input, services):
+    # 사용자가 2일차 구로몬 시장을 1일차로 옮기고 도시가 비어 있는 상태로 저장한 문서
+    document = run_stages(new_trip_document(trip_input.model_dump(mode="json")), services, "places")
+    places = load(document, "places")
+    moved = places.days[1].places.pop(1).model_copy(update={"city": None})
+    places.days[0].places.append(moved)
+    document = document.model_copy(
+        update={"places": STAGE_OUTPUT_ADAPTERS["places"].dump_python(places, mode="json")},
+    )
+
+    inputs = load(run_stages(document, services, "routes"), "routes")["daily_route_inputs"]
+
+    assert [[stop.place_id for stop in item.stops] for item in inputs] == [
+        ["pid-dotonbori", "pid-kuromon"], ["pid-castle", "pid-shinsaibashi"], ["pid-ebisubashi"],
+    ]
+    # 도시가 없는 관광지는 권장 도시 방문 순서에서 빠지고, 동선 최적화 프롬프트에는 "미확인"으로 들어간다
+    assert [item.city_order for item in inputs] == [["오사카시"], ["오사카시"], ["오사카시"]]
+    first_day_prompt = next(
+        prompt for prompt in services.llm.prompts["route_optimization"] if "여행 날짜: 2027-01-15" in prompt
+    )
+    kuromon_block = first_day_prompt.split("관광지명: 구로몬 시장", 1)[1].split("관광지 번호:", 1)[0]
+    assert "도시: 미확인" in kuromon_block
