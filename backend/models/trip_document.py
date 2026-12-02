@@ -23,12 +23,18 @@ class TripDocument(BaseModel):
     id: UUID = Field(description="여행 ID. 링크에 쓰는 추측할 수 없는 UUID")
     mode: Literal["ai", "manual"] = Field(description="AI 계획(ai) 또는 직접 일정 만들기(manual)")
     stage: TripStage = Field(
-        description="문서의 현재 단계. 생성 직후 input이고, 단계 결과를 저장하거나 앞 단계를 고치면 그 단계가 된다",
+        description=(
+            "문서의 현재 단계. AI 계획은 생성 직후 input, 직접 일정은 places로 시작하고, "
+            "단계 결과를 저장하거나 앞 단계를 고치면 그 단계가 된다"
+        ),
     )
     revision: int = Field(ge=1, description="저장할 때마다 1씩 오르는 문서 버전")
-    input: dict[str, Any] = Field(description="여행 입력")
-    # 이번 단계에서는 A·B·C 결과를 그대로 저장한다. 편집용 형태는 4·5단계에서 정한다
-    places: dict[str, Any] | None = Field(description="A(장소 계획) 결과")
+    input: dict[str, Any] = Field(
+        description="여행 입력. AI 계획은 TravelPlanningInput, 직접 일정은 ManualTripInput 형식",
+    )
+    places: dict[str, Any] | None = Field(
+        description="편집용 장소 문서(PlacesDocument). AI 계획은 A가 만들고, 직접 일정은 빈 날로 시작한다",
+    )
     routes: dict[str, Any] | None = Field(description="B(동선 계획) 결과. 실패한 날 목록 포함")
     schedule: dict[str, Any] | None = Field(description="C(시간표) 결과. 실패한 날 목록 포함")
     created_at: datetime
@@ -52,10 +58,13 @@ class TripRun(BaseModel):
     finished_at: datetime | None
 
 
-def trip_status(trip: TripDocument, run: TripRun) -> TripStatus:
-    """화면 상태. 실패한 뒤 문서가 바뀌었으면(편집 저장 등) 그 실패는 지난 일이라 문서 단계로 정한다."""
-    if run.status in ("queued", "running"):
+def trip_status(trip: TripDocument, run: TripRun | None) -> TripStatus:
+    """화면 상태. 실패한 뒤 문서가 바뀌었으면(편집 저장 등) 그 실패는 지난 일이라 문서 단계로 정한다.
+
+    실행 기록이 없는 여행(직접 일정 만들기)은 문서 단계로 정한다.
+    """
+    if run is not None and run.status in ("queued", "running"):
         return "running"
-    if run.status == "failed" and run.base_revision == trip.revision:
+    if run is not None and run.status == "failed" and run.base_revision == trip.revision:
         return "failed"
     return "done" if trip.stage == "schedule" else "review"
