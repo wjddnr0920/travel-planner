@@ -19,7 +19,7 @@ class TripWithRun(BaseModel):
 
 @router.post("/trips", status_code=201)
 def create_trip(trip_input: TravelPlanningInput, request: Request) -> TripWithRun:
-    """입력을 검증하고 문서와 첫 실행을 만든 뒤 백그라운드 실행을 시작한다. 실행 결과는 기다리지 않는다."""
+    """입력을 검증하고 문서와 첫 실행(A 장소 계획)을 만든 뒤 백그라운드 실행을 시작한다. 실행 결과는 기다리지 않는다."""
     state = request.app.state
 
     # 사용자가 고른 공항 코드가 DB 공항 목록에 있는지 확인
@@ -38,7 +38,7 @@ def create_trip(trip_input: TravelPlanningInput, request: Request) -> TripWithRu
             )
 
     trip, run = state.trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"))
-    state.runner.submit(trip.id, run.id, trip_input)
+    state.runner.submit(run)
 
     return TripWithRun(trip=trip, run=run)
 
