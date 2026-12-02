@@ -696,6 +696,27 @@ v5에서 활용할 데이터:
 
 **완료 기준:** 세 단계의 생성·편집·확정·복원·경고 흐름이 연결되고, 프론트엔드가 이전 API와 데이터 모델에 의존하지 않는다.
 
+> 진행 상황(2026-12-03): 8-a 완료. 검증 시나리오를 단계별 테스트와 맞춰 봤다. 대부분 이미 테스트가 있어서, 전용 테스트가 없던 "중간 일차 순서 교체"만 더했다(테스트 여행이 3일이라 1·2일차를 맞바꾸고, 다시 만들 날이 두 날인지와 옮겨 간 관광지가 새 날짜의 요일 영업시간으로 동선 최적화에 들어가는지 본다). 모두 가짜 서비스로 돌아 유료 호출이 없다. 단위 테스트 200개 통과.
+>
+> | 검증 시나리오 | 확인하는 테스트 |
+> | --- | --- |
+> | 관광지를 다른 날짜로 이동 | `test_api.py::test_confirm_places_recalculates_only_changed_days` |
+> | 중간 일차 순서 교체 | `test_api.py::test_swapping_days_recalculates_both_days_with_their_own_weekday`(8-a) |
+> | 동일 단계 반복 실행 | `test_graphs.py::test_route_stage_retry_replaces_failed_day`, `test_api.py::test_confirm_routes_recalculates_only_changed_days` |
+> | 확인 대기 중 새로고침·재시작 | `test_runner.py::test_fail_interrupted_runs`, `test_api.py::test_retry_reruns_interrupted_route_run` |
+> | 오래된 실행이 뒤늦게 완료 | `test_trip_repository.py::test_run_result_is_not_saved_after_document_changed`(통합), `test_api.py::test_confirm_rejects_stale_revision_and_active_run` |
+> | 식당 교체 | `test_api.py::test_edit_routes_merges_order_meals_and_restaurants`, `test_api.py::test_confirm_routes_recalculates_only_changed_days` |
+> | 다른 날짜 재계산 | `test_restaurant_assignment.py::test_counts_restaurants_of_kept_days`, `test_restaurant_assignment.py::test_keeps_pinned_restaurant_first_and_counts_it` |
+> | 관광지가 없는 날짜 | `test_daily_plan.py::test_day_without_stops_and_meals_skips_planning` |
+> | 오전 출국·야간 입국 | `test_graphs.py::test_all_stages_with_move_only_first_and_last_days`, `test_daily_schedule.py::test_arrival_move_only_day_departs_after_midnight`, `test_daily_schedule.py::test_departure_move_only_day_leaves_hotel_before_airport_deadline` |
+> | 음식점 후보가 없는 지역 | `test_restaurant_assignment.py::test_keeps_meal_without_restaurant_when_no_candidate_is_open`, `test_daily_schedule.py::test_meal_without_restaurant_stays_at_anchor_place`, `test_daily_schedule.py::test_check_notices_for_uncertain_information` |
+> | LLM 응답 검증 실패 | `test_llm.py::test_returns_first_valid_response_without_retry` 외 재질문 테스트, `test_daily_plan.py::test_optimize_daily_route_uses_corrected_response_after_retry`, `test_graphs.py::test_failed_route_day_does_not_stop_other_days` |
+> | 영업시간 미확인 | `test_daily_schedule.py::test_check_notices_for_uncertain_information`, `test_daily_schedule.py::test_opening_notices` |
+> | 브레이크타임·자정 넘김 | `test_opening_hours.py`, `test_restaurant_candidates.py::test_judge_meal_fit`, `test_daily_schedule.py::test_opening_notices` |
+> | 공항 도착 지연 | `test_daily_schedule.py::test_airport_deadline_notice_on_departure_day` |
+> | 실행 실패 | `test_api.py::test_failed_place_stage_marks_run_failed_and_can_be_retried`, `test_graphs.py::test_failed_schedule_day_does_not_stop_other_days` |
+> | 지역 이미지 원격 로딩 | 테스트 대신 8-e에서 Storage URL 응답을 확인한다 |
+
 ## 5. 변경별 재계산 규칙
 
 | 사용자 변경 | 재계산 범위 |
