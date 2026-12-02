@@ -2,7 +2,8 @@
 
 import pytest
 
-from backend.api.runner import STALE_DOCUMENT_ERROR, TripRunner
+from backend.api.runner import INTERRUPTED_RUN_ERROR, STALE_DOCUMENT_ERROR, TripRunner
+from backend.models.trip_document import trip_status
 from tests.fakes import FakeTripRepository, ImmediateExecutor, route_optimization_response
 
 
@@ -19,9 +20,9 @@ def runner(services, trips):
 def test_runs_stage_of_each_run_and_saves_result(trips, runner, trip_input):
     trip, place_run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"))
     runner.submit(place_run)
-    route_run = trips.add_run(trip.id, "routes")
+    route_run = trips.create_run(trip.id, "routes", None, 2)
     runner.submit(route_run)
-    schedule_run = trips.add_run(trip.id, "schedule", days=[1, 3])
+    schedule_run = trips.create_run(trip.id, "schedule", [1, 3], 3)
     runner.submit(schedule_run)
 
     saved = trips.get_trip(trip.id)
@@ -46,7 +47,7 @@ def test_route_run_with_failed_day_still_succeeds(trips, runner, trip_input, ser
     services.llm.responses["route_optimization"] = respond
     trip, place_run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"))
     runner.submit(place_run)
-    route_run = trips.add_run(trip.id, "routes")
+    route_run = trips.create_run(trip.id, "routes", None, 2)
 
     runner.submit(route_run)
 
@@ -64,3 +65,15 @@ def test_result_is_not_saved_when_document_changed(trips, runner, trip_input):
     saved = trips.get_trip(trip.id)
     assert (saved.stage, saved.revision, saved.places) == ("input", 2, None)
     assert (trips.runs[run.id].status, trips.runs[run.id].error) == ("failed", STALE_DOCUMENT_ERROR)
+
+
+def test_fail_interrupted_runs(trips, runner, trip_input):
+    # 서버가 꺼질 때 대기 중이던 실행(작업 스레드에 넣기 전에 멈춤)
+    trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"))
+
+    assert runner.fail_interrupted_runs() == 1
+
+    interrupted = trips.runs[run.id]
+    assert (interrupted.status, interrupted.error) == ("failed", INTERRUPTED_RUN_ERROR)
+    # 화면에서는 실패로 보여 다시 시도할 수 있다
+    assert trip_status(trips.get_trip(trip.id), interrupted) == "failed"
