@@ -33,7 +33,7 @@ import type {
   TripWithRun
 } from "../../types";
 import type { TripStagePageProps } from "./tripStagePage";
-import { useRestaurantPicker } from "./useRestaurantPicker";
+import { type RestaurantPickRequest, useRestaurantPicker } from "./useRestaurantPicker";
 import { useUnsavedEdits } from "./useUnsavedEdits";
 
 const MEAL_LABELS = { lunch: "점심", dinner: "저녁" } as const;
@@ -84,6 +84,48 @@ function routeMapPoints(dayInput: TripDailyRouteInput, plan: TripAssignedDailyPl
 
   points.push(toMapPoint(dayInput.end, dayInput.end.place_type));
   return points;
+}
+
+// 식사의 식당 고르기 창 내용: 기준 장소 중심, 그날 날짜와 예상 식사 시각, 같은 여행의 다른 식사에 쓴 식당
+function mealPickRequest(
+  routes: TripRoutesResult,
+  day: number,
+  mealType: TripSelectedMeal["meal_type"]
+): RestaurantPickRequest {
+  const plan = routes.assigned_daily_plans.find((item) => item.daily_input.day === day)!;
+  const meal = plan.selected_meals.find((item) => item.meal_type === mealType)!;
+  const { start, stops, end } = plan.daily_input;
+  const anchor = [start, ...stops, end].find((place) => place.place_id === meal.anchor_place_id)!;
+  const mealLabel = MEAL_LABELS[mealType];
+
+  const usedBy = new Map<string, string>();
+  for (const otherPlan of routes.assigned_daily_plans) {
+    for (const otherMeal of otherPlan.selected_meals) {
+      const isTarget = otherPlan.daily_input.day === day && otherMeal.meal_type === mealType;
+      if (otherMeal.selected && !isTarget) {
+        usedBy.set(
+          otherMeal.selected.restaurant.google_place_id,
+          `${otherPlan.daily_input.day}일차 ${MEAL_LABELS[otherMeal.meal_type]}`
+        );
+      }
+    }
+  }
+
+  return {
+    title: `${day}일차 ${mealLabel} 식당 고르기`,
+    subtitle: (
+      <>
+        {anchor.place_name} 근처 · 지금 식당 <strong>{meal.selected?.restaurant.name ?? "없음"}</strong>
+      </>
+    ),
+    confirmLabel: `${mealLabel} 식당으로 고르기`,
+    mapPickLabel: `${mealLabel} 식당으로 고르기`,
+    center: { latitude: anchor.latitude, longitude: anchor.longitude },
+    travelDate: plan.daily_input.travel_date,
+    meal: { start: meal.estimated_start_time, minutes: meal.duration_minutes },
+    currentRestaurant: meal.selected?.restaurant ?? null,
+    usedBy
+  };
 }
 
 // 하루 동선의 편집 동작. 고칠 수 없는 날(실행 중, 이동만 하는 날 등)은 넘기지 않는다
@@ -237,11 +279,7 @@ export default function RouteReviewPage({
 
   useUnsavedEdits(dirty, onDirtyChange);
 
-  const restaurantPicker = useRestaurantPicker({
-    routes: draft,
-    onPick: (target, restaurant) =>
-      setDraft((current) => setMealRestaurant(current, target.day, target.mealType, restaurant))
-  });
+  const restaurantPicker = useRestaurantPicker();
 
   const mapPoints = useMemo(() => {
     const dayInput = draft.daily_route_inputs.find((item) => item.day === selectedDay)!;
@@ -388,7 +426,10 @@ export default function RouteReviewPage({
                                 if (day !== selectedDay) {
                                   onSelectDay(day, false);
                                 }
-                                restaurantPicker.open({ day, mealType });
+                                restaurantPicker.open(mealPickRequest(draft, day, mealType), (restaurant) => {
+                                  setDraft((current) => setMealRestaurant(current, day, mealType, restaurant));
+                                  return null;
+                                });
                               }
                             }
                           : null
