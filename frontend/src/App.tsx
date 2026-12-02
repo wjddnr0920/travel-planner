@@ -10,17 +10,6 @@ import TripInfoPage from "./pages/TripInfoPage";
 import TripPlannerPage from "./pages/trip/TripPlannerPage";
 import type { DraftPlanResponse, EditableDay, TripFormRequest } from "./types";
 
-function copyForm(source: TripFormRequest): TripFormRequest {
-  return {
-    destination: source.destination,
-    duration: source.duration,
-    styles: [...source.styles],
-    pace: source.pace,
-    desired_places: [...source.desired_places],
-    hotel: source.hotel ?? ""
-  };
-}
-
 function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -83,18 +72,6 @@ function AppShell() {
     return null;
   }
 
-  function startManualPlanning() {
-    if (!form.destination.trim()) {
-      setStatusMessage("여행지를 선택해 주세요.");
-      return;
-    }
-
-    setPlannerForm(copyForm(form));
-    setResult(null);
-    setStatusMessage("직접 일정을 만들 수 있어요. 일차를 추가/삭제하고 장소를 배치해 보세요.");
-    navigate("/plan");
-  }
-
   async function rerunFromEdits(editableDays: EditableDay[]) {
     const flattenedPlaces = dedupe(editableDays.flatMap((day) => day.places));
     const nextForm: TripFormRequest = {
@@ -135,7 +112,6 @@ function AppShell() {
               form={form}
               onChangeForm={setForm}
               statusMessage={statusMessage}
-              onStartManualPlan={startManualPlanning}
             />
           }
         />
