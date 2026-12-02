@@ -61,7 +61,6 @@ backend/
 frontend/             # React 화면: 여행 정보 입력, 장소·동선·시간표 페이지, 지도
 supabase/migrations/  # 여행 문서·실행 기록·교통 캐시 테이블
 tests/                # 단위 테스트(외부 서비스는 가짜)와 Supabase 통합 테스트
-notebook/             # 리팩터링 전 원본 노트북(참고용)
 ```
 
 ## 실행해 보려면
