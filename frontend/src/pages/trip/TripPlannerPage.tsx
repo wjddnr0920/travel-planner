@@ -53,8 +53,9 @@ export default function TripPlannerPage() {
 
   // 실행이 끝날 때까지 진행 상태를 주기적으로 조회한다.
   // 끝나면 문서를 다시 불러오고, 성공했으면 문서의 지금 단계 페이지로 옮긴다(예: 장소 확정 → 동선 페이지)
-  const runId = data?.run.id;
-  const runActive = data ? isRunActive(data.run) : false;
+  // 직접 일정은 실행 기록이 없다
+  const runId = data?.run?.id;
+  const runActive = data?.run ? isRunActive(data.run) : false;
   useEffect(() => {
     if (!runId || !runActive) {
       return;
@@ -194,6 +195,7 @@ export default function TripPlannerPage() {
           </Link>
           <h2 className="trip-planner-title">
             {tripInput.prefecture} {formatTripLength(countTripDays(tripInput.entry_date, tripInput.departure_date))}
+            {trip.mode === "manual" ? <span className="trip-badge">직접 만든 일정</span> : null}
           </h2>
           <p className="trip-planner-period">
             {formatTripDate(tripInput.entry_date)} {formatTime(tripInput.entry_time)} 입국 ~{" "}
@@ -216,8 +218,9 @@ export default function TripPlannerPage() {
       </div>
 
       <div className="trip-planner-status">
-        {status === "running" ? <RunProgress run={run} pollError={pollError} /> : null}
-        {status === "failed" ? (
+        {/* 실행 중·실패 상태는 실행 기록이 있을 때만 생긴다 */}
+        {run && status === "running" ? <RunProgress run={run} pollError={pollError} /> : null}
+        {run && status === "failed" ? (
           <RunFailure
             run={run}
             pending={actionPending}
