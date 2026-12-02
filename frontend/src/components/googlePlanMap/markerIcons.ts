@@ -12,19 +12,6 @@ const ROUTE_MARKER_BASE_HEIGHT = 46;
 const ROUTE_MARKER_LABEL_ORIGIN_Y = 18.5;
 const PIN_TIP_OFFSET = 1;
 
-const RESTAURANT_MARKER_BASE_WIDTH = 34;
-const RESTAURANT_MARKER_BASE_HEIGHT = 46;
-
-export function createRestaurantMarkerIcon(size: number): google.maps.Icon {
-  const width = size;
-  const height = size * (RESTAURANT_MARKER_BASE_HEIGHT / RESTAURANT_MARKER_BASE_WIDTH);
-  return {
-    url: restaurantMarkerIcon,
-    scaledSize: new google.maps.Size(width, height),
-    anchor: new google.maps.Point(width / 2, height - PIN_TIP_OFFSET)
-  };
-}
-
 export function createRouteMarkerIcon(type: PlanRoutePoint["pointType"], size = ROUTE_MARKER_BASE_WIDTH): google.maps.Icon {
   const width = size;
   const height = size * (ROUTE_MARKER_BASE_HEIGHT / ROUTE_MARKER_BASE_WIDTH);

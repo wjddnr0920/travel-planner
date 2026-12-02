@@ -143,7 +143,7 @@ export function getOverlayAwareViewportPadding(map: google.maps.Map): RequiredPa
   return padding;
 }
 
-export type SearchViewport = {
+type SearchViewport = {
   minLat: number;
   maxLat: number;
   minLng: number;
@@ -153,7 +153,7 @@ export type SearchViewport = {
   radiusM: number;
 };
 
-export function getSearchViewportFromMap(map: google.maps.Map, padding: RequiredPadding): SearchViewport | null {
+function getSearchViewportFromMap(map: google.maps.Map, padding: RequiredPadding): SearchViewport | null {
   const bounds = map.getBounds();
   const center = map.getCenter();
   const mapDiv = map.getDiv() as HTMLElement | null;
