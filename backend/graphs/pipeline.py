@@ -131,10 +131,12 @@ def build_route_stage_input(
     places: PlacesDocument,
     days: list[int],
     kept_assigned_plans: list[AssignedDailyPlan],
+    replaced_assigned_plans: list[AssignedDailyPlan],
 ) -> RouteStageInput:
-    """B 입력: 여행 입력 일부 + 장소 문서의 일차별 관광지·숙소·공항 + 계획할 일차.
+    """B 입력: 여행 입력 일부 + 장소 문서의 일차별 관광지·숙소·공항 + 계획할 일차 + 기존 배정 결과.
 
     B는 AI 계획에만 실행하고, AI 계획의 장소 문서는 숙소·공항을 비울 수 없다(장소 저장에서 확인).
+    기존 배정 결과는 다시 계산하지 않는 날(식당 사용 횟수)과 다시 계산하는 날(사용자가 고른 식당)로 나눠 넘긴다.
     """
     available = {
         **trip_input.model_dump(),
@@ -144,6 +146,7 @@ def build_route_stage_input(
         "departure_airport_info": places.departure_airport,
         "days": days,
         "kept_assigned_plans": kept_assigned_plans,
+        "replaced_assigned_plans": replaced_assigned_plans,
     }
     return {key: available[key] for key in RouteStageInput.__annotations__}
 
@@ -169,7 +172,7 @@ def find_changed_route_days(document: TripDocument) -> list[int]:
     routes = STAGE_OUTPUT_ADAPTERS["routes"].validate_python(document.routes)
 
     current = build_daily_route_inputs_node(
-        build_route_stage_input(trip_input, places, resolve_days(trip_input, None), []),
+        build_route_stage_input(trip_input, places, resolve_days(trip_input, None), [], []),
     )["daily_route_inputs"]
     used = {daily_input.day: daily_input_key(daily_input) for daily_input in routes["daily_route_inputs"]}
 
@@ -226,10 +229,14 @@ def run_route_stage(
         plan for plan in previous["assigned_daily_plans"]
         if plan.daily_input.day not in run_days
     ]
+    replaced_assigned_plans = [
+        plan for plan in previous["assigned_daily_plans"]
+        if plan.daily_input.day in run_days
+    ]
     on_progress(0, len(run_days))
     result = stream_stage(
         route_stage_graph,
-        build_route_stage_input(trip_input, places, run_days, kept_assigned_plans),
+        build_route_stage_input(trip_input, places, run_days, kept_assigned_plans, replaced_assigned_plans),
         context,
         config,
         list(RouteStageOutput.__annotations__),

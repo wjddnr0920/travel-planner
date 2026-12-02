@@ -164,6 +164,8 @@ class RouteStageInput(TypedDict):
     days: list[int]
     # 다시 계산하지 않는 날의 음식점 배정 결과. 식당 중복을 줄이는 사용 횟수 계산에만 쓴다
     kept_assigned_plans: list[AssignedDailyPlan]
+    # 이번에 다시 계산하는 날의 예전 배정 결과. 사용자가 고른(고정한) 식당을 지키는 데만 쓴다
+    replaced_assigned_plans: list[AssignedDailyPlan]
 
 
 class RouteStageState(RouteStageInput, total=False):
