@@ -6,6 +6,7 @@ import type {
   TripDay,
   TripFormRequest,
   TripPeriodRequest,
+  TripPlacesDocument,
   TripRun,
   TripWithRun
 } from "./types";
@@ -191,6 +192,19 @@ export function getTripRun(tripId: string, runId: string, signal?: AbortSignal):
     `/api/v2/trips/${encodeURIComponent(tripId)}/runs/${encodeURIComponent(runId)}`,
     { method: "GET", signal },
     "진행 상태를 불러오지 못했어요."
+  );
+}
+
+// 고친 장소 문서를 저장한다. 문서 단계가 장소로 돌아가고, 동선이 있으면 다시 만들 날(changed_days)도 돌려준다
+export function saveTripPlaces(tripId: string, revision: number, places: TripPlacesDocument): Promise<TripWithRun> {
+  return requestJson<TripWithRun>(
+    `/api/v2/trips/${encodeURIComponent(tripId)}`,
+    {
+      method: "PATCH",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ revision, stage: "places", result: places })
+    },
+    "장소를 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
   );
 }
 
