@@ -5,9 +5,11 @@
 가장 적은 식당 중에서 무작위로 골라 중복을 줄인다. 식사마다 선택 식당과 같은 조건에서 고를 수 있었던
 나머지 식당(대체 식당, 거리순)을 남긴다. 탐욕적 배정이라 전역 최적해를 보장하지 않는다.
 식사 시간에 영업하는 후보가 없는 식사는 실패로 보지 않고 식당 없이 남긴다(추천 식당 없음).
+날짜를 지정한 실행이면 그 날짜의 식사만 배정하고, 다시 계산하지 않는 날의 식당도 사용 횟수에 넣는다.
 """
 
 import random
+from collections import Counter
 
 from backend.graphs.state import RouteStageState
 from backend.models.routes import (
@@ -67,18 +69,24 @@ def assign_trip_restaurants_node(state: RouteStageState) -> dict:
         plans[item[0]].daily_input.day,
         item[1],
     ))
-    usage: dict[str, int] = {}
+    # 다시 계산하지 않는 날의 식당은 이미 쓴 것으로 센다
+    usage = Counter(
+        meal.selected.restaurant.google_place_id
+        for plan in state["kept_assigned_plans"]
+        for meal in plan.selected_meals
+        if meal.selected is not None
+    )
 
     # 다른 코드의 난수에 영향을 주지 않도록 별도 생성기 사용
     rng = random.Random(RESTAURANT_ASSIGNMENT_SEED)
 
     for plan_index, meal_index, eligible in slots:
         # 사용 횟수가 가장 적은 음식점 중에서 무작위 선택
-        least_usage = min(usage.get(google_id, 0) for google_id in eligible)
+        least_usage = min(usage[google_id] for google_id in eligible)
         choices = sorted(
             google_id
             for google_id in eligible
-            if usage.get(google_id, 0) == least_usage
+            if usage[google_id] == least_usage
         )
         google_id = rng.choice(choices)
         candidate = eligible[google_id]
@@ -103,7 +111,7 @@ def assign_trip_restaurants_node(state: RouteStageState) -> dict:
             selected=to_option(candidate),
             alternatives=[to_option(item) for item in alternatives],
         )
-        usage[google_id] = usage.get(google_id, 0) + 1
+        usage[google_id] += 1
 
     # 배정 처리 순서와 무관하게 원래 식사 슬롯 순서로 복구한다.
     assigned = []
