@@ -320,24 +320,42 @@ class FakeTripRepository:
     def create_trip_with_run(self, mode, trip_input) -> tuple[TripDocument, TripRun]:
         trip = new_trip_document(trip_input, mode)
         self.trips[trip.id] = trip
-        return trip, self.add_run(trip.id, "places")
+        return trip, self.create_run(trip.id, "places", None, trip.revision)
 
-    def add_run(self, trip_id, stage, days=None) -> TripRun:
-        """단계·일차를 지정한 대기 실행을 지금 문서 revision으로 만든다."""
+    def _has_active_run(self, trip_id) -> bool:
+        return any(run.trip_id == trip_id and run.status in ("queued", "running") for run in self.runs.values())
+
+    def create_run(self, trip_id, stage, days, base_revision) -> TripRun | None:
+        # 문서 revision이 바뀌었거나 대기·실행 중인 실행이 있으면 만들지 않는다
+        if self.trips[trip_id].revision != base_revision or self._has_active_run(trip_id):
+            return None
+
         run = TripRun(
             id=uuid4(), trip_id=trip_id, status="queued", stage=stage, days=days, done_days=None,
-            total_days=None, error=None, base_revision=self.trips[trip_id].revision,
+            total_days=None, error=None, base_revision=base_revision,
             created_at=datetime.now(timezone.utc), started_at=None, finished_at=None,
         )
         self.runs[run.id] = run
         return run
 
+    def save_edit(self, trip_id, stage, result, revision) -> TripDocument | None:
+        trip = self.trips[trip_id]
+        if trip.revision != revision or self._has_active_run(trip_id):
+            return None
+
+        self.trips[trip_id] = trip.model_copy(update={
+            stage: result, "stage": stage, "revision": trip.revision + 1,
+            "updated_at": datetime.now(timezone.utc),
+        })
+        return self.trips[trip_id]
+
     def get_trip(self, trip_id) -> TripDocument | None:
         return self.trips.get(trip_id)
 
     def get_latest_run(self, trip_id) -> TripRun | None:
+        # 실행은 만든 순서대로 들어 있다(같은 시각에 만든 실행도 순서가 정해진다)
         runs = [run for run in self.runs.values() if run.trip_id == trip_id]
-        return max(runs, key=lambda run: run.created_at) if runs else None
+        return runs[-1] if runs else None
 
     def get_run(self, trip_id, run_id) -> TripRun | None:
         run = self.runs.get(run_id)
@@ -367,6 +385,12 @@ class FakeTripRepository:
 
     def fail_run(self, run_id, error) -> None:
         self._update_run(run_id, status="failed", error=error, finished_at=datetime.now(timezone.utc))
+
+    def fail_active_runs(self, error) -> int:
+        active = [run.id for run in self.runs.values() if run.status in ("queued", "running")]
+        for run_id in active:
+            self.fail_run(run_id, error)
+        return len(active)
 
 
 class ImmediateExecutor(Executor):
