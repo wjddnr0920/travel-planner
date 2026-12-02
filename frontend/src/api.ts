@@ -5,6 +5,7 @@ import type {
   TripDay,
   TripPeriodRequest,
   TripPlacesDocument,
+  TripRestaurantCandidate,
   TripRouteEditDay,
   TripRun,
   TripWithRun
@@ -117,6 +118,37 @@ export function saveTripRoutes(tripId: string, revision: number, days: TripRoute
     `/api/v2/trips/${encodeURIComponent(tripId)}`,
     { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ revision, stage: "routes", days }) },
     "동선을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
+  );
+}
+
+export interface MealRestaurantQuery {
+  // 식사 기준 장소 좌표
+  latitude: number;
+  longitude: number;
+  radiusM: number;
+  travelDate: string;
+  // 식사 시작 시각(HH:MM 또는 HH:MM:SS)과 소요 시간(분)
+  mealStart: string;
+  mealMinutes: number;
+}
+
+// 식사 기준 장소 반경 안의 DB 음식점을 거리순으로 받는다. 식당마다 그날 영업 구간과 식사 판정이 붙는다(DB만 조회)
+export function listMealRestaurantCandidates(
+  query: MealRestaurantQuery,
+  signal?: AbortSignal
+): Promise<TripRestaurantCandidate[]> {
+  const params = new URLSearchParams({
+    latitude: String(query.latitude),
+    longitude: String(query.longitude),
+    radius_m: String(query.radiusM),
+    travel_date: query.travelDate,
+    meal_start: query.mealStart,
+    meal_minutes: String(query.mealMinutes)
+  });
+  return requestJson<TripRestaurantCandidate[]>(
+    `/api/v2/restaurant-candidates?${params.toString()}`,
+    { method: "GET", signal },
+    "주변 식당을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
   );
 }
 
