@@ -2,6 +2,7 @@
 
 - `TripDocument`: trips 한 행. 여행 입력과 A·B·C 결과
 - `TripRun`: trip_runs 한 행. 실행 한 번의 단계·날짜와 상태, 진행 일차
+- `trip_status`: 문서와 최근 실행으로 정하는 화면 상태(실행 중·확인 대기·실패·완료)
 """
 
 from datetime import datetime
@@ -14,13 +15,15 @@ from pydantic import BaseModel, Field
 TripStage = Literal["input", "places", "routes", "schedule"]
 RunStage = Literal["places", "routes", "schedule"]
 RunStatus = Literal["queued", "running", "succeeded", "failed"]
+# 화면 상태: 실행 중·확인 대기·실패·완료
+TripStatus = Literal["running", "review", "failed", "done"]
 
 
 class TripDocument(BaseModel):
     id: UUID = Field(description="여행 ID. 링크에 쓰는 추측할 수 없는 UUID")
     mode: Literal["ai", "manual"] = Field(description="AI 계획(ai) 또는 직접 일정 만들기(manual)")
     stage: TripStage = Field(
-        description="문서의 현재 단계. 생성 직후 input이고, 단계 결과를 저장하면 그 단계가 된다",
+        description="문서의 현재 단계. 생성 직후 input이고, 단계 결과를 저장하거나 앞 단계를 고치면 그 단계가 된다",
     )
     revision: int = Field(ge=1, description="저장할 때마다 1씩 오르는 문서 버전")
     input: dict[str, Any] = Field(description="여행 입력")
@@ -47,3 +50,12 @@ class TripRun(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+
+
+def trip_status(trip: TripDocument, run: TripRun) -> TripStatus:
+    """화면 상태. 실패한 뒤 문서가 바뀌었으면(편집 저장 등) 그 실패는 지난 일이라 문서 단계로 정한다."""
+    if run.status in ("queued", "running"):
+        return "running"
+    if run.status == "failed" and run.base_revision == trip.revision:
+        return "failed"
+    return "done" if trip.stage == "schedule" else "review"
