@@ -28,7 +28,7 @@ import {
 } from "../lib/plannerHelpers";
 import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../lib/selectedPlace";
 import { formatClock, formatTripDate, formatTripLength } from "../lib/tripFormat";
-import type { ManualTripCreateRequest, SelectedPlace, TripCreateRequest, TripDay, TripFormRequest } from "../types";
+import type { ManualTripCreateRequest, SelectedPlace, TripCreateRequest, TripDay } from "../types";
 
 type TripInfoStage = "destination" | "prefecture" | "details";
 // 세부 정보 단계의 모양: AI 추천 코스(ai) 또는 직접 일정 만들기(manual)
@@ -151,12 +151,12 @@ function buildManualTripRequest(
 }
 
 export interface TripInfoPageProps {
-  form: TripFormRequest;
-  onChangeForm: (next: TripFormRequest) => void;
-  statusMessage: string | null;
+  // 고른 여행지(도도부현)
+  destination: string;
+  onChangeDestination: (destination: string) => void;
 }
 
-export default function TripInfoPage({ form, onChangeForm, statusMessage }: TripInfoPageProps) {
+export default function TripInfoPage({ destination, onChangeDestination }: TripInfoPageProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const requestedStage = (location.state as { stage?: TripInfoStage } | null)?.stage;
@@ -167,7 +167,7 @@ export default function TripInfoPage({ form, onChangeForm, statusMessage }: Trip
     if (requestedStage === "details") {
       return "details";
     }
-    return form.destination.trim() ? "prefecture" : "destination";
+    return destination.trim() ? "prefecture" : "destination";
   });
   const [planMode, setPlanMode] = useState<PlanMode>("ai");
   const [details, setDetails] = useState<TripDetails>(INITIAL_DETAILS);
@@ -190,10 +190,10 @@ export default function TripInfoPage({ form, onChangeForm, statusMessage }: Trip
   }, [requestedStage]);
 
   useEffect(() => {
-    if (!form.destination.trim()) {
+    if (!destination.trim()) {
       setStage("destination");
     }
-  }, [form.destination]);
+  }, [destination]);
 
   // 원하는 장소·숙소·공항은 여행 지역에 따라 달라서 도도부현이 바뀌면 비운다. 날짜·스타일·일정 밀도는 그대로 둔다
   useEffect(() => {
@@ -203,7 +203,7 @@ export default function TripInfoPage({ form, onChangeForm, statusMessage }: Trip
       reservedHotel: null,
       airports: { arrival: null, departure: null }
     }));
-  }, [form.destination]);
+  }, [destination]);
 
   // 날짜·시각이 모두 채워지면 일차별 활동 가능 시간과 이동만 하는 날을 판정한다
   const { entryDate, entryTime, departureDate, departureTime, dailyStartTime, dailyEndTime } = details;
@@ -247,7 +247,7 @@ export default function TripInfoPage({ form, onChangeForm, statusMessage }: Trip
 
   // 공항 선택 창을 처음 열 때 공항 목록을 불러온다. 추천 공항은 여행 지역에 따라 달라서 지역이 바뀌면 다시 계산한다
   useEffect(() => {
-    if (airportTarget === null || airportOptionsDestination === form.destination) {
+    if (airportTarget === null || airportOptionsDestination === destination) {
       return;
     }
 
@@ -255,10 +255,10 @@ export default function TripInfoPage({ form, onChangeForm, statusMessage }: Trip
     setIsAirportLoading(true);
     setAirportLoadError(null);
     listAirportDirectory(controller.signal)
-      .then((rows) => toAirportOptions(rows, form.destination, controller.signal))
+      .then((rows) => toAirportOptions(rows, destination, controller.signal))
       .then((options) => {
         setAirportOptions(options);
-        setAirportOptionsDestination(form.destination);
+        setAirportOptionsDestination(destination);
         setIsAirportLoading(false);
       })
       .catch((error: unknown) => {
@@ -270,7 +270,7 @@ export default function TripInfoPage({ form, onChangeForm, statusMessage }: Trip
       });
 
     return () => controller.abort();
-  }, [airportTarget, airportOptionsDestination, form.destination]);
+  }, [airportTarget, airportOptionsDestination, destination]);
 
   function updateDetails(changes: Partial<TripDetails>) {
     setDetails((previous) => ({ ...previous, ...changes }));
@@ -353,12 +353,12 @@ export default function TripInfoPage({ form, onChangeForm, statusMessage }: Trip
       // 직접 일정은 남은 항목이 없을 때(숙소·공항을 모두 고른 뒤)만 만들 수 있다
       const { trip } = await (planMode === "manual"
         ? createManualTrip(
-            buildManualTripRequest(form.destination, details, details.reservedHotel!, {
+            buildManualTripRequest(destination, details, details.reservedHotel!, {
               arrival: details.airports.arrival!,
               departure: details.airports.departure!
             })
           )
-        : createTrip(buildTripRequest(form.destination, details)));
+        : createTrip(buildTripRequest(destination, details)));
       navigate(`/trips/${trip.id}`);
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "여행을 만들지 못했어요.");
@@ -411,8 +411,8 @@ export default function TripInfoPage({ form, onChangeForm, statusMessage }: Trip
           {stage === "destination" ? (
             <div className="trip-form-field trip-form-field--destination">
               <JapanDestinationPicker
-                value={form.destination}
-                onChange={(destination) => onChangeForm({ ...form, destination })}
+                value={destination}
+                onChange={onChangeDestination}
                 mode="region"
                 onProceedToPrefectureStep={() => setStage("prefecture")}
               />
@@ -422,8 +422,8 @@ export default function TripInfoPage({ form, onChangeForm, statusMessage }: Trip
           {stage === "prefecture" ? (
             <div className="trip-form-field trip-form-field--destination">
               <JapanDestinationPicker
-                value={form.destination}
-                onChange={(destination) => onChangeForm({ ...form, destination })}
+                value={destination}
+                onChange={onChangeDestination}
                 mode="prefecture"
                 onBackToRegionStep={() => setStage("destination")}
                 onProceedToDetailsStep={() => {
@@ -449,7 +449,7 @@ export default function TripInfoPage({ form, onChangeForm, statusMessage }: Trip
                 </div>
                 <div className="trip-destination-row">
                   <div className="trip-destination-pill">
-                    <p className="trip-destination-pill-text">{form.destination}</p>
+                    <p className="trip-destination-pill-text">{destination}</p>
                   </div>
                   <button type="button" className="trip-info-change-button" onClick={() => setStage("prefecture")}>
                     도도부현 다시 선택
@@ -561,7 +561,7 @@ export default function TripInfoPage({ form, onChangeForm, statusMessage }: Trip
                   </div>
                   <PlaceAutocompleteInput
                     className="place-autocomplete-shell--trip"
-                    locationBiasQuery={form.destination}
+                    locationBiasQuery={destination}
                     placeholder="가고 싶은 장소를 검색해서 고르세요"
                     onSelectPlace={addVisitPlace}
                   />
@@ -611,7 +611,7 @@ export default function TripInfoPage({ form, onChangeForm, statusMessage }: Trip
                   <PlaceAutocompleteInput
                     className="place-autocomplete-shell--trip"
                     placeTypes={HOTEL_PLACE_TYPES}
-                    locationBiasQuery={form.destination}
+                    locationBiasQuery={destination}
                     placeholder="예약한 숙소를 검색해서 고르세요"
                     onSelectPlace={selectHotel}
                   />
@@ -735,7 +735,6 @@ export default function TripInfoPage({ form, onChangeForm, statusMessage }: Trip
           ) : null}
         </form>
 
-        {statusMessage ? <p className="status-message inline">{statusMessage}</p> : null}
       </section>
 
       <AirportPickerDrawer
