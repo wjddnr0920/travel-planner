@@ -83,7 +83,7 @@ export function PlaceStop({ number, title, badge, memo, children }: PlaceStopPro
 
 interface MealStopProps {
   title: string;
-  memo: string;
+  memo?: string;
   // 제목 옆 표시(예: 고른 식당)
   badge?: string;
   // 메모 아래 안내(예: 기준 장소에서 먼 식당, 고른 식당을 유지하지 못한 이유)
@@ -92,7 +92,7 @@ interface MealStopProps {
   children?: ReactNode;
 }
 
-// 관광지 사이의 식사
+// 관광지 사이의 식사(동선·시간표의 식사, 직접 일정에 넣은 식당)
 export function MealStop({ title, memo, badge, notes = [], children }: MealStopProps) {
   return (
     <li className="itinerary-stop-item">
@@ -109,7 +109,7 @@ export function MealStop({ title, memo, badge, notes = [], children }: MealStopP
               {title}
               {badge ? <span className="trip-badge">{badge}</span> : null}
             </h4>
-            <p className="stop-memo">{memo}</p>
+            {memo ? <p className="stop-memo">{memo}</p> : null}
             {notes.map((note) => (
               <p key={note} className="trip-meal-note">
                 {note}
