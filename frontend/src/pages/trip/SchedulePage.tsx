@@ -43,6 +43,11 @@ function scheduleMapPoints(dayInput: TripDailyRouteInput, route: TripDailyRoute 
   return points;
 }
 
+// 시간표 시각. 그날이 아니라 다음 날이면 "다음 날"을 붙인다(서버 시각은 일본 현지 시각이라 문자열의 날짜가 현지 날짜다)
+function formatBlockTime(dateTime: string, travelDate: string): string {
+  return dateTime.slice(0, 10) > travelDate ? `다음 날 ${formatClock(dateTime)}` : formatClock(dateTime);
+}
+
 // 블록 아래의 사실 안내. 확인 필요는 앞에 표시를 붙여 실제로 어긋나는 사실과 구분한다
 function BlockNotices({ notices }: { notices: TripScheduleNotice[] | undefined }) {
   if (!notices || notices.length === 0) {
@@ -73,12 +78,14 @@ function countDayNotices(blocks: TripScheduleBlock[]): number {
 // 지도에서 직접 지정한 식당은 DB ID가 없어서 식사 블록의 restaurant_id로는 식당 유무를 알 수 없다
 function TimelineBlock({
   block,
+  travelDate,
   mealsWithRestaurant
 }: {
   block: TripScheduleBlock;
+  travelDate: string;
   mealsWithRestaurant: Set<TripSelectedMeal["meal_type"]>;
 }) {
-  const timeRange = `${formatClock(block.start_at)}~${formatClock(block.end_at)}`;
+  const timeRange = `${formatBlockTime(block.start_at, travelDate)}~${formatBlockTime(block.end_at, travelDate)}`;
 
   if (block.type === "move") {
     return (
@@ -226,6 +233,7 @@ export default function SchedulePage({
                         <TimelineBlock
                           key={`${block.type}-${block.start_at}-${index}`}
                           block={block}
+                          travelDate={dailyRoute.travel_date}
                           mealsWithRestaurant={mealsWithRestaurant}
                         />
                       ))}
