@@ -244,7 +244,10 @@ export interface TripSelectedMeal {
   estimated_start_time: string;
   duration_minutes: number;
   // 추천 식당이 없으면 null
-  selected: { restaurant: { name: string }; distance_m: number } | null;
+  selected: {
+    restaurant: { google_place_id: string; name: string; latitude: number; longitude: number };
+    distance_m: number;
+  } | null;
 }
 
 export interface TripOptimizedRoute {
@@ -282,9 +285,10 @@ export interface TripDayPlaces {
 // 문서의 단계 결과 중 화면에서 쓰는 부분
 export interface TripPlacesDocument {
   days: TripDayPlaces[];
-  hotel: { place_name: string };
-  arrival_airport: { place_name: string };
-  departure_airport: { place_name: string };
+  // 숙소·공항은 입력에서 고른 장소와 같은 형식(장소 ID·이름·좌표·주소)
+  hotel: SelectedPlace;
+  arrival_airport: SelectedPlace;
+  departure_airport: SelectedPlace;
   // A의 기록. 직접 일정 만들기는 null
   ai_notes: {
     hotel_area: string;
@@ -324,4 +328,6 @@ export interface TripWithRun {
   status: TripStatus;
   // 여행 입력으로 계산한 일차별 날짜와 이동만 하는 날
   trip_days: TripDay[];
+  // 확정을 기다리는 단계(장소·동선)에서 다음 단계 결과가 있으면, 확정할 때 다음 단계를 다시 만들 일차. 그 밖에는 null
+  changed_days: number[] | null;
 }
