@@ -199,6 +199,59 @@ def test_airports_list_with_airlines(client):
     ]
 
 
+# 음식점 후보 조회 기준 좌표와 반경
+CANDIDATE_QUERY = {"latitude": 34.6687, "longitude": 135.5019, "radius_m": 2000}
+
+
+def test_restaurant_candidates_judge_meal_fit(client, services):
+    # 가짜 음식점은 11:00~22:00 영업이고, 2번은 영업시간 미확인
+    services.restaurants.unknown_ids = frozenset({"2"})
+    query = {**CANDIDATE_QUERY, "travel_date": "2027-01-15", "meal_minutes": 90}
+
+    lunch = client.get("/api/v2/restaurant-candidates", params={**query, "meal_start": "12:00"})
+    late_dinner = client.get("/api/v2/restaurant-candidates", params={**query, "meal_start": "21:00"})
+
+    assert lunch.status_code == 200
+    items = lunch.json()
+    assert [(item["restaurant"]["restaurant_id"], item["distance_m"]) for item in items] == [
+        ("1", 120.0), ("2", 450.0), ("3", 900.0),
+    ]
+    assert [item["restaurant"]["opening_intervals"] for item in items] == [[[660, 1320]], None, [[660, 1320]]]
+    assert [item["meal_fit"] for item in items] == ["open", "unknown", "open"]
+    # 22:30에 끝나는 식사는 22:00에 닫는 식당에서 할 수 없다
+    assert [item["meal_fit"] for item in late_dinner.json()] == ["closed", "unknown", "closed"]
+    # 요청한 반경으로 조회한다
+    assert services.restaurants.radius_queries[-1] == (34.6687, 135.5019, 2000)
+
+
+def test_restaurant_candidates_without_date_skip_hours(client, services):
+    response = client.get("/api/v2/restaurant-candidates", params=CANDIDATE_QUERY)
+
+    assert response.status_code == 200
+    assert [(item["restaurant"]["opening_intervals"], item["meal_fit"]) for item in response.json()] == [
+        (None, None), (None, None), (None, None),
+    ]
+    assert services.restaurants.hour_queries == []
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        # 반경은 1~3,000m(반경 조회 DB 함수의 상한)
+        {**CANDIDATE_QUERY, "radius_m": 0},
+        {**CANDIDATE_QUERY, "radius_m": 3001},
+        {**CANDIDATE_QUERY, "latitude": 91},
+        # 식사 시작 시각과 소요 시간은 함께 보낸다
+        {**CANDIDATE_QUERY, "travel_date": "2027-01-15", "meal_start": "12:00"},
+        # 식사 판정에는 여행 날짜가 필요하다
+        {**CANDIDATE_QUERY, "meal_start": "12:00", "meal_minutes": 90},
+    ],
+)
+def test_restaurant_candidates_reject_invalid_query(client, services, params):
+    assert client.get("/api/v2/restaurant-candidates", params=params).status_code == 422
+    assert services.restaurants.radius_queries == []
+
+
 def test_confirm_runs_next_stage_until_done(client):
     trip = create_trip(client)
     trip_id = trip["trip"]["id"]
