@@ -39,6 +39,7 @@ export interface MapPlaceSelection {
   placeId: string;
   lat?: number;
   lng?: number;
+  address?: string;
   imageUrl?: string | null;
 }
 

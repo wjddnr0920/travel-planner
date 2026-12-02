@@ -64,7 +64,7 @@ async function fetchMapPlaceSelection(
       requestedLanguage: "ko"
     });
     const { place: fetchedPlace } = await place.fetchFields({
-      fields: ["displayName", "location", "photos"]
+      fields: ["displayName", "formattedAddress", "location", "photos"]
     });
 
     const placeName = (fetchedPlace.displayName ?? "").trim();
@@ -81,6 +81,7 @@ async function fetchMapPlaceSelection(
       placeId: normalizedPlaceId,
       lat,
       lng,
+      address: (fetchedPlace.formattedAddress ?? "").trim() || undefined,
       imageUrl
     };
   } catch {
