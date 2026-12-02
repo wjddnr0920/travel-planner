@@ -4,6 +4,7 @@
 - `PlaceStayTime`, `PlaceOpeningHours`, `PlaceVisitDetails`: 관광지별 관람 시간·영업시간
 - `MealPlan`, `ExcludedPlace`, `UnallocatedMeal`, `RouteOptimizationResult`: ID 기반 동선·식사 슬롯과 제외·배치 불가 사유
 - `RestaurantCandidate`, `RestaurantDetails`, `RestaurantOption`, `SelectedMeal`: 음식점 후보·상세·선택
+- `MealFit`, `RestaurantCandidateItem`: 음식점 후보 조회 API의 식사 판정과 항목
 - `DailyPlanResult`, `AssignedDailyPlan`: 날짜별 계획 결과와 여행 전체 음식점 배정 결과
 - `FailedDay`: 날짜별 처리에 실패한 일차와 이유(B·C 공통)
 """
@@ -196,6 +197,17 @@ class RestaurantOption(BaseModel):
     distance_m: float = Field(
         ge=0,
         description="식사 기준 장소에서 음식점까지의 직선거리(m)",
+    )
+
+
+# 식사 시간 내내 영업(open), 영업시간 미확인(unknown), 식사 시간에 영업하지 않음(closed)
+MealFit = Literal["open", "unknown", "closed"]
+
+
+# 음식점 후보 조회 API의 항목. 대체 식당(RestaurantOption)과 같은 형태에 식사 판정을 더한다
+class RestaurantCandidateItem(RestaurantOption):
+    meal_fit: MealFit | None = Field(
+        description="식사 시간을 주었을 때의 식사 판정. 식사 시간을 주지 않았으면 None",
     )
 
 
