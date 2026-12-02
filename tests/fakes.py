@@ -125,6 +125,13 @@ def route_optimization_response(prompt: str) -> dict:
     }
 
 
+def fail_second_day_route(prompt: str) -> dict:
+    # 2일차 동선 최적화 호출에서만 외부 오류가 난다
+    if "여행 날짜: 2027-01-16" in prompt:
+        raise RuntimeError("LLM 호출 실패")
+    return route_optimization_response(prompt)
+
+
 def transit_parsing_response(prompt: str) -> dict:
     # 요청 출발 5분 뒤 출발해 15분 걸리는 경로 하나
     requested = datetime.fromisoformat(re.search(r"요청 출발 일시는 (\S+)이다\.", prompt).group(1))
