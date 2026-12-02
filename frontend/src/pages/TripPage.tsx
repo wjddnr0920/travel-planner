@@ -318,7 +318,9 @@ export default function TripPage() {
           </section>
         ) : null}
 
-        {viewStage === "places" && trip.places ? <TripPlacesSummary trip={trip} places={trip.places} /> : null}
+        {viewStage === "places" && trip.places ? (
+          <TripPlacesSummary tripDays={data.trip_days} places={trip.places} />
+        ) : null}
         {viewStage === "routes" && trip.routes ? <TripRoutesSummary routes={trip.routes} /> : null}
         {viewStage === "schedule" && trip.routes && trip.schedule ? (
           <TripScheduleView trip={trip} routes={trip.routes} schedule={trip.schedule} />
