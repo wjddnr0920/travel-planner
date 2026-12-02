@@ -30,7 +30,7 @@ router = APIRouter(tags=["trips"])
 # 문서 단계 순서. 앞 단계를 고치면 문서 단계가 그 단계로 돌아간다
 STAGE_ORDER: list[TripStage] = ["input", "places", "routes", "schedule"]
 # 확정한 단계 다음에 실행하는 단계
-NEXT_STAGE: dict[str, RunStage] = {"places": "routes", "routes": "schedule"}
+NEXT_STAGE: dict[str, Literal["routes", "schedule"]] = {"places": "routes", "routes": "schedule"}
 
 ACTIVE_RUN_ERROR = "실행 중인 작업이 끝난 뒤에 다시 시도해 주세요."
 STALE_REVISION_ERROR = "다른 곳에서 여행이 바뀌었습니다. 새로고침한 뒤 다시 시도해 주세요."
@@ -54,15 +54,16 @@ class TripWithRun(BaseModel):
 
     @computed_field(
         description=(
-            "장소를 고쳐 확정을 기다리는 동안(문서 단계 places, 동선 결과 있음) 날짜 없이 확정하면 동선을 다시 만들 일차. "
+            "확정을 기다리는 단계(places·routes)에서 다음 단계 결과가 있으면, 날짜 없이 확정할 때 다음 단계를 다시 만들 일차. "
             "그 밖에는 None"
         ),
     )
     @property
     def changed_days(self) -> list[int] | None:
-        if self.trip.stage != "places" or self.trip.routes is None:
+        next_stage = NEXT_STAGE.get(self.trip.stage)
+        if next_stage is None or getattr(self.trip, next_stage) is None:
             return None
-        return find_changed_days(self.trip)
+        return find_changed_days(self.trip, next_stage)
 
 
 class RevisionRequest(BaseModel):
@@ -87,7 +88,7 @@ class StageConfirm(RevisionRequest):
     days: list[int] | None = Field(
         default=None,
         min_length=1,
-        description="다음 단계에서 다시 계산할 일차. 비우면 모든 일차이고, 동선이 있는 여행의 장소 확정은 장소가 바뀐 날",
+        description="다음 단계에서 다시 계산할 일차. 비우면 다음 단계 결과가 없을 때는 모든 일차, 있을 때는 앞 단계 결과가 바뀐 날",
     )
 
 
@@ -203,15 +204,16 @@ def submit_run(request: Request, trip: TripDocument, stage: RunStage, days: list
     return TripWithRun(trip=trip, run=run)
 
 
-def keep_routes(request: Request, trip: TripDocument, run: TripRun) -> TripWithRun:
-    """장소를 다시 확정했는데 바뀐 날이 없어 지금 동선을 그대로 쓴다.
+def keep_next_stage(request: Request, trip: TripDocument, run: TripRun, next_stage: RunStage) -> TripWithRun:
+    """단계를 다시 확정했는데 바뀐 날이 없어 다음 단계 결과를 그대로 쓴다.
 
-    문서 단계가 places이면 실행 없이 routes로 넘기고, 이미 동선 단계 이후이면 그대로 둔다. 응답의 실행은 가장 최근 실행이다.
+    문서 단계가 다음 단계보다 앞이면 실행 없이 다음 단계로 넘기고, 이미 다음 단계 이후이면 그대로 둔다.
+    응답의 실행은 가장 최근 실행이다.
     """
-    if trip.stage != "places":
+    if STAGE_ORDER.index(trip.stage) >= STAGE_ORDER.index(next_stage):
         return TripWithRun(trip=trip, run=run)
 
-    saved = request.app.state.trips.advance_stage(trip.id, "routes", trip.revision)
+    saved = request.app.state.trips.advance_stage(trip.id, next_stage, trip.revision)
     if saved is None:
         raise HTTPException(status_code=409, detail=OVERLAPPED_REQUEST_ERROR)
 
@@ -293,8 +295,9 @@ def confirm_stage(
 
     날짜를 고르면 그 일차만 다시 계산한다. 실패한 날 다시 만들기도 날짜를 넣어 부르므로
     (동선이 실패한 날은 places, 시간표가 실패한 날은 routes 확정) 문서 단계가 더 뒤에 있어도 받는다.
-    동선이 있는데 날짜 없이 장소를 확정하면 장소가 바뀐 날만 동선을 다시 만든다.
-    바뀐 날이 없으면 지금 동선이 그대로 맞으므로 실행하지 않고 끝낸다(200).
+    다음 단계 결과가 있는데 날짜 없이 확정하면 앞 단계 결과가 바뀐 날만 다시 만든다
+    (장소 확정은 동선 입력이 바뀐 날, 동선 확정은 시간표가 지금 동선을 반영하지 않는 날).
+    바뀐 날이 없으면 다음 단계 결과가 그대로 맞으므로 실행하지 않고 끝낸다(200).
     """
     trip, run = load_trip_for_change(request, trip_id, confirm.revision)
     next_stage = NEXT_STAGE[stage]
@@ -305,19 +308,20 @@ def confirm_stage(
 
     days = resolve_confirm_days(trip, next_stage, confirm.days)
 
-    # 동선이 있는 여행에서 날짜 없이 장소를 확정하면 장소가 바뀐 날만 다시 만든다
-    if stage == "places" and days is None and trip.routes is not None:
-        days = find_changed_days(trip)
-        if not days:
-            response.status_code = 200
-            return keep_routes(request, trip, run)
-
-    # 시간표는 동선 계획이 있는 날만 만들 수 있다
+    # 시간표는 동선 계획이 있는 날만 만들 수 있다. 날짜를 고르지 않았으면 여행에 동선 계획이 하나라도 있어야 한다
     if stage == "routes" and not any(
         days is None or plan["daily_input"]["day"] in days
         for plan in trip.routes["assigned_daily_plans"]
     ):
         raise HTTPException(status_code=422, detail="고른 날짜에 확정할 동선이 없습니다.")
+
+    # 다음 단계 결과가 있는데 날짜 없이 확정하면 바뀐 날만 다시 만든다.
+    # 시간표의 바뀐 날에는 동선이 실패해 예전 시간표만 지울 날도 들어 있을 수 있다
+    if days is None and getattr(trip, next_stage) is not None:
+        days = find_changed_days(trip, next_stage)
+        if not days:
+            response.status_code = 200
+            return keep_next_stage(request, trip, run, next_stage)
 
     return submit_run(request, trip, next_stage, days)
 
