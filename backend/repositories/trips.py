@@ -1,7 +1,7 @@
 """여행 문서와 실행 기록 저장·조회(trips, trip_runs).
 
 문서의 입력과 A·B·C 결과는 JSON으로 다룬다. 그래프 결과를 JSON으로 바꾸는 일은 실행 코드가 한다.
-실행 만들기·편집 저장·실행 결과 저장은 문서 revision이 기대한 값 그대로일 때만 한다.
+실행 만들기·편집 저장·단계 넘기기·실행 결과 저장은 문서 revision이 기대한 값 그대로일 때만 한다.
 요청이 겹쳐도 확인과 쓰기가 SQL 한 문장 안에서 일어나게 하고, 여행당 대기·실행 중인 실행 하나는 DB 인덱스가 보장한다.
 """
 
@@ -172,6 +172,34 @@ class TripRepository:
                     "revision": revision,
                     "result": json.dumps(result, ensure_ascii=False),
                 },
+            ).mappings().one_or_none()
+
+        return TripDocument(**row) if row else None
+
+    def advance_stage(self, trip_id: UUID, stage: RunStage, revision: int) -> TripDocument | None:
+        """실행 없이 문서 단계만 바꾼다. 장소를 다시 확정했는데 바뀐 날이 없어 지금 동선을 그대로 쓸 때 쓴다.
+
+        문서 revision이 화면의 revision과 다르거나 대기·실행 중인 실행이 있으면 바꾸지 않고 None을 돌려준다.
+        """
+        with self._engine.begin() as conn:
+            row = conn.execute(
+                text(
+                    f"""
+                    update public.trips
+                    set stage = :stage,
+                        revision = revision + 1,
+                        updated_at = now()
+                    where id = :trip_id
+                      and revision = :revision
+                      and not exists (
+                          select 1
+                          from public.trip_runs
+                          where trip_id = :trip_id and status in ('queued', 'running')
+                      )
+                    returning {TRIP_COLUMNS}
+                    """
+                ),
+                {"trip_id": str(trip_id), "stage": stage, "revision": revision},
             ).mappings().one_or_none()
 
         return TripDocument(**row) if row else None
