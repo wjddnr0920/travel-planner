@@ -1,4 +1,10 @@
-import { centerByAddress, fitSinglePointWithPadding, getOverlayAwareViewportPadding } from "./geometry";
+import {
+  centerByAddress,
+  estimateZoomToFitBounds,
+  fitSinglePointWithPadding,
+  getOverlayAwareViewportPadding,
+  moveCameraSmoothly
+} from "./geometry";
 import { buildPoiInfoContent, type PlaceGuideAction } from "./infoContent";
 import { createRouteMarkerIcon } from "./markerIcons";
 import type { PlanRoutePoint } from "../../types";
@@ -7,6 +13,8 @@ import type { MapItineraryDayOption, MapPlaceSelection } from "./types";
 const ROUTE_MARKER_HOVER_SIZE = 38;
 const ROUTE_MARKER_BASE_Z_INDEX = 12;
 const ROUTE_MARKER_HOVER_Z_INDEX_OFFSET = 20;
+// 마커가 모두 한 곳일 때의 확대 수준
+const SINGLE_LOCATION_ZOOM = 13;
 
 interface CreateRouteMarkerServiceParams {
   map: google.maps.Map;
@@ -17,7 +25,8 @@ interface CreateRouteMarkerServiceParams {
 }
 
 interface RouteMarkerService {
-  sync: (routePoints: PlanRoutePoint[], fallbackQuery: string, shouldFit: boolean) => Promise<void>;
+  // animate이면 지도를 부드럽게 옮기고, 아니면(지도를 처음 열 때) 바로 맞춘다
+  sync: (routePoints: PlanRoutePoint[], fallbackQuery: string, shouldFit: boolean, animate: boolean) => Promise<void>;
   dispose: () => void;
 }
 
@@ -39,13 +48,19 @@ export function createRouteMarkerService({
     routeMarkers.length = 0;
   };
 
-  const sync = async (routePoints: PlanRoutePoint[], fallbackQuery: string, shouldFit: boolean): Promise<void> => {
+  const sync = async (
+    routePoints: PlanRoutePoint[],
+    fallbackQuery: string,
+    shouldFit: boolean,
+    animate: boolean
+  ): Promise<void> => {
     const requestSeq = ++routeRenderSeq;
     clearRouteMarkers();
     const viewportPadding = getOverlayAwareViewportPadding(map);
 
     if (routePoints.length > 0) {
       const bounds = new google.maps.LatLngBounds();
+      const locationKeys = new Set<string>();
       let markerCount = 0;
       let attractionCount = 0;
 
@@ -53,6 +68,7 @@ export function createRouteMarkerService({
         markerCount += 1;
         const location = new google.maps.LatLng(point.lat, point.lng);
         bounds.extend(location);
+        locationKeys.add(`${point.lat},${point.lng}`);
         const pointType = point.pointType ?? "attraction";
         const isAttraction = pointType === "attraction";
         if (isAttraction) {
@@ -117,10 +133,31 @@ export function createRouteMarkerService({
       }
 
       if (shouldFit) {
-        if (markerCount > 1) {
-          map.fitBounds(bounds, viewportPadding);
-        } else if (markerCount === 1) {
-          fitSinglePointWithPadding(map, bounds.getCenter(), viewportPadding, 13);
+        // 마커가 모두 한 곳이면(예: 관광지가 없는 날의 숙소→숙소) 범위가 점이라 한 점으로 맞춘다
+        const singleLocation = locationKeys.size === 1;
+        const center = bounds.getCenter();
+        const fit = () => {
+          if (singleLocation) {
+            fitSinglePointWithPadding(map, center, viewportPadding, SINGLE_LOCATION_ZOOM);
+          } else {
+            map.fitBounds(bounds, viewportPadding);
+          }
+        };
+
+        if (animate) {
+          const targetZoom = singleLocation
+            ? SINGLE_LOCATION_ZOOM
+            : estimateZoomToFitBounds(map, bounds, viewportPadding);
+          await moveCameraSmoothly(
+            map,
+            bounds,
+            targetZoom,
+            viewportPadding,
+            () => isDisposed() || requestSeq !== routeRenderSeq,
+            fit
+          );
+        } else {
+          fit();
         }
       }
       return;
