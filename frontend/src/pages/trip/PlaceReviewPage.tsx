@@ -1,31 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays } from "lucide-react";
 
-import { checkTripDays, confirmTripStage, saveTripPlaces } from "../../api";
+import { confirmTripStage, saveTripPlaces } from "../../api";
 import GooglePlanMap from "../../components/GooglePlanMap";
 import PlannerLayout from "../../components/planner/PlannerLayout";
 import AddPlaceControl from "../../components/trip/AddPlaceControl";
 import PlaceEditControls from "../../components/trip/PlaceEditControls";
+import TripDatesForm from "../../components/trip/TripDatesForm";
 import TripDaySection from "../../components/trip/TripDaySection";
 import TripReviewBar, { changedDaysText } from "../../components/trip/TripReviewBar";
 import { ANCHOR_META, AnchorStop, PlaceStop, dayAnchorKinds, type AnchorKind } from "../../components/trip/TripStops";
 import {
+  MAX_TRIP_DAYS,
   addPlace,
   findPlaceDay,
-  insertDayBeforeLast,
   movePlace,
   removeDay,
   removePlace,
+  resizeDays,
   setActivity,
   swapDays,
   toTripPlace
 } from "../../lib/placesDraft";
 import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../../lib/selectedPlace";
-import { addDays, formatDays } from "../../lib/tripFormat";
+import { addDays, countTripDays, formatDays, formatTripDate, formatTripLength } from "../../lib/tripFormat";
 import { mapFallbackQuery, toMapPoint } from "../../lib/tripMap";
 import type {
   PlanRoutePoint,
   SelectedPlace,
-  TripDay,
+  TripDates,
   TripDayPlaces,
   TripPlacesDocument,
   TripWithRun
@@ -42,8 +45,8 @@ interface PlaceReviewPageProps extends TripStagePageProps {
 
 const ANCHOR_KINDS: AnchorKind[] = ["hotel", "arrival", "departure"];
 
-// 출발지·도착지 종류에 맞는 숙소·공항
-function anchorPlace(places: TripPlacesDocument, kind: AnchorKind): SelectedPlace {
+// 출발지·도착지 종류에 맞는 숙소·공항. 직접 일정에서 아직 고르지 않았으면 null
+function anchorPlace(places: TripPlacesDocument, kind: AnchorKind): SelectedPlace | null {
   if (kind === "hotel") {
     return places.hotel;
   }
@@ -55,21 +58,37 @@ function dayCities(dayPlaces: TripDayPlaces): string[] {
   return [...new Set(dayPlaces.places.flatMap((place) => (place.city ? [place.city] : [])))];
 }
 
-// 고른 날의 지도 마커: 출발지 → 관광지(장소 문서 순서) → 도착지
+// 고른 날의 지도 마커: 출발지 → 관광지(장소 문서 순서) → 도착지. 아직 고르지 않은 숙소·공항은 빼고 그린다
 function placeMapPoints(places: TripPlacesDocument, day: number, lastDay: number): PlanRoutePoint[] {
   const anchors = dayAnchorKinds(day, lastDay);
-  const pointType = (kind: AnchorKind) => (kind === "hotel" ? "hotel" : "airport");
+  const anchorPoints = (kind: AnchorKind) => {
+    const place = anchorPlace(places, kind);
+    return place ? [toMapPoint(place, kind === "hotel" ? "hotel" : "airport")] : [];
+  };
 
   return [
-    toMapPoint(anchorPlace(places, anchors.start), pointType(anchors.start)),
+    ...anchorPoints(anchors.start),
     ...places.days[day - 1].places.map((place) => toMapPoint(place, "attraction")),
-    toMapPoint(anchorPlace(places, anchors.end), pointType(anchors.end))
+    ...anchorPoints(anchors.end)
   ];
 }
 
 // 편집본이 저장된 문서와 같은지. 둘 다 서버 JSON에서 칸 순서를 유지한 채 바꾼 값이라 문자열로 비교한다
 function isSameDocument(left: TripPlacesDocument, right: TripPlacesDocument): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
+}
+
+// 직접 일정에 저장된 여행 날짜. 정하지 않았으면 null이고, AI 계획의 날짜는 일차 정보(trip_days)에 있어 쓰지 않는다
+function savedTripDates(data: TripWithRun): TripDates | null {
+  const { trip } = data;
+  if (trip.mode === "ai" || trip.input.entry_date === null) {
+    return null;
+  }
+  return { entry_date: trip.input.entry_date, departure_date: trip.input.departure_date };
+}
+
+function isSameDates(left: TripDates | null, right: TripDates | null): boolean {
+  return left?.entry_date === right?.entry_date && left?.departure_date === right?.departure_date;
 }
 
 // ① 장소: 숙소·공항과 일차별 관광지를 확인하고 고친 뒤 저장·확정한다
@@ -112,12 +131,12 @@ function PlaceEditor({
   onDirtyChange
 }: PlaceEditorProps) {
   const { trip } = data;
-  // 직접 일정은 일차를 더하거나 뺄 수 있고, 동선을 자동으로 만들지 않는다
+  // 직접 일정은 날짜를 정하고 일차를 더하거나 뺄 수 있으며, 동선을 자동으로 만들지 않는다
   const manual = trip.mode === "manual";
   const [draft, setDraft] = useState(places);
-  // 직접 일정에서 일차를 더하거나 빼 바뀐 출국일과 그 기간의 일차 정보. 바꾸지 않았으면 null
-  const [dayChange, setDayChange] = useState<{ departureDate: string; tripDays: TripDay[] } | null>(null);
-  const [dayChangePending, setDayChangePending] = useState(false);
+  // 직접 일정에서 정하거나 바꾼 여행 날짜. 바꾸지 않았으면 null
+  const [dateChange, setDateChange] = useState<TripDates | null>(null);
+  const [dateFormOpen, setDateFormOpen] = useState(false);
   // 관광지 검색창을 연 일차
   const [addingDay, setAddingDay] = useState<number | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
@@ -129,14 +148,12 @@ function PlaceEditor({
     savedPlacesRef.current = places;
   }, [places]);
 
-  const tripDays = dayChange?.tripDays ?? data.trip_days;
-  const lastDay = tripDays.length;
-  const departureDate = dayChange?.departureDate ?? trip.input.departure_date;
-  const dirty = dayChange !== null || !isSameDocument(draft, places);
+  const savedDates = savedTripDates(data);
+  const tripDates = dateChange ?? savedDates;
+  const lastDay = draft.days.length;
+  const dirty = dateChange !== null || !isSameDocument(draft, places);
   // 실행 중에는 고칠 수 없다(서버도 실행 중인 여행의 저장을 거절한다)
   const canEdit = data.status !== "running";
-  // 저장·확정이나 일차 변경을 처리하는 동안에는 편집을 잠시 막는다
-  const editLocked = actionPending || dayChangePending;
 
   useEffect(() => {
     onDirtyChange(dirty);
@@ -158,11 +175,20 @@ function PlaceEditor({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  // 일차별 날짜와 이동만 하는 날. AI 계획은 여행 입력으로 계산한 일차 정보를 쓴다.
+  // 직접 일정은 입출국 시각이 없어 일차 정보가 없으므로, 정한 입국일부터 하루씩 세고(날짜를 정하지 않았으면 없음)
+  // 이동만 하는 날도 없다
+  const dayInfos = data.trip_days
+    ? data.trip_days.map((tripDay) => ({ travelDate: tripDay.travel_date, moveOnly: tripDay.move_only }))
+    : draft.days.map((dayPlaces) => ({
+        travelDate: tripDates ? addDays(tripDates.entry_date, dayPlaces.day - 1) : null,
+        moveOnly: false
+      }));
   // 다른 곳에서 일차를 줄였으면 고른 날이 여행보다 뒤일 수 있어 마지막 날로 보여 준다
   const mapDay = Math.min(selectedDay, lastDay);
   const mapPoints = useMemo(() => placeMapPoints(draft, mapDay, lastDay), [draft, mapDay, lastDay]);
   // 관광지를 넣을 수 있는 날(이동만 하는 날 제외)
-  const placeDays = tripDays.filter((tripDay) => !tripDay.move_only).map((tripDay) => tripDay.day);
+  const placeDays = dayInfos.flatMap((info, index) => (info.moveOnly ? [] : [index + 1]));
   const requestIdByPlaceId = new Map(
     (draft.ai_notes?.requested_places ?? []).map((requested) => [requested.place_id, requested.request_id])
   );
@@ -205,68 +231,64 @@ function PlaceEditor({
     onSelectDay(day);
   }
 
-  // 일차를 더하거나 뺀 편집본과 출국일로 기간의 일차 정보를 다시 받는다.
-  // 이동만 하는 날이 되는 날에 관광지가 남으면 바꾸지 않는다
-  async function changeDays(nextDraft: TripPlacesDocument, nextDepartureDate: string) {
-    setDayChangePending(true);
-    setEditError(null);
-    try {
-      const { entry_date, entry_time, departure_time, daily_start_time, daily_end_time } = trip.input;
-      const nextTripDays = await checkTripDays({
-        entry_date,
-        entry_time,
-        departure_date: nextDepartureDate,
-        departure_time,
-        daily_start_time,
-        daily_end_time
-      });
-      const blockedDays = nextTripDays
-        .filter((tripDay) => tripDay.move_only && nextDraft.days[tripDay.day - 1].places.length > 0)
-        .map((tripDay) => tripDay.day);
-      if (blockedDays.length > 0) {
-        setEditError(`${formatDays(blockedDays)}는 이동만 하는 날이 되어 관광지를 둘 수 없어요. 먼저 관광지를 옮겨 주세요.`);
-        return;
-      }
-      setDraft(nextDraft);
-      // 저장된 기간으로 돌아왔으면 일차 변경이 없는 상태다
-      setDayChange(
-        nextDepartureDate === trip.input.departure_date
-          ? null
-          : { departureDate: nextDepartureDate, tripDays: nextTripDays }
-      );
-      if (selectedDay > nextTripDays.length) {
-        onSelectDay(nextTripDays.length);
-      }
-    } catch (error: unknown) {
-      // 최대 기간을 넘는 등 기간이 맞지 않으면 서버의 이유를 보여 준다
-      setEditError(error instanceof Error ? error.message : "일차를 바꾸지 못했어요.");
-    } finally {
-      setDayChangePending(false);
+  // 여행 날짜를 바꾼다. 저장된 날짜로 돌아왔으면 바꾸지 않은 상태다
+  function changeDates(next: TripDates) {
+    setDateChange(isSameDates(next, savedDates) ? null : next);
+  }
+
+  // 일차를 줄여 고른 날이 여행보다 뒤가 되면 마지막 날을 고른다
+  function keepSelectedDayWithin(dayCount: number) {
+    if (selectedDay > dayCount) {
+      onSelectDay(dayCount);
     }
   }
 
-  // 마지막 날(출국일) 앞에 빈 날을 넣고 출국일을 하루 늦춘다
-  function addDay() {
-    void changeDays(insertDayBeforeLast(draft), addDays(departureDate, 1));
+  // 정한 날짜의 기간만큼 일차를 맞춘다. 지워지는 뒷날에 관광지가 있으면 함께 지울지 묻는다
+  function applyTripDates(next: TripDates) {
+    const dayCount = countTripDays(next.entry_date, next.departure_date);
+    const removedDays = draft.days.slice(dayCount).filter((dayPlaces) => dayPlaces.places.length > 0);
+    const removedPlaceCount = removedDays.reduce((count, dayPlaces) => count + dayPlaces.places.length, 0);
+    if (
+      removedPlaceCount > 0 &&
+      !window.confirm(
+        `${formatDays(removedDays.map((dayPlaces) => dayPlaces.day))} 관광지 ${removedPlaceCount}곳이 함께 지워져요. 날짜를 바꿀까요?`
+      )
+    ) {
+      return;
+    }
+    updateDraft(resizeDays(draft, dayCount));
+    changeDates(next);
+    setDateFormOpen(false);
+    keepSelectedDayWithin(dayCount);
   }
 
-  // 그날과 관광지를 지우고 뒷날들을 하루씩 당기며 출국일을 하루 앞당긴다
+  // 맨 뒤에 빈 날을 더한다. 날짜를 정했으면 출국일을 하루 늦춘다
+  function addDay() {
+    updateDraft(resizeDays(draft, lastDay + 1));
+    if (tripDates) {
+      changeDates({ ...tripDates, departure_date: addDays(tripDates.departure_date, 1) });
+    }
+  }
+
+  // 그날과 관광지를 지우고 뒷날들을 하루씩 당긴다. 날짜를 정했으면 출국일을 하루 앞당긴다
   function deleteDay(day: number) {
     const placeCount = draft.days[day - 1].places.length;
     if (placeCount > 0 && !window.confirm(`${day}일차와 그날 관광지 ${placeCount}곳을 지울까요?`)) {
       return;
     }
-    void changeDays(removeDay(draft, day), addDays(departureDate, -1));
+    updateDraft(removeDay(draft, day));
+    if (tripDates) {
+      changeDates({ ...tripDates, departure_date: addDays(tripDates.departure_date, -1) });
+    }
+    keepSelectedDayWithin(lastDay - 1);
   }
 
   async function save(): Promise<TripWithRun | null> {
-    const result = await runAction(() =>
-      saveTripPlaces(trip.id, trip.revision, draft, dayChange ? dayChange.departureDate : null)
-    );
+    const result = await runAction(() => saveTripPlaces(trip.id, trip.revision, draft, dateChange));
     if (result) {
       // 서버가 다듬은 값(비운 활동 → 일반 관람 등)으로 편집본을 맞춘다. 장소를 저장한 응답에는 장소 문서가 있다
       setDraft(result.trip.places!);
-      setDayChange(null);
+      setDateChange(null);
     }
     return result;
   }
@@ -292,6 +314,7 @@ function PlaceEditor({
     : trip.routes
       ? "저장한 장소로 동선을 다시 만들어요."
       : "장소 계획이 끝났어요. 도시와 관광지를 확인한 뒤 동선을 만들어요.";
+  const infoTitle = manual ? "날짜와 숙소·공항" : "숙소와 공항";
 
   return (
     <PlannerLayout
@@ -311,12 +334,12 @@ function PlaceEditor({
                   }
                 >
                   {dirty ? (
-                    <button type="button" className="trip-secondary-button" disabled={editLocked} onClick={save}>
+                    <button type="button" className="trip-secondary-button" disabled={actionPending} onClick={save}>
                       저장
                     </button>
                   ) : null}
                   {manual ? null : (
-                    <button type="button" className="trip-primary-button" disabled={editLocked} onClick={saveAndConfirm}>
+                    <button type="button" className="trip-primary-button" disabled={actionPending} onClick={saveAndConfirm}>
                       이 장소로 동선 만들기
                     </button>
                   )}
@@ -326,32 +349,75 @@ function PlaceEditor({
             </div>
           ) : null}
 
-          <section className="schedule-info-card" aria-label="숙소와 공항">
+          <section className="schedule-info-card" aria-label={infoTitle}>
             <div className="schedule-info-head">
-              <h3>숙소와 공항</h3>
+              <h3>{infoTitle}</h3>
             </div>
             <ul className="schedule-info-list">
-              {ANCHOR_KINDS.map((kind) => (
-                <li key={kind} className={`schedule-info-item schedule-info-item-${kind}`}>
-                  <div className="schedule-info-main">
-                    <span className={`schedule-info-icon-wrap schedule-info-icon-wrap-${kind}`}>
-                      <img className="schedule-info-icon" src={ANCHOR_META[kind].icon} alt="" />
-                    </span>
-                    <p className="schedule-info-label">{ANCHOR_META[kind].label}</p>
-                    <p className="schedule-info-value">{anchorPlace(draft, kind).place_name}</p>
-                  </div>
-                  {canEdit ? (
-                    <button
-                      type="button"
-                      className="schedule-info-change-button"
-                      disabled={editLocked}
-                      onClick={() => (kind === "hotel" ? pickers.openHotelPicker() : pickers.openAirportPicker(kind))}
-                    >
-                      변경
-                    </button>
+              {manual ? (
+                <>
+                  <li className="schedule-info-item">
+                    <div className="schedule-info-main">
+                      <span className="schedule-info-icon-wrap schedule-info-icon-wrap-dates">
+                        <CalendarDays className="schedule-info-icon" aria-hidden="true" />
+                      </span>
+                      <p className="schedule-info-label">여행 날짜</p>
+                      <p className={`schedule-info-value ${tripDates ? "" : "is-unset"}`.trim()}>
+                        {tripDates
+                          ? `${formatTripDate(tripDates.entry_date)} ~ ${formatTripDate(tripDates.departure_date)} · ${formatTripLength(
+                              countTripDays(tripDates.entry_date, tripDates.departure_date)
+                            )}`
+                          : "미정"}
+                      </p>
+                    </div>
+                    {canEdit && !dateFormOpen ? (
+                      <button
+                        type="button"
+                        className="schedule-info-change-button"
+                        disabled={actionPending}
+                        onClick={() => setDateFormOpen(true)}
+                      >
+                        {tripDates ? "날짜 바꾸기" : "날짜 정하기"}
+                      </button>
+                    ) : null}
+                  </li>
+                  {canEdit && dateFormOpen ? (
+                    <li>
+                      <TripDatesForm
+                        dates={tripDates}
+                        dayCount={lastDay}
+                        disabled={actionPending}
+                        onApply={applyTripDates}
+                        onCancel={() => setDateFormOpen(false)}
+                      />
+                    </li>
                   ) : null}
-                </li>
-              ))}
+                </>
+              ) : null}
+              {ANCHOR_KINDS.map((kind) => {
+                const place = anchorPlace(draft, kind);
+                return (
+                  <li key={kind} className={`schedule-info-item schedule-info-item-${kind}`}>
+                    <div className="schedule-info-main">
+                      <span className={`schedule-info-icon-wrap schedule-info-icon-wrap-${kind}`}>
+                        <img className="schedule-info-icon" src={ANCHOR_META[kind].icon} alt="" />
+                      </span>
+                      <p className="schedule-info-label">{ANCHOR_META[kind].label}</p>
+                      <p className={`schedule-info-value ${place ? "" : "is-unset"}`.trim()}>{place?.place_name ?? "미정"}</p>
+                    </div>
+                    {canEdit ? (
+                      <button
+                        type="button"
+                        className="schedule-info-change-button"
+                        disabled={actionPending}
+                        onClick={() => (kind === "hotel" ? pickers.openHotelPicker() : pickers.openAirportPicker(kind))}
+                      >
+                        {place ? "변경" : "고르기"}
+                      </button>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
             {draft.ai_notes ? (
               <p className="trip-day-note">
@@ -363,22 +429,21 @@ function PlaceEditor({
           <div className="itinerary-stack">
             {draft.days.map((dayPlaces) => {
               const day = dayPlaces.day;
-              // 장소 문서와 일차 정보는 모두 여행의 모든 일차를 같은 순서로 담는다
-              const tripDay = tripDays[day - 1];
+              // 장소 문서와 일차별 날짜는 모두 여행의 모든 일차를 같은 순서로 담는다
+              const { travelDate, moveOnly } = dayInfos[day - 1];
               const anchors = dayAnchorKinds(day, lastDay);
               const cities = dayCities(dayPlaces);
-              // 첫날·마지막 날은 입출국 공항 때문에 바꾸거나 지울 수 없어 중간 일차만 다룬다
-              const middleDay = canEdit && day > 1 && day < lastDay;
-              // 순서 바꾸기는 중간 일차가 둘 이상인 4일 이상 여행에서, 일차 삭제는 직접 일정에서만 한다
-              const swappable = middleDay && lastDay >= 4;
-              const deletable = middleDay && manual;
+              // 첫날·마지막 날은 입출국 공항 때문에 순서를 바꾸지 않아, 중간 일차가 둘 이상인 4일 이상 여행에서만 바꾼다
+              const swappable = canEdit && day > 1 && day < lastDay && lastDay >= 4;
+              // 일차 삭제는 직접 일정에서 한다. 하루는 남긴다
+              const deletable = canEdit && manual && lastDay > 1;
               const moveTargets = placeDays.filter((targetDay) => targetDay !== day);
 
               return (
                 <TripDaySection
                   key={day}
                   day={day}
-                  travelDate={tripDay.travel_date}
+                  travelDate={travelDate}
                   badge={!dirty && data.changed_days?.includes(day) ? "다시 만들 날" : undefined}
                   actions={
                     swappable || deletable ? (
@@ -388,7 +453,7 @@ function PlaceEditor({
                             <button
                               type="button"
                               className="trip-day-move-button"
-                              disabled={editLocked || day === 2}
+                              disabled={actionPending || day === 2}
                               aria-label={`${day}일차와 ${day - 1}일차 관광지 바꾸기`}
                               onClick={() => updateDraft(swapDays(draft, day, day - 1))}
                             >
@@ -397,7 +462,7 @@ function PlaceEditor({
                             <button
                               type="button"
                               className="trip-day-move-button"
-                              disabled={editLocked || day === lastDay - 1}
+                              disabled={actionPending || day === lastDay - 1}
                               aria-label={`${day}일차와 ${day + 1}일차 관광지 바꾸기`}
                               onClick={() => updateDraft(swapDays(draft, day, day + 1))}
                             >
@@ -409,7 +474,7 @@ function PlaceEditor({
                           <button
                             type="button"
                             className="day-remove-button"
-                            disabled={editLocked}
+                            disabled={actionPending}
                             onClick={() => deleteDay(day)}
                           >
                             일차 삭제
@@ -419,15 +484,15 @@ function PlaceEditor({
                     ) : undefined
                   }
                   detail={cities.length > 0 ? cities.join(" → ") : undefined}
-                  moveOnly={tripDay.move_only}
+                  moveOnly={moveOnly}
                   selected={day === selectedDay}
                   onSelect={onSelectDay}
                 >
-                  {!tripDay.move_only && dayPlaces.places.length === 0 ? (
+                  {!moveOnly && dayPlaces.places.length === 0 ? (
                     <p className="trip-day-note">방문할 관광지가 없어요.</p>
                   ) : null}
                   <ul className="itinerary-stop-list">
-                    <AnchorStop kind={anchors.start} placeName={anchorPlace(draft, anchors.start).place_name} />
+                    <AnchorStop kind={anchors.start} placeName={anchorPlace(draft, anchors.start)?.place_name ?? null} />
                     {dayPlaces.places.map((place, index) => (
                       <PlaceStop
                         key={place.place_id}
@@ -440,7 +505,7 @@ function PlaceEditor({
                           <PlaceEditControls
                             place={place}
                             moveTargets={moveTargets}
-                            disabled={editLocked}
+                            disabled={actionPending}
                             onActivityChange={(activity) => updateDraft(setActivity(draft, day, place.place_id, activity))}
                             onMove={(targetDay) => updateDraft(movePlace(draft, day, place.place_id, targetDay))}
                             onRemove={() => updateDraft(removePlace(draft, day, place.place_id))}
@@ -448,13 +513,13 @@ function PlaceEditor({
                         ) : null}
                       </PlaceStop>
                     ))}
-                    <AnchorStop kind={anchors.end} placeName={anchorPlace(draft, anchors.end).place_name} />
+                    <AnchorStop kind={anchors.end} placeName={anchorPlace(draft, anchors.end)?.place_name ?? null} />
                   </ul>
-                  {canEdit && !tripDay.move_only ? (
+                  {canEdit && !moveOnly ? (
                     <AddPlaceControl
                       open={addingDay === day}
                       locationBiasQuery={trip.input.prefecture}
-                      disabled={editLocked}
+                      disabled={actionPending}
                       onOpen={() => setAddingDay(day)}
                       onClose={() => setAddingDay(null)}
                       onSelectPlace={(selection) => addSelectedPlace(day, selection)}
@@ -464,16 +529,20 @@ function PlaceEditor({
               );
             })}
             {canEdit && manual ? (
-              <div className="plan-add-schedule-row">
-                <button type="button" className="plan-add-schedule-button" disabled={editLocked} onClick={addDay}>
-                  <span className="plan-add-schedule-button-content">
-                    <span className="plan-add-schedule-icon" aria-hidden="true">
-                      +
+              lastDay < MAX_TRIP_DAYS ? (
+                <div className="plan-add-schedule-row">
+                  <button type="button" className="plan-add-schedule-button" disabled={actionPending} onClick={addDay}>
+                    <span className="plan-add-schedule-button-content">
+                      <span className="plan-add-schedule-icon" aria-hidden="true">
+                        +
+                      </span>
+                      <span className="plan-add-schedule-label">일차 추가</span>
                     </span>
-                    <span className="plan-add-schedule-label">일차 추가</span>
-                  </span>
-                </button>
-              </div>
+                  </button>
+                </div>
+              ) : (
+                <p className="trip-day-note">일정은 최대 {MAX_TRIP_DAYS}일까지 만들 수 있어요.</p>
+              )
             ) : null}
           </div>
 
@@ -500,7 +569,7 @@ function PlaceEditor({
           routeFitRequestId={mapFitRequestId}
           itineraryDayOptions={placeDays.map((placeDay) => ({ dayIndex: placeDay, label: `${placeDay}일차` }))}
           // 지도에서 장소를 눌러 "N일차에 추가"할 수 있다(고칠 수 있을 때만)
-          onAddPlaceToDayFromMap={canEdit && !editLocked ? addSelectedPlace : undefined}
+          onAddPlaceToDayFromMap={canEdit && !actionPending ? addSelectedPlace : undefined}
           {...pickers.mapProps}
         />
       }
