@@ -140,6 +140,46 @@ def test_meal_without_restaurant_stays_at_anchor_place(runtime, services):
     )
 
 
+def restaurant_visit(latitude: float, anchor: str) -> RouteVisit:
+    return RouteVisit(
+        place=route_place("pid-restaurant", "restaurant", latitude=latitude),
+        activity_type="meal",
+        anchor_place_id=anchor,
+        restaurant_id="1",
+        meal_type="lunch",
+    )
+
+
+def test_move_to_restaurant_farther_than_1000m_is_looked_up():
+    # 위도 0.008도는 약 890m, 0.01도는 약 1,110m
+    near = restaurant_visit(BASE_LAT + 0.008, anchor="a")
+    far = restaurant_visit(BASE_LAT + 0.01, anchor="a")
+
+    assert get_move_skip_reason(visit("a", "visit"), near) == "기준 장소에서 주변 음식점까지 이동 생략"
+    assert get_move_skip_reason(visit("a", "visit"), far) is None
+    assert get_move_skip_reason(far, visit("a", "visit")) is None
+
+
+def test_restaurant_chosen_on_map_keeps_its_name_without_db_id(runtime, services):
+    state = schedule_state()
+    # 점심 식당을 지도에서 직접 지정해 DB 음식점 ID가 없다
+    lunch = state["selected_meals"][0]
+    custom = RestaurantDetails(
+        restaurant_id=None, google_place_id="pid-custom", name="직접 고른 식당",
+        latitude=BASE_LAT, longitude=BASE_LNG, address="주소",
+    )
+    state["selected_meals"][0] = lunch.model_copy(
+        update={"restaurant_id": None, "selected": RestaurantOption(restaurant=custom, distance_m=0), "pinned": True},
+    )
+
+    state.update(collect_transit_times_node(state, runtime))
+
+    meal_block = build_daily_schedule_node(state)["daily_schedule"][2]
+    assert (meal_block.title, meal_block.place_id, meal_block.restaurant_id) == (
+        "점심: 직접 고른 식당", "pid-custom", None,
+    )
+
+
 def move_only_state(daily_input: DailyRouteInput) -> dict:
     return {
         "daily_input": daily_input,
