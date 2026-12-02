@@ -134,9 +134,9 @@ export default function RouteReviewPage({
   runAction
 }: RouteReviewPageProps) {
   const { trip } = data;
-  const lastDay = data.trip_days.length;
+  // 동선 결과에는 모든 일차의 입력이 있다
+  const lastDay = routes.daily_route_inputs.length;
   const mapPoints = useMemo(() => {
-    // 동선 결과에는 모든 일차의 입력이 있다
     const dayInput = routes.daily_route_inputs.find((item) => item.day === selectedDay)!;
     const plan = routes.assigned_daily_plans.find((item) => item.daily_input.day === selectedDay);
     return routeMapPoints(dayInput, plan);
