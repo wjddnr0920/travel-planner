@@ -24,6 +24,11 @@ export function formatTime(time: string): string {
   return time.slice(0, 5);
 }
 
+// [2, 3] → "2·3일차"
+export function formatDays(days: number[]): string {
+  return `${days.join("·")}일차`;
+}
+
 // 입국일부터 출국일까지의 일수(양 끝 포함)
 export function countTripDays(entryDate: string, departureDate: string): number {
   const toUtcTime = (date: string) => {
