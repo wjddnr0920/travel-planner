@@ -195,7 +195,8 @@ def check_places_edit(
 
     day_numbers·move_only_days는 저장할 여행의 일차와 그중 이동만 하는 날이다(place_edit_days).
     모든 일차가 순서대로 한 번씩 있어야 하고, 이동만 하는 날에는 관광지가 없어야 한다.
-    같은 관광지는 여행에 한 번만 넣을 수 있다(B가 그날 관광지 정보를 장소 ID로 묶는다).
+    같은 장소(관광지·식당)는 여행에 한 번만 넣을 수 있다(B가 그날 관광지 정보를 장소 ID로 묶는다).
+    식당은 직접 일정에만 넣을 수 있다.
     요청 장소 번호는 그 번호로 요청한 장소에만 붙는다.
     AI 계획은 숙소·공항을 비울 수 없고(B가 쓴다), 정한 공항은 공항 목록에 있어야 한다.
     """
@@ -220,7 +221,14 @@ def check_places_edit(
     place_counts = Counter(place.place_id for place in places)
     duplicated = list(dict.fromkeys(place.place_name for place in places if place_counts[place.place_id] > 1))
     if duplicated:
-        raise HTTPException(status_code=422, detail=f"같은 관광지가 두 번 들어 있습니다: {', '.join(duplicated)}")
+        raise HTTPException(status_code=422, detail=f"같은 장소가 두 번 들어 있습니다: {', '.join(duplicated)}")
+
+    # AI 계획의 식당은 동선 단계에서 고른다(B는 장소 문서의 관광지로 동선을 짠다)
+    if trip.mode == "ai" and any(place.kind == "restaurant" for place in places):
+        raise HTTPException(
+            status_code=422,
+            detail="AI로 만든 여행의 장소에는 관광지만 넣을 수 있습니다. 식당은 동선 단계에서 고릅니다.",
+        )
 
     # 직접 일정 만들기에는 요청 장소가 없다
     requested_place_ids = (
