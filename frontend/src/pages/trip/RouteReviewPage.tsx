@@ -195,8 +195,6 @@ export default function RouteReviewPage({
           points={mapPoints}
           fallbackQuery={mapFallbackQuery(data.trip.input.prefecture)}
           routeFitRequestId={mapFitRequestId}
-          showSearchPanel={false}
-          showMapPlaceSearch={false}
         />
       }
     />

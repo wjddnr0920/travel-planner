@@ -85,8 +85,6 @@ export default function PlaceReviewPage(props: PlaceReviewPageProps) {
             points={[]}
             fallbackQuery={mapFallbackQuery(props.data.trip.input.prefecture)}
             routeFitRequestId={props.mapFitRequestId}
-            showSearchPanel={false}
-            showMapPlaceSearch={false}
           />
         }
       />
@@ -500,8 +498,6 @@ function PlaceEditor({
           points={mapPoints}
           fallbackQuery={mapFallbackQuery(trip.input.prefecture)}
           routeFitRequestId={mapFitRequestId}
-          showSearchPanel={false}
-          showMapPlaceSearch={false}
           itineraryDayOptions={placeDays.map((placeDay) => ({ dayIndex: placeDay, label: `${placeDay}일차` }))}
           // 지도에서 장소를 눌러 "N일차에 추가"할 수 있다(고칠 수 있을 때만)
           onAddPlaceToDayFromMap={canEdit && !editLocked ? addSelectedPlace : undefined}

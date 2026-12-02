@@ -155,8 +155,6 @@ export default function SchedulePage({
           points={mapPoints}
           fallbackQuery={mapFallbackQuery(data.trip.input.prefecture)}
           routeFitRequestId={mapFitRequestId}
-          showSearchPanel={false}
-          showMapPlaceSearch={false}
         />
       }
     />
