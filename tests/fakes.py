@@ -349,6 +349,16 @@ class FakeTripRepository:
         })
         return self.trips[trip_id]
 
+    def advance_stage(self, trip_id, stage, revision) -> TripDocument | None:
+        trip = self.trips[trip_id]
+        if trip.revision != revision or self._has_active_run(trip_id):
+            return None
+
+        self.trips[trip_id] = trip.model_copy(update={
+            "stage": stage, "revision": trip.revision + 1, "updated_at": datetime.now(timezone.utc),
+        })
+        return self.trips[trip_id]
+
     def get_trip(self, trip_id) -> TripDocument | None:
         return self.trips.get(trip_id)
 
