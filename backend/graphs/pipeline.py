@@ -1,4 +1,4 @@
-"""여행 문서로 A·B·C 중 한 단계를 실행한다.
+"""여행 문서로 A·B·C 중 한 단계를 실행하고, 장소를 고친 뒤 동선을 다시 만들 날을 찾는다.
 
 실행 한 번에 한 단계만 실행한다. 단계 입력은 저장된 여행 문서의 JSON을 단계 출력 형식으로 다시 읽어 만든다.
 A 결과는 편집용 장소 문서로 바꿔 저장하고, B 입력은 그 장소 문서에서 만든다.
@@ -15,6 +15,7 @@ from langgraph.graph.state import CompiledStateGraph
 from pydantic import TypeAdapter
 
 from backend.graphs.context import GraphContext
+from backend.graphs.nodes.daily_inputs import build_daily_route_inputs_node
 from backend.graphs.place_stage import place_stage_graph
 from backend.graphs.route_stage import route_stage_graph
 from backend.graphs.schedule_stage import schedule_stage_graph
@@ -25,6 +26,7 @@ from backend.graphs.state import (
     ScheduleStageOutput,
 )
 from backend.models.places import DayPlaces, PlaceAiNotes, PlacesDocument, TripPlace
+from backend.models.routes import AssignedDailyPlan, DailyRouteInput
 from backend.models.trip_document import RunStage, TripDocument
 from backend.models.trip_input import TravelPlanningInput
 from backend.services.container import Services
@@ -124,6 +126,53 @@ def run_place_stage(
     return to_places_document(trip_input, output)
 
 
+def build_route_stage_input(
+    trip_input: TravelPlanningInput,
+    places: PlacesDocument,
+    days: list[int],
+    kept_assigned_plans: list[AssignedDailyPlan],
+) -> RouteStageInput:
+    """B 입력: 여행 입력 일부 + 장소 문서의 일차별 관광지·숙소·공항 + 계획할 일차."""
+    available = {
+        **trip_input.model_dump(),
+        "day_places": places.days,
+        "hotel_info": places.hotel,
+        "arrival_airport_info": places.arrival_airport,
+        "departure_airport_info": places.departure_airport,
+        "days": days,
+        "kept_assigned_plans": kept_assigned_plans,
+    }
+    return {key: available[key] for key in RouteStageInput.__annotations__}
+
+
+def daily_input_key(daily_input: DailyRouteInput) -> dict[str, Any]:
+    """바뀐 날을 가릴 때 비교하는 하루 입력.
+
+    권장 도시 순서는 관광지의 도시에서 나오는 참고 값이라 빼고, 관광지는 B가 방문 순서를 다시 정하므로 순서 없이 비교한다.
+    """
+    key = daily_input.model_dump(exclude={"city_order", "stops"})
+    key["stops"] = sorted((stop.model_dump() for stop in daily_input.stops), key=lambda stop: stop["place_id"])
+    return key
+
+
+def find_changed_days(document: TripDocument) -> list[int]:
+    """지금 장소 문서로 만든 일차별 동선 입력이 지금 동선 결과를 만들 때 쓴 입력과 다른 일차를 찾는다.
+
+    관광지(활동·도시 포함), 출발·도착 장소(숙소·공항), 일정 시각이 다르면 바뀐 날이다.
+    동선 결과가 있는 문서에만 쓴다. 동선을 처음 계산할 때 모든 일차를 계산하므로 동선 결과에는 모든 일차의 입력이 있다.
+    """
+    trip_input = TravelPlanningInput.model_validate(document.input)
+    places = STAGE_OUTPUT_ADAPTERS["places"].validate_python(document.places)
+    routes = STAGE_OUTPUT_ADAPTERS["routes"].validate_python(document.routes)
+
+    current = build_daily_route_inputs_node(
+        build_route_stage_input(trip_input, places, resolve_days(trip_input, None), []),
+    )["daily_route_inputs"]
+    used = {daily_input.day: daily_input_key(daily_input) for daily_input in routes["daily_route_inputs"]}
+
+    return [daily_input.day for daily_input in current if daily_input_key(daily_input) != used[daily_input.day]]
+
+
 def run_route_stage(
     document: TripDocument,
     days: list[int] | None,
@@ -137,23 +186,14 @@ def run_route_stage(
     previous = STAGE_OUTPUT_ADAPTERS["routes"].validate_python(document.routes or EMPTY_ROUTES)
     run_days = resolve_days(trip_input, days)
 
-    # B 입력: 여행 입력 일부 + 장소 문서의 일차별 관광지·숙소·공항 + 계획할 일차
-    available = {
-        **trip_input.model_dump(),
-        "day_places": places.days,
-        "hotel_info": places.hotel,
-        "arrival_airport_info": places.arrival_airport,
-        "departure_airport_info": places.departure_airport,
-        "days": run_days,
-        "kept_assigned_plans": [
-            plan for plan in previous["assigned_daily_plans"]
-            if plan.daily_input.day not in run_days
-        ],
-    }
+    kept_assigned_plans = [
+        plan for plan in previous["assigned_daily_plans"]
+        if plan.daily_input.day not in run_days
+    ]
     on_progress(0, len(run_days))
     result = stream_stage(
         route_stage_graph,
-        {key: available[key] for key in RouteStageInput.__annotations__},
+        build_route_stage_input(trip_input, places, run_days, kept_assigned_plans),
         context,
         config,
         list(RouteStageOutput.__annotations__),
