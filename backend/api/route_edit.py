@@ -23,8 +23,7 @@ from backend.models.routes import (
 )
 from backend.models.trip_input import SelectedPlace
 from backend.repositories.restaurants import RestaurantRepository
-from backend.services.restaurant_candidates import load_restaurant_details
-from backend.services.transit import straight_distance_km
+from backend.services.restaurant_candidates import load_restaurant_details, restaurant_distance_m
 
 # 사용자가 동선에서 뺀 관광지의 이유(B가 뺀 관광지는 B의 이유를 그대로 둔다)
 USER_EXCLUDED_REASON = "직접 뺐어요"
@@ -150,19 +149,6 @@ def is_same_restaurant(stored: SelectedMeal, choice: RestaurantChoice | None) ->
     return stored.restaurant_id is None and choice.place.place_id == stored.selected.restaurant.google_place_id
 
 
-def restaurant_distance_m(anchor: RoutePlace, restaurant: RestaurantDetails) -> float:
-    """식사 기준 장소에서 음식점까지의 직선거리(m)."""
-    restaurant_place = RoutePlace(
-        place_type="restaurant",
-        place_name=restaurant.name,
-        place_id=restaurant.google_place_id,
-        latitude=restaurant.latitude,
-        longitude=restaurant.longitude,
-        address=restaurant.address,
-    )
-    return straight_distance_km(anchor, restaurant_place) * 1000
-
-
 def merge_day_edit(
     plan: AssignedDailyPlan,
     day: DayRouteEdit,
@@ -232,7 +218,8 @@ def merge_meal_edit(
 ) -> SelectedMeal:
     """식사 하나의 편집을 합친다. 예상 시각·소요 시간은 저장된 값을 쓴다.
 
-    식당이 그대로면 고정 여부를 유지하고, 기준 장소가 바뀌었으면 거리를 다시 계산한다.
+    식당이 그대로면 고정 여부와 고른 식당을 유지하지 못한 안내를 그대로 두고, 기준 장소가 바뀌었으면 거리를 다시 계산한다.
+    식당을 바꾸면 그 안내는 지운다.
     대체 식당 목록은 기준 장소나 식당이 바뀌면 비운다(식당 바꾸기 화면은 후보 조회 API를 쓴다).
     """
     plan_fields = {
@@ -257,6 +244,7 @@ def merge_meal_edit(
             selected=selected,
             alternatives=[] if anchor_changed else stored.alternatives,
             pinned=stored.pinned,
+            released_pin_note=stored.released_pin_note,
         )
 
     choice = meal.restaurant
