@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from backend.api.app import create_app
 from backend.api.runner import TripRunner
-from tests.fakes import PLACES, FakeTripRepository, ImmediateExecutor, route_optimization_response
+from tests.fakes import PLACES, FakeTripRepository, ImmediateExecutor
 
 
 @pytest.fixture
@@ -41,35 +41,32 @@ def trip_payload(**fields) -> dict:
     return payload
 
 
-def test_create_trip_runs_all_stages_and_saves_results(client, trips):
+def test_create_trip_runs_place_stage_and_waits_for_review(client, trips):
     response = client.post("/api/v2/trips", json=trip_payload())
 
     assert response.status_code == 201
     created = response.json()
     trip_id, run_id = created["trip"]["id"], created["run"]["id"]
-    # 생성 응답은 실행 결과를 기다리지 않은 상태
-    assert (created["trip"]["stage"], created["run"]["status"]) == ("input", "queued")
+    # 생성 응답은 실행 결과를 기다리지 않은 상태이고, 첫 실행은 A(장소 계획)다
+    assert (created["trip"]["stage"], created["run"]["status"], created["run"]["stage"]) == (
+        "input", "queued", "places",
+    )
 
     restored = client.get(f"/api/v2/trips/{trip_id}").json()
     trip = restored["trip"]
-    # 생성(1) 뒤 A·B·C 결과를 한 번씩 저장
-    assert (trip["stage"], trip["revision"]) == ("schedule", 4)
+    # A 결과만 저장하고 ① 확인을 기다린다. B·C는 확정해야 실행한다
+    assert (trip["stage"], trip["revision"]) == ("places", 2)
     assert trip["input"]["visit_places"][0]["place_id"] == "pid-castle"
     assert trip["places"]["hotel_info"]["place_id"] == "pid-hotel"
-    assert trip["routes"]["failed_route_days"] == []
-    assert [route["day"] for route in trip["schedule"]["daily_routes"]] == [1, 2, 3]
+    assert (trip["routes"], trip["schedule"]) == (None, None)
     assert restored["run"]["id"] == run_id
 
     run = client.get(f"/api/v2/trips/{trip_id}/runs/{run_id}").json()
-    assert (run["status"], run["stage"], run["done_days"], run["total_days"], run["error"]) == (
-        "succeeded", "schedule", 3, 3, None,
+    assert (run["status"], run["stage"], run["days"], run["done_days"], run["total_days"], run["error"]) == (
+        "succeeded", "places", None, None, None, None,
     )
-    # 단계 시작과 날짜별 작업 완료마다 진행 상태를 갱신
-    assert trips.progress == [
-        ("places", None, None),
-        ("routes", 0, 3), ("routes", 1, 3), ("routes", 2, 3), ("routes", 3, 3),
-        ("schedule", 0, 3), ("schedule", 1, 3), ("schedule", 2, 3), ("schedule", 3, 3),
-    ]
+    # A는 일차를 나누지 않아 진행 일차를 갱신하지 않는다
+    assert trips.progress == []
 
 
 def test_create_trip_rejects_input_without_activity_time(client, trips):
@@ -118,23 +115,6 @@ def test_failed_place_stage_marks_run_failed(client, services):
     # A가 실패하면 문서는 입력 상태로 남고, 실행은 이유와 함께 실패로 끝난다
     assert (restored["trip"]["stage"], restored["trip"]["places"]) == ("input", None)
     assert (restored["run"]["status"], restored["run"]["error"]) == ("failed", "LLM 호출 실패")
-
-
-def test_failed_route_day_still_succeeds_with_failed_days(client, services):
-    # 2일차 동선 최적화에서 외부 오류가 나면 그날만 실패한다
-    def respond(prompt: str) -> dict:
-        if "여행 날짜: 2027-01-16" in prompt:
-            raise RuntimeError("LLM 호출 실패")
-        return route_optimization_response(prompt)
-
-    services.llm.responses["route_optimization"] = respond
-
-    created = client.post("/api/v2/trips", json=trip_payload()).json()
-    restored = client.get(f"/api/v2/trips/{created['trip']['id']}").json()
-
-    assert restored["run"]["status"] == "succeeded"
-    assert restored["trip"]["routes"]["failed_route_days"] == [{"day": 2, "reason": "LLM 호출 실패"}]
-    assert [route["day"] for route in restored["trip"]["schedule"]["daily_routes"]] == [1, 3]
 
 
 def test_trip_days_marks_move_only_days(client):
