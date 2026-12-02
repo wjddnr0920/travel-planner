@@ -1,0 +1,47 @@
+"""음식점 후보 조회 API(동선 페이지의 식당 바꾸기, 직접 일정의 주변 식당 보기)."""
+
+from datetime import date, time
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query, Request
+
+from backend.models.routes import RestaurantCandidateItem
+from backend.rules import MAX_RESTAURANT_RADIUS_M
+from backend.services.restaurant_candidates import find_restaurant_candidates
+
+router = APIRouter(tags=["restaurants"])
+
+
+@router.get("/restaurant-candidates")
+def list_restaurant_candidates(
+    request: Request,
+    latitude: Annotated[float, Query(ge=-90, le=90, description="기준 장소 위도")],
+    longitude: Annotated[float, Query(ge=-180, le=180, description="기준 장소 경도")],
+    radius_m: Annotated[int, Query(ge=1, le=MAX_RESTAURANT_RADIUS_M, description="검색 반경(m)")],
+    travel_date: Annotated[date | None, Query(description="그날 영업 구간을 계산할 여행 날짜")] = None,
+    meal_start: Annotated[time | None, Query(description="식사 시작 시각")] = None,
+    meal_minutes: Annotated[int | None, Query(gt=0, description="식사 소요 시간(분)")] = None,
+) -> list[RestaurantCandidateItem]:
+    """기준 장소 반경 안의 식사 후보를 거리순으로 돌려준다.
+
+    여행 날짜를 주면 그날의 영업 구간을 채우고, 식사 시작 시각과 소요 시간까지 주면 음식점마다
+    식사 시간 내내 영업(open)·영업시간 미확인(unknown)·식사 시간에 영업 안 함(closed)을 판정한다.
+    """
+    if (meal_start is None) != (meal_minutes is None):
+        raise HTTPException(status_code=422, detail="식사 시작 시각과 소요 시간은 함께 보내야 합니다.")
+    if meal_start is not None and travel_date is None:
+        raise HTTPException(status_code=422, detail="식사 판정에는 여행 날짜가 필요합니다.")
+
+    meal = None
+    if meal_start is not None:
+        start = meal_start.hour * 60 + meal_start.minute
+        meal = (start, start + meal_minutes)
+
+    return find_restaurant_candidates(
+        request.app.state.services.restaurants,
+        latitude,
+        longitude,
+        radius_m,
+        travel_date,
+        meal,
+    )
