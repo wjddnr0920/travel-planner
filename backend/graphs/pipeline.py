@@ -1,4 +1,4 @@
-"""여행 문서로 A·B·C 중 한 단계를 실행하고, 장소를 고친 뒤 동선을 다시 만들 날을 찾는다.
+"""여행 문서로 A·B·C 중 한 단계를 실행하고, 앞 단계 결과가 바뀐 뒤 다음 단계를 다시 만들 날을 찾는다.
 
 실행 한 번에 한 단계만 실행한다. 단계 입력은 저장된 여행 문서의 JSON을 단계 출력 형식으로 다시 읽어 만든다.
 A 결과는 편집용 장소 문서로 바꿔 저장하고, B 입력은 그 장소 문서에서 만든다.
@@ -8,7 +8,7 @@ B·C는 지정한 일차만 다시 계산하고, 문서의 기존 결과에서 �
 """
 
 from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
@@ -155,7 +155,7 @@ def daily_input_key(daily_input: DailyRouteInput) -> dict[str, Any]:
     return key
 
 
-def find_changed_days(document: TripDocument) -> list[int]:
+def find_changed_route_days(document: TripDocument) -> list[int]:
     """지금 장소 문서로 만든 일차별 동선 입력이 지금 동선 결과를 만들 때 쓴 입력과 다른 일차를 찾는다.
 
     관광지(활동·도시 포함), 출발·도착 장소(숙소·공항), 일정 시각이 다르면 바뀐 날이다.
@@ -171,6 +171,39 @@ def find_changed_days(document: TripDocument) -> list[int]:
     used = {daily_input.day: daily_input_key(daily_input) for daily_input in routes["daily_route_inputs"]}
 
     return [daily_input.day for daily_input in current if daily_input_key(daily_input) != used[daily_input.day]]
+
+
+def find_changed_schedule_days(document: TripDocument) -> list[int]:
+    """시간표가 지금 동선 계획을 반영하지 않는 일차를 찾는다.
+
+    동선 계획이 있는 날은 시간표를 만든 계획(하루 입력·관람 정보·방문 순서·식당)이 지금 계획과 다르거나
+    시간표가 없으면 바뀐 날이다. 시간표가 실패한 날은 그때 쓴 계획이 남지 않아 시간표가 없는 날로 본다.
+    동선 계획이 없는 날(동선 실패)은 예전 시간표나 시간표 실패 기록이 남아 있으면 바뀐 날이고, C가 그 기록을 지운다.
+    시간표 결과가 있는 문서에만 쓴다.
+    """
+    trip_input = TravelPlanningInput.model_validate(document.input)
+    routes = STAGE_OUTPUT_ADAPTERS["routes"].validate_python(document.routes)
+    schedule = STAGE_OUTPUT_ADAPTERS["schedule"].validate_python(document.schedule)
+
+    plan_fields = set(AssignedDailyPlan.model_fields)
+    plans = {plan.daily_input.day: plan.model_dump() for plan in routes["assigned_daily_plans"]}
+    used_plans = {route.day: route.model_dump(include=plan_fields) for route in schedule["daily_routes"]}
+    failed_days = {failure.day for failure in schedule["failed_schedule_days"]}
+
+    return [
+        day
+        for day in resolve_days(trip_input, None)
+        if plans.get(day) != used_plans.get(day) or (day not in plans and day in failed_days)
+    ]
+
+
+def find_changed_days(document: TripDocument, stage: Literal["routes", "schedule"]) -> list[int]:
+    """앞 단계 결과가 바뀌어 다시 만들어야 하는 B·C의 일차를 찾는다. 그 단계 결과가 있는 문서에만 쓴다."""
+    match stage:
+        case "routes":
+            return find_changed_route_days(document)
+        case "schedule":
+            return find_changed_schedule_days(document)
 
 
 def run_route_stage(
