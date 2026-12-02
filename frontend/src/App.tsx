@@ -7,7 +7,7 @@ import MainPage from "./pages/MainPage";
 import PlanPage from "./pages/PlanPage";
 import TopNav from "./pages/TopNav";
 import TripInfoPage from "./pages/TripInfoPage";
-import TripPage from "./pages/TripPage";
+import TripPlannerPage from "./pages/trip/TripPlannerPage";
 import type { DraftPlanResponse, EditableDay, TripFormRequest } from "./types";
 
 function copyForm(source: TripFormRequest): TripFormRequest {
@@ -24,7 +24,8 @@ function copyForm(source: TripFormRequest): TripFormRequest {
 function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
-  const isPlanPage = location.pathname === "/plan";
+  // /plan과 여행 단계 페이지는 지도를 화면 전체에 까는 레이아웃이라 위쪽 메뉴를 숨긴다
+  const usesPlannerLayout = location.pathname === "/plan" || location.pathname.startsWith("/trips/");
   const [form, setForm] = useState<TripFormRequest>(DEFAULT_FORM);
   const [plannerForm, setPlannerForm] = useState<TripFormRequest>(DEFAULT_FORM);
   const [isLoading, setIsLoading] = useState(false);
@@ -123,8 +124,8 @@ function AppShell() {
   }
 
   return (
-    <div className={`page ${isPlanPage ? "page--plan" : ""}`}>
-      {!isPlanPage ? <TopNav isPlanPage={isPlanPage} /> : null}
+    <div className={`page ${usesPlannerLayout ? "page--plan" : ""}`}>
+      {!usesPlannerLayout ? <TopNav isPlanPage={usesPlannerLayout} /> : null}
       <Routes>
         <Route path="/" element={<MainPage onExplore={() => navigate("/trip-info")} />} />
         <Route
@@ -139,7 +140,7 @@ function AppShell() {
           }
         />
         {/* 새 API로 만든 여행의 단계별 페이지(장소·동선·시간표). 단계가 없는 주소는 지금 단계로 옮기고, 새로고침해도 복원한다 */}
-        <Route path="/trips/:tripId/:stage?" element={<TripPage />} />
+        <Route path="/trips/:tripId/:stage?" element={<TripPlannerPage />} />
         <Route
           path="/plan"
           element={
