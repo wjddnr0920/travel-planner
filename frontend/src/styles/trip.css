@@ -7,6 +7,11 @@
   gap: 18px;
 }
 
+/* 사이드바 폭: 화면 폭에 따라 늘고 줄되 읽기 좋은 폭 안에 두고, 남는 공간은 지도에 준다(/plan은 840px 그대로) */
+.planner-layout .plan-sidebar-overlay {
+  width: clamp(560px, 40vw, 760px);
+}
+
 /* 여행을 불러오는 중이거나 불러오지 못했을 때의 안내 */
 .trip-planner-message {
   height: 100%;
