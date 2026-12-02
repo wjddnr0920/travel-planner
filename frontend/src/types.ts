@@ -176,6 +176,31 @@ export interface TripDailyRouteInput {
   end: TripRoutePlace;
 }
 
+// 식사의 식당. 지도에서 직접 지정한 식당(DB에 없음)은 restaurant_id가 null이다
+export interface TripMealRestaurant {
+  restaurant_id: string | null;
+  google_place_id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  address: string;
+}
+
+// 음식점 후보 조회의 식사 판정: 식사 시간 내내 영업, 영업시간 미확인, 그 시간에 영업 안 함
+export type TripMealFit = "open" | "unknown" | "closed";
+
+// 음식점 후보 조회 항목(기준 좌표 반경 안의 DB 음식점, 거리순)
+export interface TripRestaurantCandidate {
+  restaurant: TripMealRestaurant & {
+    restaurant_id: string;
+    label: string | null;
+    // 그날 0시 기준 분 단위 영업 구간(자정을 넘으면 1440 이상). 영업시간 미확인이면 null
+    opening_intervals: Array<[number, number]> | null;
+  };
+  distance_m: number;
+  meal_fit: TripMealFit;
+}
+
 // 시각은 일본 현지 시각(HH:MM:SS)
 export interface TripSelectedMeal {
   meal_type: "lunch" | "dinner";
@@ -189,14 +214,7 @@ export interface TripSelectedMeal {
   restaurant_id: string | null;
   // 식당이 없으면 null
   selected: {
-    restaurant: {
-      restaurant_id: string | null;
-      google_place_id: string;
-      name: string;
-      latitude: number;
-      longitude: number;
-      address: string;
-    };
+    restaurant: TripMealRestaurant;
     // 기준 장소에서 식당까지의 직선거리(m)
     distance_m: number;
   } | null;
