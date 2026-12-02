@@ -24,10 +24,15 @@ export function formatTime(time: string): string {
   return time.slice(0, 5);
 }
 
-// 입국일 기준 n일차의 날짜. "2027-01-15", 2 → "2027-01-16"
-export function tripDayDate(entryDate: string, day: number): string {
-  const [year, month, date] = entryDate.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, date + day - 1)).toISOString().slice(0, 10);
+// [2, 3] → "2·3일차"
+export function formatDays(days: number[]): string {
+  return `${days.join("·")}일차`;
+}
+
+// "2027-01-17"에서 days일 뒤(음수면 앞) 날짜
+export function addDays(date: string, days: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
 // 입국일부터 출국일까지의 일수(양 끝 포함)

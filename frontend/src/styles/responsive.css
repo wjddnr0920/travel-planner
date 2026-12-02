@@ -1,14 +1,4 @@
 @media (max-width: 1080px) {
-  .trip-result-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .trip-result-map.map-stage,
-  .trip-result-map .map-canvas-wrap,
-  .trip-result-map .map-canvas {
-    min-height: 420px;
-  }
-
   .page:not(.page--plan) {
     width: min(1160px, calc(100vw - 28px));
     margin-top: 16px;
@@ -53,11 +43,6 @@
 }
 
 @media (max-width: 740px) {
-  .trip-result-head {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
   .trip-progress-steps {
     flex-direction: column;
   }

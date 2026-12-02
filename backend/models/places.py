@@ -6,11 +6,16 @@
 - `RequestedPlace*`: 사용자 요청 장소(R1, R2…), 도시 판단·일차 배정, 단계별 제외 기록
 - `HotelInfo`, `ArrivalAirportInfo`, `DepartureAirportInfo`, `AirportCandidate`: 숙소·공항 정보
 - `AirportDirectoryItem`: 공항 선택 화면의 공항 목록 항목(취항 항공사 포함)
+- `TripPlace`, `DayPlaces`, `PlaceAiNotes`, `PlacesDocument`: 편집용 장소 문서(trips.places).
+  A는 결과를 이 형태로 저장하고, B 입력은 이 문서에서 만든다
 """
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+# 활동을 비워 둔 관광지의 활동
+DEFAULT_PLANNED_ACTIVITY = "일반 관람"
 
 
 class DayCityPlan(BaseModel):
@@ -182,3 +187,56 @@ class AirportDirectoryItem(BaseModel):
     lng: float = Field(ge=-180, le=180, description="경도")
     address: str | None = Field(description="DB 기준 공항 주소")
     airlines: list[str] = Field(description="운항 중이거나 운항 예정인 항공사 이름")
+
+
+# 편집용 장소 문서(trips.places)
+class TripPlace(BaseModel):
+    place_id: str = Field(min_length=1, description="Google Maps Place ID")
+    place_name: str = Field(min_length=1, description="Google Maps 기준 장소명")
+    latitude: float = Field(ge=-90, le=90, description="위도")
+    longitude: float = Field(ge=-180, le=180, description="경도")
+    address: str = Field(min_length=1, description="Google Maps 기준 주소")
+    city: str | None = Field(
+        default=None,
+        description="관광지가 속한 도시. A가 고른 관광지는 LLM이 정한 도시이고, 직접 추가한 관광지는 비어 있을 수 있다",
+    )
+    planned_activity: str = Field(description=f"관광지에서 할 활동. 비우면 '{DEFAULT_PLANNED_ACTIVITY}'로 저장한다")
+    request_id: str | None = Field(default=None, description="사용자 요청 장소이면 요청 장소 번호")
+
+    @field_validator("planned_activity")
+    @classmethod
+    def fill_blank_activity(cls, value: str) -> str:
+        # 활동은 선택 입력이다
+        return value.strip() or DEFAULT_PLANNED_ACTIVITY
+
+
+class DayPlaces(BaseModel):
+    day: int = Field(ge=1, description="여행 일차")
+    places: list[TripPlace] = Field(
+        description="그날 방문할 관광지. 순서는 아직 최적화되지 않았고, 이동만 하는 날은 비어 있다",
+    )
+
+    def cities(self) -> list[str]:
+        """그날 관광지들의 도시를 처음 나온 순서대로 중복 없이 모은다. 도시가 없는 관광지는 건너뛴다."""
+        return list(dict.fromkeys(place.city for place in self.places if place.city))
+
+
+# A(장소 계획)의 기록. 편집 대상이 아니며 직접 일정 만들기에는 없다
+class PlaceAiNotes(BaseModel):
+    requested_places: list[RequestedPlace]
+    requested_place_cities: list[RequestedPlaceCity]
+    requested_place_visits: list[RequestedPlaceVisit]
+    requested_place_exclusions: list[RequestedPlaceExclusion]
+    day_city_plans: list[DayCityPlan]
+    hotel_area: str
+    hotel_reason: str
+    day_place_plans: list[DayPlacePlan]
+
+
+class PlacesDocument(BaseModel):
+    days: list[DayPlaces] = Field(description="모든 일차의 관광지. 이동만 하는 날도 빈 목록으로 들어 있다")
+    # AI 계획은 A가 항상 정하고, 직접 일정은 사용자가 고르기 전까지 None이다
+    hotel: HotelInfo | None = Field(default=None, description="숙소")
+    arrival_airport: ArrivalAirportInfo | None = Field(default=None, description="입국 공항")
+    departure_airport: DepartureAirportInfo | None = Field(default=None, description="출국 공항")
+    ai_notes: PlaceAiNotes | None = Field(default=None, description="A의 기록. 직접 일정 만들기는 None")

@@ -1,70 +1,3 @@
-export interface TripFormRequest {
-  destination: string;
-  duration: string;
-  styles: string[];
-  pace: string;
-  desired_places: string[];
-  hotel?: string | null;
-}
-
-export interface DraftDayGroup {
-  day_index: number;
-  place_queries: string[];
-  reason: string;
-}
-
-export interface DraftPlan {
-  all_place_queries: string[];
-  hotel_query: string;
-  arrival_airport_query: string;
-  departure_airport_query: string;
-  day_groups: DraftDayGroup[];
-  rationale: string;
-}
-
-export interface OptimizedDayRoute {
-  day_index: number;
-  ordered_place_ids: string[];
-  ordered_place_queries: string[];
-  reason: string;
-}
-
-export interface DraftPlanResponse {
-  status: "in_progress" | "failed" | "completed" | string;
-  failed_node: string | null;
-  errors: string[];
-  trip_spec: Record<string, unknown> | null;
-  draft_plan: DraftPlan | null;
-  day_routes: Array<Record<string, unknown>>;
-  optimized_day_routes: OptimizedDayRoute[];
-  place_registry: Record<string, PlaceRegistryItem>;
-  matrix_minutes_by_day: Record<string, unknown>;
-}
-
-export interface PlaceRegistryItem {
-  query?: string;
-  place_id?: string;
-  display_name?: string;
-  lat?: number;
-  lng?: number;
-  image_url?: string | null;
-  place_type?: "hotel" | "attraction" | string;
-  type?: "hotel" | "attraction" | string;
-}
-
-export interface CommunityPlaceMarker {
-  google_place_id: string;
-  display_name: string;
-  lat: number;
-  lng: number;
-  address: string;
-  prefecture?: string | null;
-  label?: string | null;
-  google_map_url: string;
-  image?: string | null;
-  image_url?: string | null;
-}
-
 export interface AirportDirectoryItem {
   airport_code: string;
   airport_name: string;
@@ -83,16 +16,6 @@ export interface PlanRoutePoint {
   lat: number;
   lng: number;
   pointType?: "airport" | "hotel" | "attraction" | "restaurant";
-}
-
-export interface EditableDay {
-  dayIndex: number;
-  reason: string;
-  places: string[];
-  placeIds: string[];
-  startPlaceId: string;
-  endPlaceId: string;
-  routePreview: string[];
 }
 
 // 새 API(/api/v2)의 여행 입력·문서·실행 타입. 칸 이름은 백엔드 모델과 같다
@@ -118,8 +41,12 @@ export interface TripPeriodRequest {
 export type TripPace = "널널" | "빼곡";
 export type TripStyle = "근교 위주" | "도시 위주" | "균형 있게";
 
-export interface TripCreateRequest extends TripPeriodRequest {
+// AI 계획 여행 문서의 입력 중 화면이 쓰는 부분(기간과 지역)
+export interface TripInput extends TripPeriodRequest {
   prefecture: string;
+}
+
+export interface TripCreateRequest extends TripInput {
   pace: TripPace;
   style: TripStyle;
   visit_places: SelectedPlace[];
@@ -127,6 +54,16 @@ export interface TripCreateRequest extends TripPeriodRequest {
   entry_airport_code: string | null;
   departure_airport_code: string | null;
 }
+
+// 직접 일정의 여행 날짜(YYYY-MM-DD). 입출국 시각은 받지 않는다
+export interface TripDates {
+  entry_date: string;
+  departure_date: string;
+}
+
+// 직접 일정 만들기의 여행 입력: 지역과, 정했으면 입국일·출국일. 두 날짜는 함께 정하거나 둘 다 비어 있다.
+// 숙소·공항은 장소 문서에 둔다
+export type ManualTripInput = { prefecture: string } & (TripDates | { entry_date: null; departure_date: null });
 
 // 일시는 시간대 없는 일본 현지 일시
 export interface TripDay {
@@ -244,7 +181,10 @@ export interface TripSelectedMeal {
   estimated_start_time: string;
   duration_minutes: number;
   // 추천 식당이 없으면 null
-  selected: { restaurant: { name: string }; distance_m: number } | null;
+  selected: {
+    restaurant: { google_place_id: string; name: string; latitude: number; longitude: number };
+    distance_m: number;
+  } | null;
 }
 
 export interface TripOptimizedRoute {
@@ -259,30 +199,42 @@ export interface TripAssignedDailyPlan {
   selected_meals: TripSelectedMeal[];
 }
 
-export interface TripDayCityPlan {
-  day: number;
-  cities: string[];
-}
-
-export interface TripMappedPlace {
-  day: number;
+// 편집용 장소 문서(trips.places)의 관광지
+export interface TripPlace {
   place_id: string;
   place_name: string;
+  latitude: number;
+  longitude: number;
+  address: string;
+  // A가 고른 관광지는 LLM이 정한 도시, 직접 추가한 관광지는 비어 있을 수 있다
+  city: string | null;
   planned_activity: string;
   // 사용자가 요청한 장소이면 요청 번호
   request_id: string | null;
 }
 
+export interface TripDayPlaces {
+  day: number;
+  // 이동만 하는 날은 비어 있다
+  places: TripPlace[];
+}
+
 // 문서의 단계 결과 중 화면에서 쓰는 부분
-export interface TripPlacesResult {
-  day_city_plans: TripDayCityPlan[];
-  google_maps_places: TripMappedPlace[];
-  hotel_area: string;
-  hotel_reason: string;
-  hotel_info: { place_name: string };
-  arrival_airport_info: { place_name: string };
-  departure_airport_info: { place_name: string };
-  requested_place_exclusions: Array<{ request_id: string; place_name: string; reason: string }>;
+export interface TripPlacesDocument {
+  days: TripDayPlaces[];
+  // 숙소·공항은 입력에서 고른 장소와 같은 형식(장소 ID·이름·좌표·주소).
+  // AI 계획은 항상 있고, 직접 일정은 고르기 전까지 null이다
+  hotel: SelectedPlace | null;
+  arrival_airport: SelectedPlace | null;
+  departure_airport: SelectedPlace | null;
+  // A의 기록. 직접 일정 만들기는 null
+  ai_notes: {
+    hotel_area: string;
+    hotel_reason: string;
+    // 사용자가 요청한 장소(요청 번호와 장소 ID)
+    requested_places: Array<{ request_id: string; place_id: string }>;
+    requested_place_exclusions: Array<{ request_id: string; place_name: string; reason: string }>;
+  } | null;
 }
 
 export interface TripRoutesResult {
@@ -296,22 +248,29 @@ export interface TripScheduleResult {
   failed_schedule_days: FailedDay[];
 }
 
-export interface TripDocument {
+interface TripDocumentBase {
   id: string;
-  mode: "ai" | "manual";
   stage: TripStage;
   revision: number;
-  input: TripCreateRequest;
-  places: TripPlacesResult | null;
+  places: TripPlacesDocument | null;
   routes: TripRoutesResult | null;
   schedule: TripScheduleResult | null;
   created_at: string;
   updated_at: string;
 }
 
+// AI 계획과 직접 일정은 여행 입력이 다르다
+export type TripDocument =
+  | (TripDocumentBase & { mode: "ai"; input: TripInput })
+  | (TripDocumentBase & { mode: "manual"; input: ManualTripInput });
+
 export interface TripWithRun {
   trip: TripDocument;
-  // 생성·확정·다시 시도 응답은 새 실행, 그 밖의 응답은 가장 최근 실행
-  run: TripRun;
+  // 생성·확정·다시 시도 응답은 새 실행, 그 밖의 응답은 가장 최근 실행. 실행 기록이 없는 직접 일정은 null
+  run: TripRun | null;
   status: TripStatus;
+  // AI 계획의 여행 입력으로 계산한 일차별 날짜와 이동만 하는 날. 입출국 시각이 없는 직접 일정은 null
+  trip_days: TripDay[] | null;
+  // 확정을 기다리는 단계(장소·동선)에서 다음 단계 결과가 있으면, 확정할 때 다음 단계를 다시 만들 일차. 그 밖에는 null
+  changed_days: number[] | null;
 }

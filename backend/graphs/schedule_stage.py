@@ -79,6 +79,7 @@ def run_daily_schedule(
     route = DailyRouteResult(
         day=plan.daily_input.day,
         travel_date=plan.daily_input.travel_date,
+        daily_input=plan.daily_input,
         place_details=plan.place_details,
         optimized_route=plan.optimized_route,
         selected_meals=plan.selected_meals,

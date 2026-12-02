@@ -125,6 +125,13 @@ def route_optimization_response(prompt: str) -> dict:
     }
 
 
+def fail_second_day_route(prompt: str) -> dict:
+    # 2일차 동선 최적화 호출에서만 외부 오류가 난다
+    if "여행 날짜: 2027-01-16" in prompt:
+        raise RuntimeError("LLM 호출 실패")
+    return route_optimization_response(prompt)
+
+
 def transit_parsing_response(prompt: str) -> dict:
     # 요청 출발 5분 뒤 출발해 15분 걸리는 경로 하나
     requested = datetime.fromisoformat(re.search(r"요청 출발 일시는 (\S+)이다\.", prompt).group(1))
@@ -322,6 +329,11 @@ class FakeTripRepository:
         self.trips[trip.id] = trip
         return trip, self.create_run(trip.id, "places", None, trip.revision)
 
+    def create_manual_trip(self, trip_input, places) -> TripDocument:
+        trip = new_trip_document(trip_input, "manual").model_copy(update={"stage": "places", "places": places})
+        self.trips[trip.id] = trip
+        return trip
+
     def _has_active_run(self, trip_id) -> bool:
         return any(run.trip_id == trip_id and run.status in ("queued", "running") for run in self.runs.values())
 
@@ -338,14 +350,24 @@ class FakeTripRepository:
         self.runs[run.id] = run
         return run
 
-    def save_edit(self, trip_id, stage, result, revision) -> TripDocument | None:
+    def save_edit(self, trip_id, stage, result, revision, trip_input=None) -> TripDocument | None:
         trip = self.trips[trip_id]
         if trip.revision != revision or self._has_active_run(trip_id):
             return None
 
         self.trips[trip_id] = trip.model_copy(update={
-            stage: result, "stage": stage, "revision": trip.revision + 1,
-            "updated_at": datetime.now(timezone.utc),
+            stage: result, "input": trip.input if trip_input is None else trip_input, "stage": stage,
+            "revision": trip.revision + 1, "updated_at": datetime.now(timezone.utc),
+        })
+        return self.trips[trip_id]
+
+    def advance_stage(self, trip_id, stage, revision) -> TripDocument | None:
+        trip = self.trips[trip_id]
+        if trip.revision != revision or self._has_active_run(trip_id):
+            return None
+
+        self.trips[trip_id] = trip.model_copy(update={
+            "stage": stage, "revision": trip.revision + 1, "updated_at": datetime.now(timezone.utc),
         })
         return self.trips[trip_id]
 

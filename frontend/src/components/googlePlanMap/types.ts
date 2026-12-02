@@ -1,4 +1,4 @@
-import type { CommunityPlaceMarker, PlanRoutePoint } from "../../types";
+import type { PlanRoutePoint } from "../../types";
 
 export interface AirportDirectoryMapPoint {
   id: string;
@@ -24,11 +24,6 @@ export interface FocusedHotelRequest extends SelectedHotelMapPoint {
   requestId: number;
 }
 
-export interface FocusedCommunityPlaceRequest {
-  requestId: number;
-  googlePlaceId: string;
-}
-
 export interface MapItineraryDayOption {
   dayIndex: number;
   label: string;
@@ -39,7 +34,7 @@ export interface MapPlaceSelection {
   placeId: string;
   lat?: number;
   lng?: number;
-  imageUrl?: string | null;
+  address?: string;
 }
 
 export interface GooglePlanMapProps {
@@ -49,20 +44,10 @@ export interface GooglePlanMapProps {
   airportDirectoryPoints?: AirportDirectoryMapPoint[];
   showAirportDirectory?: boolean;
   focusedAirport?: AirportDirectoryFocusRequest | null;
-  selectedHotelPoint?: SelectedHotelMapPoint | null;
   selectedHotelPoints?: SelectedHotelMapPoint[];
   focusedHotel?: FocusedHotelRequest | null;
-  showSearchPanel?: boolean;
-  showMapPlaceSearch?: boolean;
-  searchRequestId?: number;
-  focusedCommunityPlace?: FocusedCommunityPlaceRequest | null;
   itineraryDayOptions?: MapItineraryDayOption[];
-  onSearchStatusChange?: (status: string | null) => void;
-  onHasSearchedPlacesChange?: (hasSearchedPlaces: boolean) => void;
-  onSearchedPlacesChange?: (places: CommunityPlaceMarker[]) => void;
-  onActivePlaceIdChange?: (placeId: string | null) => void;
   onAddPlaceToDayFromMap?: (dayIndex: number, place: MapPlaceSelection) => void;
-  onSelectMapSearchPlace?: (place: { placeId: string }) => void;
   onSelectAirportFromMap?: (airportCode: string) => void;
 }
 

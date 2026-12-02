@@ -1,13 +1,5 @@
 import type { AirportOption } from "../components/AirportPickerDrawer";
-import type {
-  AirportDirectoryItem,
-  DraftPlanResponse,
-  EditableDay,
-  PlaceRegistryItem,
-  TripFormRequest,
-  TripPace,
-  TripStyle
-} from "../types";
+import type { AirportDirectoryItem, TripPace, TripStyle } from "../types";
 
 export const HERO_IMAGE_URL =
   "https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=1800&q=80";
@@ -35,17 +27,7 @@ export const PACE_VALUE_BY_OPTION: Record<string, TripPace> = {
 // 숙소 자동완성에서 고를 수 있는 장소 종류
 export const HOTEL_PLACE_TYPES = ["lodging"];
 
-export const DEFAULT_FORM: TripFormRequest = {
-  destination: "",
-  duration: "",
-  styles: [],
-  pace: "",
-  desired_places: [],
-  hotel: ""
-};
-
-
-export function dedupe(values: string[]): string[] {
+function dedupe(values: string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
 
@@ -60,58 +42,7 @@ export function dedupe(values: string[]): string[] {
   return out;
 }
 
-export function parseDurationDays(durationText: string): number | null {
-  const match = durationText.match(/^\s*(\d+)\s*박\s*(\d+)\s*일\s*$/);
-  if (!match) {
-    return null;
-  }
-
-  const nights = Number(match[1]);
-  const days = Number(match[2]);
-  if (!Number.isInteger(nights) || !Number.isInteger(days) || nights < 0 || days <= 0) {
-    return null;
-  }
-  if (days !== nights + 1) {
-    return null;
-  }
-  return days;
-}
-
-export function toDurationFromDayCount(dayCount: number): string {
-  const safeDays = Math.max(1, Math.floor(dayCount));
-  const nights = Math.max(0, safeDays - 1);
-  return `${nights}박${safeDays}일`;
-}
-
-export function createEmptyEditableDay(dayIndex: number): EditableDay {
-  return {
-    dayIndex,
-    reason: "",
-    places: [],
-    placeIds: [],
-    startPlaceId: "",
-    endPlaceId: "",
-    routePreview: []
-  };
-}
-
-export function createEditableDays(dayCount: number): EditableDay[] {
-  const safeDayCount = Math.max(1, Math.floor(dayCount));
-  return Array.from({ length: safeDayCount }, (_, index) => createEmptyEditableDay(index + 1));
-}
-
-export function reindexEditableDays(days: EditableDay[]): EditableDay[] {
-  return days.map((day, index) => ({
-    ...day,
-    dayIndex: index + 1
-  }));
-}
-
-export function normalizeKeyword(value: string): string {
-  return value.trim().toLowerCase();
-}
-
-export function normalizeLocationName(value: string): string {
+function normalizeLocationName(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, "");
 }
 
@@ -173,7 +104,7 @@ export function toMapSearchDestination(value: string): string {
   return MAP_SEARCH_DESTINATION_BY_PREFECTURE.get(prefecture) ?? prefecture;
 }
 
-export function haversineDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+function haversineDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const toRadians = (value: number) => (value * Math.PI) / 180;
   const earthRadiusMeters = 6371000;
   const dLat = toRadians(lat2 - lat1);
@@ -203,7 +134,7 @@ const YAMAGUCHI_DESTINATION_KEYS = new Set([
   "yamaguchi"
 ]);
 
-export function isLikelyHokkaidoDestination(destinationKey: string, center: { lat: number; lng: number }): boolean {
+function isLikelyHokkaidoDestination(destinationKey: string, center: { lat: number; lng: number }): boolean {
   if (destinationKey.includes(HOKKAIDO_PREFECTURE_KEY)) {
     return true;
   }
@@ -344,100 +275,4 @@ export async function toAirportOptions(
     ...option,
     recommended: recommendedCodes.has(option.code)
   }));
-}
-
-export function resolveDayAnchors(
-  day: EditableDay,
-  lastDayIndex: number,
-  hotelAnchor: string,
-  arrivalAnchor: string,
-  departureAnchor: string
-): { start: string; end: string } {
-  const start = day.dayIndex === 1 ? arrivalAnchor : hotelAnchor;
-  const end = day.dayIndex === lastDayIndex ? departureAnchor : hotelAnchor;
-  return {
-    start,
-    end
-  };
-}
-
-export function restoreOrderedDisplayNames(
-  orderedPlaceIds: string[],
-  orderedPlaceQueries: string[],
-  placeRegistry: Record<string, PlaceRegistryItem>
-): string[] {
-  if (orderedPlaceIds.length > 0) {
-    return orderedPlaceIds.map((placeId) => {
-      const record = placeRegistry[placeId];
-      return (record?.display_name ?? "").trim();
-    });
-  }
-
-  return orderedPlaceQueries.map((value) => value.trim()).filter((value) => value.length > 0);
-}
-
-export function toEditableDays(data: DraftPlanResponse): EditableDay[] {
-  const routesByDay = new Map<number, { ids: string[]; queries: string[] }>();
-  for (const route of data.optimized_day_routes || []) {
-    routesByDay.set(route.day_index, {
-      ids: route.ordered_place_ids || [],
-      queries: route.ordered_place_queries || []
-    });
-  }
-
-  const groups = data.draft_plan?.day_groups || [];
-  if (groups.length > 0) {
-    return groups
-      .slice()
-      .sort((a, b) => a.day_index - b.day_index)
-      .map((day) => {
-        const route = routesByDay.get(day.day_index);
-        const orderedPlaceIds = route?.ids || [];
-        const orderedRoute = route
-          ? restoreOrderedDisplayNames(orderedPlaceIds, route.queries, data.place_registry || {})
-          : [];
-        const bodyPlaces = orderedRoute.length >= 2 ? orderedRoute.slice(1, -1) : orderedRoute;
-        const bodyPlaceIds = orderedPlaceIds.length >= 2 ? orderedPlaceIds.slice(1, -1) : orderedPlaceIds;
-        const startPlaceId = orderedPlaceIds[0] || "";
-        const endPlaceId =
-          orderedPlaceIds.length > 1 ? orderedPlaceIds[orderedPlaceIds.length - 1] : orderedPlaceIds[0] || "";
-
-        return {
-          dayIndex: day.day_index,
-          reason: day.reason || "",
-          places: bodyPlaces,
-          placeIds: bodyPlaceIds,
-          startPlaceId,
-          endPlaceId,
-          routePreview: orderedRoute
-        };
-      });
-  }
-
-  return (data.optimized_day_routes || [])
-    .slice()
-    .sort((a, b) => a.day_index - b.day_index)
-    .map((day) => {
-      const orderedPlaceIds = day.ordered_place_ids || [];
-      const orderedRoute = restoreOrderedDisplayNames(
-        orderedPlaceIds,
-        day.ordered_place_queries || [],
-        data.place_registry || {}
-      );
-      const bodyPlaces = orderedRoute.length >= 2 ? orderedRoute.slice(1, -1) : orderedRoute;
-      const bodyPlaceIds = orderedPlaceIds.length >= 2 ? orderedPlaceIds.slice(1, -1) : orderedPlaceIds;
-      const startPlaceId = orderedPlaceIds[0] || "";
-      const endPlaceId =
-        orderedPlaceIds.length > 1 ? orderedPlaceIds[orderedPlaceIds.length - 1] : orderedPlaceIds[0] || "";
-
-      return {
-        dayIndex: day.day_index,
-        reason: day.reason || "",
-        places: bodyPlaces,
-        placeIds: bodyPlaceIds,
-        startPlaceId,
-        endPlaceId,
-        routePreview: orderedRoute
-      };
-    });
 }

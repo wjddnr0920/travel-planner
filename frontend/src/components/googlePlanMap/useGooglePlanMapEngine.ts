@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 
 import { getGoogleMapsLoader } from "../../lib/googleMapsLoader";
-import type { CommunityPlaceMarker, PlanRoutePoint } from "../../types";
+import type { PlanRoutePoint } from "../../types";
 import { createAirportDirectoryService } from "./airportDirectoryService";
-import { createCommunityPlacesService } from "./communityPlacesService";
 import { fitSinglePointWithPadding, getOverlayAwareViewportPadding } from "./geometry";
 import { buildPoiInfoContent } from "./infoContent";
 import { createSelectedHotelMarkerIcon } from "./markerIcons";
@@ -17,10 +16,9 @@ import type {
   SelectedHotelMapPoint
 } from "./types";
 
-type SyncRouteMarkersFn = (points: PlanRoutePoint[], fallback: string, shouldFit: boolean) => void;
+type SyncRouteMarkersFn = (points: PlanRoutePoint[], fallback: string, shouldFit: boolean, animate: boolean) => void;
 type SyncAirportDirectoryMarkersFn = (airports: AirportDirectoryMapPoint[], visible: boolean) => void;
 type SyncSelectedHotelMarkersFn = (hotels: SelectedHotelMapPoint[]) => void;
-type FocusCommunityPlaceFn = (googlePlaceId: string) => void;
 type FocusAirportDirectoryFn = (airport: AirportDirectoryFocusRequest) => void;
 type FocusSelectedHotelFn = (hotel: FocusedHotelRequest) => void;
 type AddPlaceToDayFromMapFn = (dayIndex: number, place: MapPlaceSelection) => void;
@@ -64,7 +62,7 @@ async function fetchMapPlaceSelection(
       requestedLanguage: "ko"
     });
     const { place: fetchedPlace } = await place.fetchFields({
-      fields: ["displayName", "location", "photos"]
+      fields: ["displayName", "formattedAddress", "location"]
     });
 
     const placeName = (fetchedPlace.displayName ?? "").trim();
@@ -74,14 +72,13 @@ async function fetchMapPlaceSelection(
 
     const location = fetchedPlace.location ?? fallbackPosition;
     const { lat, lng } = extractLatLng(location);
-    const imageUrl = fetchedPlace.photos?.[0]?.getURI({ maxWidth: 900, maxHeight: 700 }) ?? null;
 
     return {
       placeName,
       placeId: normalizedPlaceId,
       lat,
       lng,
-      imageUrl
+      address: (fetchedPlace.formattedAddress ?? "").trim() || undefined
     };
   } catch {
     return null;
@@ -103,16 +100,6 @@ interface UseGooglePlanMapEngineParams {
   onAddPlaceToDayFromMap?: AddPlaceToDayFromMapFn;
   onSelectAirportFromMap?: (airportCode: string) => void;
   setError: Dispatch<SetStateAction<string | null>>;
-  setSearchStatus: Dispatch<SetStateAction<string | null>>;
-  setHasSearchedPlaces: Dispatch<SetStateAction<boolean>>;
-  setIsPlaceListOpen: Dispatch<SetStateAction<boolean>>;
-  setSearchedPlaces: Dispatch<SetStateAction<CommunityPlaceMarker[]>>;
-  setActivePlaceId: Dispatch<SetStateAction<string | null>>;
-}
-
-interface UseGooglePlanMapEngineResult {
-  searchCommunityPlaces: () => void;
-  focusCommunityPlace: (googlePlaceId: string) => void;
 }
 
 export function useGooglePlanMapEngine({
@@ -129,13 +116,8 @@ export function useGooglePlanMapEngine({
   itineraryDayOptions,
   onAddPlaceToDayFromMap,
   onSelectAirportFromMap,
-  setError,
-  setSearchStatus,
-  setHasSearchedPlaces,
-  setIsPlaceListOpen,
-  setSearchedPlaces,
-  setActivePlaceId
-}: UseGooglePlanMapEngineParams): UseGooglePlanMapEngineResult {
+  setError
+}: UseGooglePlanMapEngineParams): void {
   const pointsRef = useRef<PlanRoutePoint[]>(points);
   const fallbackQueryRef = useRef<string>(fallbackQuery);
   const focusedAirportRef = useRef<AirportDirectoryFocusRequest | null>(focusedAirport);
@@ -144,8 +126,6 @@ export function useGooglePlanMapEngine({
   const airportDirectoryPointsRef = useRef<AirportDirectoryMapPoint[]>(airportDirectoryPoints);
   const showAirportDirectoryRef = useRef<boolean>(showAirportDirectory);
   const itineraryDayOptionsRef = useRef<MapItineraryDayOption[]>(itineraryDayOptions);
-  const searchCommunityPlacesRef = useRef<(() => void) | null>(null);
-  const focusCommunityPlaceRef = useRef<FocusCommunityPlaceFn | null>(null);
   const focusAirportDirectoryRef = useRef<FocusAirportDirectoryFn | null>(null);
   const focusSelectedHotelRef = useRef<FocusSelectedHotelFn | null>(null);
   const syncRouteMarkersRef = useRef<SyncRouteMarkersFn | null>(null);
@@ -204,11 +184,12 @@ export function useGooglePlanMapEngine({
   }, [onAddPlaceToDayFromMap]);
 
   useEffect(() => {
-    syncRouteMarkersRef.current?.(points, fallbackQuery, false);
+    syncRouteMarkersRef.current?.(points, fallbackQuery, false, false);
   }, [points, fallbackQuery]);
 
+  // 맞추기 요청(일차 고르기, 전체 위치 보기)은 지금 보던 곳에서 부드럽게 옮긴다
   useEffect(() => {
-    syncRouteMarkersRef.current?.(pointsRef.current, fallbackQueryRef.current, true);
+    syncRouteMarkersRef.current?.(pointsRef.current, fallbackQueryRef.current, true, true);
   }, [routeFitRequestId]);
 
   useEffect(() => {
@@ -217,8 +198,6 @@ export function useGooglePlanMapEngine({
 
   useEffect(() => {
     let disposed = false;
-    searchCommunityPlacesRef.current = null;
-    focusCommunityPlaceRef.current = null;
     focusAirportDirectoryRef.current = null;
     focusSelectedHotelRef.current = null;
     syncRouteMarkersRef.current = null;
@@ -272,19 +251,6 @@ export function useGooglePlanMapEngine({
         onSelectAirportFromMap: (airportCode) => {
           onSelectAirportFromMapRef.current?.(airportCode);
         }
-      });
-
-      const communityService = createCommunityPlacesService({
-        map,
-        infoWindow,
-        getItineraryDayOptions: () => itineraryDayOptionsRef.current,
-        getOnAddPlaceToDayFromMap: () => onAddPlaceToDayFromMapRef.current,
-        isDisposed: () => disposed,
-        setSearchStatus: (value) => setSearchStatus(value),
-        setHasSearchedPlaces: (value) => setHasSearchedPlaces(value),
-        setIsPlaceListOpen: (value) => setIsPlaceListOpen(value),
-        setSearchedPlaces: (places) => setSearchedPlaces(places),
-        setActivePlaceId: (placeId) => setActivePlaceId(placeId)
       });
 
       const selectedHotelDefaultIcon = createSelectedHotelMarkerIcon();
@@ -379,14 +345,11 @@ export function useGooglePlanMapEngine({
           ? itineraryDayOptionsRef.current.map((day) => ({
               label: day.label,
               onSelect: async () => {
-                setSearchStatus("장소 정보를 불러오는 중...");
                 const selection = await fetchMapPlaceSelection(placeId, iconEvent.latLng);
                 if (!selection) {
-                  setSearchStatus("장소 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
                   return;
                 }
                 onAddPlaceToDayFromMapRef.current?.(day.dayIndex, selection);
-                setSearchStatus(null);
                 infoWindow.close();
               }
             }))
@@ -402,8 +365,8 @@ export function useGooglePlanMapEngine({
         infoWindow.open({ map });
       });
 
-      syncRouteMarkersRef.current = (routePoints, nextFallbackQuery, shouldFit) => {
-        void routeService.sync(routePoints, nextFallbackQuery, shouldFit);
+      syncRouteMarkersRef.current = (routePoints, nextFallbackQuery, shouldFit, animate) => {
+        void routeService.sync(routePoints, nextFallbackQuery, shouldFit, animate);
       };
       syncAirportDirectoryMarkersRef.current = (airports, visible) => {
         airportDirectoryService.render(airports, visible);
@@ -417,15 +380,9 @@ export function useGooglePlanMapEngine({
       focusSelectedHotelRef.current = (hotel) => {
         focusSelectedHotel(hotel);
       };
-      focusCommunityPlaceRef.current = (googlePlaceId: string) => {
-        communityService.focusPlace(googlePlaceId);
-      };
-      searchCommunityPlacesRef.current = () => {
-        void communityService.searchCurrentView();
-      };
-      setSearchStatus("지도를 이동한 뒤 '식당 보기' 버튼을 눌러 주세요.");
 
-      void routeService.sync(pointsRef.current, fallbackQueryRef.current, true);
+      // 지도를 처음 열 때는 기본 위치에서 날아오지 않도록 바로 맞춘다
+      void routeService.sync(pointsRef.current, fallbackQueryRef.current, true, false);
       airportDirectoryService.render(airportDirectoryPointsRef.current, showAirportDirectoryRef.current);
       syncSelectedHotelMarkers(selectedHotelPointsRef.current);
       if (focusedAirportRef.current) {
@@ -436,14 +393,11 @@ export function useGooglePlanMapEngine({
       }
 
       return () => {
-        searchCommunityPlacesRef.current = null;
-        focusCommunityPlaceRef.current = null;
         focusAirportDirectoryRef.current = null;
         focusSelectedHotelRef.current = null;
         syncRouteMarkersRef.current = null;
         syncAirportDirectoryMarkersRef.current = null;
         syncSelectedHotelMarkersRef.current = null;
-        communityService.dispose();
         routeService.dispose();
         airportDirectoryService.dispose();
         clearSelectedHotelMarkers();
@@ -472,8 +426,6 @@ export function useGooglePlanMapEngine({
 
     return () => {
       disposed = true;
-      searchCommunityPlacesRef.current = null;
-      focusCommunityPlaceRef.current = null;
       focusAirportDirectoryRef.current = null;
       focusSelectedHotelRef.current = null;
       syncRouteMarkersRef.current = null;
@@ -483,27 +435,5 @@ export function useGooglePlanMapEngine({
         detachMapListeners();
       }
     };
-  }, [
-    apiKey,
-    mapRef,
-    setActivePlaceId,
-    setError,
-    setHasSearchedPlaces,
-    setIsPlaceListOpen,
-    setSearchStatus,
-    setSearchedPlaces
-  ]);
-
-  const searchCommunityPlaces = useCallback(() => {
-    searchCommunityPlacesRef.current?.();
-  }, []);
-
-  const focusCommunityPlace = useCallback((googlePlaceId: string) => {
-    focusCommunityPlaceRef.current?.(googlePlaceId);
-  }, []);
-
-  return {
-    searchCommunityPlaces,
-    focusCommunityPlace
-  };
+  }, [apiKey, mapRef, setError]);
 }

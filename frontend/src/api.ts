@@ -1,130 +1,18 @@
 import type {
   AirportDirectoryItem,
-  CommunityPlaceMarker,
-  DraftPlanResponse,
   TripCreateRequest,
+  TripDates,
   TripDay,
-  TripFormRequest,
   TripPeriodRequest,
+  TripPlacesDocument,
   TripRun,
   TripWithRun
 } from "./types";
 
 const API_BASE_URL = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "").replace(/\/+$/, "");
 
-function buildApiUrl(path: string, params?: URLSearchParams): string {
-  const query = params?.toString();
-  if (!query) {
-    return `${API_BASE_URL}${path}`;
-  }
-  return `${API_BASE_URL}${path}?${query}`;
-}
-
-export async function createDraftPlan(payload: TripFormRequest): Promise<DraftPlanResponse> {
-  const response = await fetch(buildApiUrl("/api/trips/draft"), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify(payload)
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || "Failed to generate draft trip plan.");
-  }
-
-  return (await response.json()) as DraftPlanResponse;
-}
-
-export interface ListCommunityPlacesParams {
-  minLat?: number;
-  maxLat?: number;
-  minLng?: number;
-  maxLng?: number;
-  centerLat?: number;
-  centerLng?: number;
-  radiusM?: number;
-  limit?: number;
-  signal?: AbortSignal;
-}
-
-export async function listCommunityPlaces({
-  minLat,
-  maxLat,
-  minLng,
-  maxLng,
-  centerLat,
-  centerLng,
-  radiusM,
-  limit = 300,
-  signal
-}: ListCommunityPlacesParams = {}): Promise<CommunityPlaceMarker[]> {
-  const params = new URLSearchParams();
-  if (minLat !== undefined) {
-    params.set("min_lat", String(minLat));
-  }
-  if (maxLat !== undefined) {
-    params.set("max_lat", String(maxLat));
-  }
-  if (minLng !== undefined) {
-    params.set("min_lng", String(minLng));
-  }
-  if (maxLng !== undefined) {
-    params.set("max_lng", String(maxLng));
-  }
-  if (centerLat !== undefined) {
-    params.set("center_lat", String(centerLat));
-  }
-  if (centerLng !== undefined) {
-    params.set("center_lng", String(centerLng));
-  }
-  if (radiusM !== undefined) {
-    params.set("radius_m", String(radiusM));
-  }
-  params.set("limit", String(limit));
-
-  const response = await fetch(buildApiUrl("/api/community/places", params), {
-    method: "GET",
-    signal
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || "Failed to load community places.");
-  }
-
-  return (await response.json()) as CommunityPlaceMarker[];
-}
-
-export interface ListAirportsParams {
-  q?: string;
-  limit?: number;
-  signal?: AbortSignal;
-}
-
-export async function listAirports({
-  q,
-  limit = 300,
-  signal
-}: ListAirportsParams = {}): Promise<AirportDirectoryItem[]> {
-  const params = new URLSearchParams();
-  if ((q ?? "").trim()) {
-    params.set("q", q!.trim());
-  }
-  params.set("limit", String(limit));
-
-  const response = await fetch(buildApiUrl("/api/airports", params), {
-    method: "GET",
-    signal
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || "Failed to load airports.");
-  }
-
-  return (await response.json()) as AirportDirectoryItem[];
+function buildApiUrl(path: string): string {
+  return `${API_BASE_URL}${path}`;
 }
 
 // 새 API(/api/v2)
@@ -178,6 +66,15 @@ export function createTrip(payload: TripCreateRequest): Promise<TripWithRun> {
   );
 }
 
+// 직접 일정 만들기: 지역만으로 1일차 하나가 빈 장소 문서의 여행을 만든다. 날짜·숙소·공항은 장소 화면에서 정한다. 실행은 없다
+export function createManualTrip(prefecture: string): Promise<TripWithRun> {
+  return requestJson<TripWithRun>(
+    "/api/v2/trips/manual",
+    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ prefecture }) },
+    "일정을 만들지 못했어요. 잠시 후 다시 시도해 주세요."
+  );
+}
+
 export function getTrip(tripId: string, signal?: AbortSignal): Promise<TripWithRun> {
   return requestJson<TripWithRun>(
     `/api/v2/trips/${encodeURIComponent(tripId)}`,
@@ -191,6 +88,25 @@ export function getTripRun(tripId: string, runId: string, signal?: AbortSignal):
     `/api/v2/trips/${encodeURIComponent(tripId)}/runs/${encodeURIComponent(runId)}`,
     { method: "GET", signal },
     "진행 상태를 불러오지 못했어요."
+  );
+}
+
+// 고친 장소 문서를 저장한다. 문서 단계가 장소로 돌아가고, 동선이 있으면 다시 만들 날(changed_days)도 돌려준다
+// 직접 일정에서 날짜를 정하거나 바꿨으면(일차를 더하거나 빼 출국일이 바뀐 경우 포함) 그 날짜(tripDates)를 함께 보낸다
+export function saveTripPlaces(
+  tripId: string,
+  revision: number,
+  places: TripPlacesDocument,
+  tripDates: TripDates | null = null
+): Promise<TripWithRun> {
+  return requestJson<TripWithRun>(
+    `/api/v2/trips/${encodeURIComponent(tripId)}`,
+    {
+      method: "PATCH",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ revision, stage: "places", result: places, trip_dates: tripDates })
+    },
+    "장소를 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
   );
 }
 

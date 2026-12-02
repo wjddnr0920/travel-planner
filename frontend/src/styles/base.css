@@ -84,30 +84,6 @@ a {
   animation: fade-up 520ms ease both;
 }
 
-.top-nav-plan {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 30;
-  padding: 16px 24px;
-  background: linear-gradient(180deg, rgba(13, 19, 31, 0.34), rgba(13, 19, 31, 0));
-  color: #f4f7ff;
-}
-
-.top-nav-plan .brand {
-  color: #f5f7ff;
-}
-
-.top-nav-plan .top-links {
-  color: rgba(244, 247, 255, 0.9);
-}
-
-.top-nav-plan .top-links a:hover {
-  color: #ffffff;
-}
-
-
 .brand {
   font-size: 29px;
   font-weight: 800;
@@ -944,7 +920,6 @@ a {
   box-shadow: 0 0 0 4px rgba(91, 120, 170, 0.18);
 }
 
-
 .input-title {
   margin: 0 0 8px;
   font-size: 13px;
@@ -1036,7 +1011,6 @@ a {
   cursor: not-allowed;
   transform: none;
 }
-
 
 @keyframes fade-up {
   from {

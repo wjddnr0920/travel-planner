@@ -1717,6 +1717,16 @@
   font-weight: 900;
 }
 
+/* 직접 일정을 만들지 못했을 때의 이유 */
+.jp-prefecture-start-error {
+  margin: 8px 0 0;
+  text-align: center;
+  color: #b23b3b;
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 700;
+}
+
 .jp-prefecture-start-or-divider {
   display: flex;
   align-items: center;

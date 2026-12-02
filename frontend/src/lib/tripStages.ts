@@ -1,0 +1,17 @@
+// 여행 단계(장소·동선·시간표)의 순서와 화면 문구
+
+import type { RunStage, TripDocument } from "../types";
+
+// 단계 순서. 단계 이름은 페이지 주소, 문서 결과 칼럼 이름과 같다
+export const STAGES: RunStage[] = ["places", "routes", "schedule"];
+
+export const STAGE_TEXT: Record<RunStage, { tab: string; step: string; running: string; failed: string }> = {
+  places: { tab: "① 장소", step: "장소 계획", running: "장소를 계획하고 있어요", failed: "장소를 계획하지 못했어요" },
+  routes: { tab: "② 동선", step: "동선 계획", running: "동선을 짜고 있어요", failed: "동선을 짜지 못했어요" },
+  schedule: { tab: "③ 시간표", step: "시간표", running: "시간표를 만들고 있어요", failed: "시간표를 만들지 못했어요" }
+};
+
+// 문서의 지금 단계 페이지. A가 끝나기 전(input)에는 장소 페이지에서 진행 상태를 보여 준다
+export function currentStagePage(trip: TripDocument): RunStage {
+  return trip.stage === "input" ? "places" : trip.stage;
+}
