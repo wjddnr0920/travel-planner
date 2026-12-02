@@ -5,6 +5,10 @@ import { formatTripDate } from "../../lib/tripFormat";
 interface TripDaySectionProps {
   day: number;
   travelDate: string;
+  // 일차 옆에 붙이는 표시(예: 다시 만들 날)
+  badge?: string;
+  // 일차 오른쪽 버튼(예: 일차 순서 바꾸기)
+  actions?: ReactNode;
   // 일차 아래에 덧붙이는 한 줄(예: 그날 방문하는 도시)
   detail?: string;
   // 활동 시간이 없어 공항↔숙소 이동만 하는 날
@@ -18,6 +22,8 @@ interface TripDaySectionProps {
 export default function TripDaySection({
   day,
   travelDate,
+  badge,
+  actions,
   detail,
   moveOnly,
   selected,
@@ -30,7 +36,9 @@ export default function TripDaySection({
         <button type="button" className="day-select-button" aria-pressed={selected} onClick={() => onSelect(day)}>
           <strong>{day}일차</strong>
           <span className="trip-day-date">{formatTripDate(travelDate)}</span>
+          {badge ? <span className="trip-badge">{badge}</span> : null}
         </button>
+        {actions ? <div className="day-header-actions">{actions}</div> : null}
       </div>
       {detail ? <p className="itinerary-reason">{detail}</p> : null}
       {moveOnly ? (
