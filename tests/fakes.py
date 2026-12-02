@@ -203,7 +203,12 @@ class FakePlaces:
         return self.places.get(search_name)
 
     def get_regular_opening_hours(self, place_id: str) -> dict:
-        return {"weekdayDescriptions": list(self.weekday_descriptions)}
+        # 매일 09:00~21:00(설명 문자열과 같은 시간)
+        periods = [
+            {"open": {"day": day, "hour": 9, "minute": 0}, "close": {"day": day, "hour": 21, "minute": 0}}
+            for day in range(7)
+        ]
+        return {"periods": periods, "weekdayDescriptions": list(self.weekday_descriptions)}
 
 
 class FakeAirports:
