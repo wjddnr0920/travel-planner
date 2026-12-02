@@ -242,6 +242,7 @@ class FakeRestaurants:
         self.close_time = close_time
         self.unknown_ids: frozenset[str] = frozenset()
         self.radius_queries: list[tuple] = []
+        self.restaurant_queries: list[list[str]] = []
         self.hour_queries: list[tuple] = []
 
     def find_meal_restaurants_within_radius(self, latitude, longitude, radius_m, excluded_labels) -> list[dict]:
@@ -258,6 +259,23 @@ class FakeRestaurants:
                 "longitude": longitude,
             }
             for restaurant_id, distance in (("1", 120.0), ("2", 450.0), ("3", 900.0))
+        ]
+
+    def fetch_restaurants(self, restaurant_ids) -> list[dict]:
+        # 반경 조회와 같은 음식점 1~3번만 있다. 좌표는 기준점에서 북쪽으로 0.001도(약 111m)씩 떨어져 있다
+        self.restaurant_queries.append(list(restaurant_ids))
+        return [
+            {
+                "restaurant_id": restaurant_id,
+                "google_place_id": f"g-{restaurant_id}",
+                "display_name": f"식당 {restaurant_id}",
+                "address": f"주소 {restaurant_id}",
+                "label": "라멘 전문점",
+                "latitude": BASE_LAT + 0.001 * int(restaurant_id),
+                "longitude": BASE_LNG,
+            }
+            for restaurant_id in restaurant_ids
+            if restaurant_id in ("1", "2", "3")
         ]
 
     def fetch_business_day_statuses(self, restaurant_ids, day_of_week) -> dict[str, str]:
