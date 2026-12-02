@@ -1,15 +1,19 @@
-import { countTripDays, formatTripDate, tripDayDate } from "../../lib/tripFormat";
-import type { TripDocument, TripPlacesResult } from "../../types";
+import { formatTripDate } from "../../lib/tripFormat";
+import type { TripDay, TripDayPlaces, TripPlacesDocument } from "../../types";
 
 interface TripPlacesSummaryProps {
-  trip: TripDocument;
-  places: TripPlacesResult;
+  tripDays: TripDay[];
+  places: TripPlacesDocument;
+}
+
+// 그날 관광지들의 도시를 처음 나온 순서대로 중복 없이 모은다. 도시가 없는 관광지는 건너뛴다
+function dayCities(dayPlaces: TripDayPlaces): string[] {
+  return [...new Set(dayPlaces.places.flatMap((place) => (place.city ? [place.city] : [])))];
 }
 
 // ① 장소: 일차별 도시·관광지와 숙소·공항(읽기 전용)
-export default function TripPlacesSummary({ trip, places }: TripPlacesSummaryProps) {
-  const dayCount = countTripDays(trip.input.entry_date, trip.input.departure_date);
-  const days = Array.from({ length: dayCount }, (_, index) => index + 1);
+export default function TripPlacesSummary({ tripDays, places }: TripPlacesSummaryProps) {
+  const exclusions = places.ai_notes?.requested_place_exclusions ?? [];
 
   return (
     <div className="trip-summary">
@@ -19,41 +23,45 @@ export default function TripPlacesSummary({ trip, places }: TripPlacesSummaryPro
           <div>
             <dt>숙소</dt>
             <dd>
-              {places.hotel_info.place_name}
-              <span className="trip-summary-subtext">
-                {places.hotel_area} · {places.hotel_reason}
-              </span>
+              {places.hotel.place_name}
+              {places.ai_notes ? (
+                <span className="trip-summary-subtext">
+                  {places.ai_notes.hotel_area} · {places.ai_notes.hotel_reason}
+                </span>
+              ) : null}
             </dd>
           </div>
           <div>
             <dt>입국 공항</dt>
-            <dd>{places.arrival_airport_info.place_name}</dd>
+            <dd>{places.arrival_airport.place_name}</dd>
           </div>
           <div>
             <dt>출국 공항</dt>
-            <dd>{places.departure_airport_info.place_name}</dd>
+            <dd>{places.departure_airport.place_name}</dd>
           </div>
         </dl>
       </section>
 
       <ol className="trip-summary-days">
-        {days.map((day) => {
-          // 도시 계획이 없는 날은 활동 시간이 없어 공항↔숙소 이동만 하는 날이다
-          const cityPlan = places.day_city_plans.find((plan) => plan.day === day);
-          const dayPlaces = places.google_maps_places.filter((place) => place.day === day);
+        {places.days.map((dayPlaces) => {
+          // 장소 문서와 일차 정보는 모두 여행의 모든 일차를 같은 순서로 담는다
+          const tripDay = tripDays[dayPlaces.day - 1];
+          const cities = dayCities(dayPlaces);
 
           return (
-            <li key={day} className="trip-summary-day">
+            <li key={dayPlaces.day} className="trip-summary-day">
               <p className="trip-summary-day-head">
-                <strong>{day}일차</strong>
-                <span>{formatTripDate(tripDayDate(trip.input.entry_date, day))}</span>
-                {cityPlan ? <span>{cityPlan.cities.join(" → ")}</span> : null}
+                <strong>{dayPlaces.day}일차</strong>
+                <span>{formatTripDate(tripDay.travel_date)}</span>
+                {cities.length > 0 ? <span>{cities.join(" → ")}</span> : null}
               </p>
-              {cityPlan ? null : <p className="trip-summary-note">이동만 하는 날이에요.</p>}
-              {cityPlan && dayPlaces.length === 0 ? <p className="trip-summary-note">방문할 관광지가 없어요.</p> : null}
-              {dayPlaces.length > 0 ? (
+              {tripDay.move_only ? <p className="trip-summary-note">이동만 하는 날이에요.</p> : null}
+              {!tripDay.move_only && dayPlaces.places.length === 0 ? (
+                <p className="trip-summary-note">방문할 관광지가 없어요.</p>
+              ) : null}
+              {dayPlaces.places.length > 0 ? (
                 <ul className="trip-summary-list">
-                  {dayPlaces.map((place, index) => (
+                  {dayPlaces.places.map((place, index) => (
                     <li key={`${place.place_id}-${index}`} className="trip-summary-item">
                       <strong>
                         {place.place_name}
@@ -69,11 +77,11 @@ export default function TripPlacesSummary({ trip, places }: TripPlacesSummaryPro
         })}
       </ol>
 
-      {places.requested_place_exclusions.length > 0 ? (
+      {exclusions.length > 0 ? (
         <section className="trip-summary-section">
           <h3 className="trip-summary-title">일정에 넣지 못한 요청 장소</h3>
           <ul className="trip-summary-list">
-            {places.requested_place_exclusions.map((exclusion, index) => (
+            {exclusions.map((exclusion, index) => (
               <li key={`${exclusion.request_id}-${index}`} className="trip-summary-item">
                 <strong>{exclusion.place_name}</strong>
                 <span className="trip-summary-subtext">{exclusion.reason}</span>
