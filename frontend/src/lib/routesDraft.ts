@@ -1,6 +1,7 @@
 import type {
   TripAssignedDailyPlan,
   TripDailyRouteInput,
+  TripMealRestaurant,
   TripRestaurantChoice,
   TripRouteEditDay,
   TripRoutePlace,
@@ -67,11 +68,7 @@ function positionCount(order: string[], position: MealPosition): number {
 }
 
 // 기준 장소에서 식당까지의 직선거리(m). 저장하면 서버도 같은 방식으로 다시 계산한다
-export function restaurantDistanceM(anchor: TripRoutePlace, meal: TripSelectedMeal): number | null {
-  if (!meal.selected) {
-    return null;
-  }
-  const { restaurant } = meal.selected;
+function restaurantDistanceM(anchor: TripRoutePlace, restaurant: TripMealRestaurant): number {
   return haversineDistanceMeters(anchor.latitude, anchor.longitude, restaurant.latitude, restaurant.longitude);
 }
 
@@ -94,7 +91,10 @@ function rebuildPlan(
       if (!meal.selected || anchorPlaceId === meal.anchor_place_id) {
         return moved;
       }
-      return { ...moved, selected: { ...meal.selected, distance_m: restaurantDistanceM(places.get(anchorPlaceId)!, meal)! } };
+      return {
+        ...moved,
+        selected: { ...meal.selected, distance_m: restaurantDistanceM(places.get(anchorPlaceId)!, meal.selected.restaurant) }
+      };
     })
   };
 }
@@ -174,6 +174,33 @@ export function moveMeal(
       new Map([...currentPositions(plan), [mealType, position]])
     )
   );
+}
+
+// 식사에 고른 식당을 넣는다. 기준 장소와의 거리를 재고, 저장하면 서버가 고정으로 표시하므로 편집본에도 미리 표시한다.
+// 지금 식당을 다시 고르면 바꾸지 않는다
+export function setMealRestaurant(
+  routes: TripRoutesResult,
+  day: number,
+  mealType: TripSelectedMeal["meal_type"],
+  restaurant: TripMealRestaurant
+): TripRoutesResult {
+  return updatePlan(routes, day, (plan) => {
+    const places = dayPlaces(plan.daily_input);
+    return {
+      ...plan,
+      selected_meals: plan.selected_meals.map((meal) =>
+        meal.meal_type !== mealType || meal.selected?.restaurant.google_place_id === restaurant.google_place_id
+          ? meal
+          : {
+              ...meal,
+              restaurant_id: restaurant.restaurant_id,
+              selected: { restaurant, distance_m: restaurantDistanceM(places.get(meal.anchor_place_id)!, restaurant) },
+              pinned: true,
+              released_pin_note: null
+            }
+      )
+    };
+  });
 }
 
 export function mealPositionKey(position: MealPosition): string {
