@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import type { TripWithRun } from "../../types";
 
-// 단계 페이지가 공통으로 받는 값. 레일과 사이드바 위쪽(여행 제목·진행 상태·확정)은 TripPlannerPage가 만든다
+// 단계 페이지가 공통으로 받는 값. 레일과 사이드바 위쪽(여행 제목·진행 상태)은 TripPlannerPage가 만든다
 export interface TripStagePageProps {
   data: TripWithRun;
   // 지도에 보여 줄 일차와 일차 고르기
@@ -12,4 +12,8 @@ export interface TripStagePageProps {
   mapFitRequestId: number;
   rail: ReactNode;
   head: ReactNode;
+  // 저장·확정 요청이 처리 중인지
+  actionPending: boolean;
+  // 저장·확정 요청을 보낸다. 받아들이면 새 문서·실행을, 거절되면 이유를 보여 주고 null을 돌려준다
+  runAction: (request: () => Promise<TripWithRun>) => Promise<TripWithRun | null>;
 }
