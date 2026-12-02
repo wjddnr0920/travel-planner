@@ -25,6 +25,7 @@ import {
   STYLE_VALUE_BY_OPTION,
   toAirportOptions
 } from "../lib/plannerHelpers";
+import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../lib/selectedPlace";
 import { formatClock, formatTripDate, formatTripLength } from "../lib/tripFormat";
 import type { SelectedPlace, TripCreateRequest, TripDay, TripFormRequest } from "../types";
 
@@ -50,8 +51,6 @@ const AIRPORT_TARGET_LABELS: Record<AirportSelectionTarget, string> = {
 
 // 날짜·시각 입력이 멈춘 뒤 일차 판정을 요청하기까지 기다리는 시간(ms)
 const TRIP_DAYS_CHECK_DELAY_MS = 400;
-
-const PLACE_LOAD_ERROR = "장소 정보를 불러오지 못했어요. 다시 선택해 주세요.";
 
 // 세부 정보 단계의 입력. 날짜는 YYYY-MM-DD, 시각은 HH:MM(일본 현지)
 interface TripDetails {
@@ -88,22 +87,6 @@ type TripDaysCheck =
   | { status: "checking" }
   | { status: "ready"; days: TripDay[] }
   | { status: "error"; message: string };
-
-type AutocompletePlace = { placeName: string; placeId: string; lat?: number; lng?: number; address?: string };
-
-// 자동완성 결과를 여행 입력의 장소로 바꾼다. 좌표나 주소를 받지 못했으면 null
-function toSelectedPlace(place: AutocompletePlace): SelectedPlace | null {
-  if (place.lat === undefined || place.lng === undefined || !place.address) {
-    return null;
-  }
-  return {
-    place_name: place.placeName,
-    place_id: place.placeId,
-    latitude: place.lat,
-    longitude: place.lng,
-    address: place.address
-  };
-}
 
 // 이동만 하는 날은 입국일이면 공항 → 숙소, 출국일이면 숙소 → 공항만 이동한다
 function describeTripDay(day: TripDay, dayCount: number, details: TripDetails): string {
