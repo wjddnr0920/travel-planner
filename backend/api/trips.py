@@ -13,8 +13,8 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, ValidationError, computed_field
 
+from backend.api.route_edit import DayRouteEdit, apply_route_edit
 from backend.graphs.pipeline import STAGE_OUTPUT_ADAPTERS, find_changed_days
-from backend.graphs.state import RouteStageOutput
 from backend.models.places import DayPlaces, PlacesDocument
 from backend.models.trip_days import TripDay
 from backend.models.trip_document import (
@@ -104,7 +104,9 @@ class PlaceEdit(RevisionRequest):
 
 class RouteEdit(RevisionRequest):
     stage: Literal["routes"]
-    result: RouteStageOutput = Field(description="고친 B(동선 계획) 결과 전체")
+    days: list[DayRouteEdit] = Field(
+        description="동선 계획이 있는 모든 날의 방문 순서와 식사(일차순). 나머지는 저장된 동선 결과에서 가져온다",
+    )
 
 
 # 편집 저장 요청. 고친 단계에 따라 결과 형식이 다르다
@@ -362,6 +364,7 @@ def edit_trip(trip_id: UUID, edit: TripEdit, request: Request) -> TripWithRun:
     고치면 문서 단계가 그 단계로 돌아가고 뒤 단계 결과는 남는다. 다시 계산하려면 고친 단계를 확정한다.
     장소는 일차·관광지·숙소·공항을 확인하고(422), A의 기록은 저장된 값을 그대로 둔다.
     직접 일정에서 날짜를 정하거나 바꿨으면 받은 날짜로 여행 입력도 함께 저장한다.
+    동선은 날짜별 방문 순서와 식사만 받아 확인한 뒤(422) 저장된 동선 결과에 합친다.
     """
     trip, run = load_trip_for_change(request, trip_id, edit.revision)
 
@@ -373,7 +376,11 @@ def edit_trip(trip_id: UUID, edit: TripEdit, request: Request) -> TripWithRun:
         day_numbers, move_only_days, trip_input = place_edit_days(trip, edit)
         result = check_places_edit(request, trip, edit.result, day_numbers, move_only_days)
     else:
-        result = edit.result
+        result = apply_route_edit(
+            STAGE_OUTPUT_ADAPTERS["routes"].validate_python(trip.routes),
+            edit.days,
+            request.app.state.services.restaurants,
+        )
 
     saved = request.app.state.trips.save_edit(
         trip_id,
