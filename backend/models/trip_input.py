@@ -3,7 +3,7 @@
 - `SelectedPlace`: 자동완성으로 고른 장소(요청 장소·예약한 숙소)
 - `TripPeriod`: 입국·출국 일시와 하루 활동 시간. 입력 화면의 이동만 하는 날 안내도 이 모델로 판정한다
 - `TravelPlanningInput`: 여행 기간과 지역, 페이스, 선호, 요청 장소·숙소·공항을 받는 외부 입력 모델
-- `ManualTripInput`: 직접 일정 만들기의 여행 입력(기간과 지역). 숙소·공항은 장소 문서에 둔다
+- `ManualTripInput`: 직접 일정 만들기의 여행 입력(지역과, 정했으면 입국일·출국일). 숙소·공항은 장소 문서에 둔다
 """
 
 from datetime import date, datetime, time
@@ -107,6 +107,29 @@ class TravelPlanningInput(TripPeriod):
         return self
 
 
-class ManualTripInput(TripPeriod):
-    # 일정 밀도·스타일·요청 장소는 AI가 계획할 때만 쓰여 받지 않는다
+class ManualTripInput(BaseModel):
+    # 직접 일정은 기간을 정하지 않고도 만든다. 날짜를 정하면 입국일·출국일만 받고,
+    # 입출국 시각과 일정 밀도 같은 AI 계획 입력은 AI 도움을 붙일 때 받는다
     prefecture: str = Field(min_length=1, description="여행 지역(도도부현)")
+    entry_date: date | None = Field(default=None, description="입국일. 정하지 않았으면 None")
+    departure_date: date | None = Field(default=None, description="출국일. 입국일과 함께 정한다")
+
+    # 입국일·출국일 중 하나만 정했거나, 출국일이 입국일보다 앞이거나, 여행 기간이 상한을 넘는 입력 검증
+    @model_validator(mode="after")
+    def validate_dates(self):
+        if (self.entry_date is None) != (self.departure_date is None):
+            raise ValueError("입국일과 출국일은 함께 정해야 합니다.")
+
+        if self.entry_date is not None and self.departure_date is not None:
+            if self.departure_date < self.entry_date:
+                raise ValueError("출국일은 입국일보다 앞일 수 없습니다.")
+            if (self.departure_date - self.entry_date).days + 1 > MAX_TRIP_DAYS:
+                raise ValueError(f"여행 기간은 최대 {MAX_TRIP_DAYS - 1}박 {MAX_TRIP_DAYS}일입니다.")
+
+        return self
+
+    def day_count(self) -> int | None:
+        """정한 날짜의 여행 일수. 날짜를 정하지 않았으면 None."""
+        if self.entry_date is None or self.departure_date is None:
+            return None
+        return (self.departure_date - self.entry_date).days + 1
