@@ -1,0 +1,221 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { listAirportDirectory } from "../../api";
+import AirportPickerDrawer, { type AirportOption, type AirportSelectionTarget } from "../../components/AirportPickerDrawer";
+import HotelPickerDrawer, { type HotelOption } from "../../components/HotelPickerDrawer";
+import type {
+  AirportDirectoryFocusRequest,
+  AirportDirectoryMapPoint,
+  FocusedHotelRequest,
+  SelectedHotelMapPoint
+} from "../../components/googlePlanMap/types";
+import { toAirportOptions } from "../../lib/plannerHelpers";
+import { PLACE_LOAD_ERROR, toSelectedPlace } from "../../lib/selectedPlace";
+import type { SelectedPlace, TripPlacesDocument } from "../../types";
+
+// drawer에서 고른 숙소·공항으로 바꿀 장소 문서 칸
+export type AnchorChange = Partial<Pick<TripPlacesDocument, "hotel" | "arrival_airport" | "departure_airport">>;
+
+// drawer를 닫았을 때 지도에 보여 줄 숙소 후보(매번 새 배열을 만들면 지도가 마커를 다시 그린다)
+const NO_HOTEL_POINTS: SelectedHotelMapPoint[] = [];
+
+interface PlaceAnchorPickersOptions {
+  prefecture: string;
+  hotel: SelectedPlace;
+  arrivalAirport: SelectedPlace;
+  departureAirport: SelectedPlace;
+  onChange: (change: AnchorChange) => void;
+  onError: (message: string) => void;
+}
+
+// 숙소·공항을 바꾸는 drawer와 지도 연동. drawer를 연 동안 지도에 숙소 후보나 공항 목록을 보여 주고,
+// 지도에서 공항을 눌러 고를 수도 있다
+export function usePlaceAnchorPickers({
+  prefecture,
+  hotel,
+  arrivalAirport,
+  departureAirport,
+  onChange,
+  onError
+}: PlaceAnchorPickersOptions) {
+  const [hotelPickerOpen, setHotelPickerOpen] = useState(false);
+  const [airportTarget, setAirportTarget] = useState<AirportSelectionTarget | null>(null);
+  const [airportOptions, setAirportOptions] = useState<AirportOption[] | null>(null);
+  const [airportLoading, setAirportLoading] = useState(false);
+  const [airportLoadError, setAirportLoadError] = useState<string | null>(null);
+  const [previewHotels, setPreviewHotels] = useState<SelectedHotelMapPoint[]>([]);
+  const [focusedHotel, setFocusedHotel] = useState<FocusedHotelRequest | null>(null);
+  const [focusedAirport, setFocusedAirport] = useState<AirportDirectoryFocusRequest | null>(null);
+  const [mapSelectedAirport, setMapSelectedAirport] = useState<{ requestId: number; code: string } | null>(null);
+  // 같은 장소를 다시 보여 달라는 요청도 지도가 알아보도록 요청마다 번호를 올린다
+  const mapRequestIdRef = useRef(0);
+
+  // 공항 선택 창을 처음 열 때 공항 목록을 불러온다. 여행 지역에 맞는 공항을 추천으로 표시한다
+  useEffect(() => {
+    if (airportTarget === null || airportOptions !== null) {
+      return;
+    }
+
+    const controller = new AbortController();
+    setAirportLoading(true);
+    setAirportLoadError(null);
+    listAirportDirectory(controller.signal)
+      .then((rows) => toAirportOptions(rows, prefecture, controller.signal))
+      .then((options) => {
+        setAirportOptions(options);
+        setAirportLoading(false);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        setAirportLoadError(error instanceof Error ? error.message : "공항 목록을 불러오지 못했어요.");
+        setAirportLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [airportTarget, airportOptions, prefecture]);
+
+  const airportDirectoryPoints = useMemo<AirportDirectoryMapPoint[]>(
+    () =>
+      (airportOptions ?? []).flatMap((airport) =>
+        typeof airport.lat === "number" && typeof airport.lng === "number"
+          ? [
+              {
+                id: airport.code,
+                code: airport.code,
+                name: airport.nameKo,
+                lat: airport.lat,
+                lng: airport.lng,
+                recommended: airport.recommended === true
+              }
+            ]
+          : []
+      ),
+    [airportOptions]
+  );
+
+  const currentAirport = airportTarget === "arrival" ? arrivalAirport : departureAirport;
+
+  function nextMapRequestId(): number {
+    mapRequestIdRef.current += 1;
+    return mapRequestIdRef.current;
+  }
+
+  // drawer에서 고른 숙소 후보를 지도에 찍고 그곳으로 옮긴다
+  function focusHotel(option: HotelOption) {
+    if (typeof option.lat !== "number" || typeof option.lng !== "number") {
+      return;
+    }
+    const point = { placeId: option.placeId, placeName: option.name, lat: option.lat, lng: option.lng };
+    setPreviewHotels((current) => [...current.filter((item) => item.placeId !== point.placeId), point]);
+    setFocusedHotel({ ...point, requestId: nextMapRequestId() });
+  }
+
+  function confirmHotel(option: HotelOption) {
+    setHotelPickerOpen(false);
+    const selected = toSelectedPlace({
+      placeName: option.name,
+      placeId: option.placeId,
+      lat: option.lat,
+      lng: option.lng,
+      address: option.address
+    });
+    if (!selected) {
+      onError(PLACE_LOAD_ERROR);
+      return;
+    }
+    onChange({ hotel: selected });
+  }
+
+  function focusAirport(option: AirportOption) {
+    if (typeof option.lat !== "number" || typeof option.lng !== "number") {
+      return;
+    }
+    setFocusedAirport({
+      requestId: nextMapRequestId(),
+      id: option.code,
+      code: option.code,
+      name: option.nameKo,
+      lat: option.lat,
+      lng: option.lng
+    });
+  }
+
+  function closeAirportPicker() {
+    setAirportTarget(null);
+    setMapSelectedAirport(null);
+  }
+
+  function confirmAirport(option: AirportOption, { syncBothAirports }: { syncBothAirports: boolean }) {
+    // 선택 창은 공항 종류를 정해 열 때만 보인다
+    if (airportTarget === null) {
+      return;
+    }
+    const targets: AirportSelectionTarget[] = syncBothAirports ? ["arrival", "departure"] : [airportTarget];
+    closeAirportPicker();
+
+    const selected = toSelectedPlace({
+      placeName: option.nameKo,
+      placeId: option.googlePlaceId ?? "",
+      lat: option.lat,
+      lng: option.lng,
+      address: option.address
+    });
+    if (!selected) {
+      onError(PLACE_LOAD_ERROR);
+      return;
+    }
+    onChange({
+      ...(targets.includes("arrival") ? { arrival_airport: selected } : {}),
+      ...(targets.includes("departure") ? { departure_airport: selected } : {})
+    });
+  }
+
+  return {
+    openHotelPicker() {
+      closeAirportPicker();
+      setPreviewHotels([]);
+      setHotelPickerOpen(true);
+    },
+    openAirportPicker(target: AirportSelectionTarget) {
+      setHotelPickerOpen(false);
+      setMapSelectedAirport(null);
+      setAirportTarget(target);
+    },
+    drawers: (
+      <>
+        <AirportPickerDrawer
+          open={airportTarget !== null}
+          target={airportTarget}
+          airports={airportOptions ?? []}
+          loading={airportLoading}
+          errorMessage={airportLoadError}
+          selectedAirportCode={airportOptions?.find((option) => option.googlePlaceId === currentAirport.place_id)?.code}
+          mapSelectedAirport={mapSelectedAirport}
+          currentAirportName={currentAirport.place_name}
+          onClose={closeAirportPicker}
+          onConfirm={confirmAirport}
+          onFocusAirportOnMap={focusAirport}
+        />
+        <HotelPickerDrawer
+          open={hotelPickerOpen}
+          currentHotelName={hotel.place_name}
+          locationBiasQuery={prefecture}
+          onClose={() => setHotelPickerOpen(false)}
+          onConfirm={confirmHotel}
+          onFocusHotelOnMap={focusHotel}
+        />
+      </>
+    ),
+    // 지도에 넘길 값: 공항 선택 창을 연 동안의 공항 목록, 숙소 선택 창을 연 동안의 숙소 후보
+    mapProps: {
+      airportDirectoryPoints,
+      showAirportDirectory: airportTarget !== null,
+      focusedAirport,
+      onSelectAirportFromMap: (code: string) => setMapSelectedAirport({ requestId: nextMapRequestId(), code }),
+      selectedHotelPoints: hotelPickerOpen ? previewHotels : NO_HOTEL_POINTS,
+      focusedHotel
+    }
+  };
+}
