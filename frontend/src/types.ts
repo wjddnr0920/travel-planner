@@ -293,6 +293,8 @@ export interface TripPlacesDocument {
   ai_notes: {
     hotel_area: string;
     hotel_reason: string;
+    // 사용자가 요청한 장소(요청 번호와 장소 ID)
+    requested_places: Array<{ request_id: string; place_id: string }>;
     requested_place_exclusions: Array<{ request_id: string; place_name: string; reason: string }>;
   } | null;
 }
