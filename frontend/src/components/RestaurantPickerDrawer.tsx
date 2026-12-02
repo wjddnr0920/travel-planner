@@ -1,4 +1,4 @@
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Utensils } from "lucide-react";
 
 import rightArrowIcon from "../assets/right-arrow.svg";
@@ -26,20 +26,26 @@ interface RestaurantPickerDrawerProps {
   open: boolean;
   // 예: "2일차 점심 식당 고르기"
   title: string;
-  // 점심·저녁
-  mealLabel: string;
-  // 식사 기준 장소 이름
-  anchorName: string;
+  // 제목 아래 안내(예: "기온 근처 · 지금 식당 OO")
+  subtitle: ReactNode;
+  // 아래쪽 확인 버튼 문구(예: "점심 식당으로 고르기", "이 식당 넣기")
+  confirmLabel: string;
+  // 지도 장소 정보창 메뉴 항목 문구(목록 아래 안내에 쓴다)
+  mapPickLabel: string;
+  // 식사 시각을 보내 식사 판정별로 묶는지. 아니면 거리순 한 목록이다
+  groupByMealFit: boolean;
+  // 날짜를 정해 그날 영업시간을 받았는지
+  travelDateKnown: boolean;
   currentRestaurant: TripMealRestaurant | null;
   radiusM: number;
   radiusOptions: readonly number[];
   status: RestaurantSearchStatus;
   errorMessage: string | null;
   candidates: TripRestaurantCandidate[];
-  // 같은 여행의 다른 식사에 쓴 식당(Google Place ID → "1일차 저녁")
+  // 같은 여행에 이미 쓴 식당(Google Place ID → "1일차 저녁", "2일차")
   usedBy: Map<string, string>;
   selectedId: string | null;
-  // 지도에서 고른 장소를 식당으로 쓰지 못했을 때의 이유
+  // 고른 식당을 넣지 못한 이유(지도에서 고른 장소 정보를 못 받음, 이미 넣은 장소 등)
   pickError: string | null;
   onRadiusChange: (radiusM: number) => void;
   onSelect: (restaurantId: string) => void;
@@ -47,12 +53,15 @@ interface RestaurantPickerDrawerProps {
   onClose: () => void;
 }
 
-// 식사의 식당 고르기: 기준 장소 반경 안 DB 식당을 식사 판정별로 보여 주고 고른다. 지도에서 직접 고르는 방법도 안내한다
+// 식당 고르기 창: 중심 반경 안 DB 식당을 보여 주고 고른다. 지도에서 직접 고르는 방법도 안내한다
 export default function RestaurantPickerDrawer({
   open,
   title,
-  mealLabel,
-  anchorName,
+  subtitle,
+  confirmLabel,
+  mapPickLabel,
+  groupByMealFit,
+  travelDateKnown,
   currentRestaurant,
   radiusM,
   radiusOptions,
@@ -101,6 +110,12 @@ export default function RestaurantPickerDrawer({
 
   const selected = candidates.find((candidate) => candidate.restaurant.restaurant_id === selectedId) ?? null;
   const widest = radiusOptions[radiusOptions.length - 1];
+  const sections = groupByMealFit
+    ? FIT_SECTIONS.map((section) => ({
+        ...section,
+        items: candidates.filter((candidate) => candidate.meal_fit === section.fit)
+      }))
+    : [{ fit: "all", title: "주변 식당", warning: null, items: candidates }];
 
   function handleCardKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, restaurantId: string) {
     if (event.key !== "Enter" && event.key !== " ") {
@@ -125,9 +140,7 @@ export default function RestaurantPickerDrawer({
 
         <div className="airport-drawer-current-airport" aria-live="polite">
           <Utensils className="airport-drawer-current-airport-icon" aria-hidden="true" />
-          <p className="airport-drawer-current-airport-text">
-            {anchorName} 근처 · 지금 식당 <strong>{currentRestaurant?.name ?? "없음"}</strong>
-          </p>
+          <p className="airport-drawer-current-airport-text">{subtitle}</p>
         </div>
 
         <div className="restaurant-radius-row" role="group" aria-label="찾는 반경">
@@ -162,20 +175,19 @@ export default function RestaurantPickerDrawer({
               </p>
             </section>
           ) : null}
+          {status === "done" && candidates.length > 0 && !travelDateKnown ? (
+            <p className="restaurant-map-hint">날짜를 정하면 그날 영업시간을 볼 수 있어요.</p>
+          ) : null}
           {status === "done"
-            ? FIT_SECTIONS.map((section) => {
-                const items = candidates.filter((candidate) => candidate.meal_fit === section.fit);
-                if (items.length === 0) {
-                  return null;
-                }
-                return (
+            ? sections.map((section) =>
+                section.items.length === 0 ? null : (
                   <section key={section.fit} className="airport-drawer-section" aria-label={section.title}>
                     <h4>
-                      {section.title} <span className="restaurant-section-count">{items.length}</span>
+                      {section.title} <span className="restaurant-section-count">{section.items.length}</span>
                     </h4>
                     {section.warning ? <p className="restaurant-section-warning">{section.warning}</p> : null}
                     <ul className="airport-option-list">
-                      {items.map((candidate) => {
+                      {section.items.map((candidate) => {
                         const { restaurant } = candidate;
                         const isSelected = restaurant.restaurant_id === selectedId;
                         const isCurrent = restaurant.google_place_id === currentRestaurant?.google_place_id;
@@ -197,7 +209,9 @@ export default function RestaurantPickerDrawer({
                               </div>
                               <h5>{restaurant.name}</h5>
                               {restaurant.label ? <p className="restaurant-option-meta">{restaurant.label}</p> : null}
-                              <p className="restaurant-option-meta">{formatOpeningIntervals(restaurant.opening_intervals)}</p>
+                              {travelDateKnown ? (
+                                <p className="restaurant-option-meta">{formatOpeningIntervals(restaurant.opening_intervals)}</p>
+                              ) : null}
                               <a
                                 className="restaurant-option-link"
                                 href={googleMapsUrl(restaurant)}
@@ -213,11 +227,12 @@ export default function RestaurantPickerDrawer({
                       })}
                     </ul>
                   </section>
-                );
-              })
+                )
+              )
             : null}
           <p className="restaurant-map-hint">
-            목록에 없는 식당은 지도에서 장소를 누른 뒤 "{mealLabel} 식당으로 고르기"로 고를 수 있어요. 영업시간은 미확인으로 들어가요.
+            목록에 없는 식당은 지도에서 장소를 누른 뒤 "일정에 담기"의 "{mapPickLabel}"로 고를 수 있어요. 영업시간은 미확인으로
+            들어가요.
           </p>
           {pickError ? <p className="trip-action-error">{pickError}</p> : null}
         </div>
@@ -231,7 +246,7 @@ export default function RestaurantPickerDrawer({
               </div>
             </div>
             <button type="button" className="airport-drawer-confirm" onClick={() => onConfirm(selected)}>
-              {mealLabel} 식당으로 고르기
+              {confirmLabel}
             </button>
           </footer>
         ) : null}
