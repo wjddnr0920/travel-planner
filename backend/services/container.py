@@ -10,6 +10,8 @@ from sqlalchemy import Engine
 from backend.config import Settings
 from backend.repositories.airports import AirportRepository
 from backend.repositories.restaurants import RestaurantRepository
+from backend.repositories.transit_cache import TransitCacheRepository
+from backend.services.cached_transit import CachedTransitProvider
 from backend.services.google_places import GooglePlacesClient
 from backend.services.llm import LlmFactory
 from backend.services.transit import BrowserUseTransitProvider
@@ -19,7 +21,7 @@ from backend.services.transit import BrowserUseTransitProvider
 class Services:
     places: GooglePlacesClient
     llm: LlmFactory
-    transit: BrowserUseTransitProvider
+    transit: CachedTransitProvider
     airports: AirportRepository
     restaurants: RestaurantRepository
 
@@ -34,7 +36,11 @@ def build_services(settings: Settings, engine: Engine) -> Services:
     return Services(
         places=GooglePlacesClient(settings.google_maps_api_key),
         llm=llm,
-        transit=BrowserUseTransitProvider(settings.browser_use_api_key, llm),
+        # 같은 구간·출발 일시의 실제 조회 결과는 교통 구간 캐시에서 다시 쓴다
+        transit=CachedTransitProvider(
+            BrowserUseTransitProvider(settings.browser_use_api_key, llm),
+            TransitCacheRepository(engine),
+        ),
         airports=AirportRepository(engine),
         restaurants=RestaurantRepository(engine),
     )
