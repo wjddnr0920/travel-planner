@@ -3,6 +3,9 @@
 
 import type { SelectedPlace, TripPlace, TripPlacesDocument } from "../types";
 
+// 여행 최대 일수(7박 8일). 백엔드 backend/rules.py의 MAX_TRIP_DAYS와 같다
+export const MAX_TRIP_DAYS = 8;
+
 function updateDay(
   document: TripPlacesDocument,
   day: number,
@@ -70,12 +73,11 @@ function renumberDays(days: TripPlacesDocument["days"]): TripPlacesDocument["day
   return days.map((dayPlaces, index) => ({ ...dayPlaces, day: index + 1 }));
 }
 
-// 마지막 날(출국일) 바로 앞에 빈 날을 넣는다. 출국일 일정은 그대로 마지막 날에 남는다
-export function insertDayBeforeLast(document: TripPlacesDocument): TripPlacesDocument {
-  const lastIndex = document.days.length - 1;
+// 일차 수를 dayCount로 맞춘다. 늘리면 맨 뒤에 빈 날을 더하고, 줄이면 뒷날을 그날 관광지와 함께 지운다
+export function resizeDays(document: TripPlacesDocument, dayCount: number): TripPlacesDocument {
   return {
     ...document,
-    days: renumberDays([...document.days.slice(0, lastIndex), { day: 0, places: [] }, document.days[lastIndex]])
+    days: Array.from({ length: dayCount }, (_, index) => document.days[index] ?? { day: index + 1, places: [] })
   };
 }
 
