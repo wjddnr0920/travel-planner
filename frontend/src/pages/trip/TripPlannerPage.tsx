@@ -167,7 +167,6 @@ export default function TripPlannerPage() {
     return <Navigate to={`/trips/${tripId}/${currentPage}`} replace />;
   }
 
-  const tripInput = trip.input;
   // 실행 중이거나 실패한 실행이 있으면 실패한 날 다시 만들기를 숨긴다(실패는 다시 시도로 처리)
   const idle = status === "review" || status === "done";
   // 동선이 실패한 날은 동선·시간표 페이지에서, 시간표가 실패한 날은 시간표 페이지에서 다시 만든다
@@ -193,14 +192,23 @@ export default function TripPlannerPage() {
           >
             JOURNEY
           </Link>
-          <h2 className="trip-planner-title">
-            {tripInput.prefecture} {formatTripLength(countTripDays(tripInput.entry_date, tripInput.departure_date))}
-            {trip.mode === "manual" ? <span className="trip-badge">직접 만든 일정</span> : null}
-          </h2>
-          <p className="trip-planner-period">
-            {formatTripDate(tripInput.entry_date)} {formatTime(tripInput.entry_time)} 입국 ~{" "}
-            {formatTripDate(tripInput.departure_date)} {formatTime(tripInput.departure_time)} 출국
-          </p>
+          {/* 직접 일정의 날짜는 장소 페이지에서 정하고 고치므로 거기서 보여 준다 */}
+          {trip.mode === "manual" ? (
+            <h2 className="trip-planner-title">
+              {trip.input.prefecture}
+              <span className="trip-badge">직접 만든 일정</span>
+            </h2>
+          ) : (
+            <>
+              <h2 className="trip-planner-title">
+                {trip.input.prefecture} {formatTripLength(countTripDays(trip.input.entry_date, trip.input.departure_date))}
+              </h2>
+              <p className="trip-planner-period">
+                {formatTripDate(trip.input.entry_date)} {formatTime(trip.input.entry_time)} 입국 ~{" "}
+                {formatTripDate(trip.input.departure_date)} {formatTime(trip.input.departure_time)} 출국
+              </p>
+            </>
+          )}
         </div>
         <div className="plan-sidebar-head-actions">
           <button
