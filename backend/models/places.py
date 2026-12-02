@@ -12,7 +12,10 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+# 활동을 비워 둔 관광지의 활동
+DEFAULT_PLANNED_ACTIVITY = "일반 관람"
 
 
 class DayCityPlan(BaseModel):
@@ -197,8 +200,14 @@ class TripPlace(BaseModel):
         default=None,
         description="관광지가 속한 도시. A가 고른 관광지는 LLM이 정한 도시이고, 직접 추가한 관광지는 비어 있을 수 있다",
     )
-    planned_activity: str = Field(min_length=1, description="관광지에서 할 활동")
+    planned_activity: str = Field(description=f"관광지에서 할 활동. 비우면 '{DEFAULT_PLANNED_ACTIVITY}'로 저장한다")
     request_id: str | None = Field(default=None, description="사용자 요청 장소이면 요청 장소 번호")
+
+    @field_validator("planned_activity")
+    @classmethod
+    def fill_blank_activity(cls, value: str) -> str:
+        # 활동은 선택 입력이다
+        return value.strip() or DEFAULT_PLANNED_ACTIVITY
 
 
 class DayPlaces(BaseModel):
