@@ -150,6 +150,7 @@ export interface TripVisitBlock {
 export interface TripMealBlock extends Omit<TripVisitBlock, "type"> {
   type: "meal";
   meal_type: "lunch" | "dinner";
+  // DB 음식점 ID. 식당이 없거나 지도에서 직접 지정한 식당이면 null
   restaurant_id: string | null;
 }
 
@@ -158,6 +159,8 @@ export type TripScheduleBlock = TripMoveBlock | TripVisitBlock | TripMealBlock;
 export interface TripDailyRoute {
   day: number;
   travel_date: string;
+  // 이 시간표를 만든 식사 계획
+  selected_meals: TripSelectedMeal[];
   transit_legs: TripTransitLeg[];
   daily_schedule: TripScheduleBlock[];
 }
@@ -180,11 +183,13 @@ export interface TripSelectedMeal {
   after_visit_count: number;
   estimated_start_time: string;
   duration_minutes: number;
-  // 추천 식당이 없으면 null
+  // 식당이 없으면 null
   selected: {
     restaurant: { google_place_id: string; name: string; latitude: number; longitude: number };
     distance_m: number;
   } | null;
+  // 사용자가 고른 식당이면 true. 그날을 다시 계산할 때 조건이 맞으면 유지한다
+  pinned: boolean;
 }
 
 export interface TripOptimizedRoute {
