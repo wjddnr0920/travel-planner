@@ -3,14 +3,16 @@
 - `build_opening_intervals`: DB의 요일별 영업 상태·영업 구간을 여행 날짜 0시 기준 분 단위 영업 구간으로 바꾼다
 - `load_restaurant_details`: 반경 조회 행을 음식점별 상세로 바꾸고 여행 날짜의 영업 구간을 채운다
 - `judge_meal_fit`: 식사 시간 내내 영업하는지 판정한다. B의 자동 배정은 open인 식당만 쓴다
+- `restaurant_distance_m`: 식사 기준 장소에서 음식점까지의 직선거리(동선 편집, 고른 식당 지키기)
 - `find_restaurant_candidates`: 기준 좌표 반경 안의 식사 후보를 거리순으로 찾는다(후보 조회 API)
 """
 
 from datetime import date
 
-from backend.models.routes import MealFit, RestaurantCandidateItem, RestaurantDetails
+from backend.models.routes import MealFit, RestaurantCandidateItem, RestaurantDetails, RoutePlace
 from backend.repositories.restaurants import RestaurantRepository
 from backend.rules import EXCLUDED_RESTAURANT_LABELS
+from backend.services.transit import straight_distance_km
 
 
 # DB의 요일별 상태와 영업 구간을 여행 날짜 0시 기준 분 단위 영업 구간으로 바꾼다.
@@ -139,6 +141,19 @@ def judge_meal_fit(
         return "open"
 
     return "closed"
+
+
+def restaurant_distance_m(anchor: RoutePlace, restaurant: RestaurantDetails) -> float:
+    """식사 기준 장소에서 음식점까지의 직선거리(m)."""
+    restaurant_place = RoutePlace(
+        place_type="restaurant",
+        place_name=restaurant.name,
+        place_id=restaurant.google_place_id,
+        latitude=restaurant.latitude,
+        longitude=restaurant.longitude,
+        address=restaurant.address,
+    )
+    return straight_distance_km(anchor, restaurant_place) * 1000
 
 
 def find_restaurant_candidates(
