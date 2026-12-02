@@ -21,9 +21,10 @@ const NO_HOTEL_POINTS: SelectedHotelMapPoint[] = [];
 
 interface PlaceAnchorPickersOptions {
   prefecture: string;
-  hotel: SelectedPlace;
-  arrivalAirport: SelectedPlace;
-  departureAirport: SelectedPlace;
+  // 직접 일정에서 아직 고르지 않았으면 null
+  hotel: SelectedPlace | null;
+  arrivalAirport: SelectedPlace | null;
+  departureAirport: SelectedPlace | null;
   onChange: (change: AnchorChange) => void;
   onError: (message: string) => void;
 }
@@ -191,16 +192,16 @@ export function usePlaceAnchorPickers({
           airports={airportOptions ?? []}
           loading={airportLoading}
           errorMessage={airportLoadError}
-          selectedAirportCode={airportOptions?.find((option) => option.googlePlaceId === currentAirport.place_id)?.code}
+          selectedAirportCode={airportOptions?.find((option) => option.googlePlaceId === currentAirport?.place_id)?.code}
           mapSelectedAirport={mapSelectedAirport}
-          currentAirportName={currentAirport.place_name}
+          currentAirportName={currentAirport?.place_name}
           onClose={closeAirportPicker}
           onConfirm={confirmAirport}
           onFocusAirportOnMap={focusAirport}
         />
         <HotelPickerDrawer
           open={hotelPickerOpen}
-          currentHotelName={hotel.place_name}
+          currentHotelName={hotel?.place_name}
           locationBiasQuery={prefecture}
           onClose={() => setHotelPickerOpen(false)}
           onConfirm={confirmHotel}
