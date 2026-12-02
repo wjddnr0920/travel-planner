@@ -19,6 +19,7 @@ from backend.models.routes import (
     SelectedMeal,
 )
 from backend.rules import RESTAURANT_ASSIGNMENT_SEED
+from backend.services.restaurant_candidates import judge_meal_fit
 
 
 def assign_trip_restaurants_node(state: RouteStageState) -> dict:
@@ -42,7 +43,8 @@ def assign_trip_restaurants_node(state: RouteStageState) -> dict:
             for candidate in plan.restaurant_candidates.get(meal.anchor_place_id, []):
                 details = plan.restaurant_details[candidate.restaurant_id]
                 google_id = details.google_place_id
-                if not any(a <= start and end <= b for a, b in (details.opening_intervals or [])):
+                # 자동 배정은 식사 시간 내내 영업하는 음식점만 쓴다(영업시간 미확인 제외)
+                if judge_meal_fit(details.opening_intervals, start, end) != "open":
                     continue
                 previous = eligible.get(google_id)
                 if previous is None or (candidate.distance_m, candidate.restaurant_id) < (

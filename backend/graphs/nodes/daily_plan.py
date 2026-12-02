@@ -19,7 +19,6 @@ from backend.models.routes import (
     PlaceStayTime,
     PlaceVisitDetails,
     RestaurantCandidate,
-    RestaurantDetails,
     RouteOptimizationResult,
     RoutePlace,
 )
@@ -33,6 +32,7 @@ from backend.rules import (
     TIME_BLOCK_MINUTES,
 )
 from backend.services.llm import invoke_validated
+from backend.services.restaurant_candidates import judge_meal_fit, load_restaurant_details
 
 
 # 관람 시간 조사: 관광지별 계획 활동과 여행 페이스를 기준으로 LLM·Google Search로 조사한다.
@@ -140,59 +140,8 @@ def collect_opening_hours_node(
     return {"place_opening_hours": opening_hours_by_place}
 
 
-# DB의 요일별 상태와 영업 구간을 여행 날짜 0시 기준 분 단위 영업 구간으로 바꾼다.
-# 요일 상태가 없거나 unknown이면 None(미확인), closed여도 전날 시작해 자정을 넘긴 구간은 반영한다.
-# 겹치거나 맞닿은 구간은 병합한다.
-def build_opening_intervals(
-    day_status: str | None,
-    hour_rows: list[dict],
-    travel_date: date,
-) -> list[tuple[int, int]] | None:
-    # 요일 상태가 없거나(미수집) unknown이면 미확인
-    if day_status not in ("open", "closed"):
-        return None
-
-    # Google·DB: 일요일=0 / Python: 월요일=0
-    google_weekday = (travel_date.weekday() + 1) % 7
-    previous_weekday = (google_weekday - 1) % 7
-
-    def to_minutes(value: str) -> int:
-        hour, minute = value.split(":")[:2]
-        return int(hour) * 60 + int(minute)
-
-    intervals = []
-
-    for row in hour_rows:
-        start = to_minutes(row["open_time"])
-        end = (
-            to_minutes(row["close_time"])
-            + row["close_day_offset"] * 1440
-        )
-
-        if row["day_of_week"] == google_weekday:
-            intervals.append((start, end))
-
-        elif row["day_of_week"] == previous_weekday:
-            # 전날 시작해 자정을 넘긴 구간은 당일 0시 이후 부분만 사용
-            start -= 1440
-            end -= 1440
-
-            if end > 0:
-                intervals.append((max(start, 0), end))
-
-    # 겹치거나 연속된 구간 병합
-    merged = []
-    for start, end in sorted(intervals):
-        if merged and start <= merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
-        else:
-            merged.append((start, end))
-
-    return merged
-
-
 # 주변 음식점 후보 수집: 출발지·관광지·도착지 좌표로 가장 큰 반경 안의 식사 후보를 조회하고,
-# 여행 날짜 요일과 전날 요일의 영업 구간을 한 번에 읽어 변환한다.
+# 여행 날짜 요일과 전날 요일의 영업 구간을 한 번에 읽어 변환한다(후보 조회 API와 같은 함수).
 # 장소별 후보 관계는 restaurant_candidates, 음식점별 공통 정보는 restaurant_details에 저장한다.
 def collect_restaurant_candidates_node(
     state: DailyPlanState,
@@ -202,10 +151,6 @@ def collect_restaurant_candidates_node(
     restaurants = runtime.context.services.restaurants
 
     search_radius_m = max(RESTAURANT_RADII_M)
-
-    # Google·DB: 일요일=0 / Python: 월요일=0
-    google_weekday = (daily_input.travel_date.weekday() + 1) % 7
-    previous_weekday = (google_weekday - 1) % 7
 
     # 동일한 출발지·도착지 등의 중복 검색 방지
     places_by_id = {
@@ -217,66 +162,35 @@ def collect_restaurant_candidates_node(
         ]
     }
 
-    candidates_by_place = {}
-    details_by_id = {}
-
     # 1. 장소별 반경 내 음식점 전체 조회
-    for place_id, place in places_by_id.items():
-        rows = restaurants.find_meal_restaurants_within_radius(
+    rows_by_place = {
+        place_id: restaurants.find_meal_restaurants_within_radius(
             place.latitude,
             place.longitude,
             search_radius_m,
             EXCLUDED_RESTAURANT_LABELS,
         )
+        for place_id, place in places_by_id.items()
+    }
 
-        candidates_by_place[place_id] = []
-
-        for row in rows:
-            restaurant_id = str(row["restaurant_id"])
-
-            candidates_by_place[place_id].append(
-                RestaurantCandidate(
-                    restaurant_id=restaurant_id,
-                    distance_m=row["distance_m"],
-                )
-            )
-
-            if restaurant_id not in details_by_id:
-                details_by_id[restaurant_id] = RestaurantDetails(
-                    restaurant_id=restaurant_id,
-                    google_place_id=row["google_place_id"],
-                    name=row["display_name"],
-                    label=row.get("label"),
-                    latitude=row["latitude"],
-                    longitude=row["longitude"],
-                    address=row["address"],
-                )
-
-    # 2. 여행 날짜 요일 상태와 당일·전날 영업 구간 조회
-    restaurant_ids = sorted(details_by_id, key=int)
-    status_by_id = restaurants.fetch_business_day_statuses(
-        restaurant_ids,
-        google_weekday,
+    # 2. 음식점별 상세와 여행 날짜의 분 단위 영업 구간
+    details_by_id = load_restaurant_details(
+        restaurants,
+        [row for rows in rows_by_place.values() for row in rows],
+        daily_input.travel_date,
     )
-    hour_rows_by_id = restaurants.fetch_opening_hours(
-        restaurant_ids,
-        [previous_weekday, google_weekday],
-    )
-
-    # 3. 음식점별 여행 날짜의 분 단위 영업 구간 저장
-    for restaurant_id, details in details_by_id.items():
-        details_by_id[restaurant_id] = details.model_copy(
-            update={
-                "opening_intervals": build_opening_intervals(
-                    status_by_id.get(restaurant_id),
-                    hour_rows_by_id.get(restaurant_id, []),
-                    daily_input.travel_date,
-                ),
-            }
-        )
 
     return {
-        "restaurant_candidates": candidates_by_place,
+        "restaurant_candidates": {
+            place_id: [
+                RestaurantCandidate(
+                    restaurant_id=str(row["restaurant_id"]),
+                    distance_m=row["distance_m"],
+                )
+                for row in rows
+            ]
+            for place_id, rows in rows_by_place.items()
+        },
         "restaurant_details": details_by_id,
     }
 
@@ -367,11 +281,7 @@ def build_restaurant_context(
 
                 for slot in slots:
                     available = sum(
-                        any(
-                            opened <= slot
-                            and slot + meal_minutes <= closed
-                            for opened, closed in details.opening_intervals
-                        )
+                        judge_meal_fit(details.opening_intervals, slot, slot + meal_minutes) == "open"
                         for details in known
                     )
                     counts.append(f"{format_minutes(slot)} {available}곳")
