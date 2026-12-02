@@ -3,6 +3,7 @@
 실행 기록 하나(단계 하나, 지정한 일차)를 서버 안의 작업 스레드에서 실행하고, 진행 상태와 단계 결과를 저장한다.
 결과는 실행을 만들 때의 문서 revision이 그대로일 때만 저장한다.
 동시에 실행하는 여행 수는 작업 스레드 수로 제한하며, 나머지는 대기(queued) 상태로 차례를 기다린다.
+서버가 꺼지면 대기·실행 중이던 실행은 이어서 실행할 수 없으므로, 서버를 시작할 때 실패로 바꿔 다시 시도하게 한다.
 """
 
 import logging
@@ -17,6 +18,8 @@ logger = logging.getLogger(__name__)
 
 # 실행하는 동안 문서가 바뀌어 결과를 저장하지 않은 실행의 실패 이유
 STALE_DOCUMENT_ERROR = "실행하는 동안 여행 문서가 바뀌어 결과를 저장하지 않았습니다."
+# 서버가 꺼지면서 멈춘 실행의 실패 이유
+INTERRUPTED_RUN_ERROR = "서버가 다시 시작되어 중단되었습니다."
 
 
 # 실행 기록 저장까지 실패하면 작업 스레드 안의 오류가 사라지므로 로그로 남긴다
@@ -35,6 +38,10 @@ class TripRunner:
         self._services = services
         self._trips = trips
         self._executor = executor
+
+    def fail_interrupted_runs(self) -> int:
+        """서버가 꺼지면서 멈춘 대기·실행 중 실행을 실패로 바꾸고 그 수를 돌려준다. 서버를 시작할 때 부른다."""
+        return self._trips.fail_active_runs(INTERRUPTED_RUN_ERROR)
 
     def submit(self, run: TripRun) -> None:
         future = self._executor.submit(self._run, run)
