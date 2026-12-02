@@ -134,6 +134,16 @@ export interface TripMoveBlock {
   source_duration_minutes: number | null;
 }
 
+// 일찍 도착해 관람·식사 시작까지 기다리는 시간(식사는 계획 시각, 관광지는 여는 시각까지)
+export interface TripWaitBlock {
+  type: "wait";
+  title: string;
+  start_at: string;
+  end_at: string;
+  minutes: number;
+  description: string;
+}
+
 export interface TripVisitBlock {
   type: "visit";
   title: string;
@@ -154,7 +164,7 @@ export interface TripMealBlock extends Omit<TripVisitBlock, "type"> {
   restaurant_id: string | null;
 }
 
-export type TripScheduleBlock = TripMoveBlock | TripVisitBlock | TripMealBlock;
+export type TripScheduleBlock = TripMoveBlock | TripWaitBlock | TripVisitBlock | TripMealBlock;
 
 export interface TripDailyRoute {
   day: number;
