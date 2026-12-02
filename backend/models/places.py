@@ -235,7 +235,8 @@ class PlaceAiNotes(BaseModel):
 
 class PlacesDocument(BaseModel):
     days: list[DayPlaces] = Field(description="모든 일차의 관광지. 이동만 하는 날도 빈 목록으로 들어 있다")
-    hotel: HotelInfo
-    arrival_airport: ArrivalAirportInfo
-    departure_airport: DepartureAirportInfo
+    # AI 계획은 A가 항상 정하고, 직접 일정은 사용자가 고르기 전까지 None이다
+    hotel: HotelInfo | None = Field(default=None, description="숙소")
+    arrival_airport: ArrivalAirportInfo | None = Field(default=None, description="입국 공항")
+    departure_airport: DepartureAirportInfo | None = Field(default=None, description="출국 공항")
     ai_notes: PlaceAiNotes | None = Field(default=None, description="A의 기록. 직접 일정 만들기는 None")
