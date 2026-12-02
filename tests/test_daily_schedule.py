@@ -6,12 +6,14 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from backend.graphs.nodes.daily_schedule import (
+    attach_schedule_notices_node,
     build_daily_schedule_node,
     build_route_visits,
     ceil_to_10_minutes,
     collect_transit_times_node,
     get_move_skip_reason,
     get_wait_minutes,
+    opening_notices,
 )
 from backend.models.routes import (
     DailyRouteInput,
@@ -306,3 +308,115 @@ def test_visit_wait_follows_opening_intervals(intervals, arrival, expected):
     arrival_at = datetime.combine(state["daily_input"].travel_date, arrival, tzinfo=TOKYO)
 
     assert get_wait_minutes(state, visit("pid-a", "visit"), arrival_at) == expected
+
+
+def noticed_schedule(state: dict, runtime) -> list:
+    state.update(collect_transit_times_node(state, runtime))
+    state.update(build_daily_schedule_node(state))
+    return attach_schedule_notices_node(state)["daily_schedule"]
+
+
+def notice_texts(block) -> list[tuple[str, str, str]]:
+    return [(notice.kind, notice.level, notice.message) for notice in block.notices]
+
+
+@pytest.mark.parametrize(
+    ("intervals", "start", "end", "expected"),
+    [
+        (None, 600, 660, [("hours_unknown", "check", "영업시간을 확인하지 못했어요")]),
+        ([], 600, 660, [("closed_on_arrival", "notice", "이날은 쉬는 날이에요")]),
+        # 10:00에 닫았는데 10:30에 시작
+        ([(540, 600)], 630, 690, [("closed_on_arrival", "notice", "닫혀 있어요")]),
+        ([(540, 690)], 600, 720, [("closes_during", "notice", "11:30에 문을 닫아 30분 넘어요")]),
+        # 자정을 넘겨 01:00에 닫는 곳
+        ([(1080, 1500)], 1440, 1530, [("closes_during", "notice", "다음 날 01:00에 문을 닫아 30분 넘어요")]),
+        ([(540, 1020)], 600, 660, []),
+    ],
+)
+def test_opening_notices(intervals, start, end, expected):
+    notices = opening_notices(intervals, start, end, "닫혀 있어요")
+
+    assert [(notice.kind, notice.level, notice.message) for notice in notices] == expected
+
+
+def test_visit_notices_follow_opening_hours(runtime, services):
+    state = schedule_state()
+    # A는 11:30에 닫아 09:30~12:00 관람이 30분 넘고, B는 10:00에 닫아 13:20에 도착하면 닫혀 있다
+    state["place_details"]["pid-a"] = PlaceVisitDetails(
+        stay_minutes=150, stay_reason="이유", opening_intervals=[(540, 690)],
+    )
+    state["place_details"]["pid-b"] = PlaceVisitDetails(
+        stay_minutes=270, stay_reason="이유", opening_intervals=[(540, 600)],
+    )
+
+    blocks = noticed_schedule(state, runtime)
+
+    visit_a, visit_b = [block for block in blocks if block.type == "visit"]
+    assert notice_texts(visit_a) == [("closes_during", "notice", "11:30에 문을 닫아 30분 넘어요")]
+    assert visit_a.notices[0].over_minutes == 30
+    assert notice_texts(visit_b) == [("closed_on_arrival", "notice", "도착했을 때 영업하지 않아요")]
+
+
+def test_meal_notices_for_late_start_and_closing(runtime, services):
+    state = schedule_state()
+    # A를 230분 보면 13:20에 점심을 시작한다. 점심 식당은 14:00에 닫는다
+    state["place_details"]["pid-a"] = PlaceVisitDetails(stay_minutes=230, stay_reason="이유")
+    lunch = state["selected_meals"][0]
+    restaurant = lunch.selected.restaurant.model_copy(update={"opening_intervals": [(600, 840)]})
+    state["selected_meals"][0] = lunch.model_copy(
+        update={"selected": lunch.selected.model_copy(update={"restaurant": restaurant})},
+    )
+
+    blocks = noticed_schedule(state, runtime)
+
+    lunch_block, dinner_block = [block for block in blocks if block.type == "meal"]
+    assert lunch_block.start_at.strftime("%H:%M") == "13:20"
+    assert notice_texts(lunch_block) == [
+        ("closes_during", "notice", "14:00에 문을 닫아 20분 넘어요"),
+        ("late_meal", "notice", "점심이 13:00보다 20분 늦게 시작해요"),
+    ]
+    # 점심이 밀려 저녁도 19:10에 시작한다
+    assert notice_texts(dinner_block) == [("late_meal", "notice", "저녁이 19:00보다 10분 늦게 시작해요")]
+
+
+def test_check_notices_for_uncertain_information(runtime, services):
+    state = schedule_state()
+    # 점심은 추천 식당이 없고, 저녁은 지도에서 고른 식당이라 영업시간을 모른다
+    lunch, dinner = state["selected_meals"]
+    custom = RestaurantDetails(
+        restaurant_id=None, google_place_id="pid-custom", name="직접 고른 식당",
+        latitude=BASE_LAT, longitude=BASE_LNG, address="주소",
+    )
+    state["selected_meals"] = [
+        lunch.model_copy(update={"restaurant_id": None, "selected": None}),
+        dinner.model_copy(
+            update={"restaurant_id": None, "selected": RestaurantOption(restaurant=custom, distance_m=0), "pinned": True},
+        ),
+    ]
+    state.update(collect_transit_times_node(state, runtime))
+    # 첫 구간은 조회에 실패해 추정값을 썼다
+    first = state["transit_legs"][0]
+    state["transit_legs"][0] = first.model_copy(update={"transit": first.transit.model_copy(update={"is_estimated": True})})
+    state.update(build_daily_schedule_node(state))
+
+    blocks = attach_schedule_notices_node(state)["daily_schedule"]
+
+    unknown = ("hours_unknown", "check", "영업시간을 확인하지 못했어요")
+    assert notice_texts(blocks[0]) == [("estimated_move", "check", "이동 시간은 추정값이에요")]
+    assert [notice_texts(block) for block in blocks if block.type == "visit"] == [[unknown], [unknown]]
+    lunch_block, dinner_block = [block for block in blocks if block.type == "meal"]
+    assert notice_texts(lunch_block) == [("no_restaurant", "check", "추천 식당이 없어요")]
+    assert notice_texts(dinner_block) == [unknown]
+
+
+def test_airport_deadline_notice_on_departure_day(runtime, services):
+    # 06:50에 숙소를 나섰지만 실제로 120분이 걸려 08:50에 공항에 도착한다
+    services.transit.minutes = 120
+    state = move_only_state(move_only_input(
+        3, HOTEL, AIRPORT, start_at=datetime(2027, 1, 17, 9, 0), end_by=datetime(2027, 1, 17, 8, 30),
+    ))
+
+    blocks = noticed_schedule(state, runtime)
+
+    assert notice_texts(blocks[0]) == [("airport_deadline", "notice", "공항 도착 마감 08:30보다 20분 늦어요")]
+    assert blocks[0].notices[0].over_minutes == 20
