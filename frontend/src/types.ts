@@ -181,11 +181,23 @@ export interface TripSelectedMeal {
   meal_type: "lunch" | "dinner";
   // 식사 전에 방문한 관광지 수
   after_visit_count: number;
+  // 음식점을 찾는 기준 장소(출발지·방문하는 관광지·도착지)
+  anchor_place_id: string;
   estimated_start_time: string;
   duration_minutes: number;
+  // DB 음식점 ID. 식당이 없거나 지도에서 직접 지정한 식당이면 null
+  restaurant_id: string | null;
   // 식당이 없으면 null
   selected: {
-    restaurant: { google_place_id: string; name: string; latitude: number; longitude: number };
+    restaurant: {
+      restaurant_id: string | null;
+      google_place_id: string;
+      name: string;
+      latitude: number;
+      longitude: number;
+      address: string;
+    };
+    // 기준 장소에서 식당까지의 직선거리(m)
     distance_m: number;
   } | null;
   // 사용자가 고른 식당이면 true. 그날을 다시 계산할 때 조건이 맞으면 유지한다
@@ -204,6 +216,23 @@ export interface TripAssignedDailyPlan {
   daily_input: TripDailyRouteInput;
   optimized_route: TripOptimizedRoute;
   selected_meals: TripSelectedMeal[];
+}
+
+// 동선 편집 저장 형식. 날짜별 방문 순서와 식사만 보내고 나머지는 서버가 저장된 동선에서 가져온다.
+// 식당은 DB 음식점이면 ID, 지도에서 직접 지정한 식당이면 장소를 보내고, 식당 없이면 null
+export type TripRestaurantChoice = { restaurant_id: string } | { place: SelectedPlace };
+
+export interface TripMealEdit {
+  meal_type: "lunch" | "dinner";
+  anchor_place_id: string;
+  after_visit_count: number;
+  restaurant: TripRestaurantChoice | null;
+}
+
+export interface TripRouteEditDay {
+  day: number;
+  ordered_place_ids: string[];
+  meals: TripMealEdit[];
 }
 
 // 편집용 장소 문서(trips.places)의 관광지
