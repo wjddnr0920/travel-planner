@@ -37,6 +37,28 @@ export interface MapPlaceSelection {
   address?: string;
 }
 
+// 식당 고르기 창을 연 동안 지도에 찍는 후보 식당. 영업시간 미확인·그 시간에 영업 안 함은 흐리게 찍는다
+export interface RestaurantCandidateMapPoint {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  fit: "open" | "unknown" | "closed";
+}
+
+// 식당 고르기 창의 검색 반경(식사 기준 장소 중심)
+export interface RestaurantSearchArea {
+  lat: number;
+  lng: number;
+  radiusM: number;
+}
+
+// 목록에서 고른 후보 식당을 지도에서 보여 주는 요청
+export interface RestaurantFocusRequest {
+  id: string;
+  requestId: number;
+}
+
 export interface GooglePlanMapProps {
   points: PlanRoutePoint[];
   fallbackQuery: string;
@@ -46,9 +68,14 @@ export interface GooglePlanMapProps {
   focusedAirport?: AirportDirectoryFocusRequest | null;
   selectedHotelPoints?: SelectedHotelMapPoint[];
   focusedHotel?: FocusedHotelRequest | null;
+  // 지도 장소 정보창의 "일정에 담기" 메뉴 항목(일차에 넣기, 식사 식당으로 고르기 등)과 고른 항목 처리
   itineraryDayOptions?: MapItineraryDayOption[];
   onAddPlaceToDayFromMap?: (dayIndex: number, place: MapPlaceSelection) => void;
   onSelectAirportFromMap?: (airportCode: string) => void;
+  restaurantCandidatePoints?: RestaurantCandidateMapPoint[];
+  restaurantSearchArea?: RestaurantSearchArea | null;
+  focusedRestaurant?: RestaurantFocusRequest | null;
+  onSelectRestaurantFromMap?: (restaurantId: string) => void;
 }
 
 export type RequiredPadding = { top: number; right: number; bottom: number; left: number };

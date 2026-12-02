@@ -1,8 +1,11 @@
 import { useMemo, useRef, useState } from "react";
 
 import { normalizeAirportDirectoryPoints, normalizePlaces } from "./googlePlanMap/normalizers";
-import type { GooglePlanMapProps } from "./googlePlanMap/types";
+import type { GooglePlanMapProps, RestaurantCandidateMapPoint } from "./googlePlanMap/types";
 import { useGooglePlanMapEngine } from "./googlePlanMap/useGooglePlanMapEngine";
+
+// 식당 고르기 창을 열지 않았을 때의 후보(매번 새 배열을 만들면 지도가 마커를 다시 그린다)
+const NO_RESTAURANT_CANDIDATES: RestaurantCandidateMapPoint[] = [];
 
 export default function GooglePlanMap({
   points,
@@ -15,7 +18,11 @@ export default function GooglePlanMap({
   focusedHotel = null,
   itineraryDayOptions = [],
   onAddPlaceToDayFromMap,
-  onSelectAirportFromMap
+  onSelectAirportFromMap,
+  restaurantCandidatePoints = NO_RESTAURANT_CANDIDATES,
+  restaurantSearchArea = null,
+  focusedRestaurant = null,
+  onSelectRestaurantFromMap
 }: GooglePlanMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -84,6 +91,10 @@ export default function GooglePlanMap({
     itineraryDayOptions,
     onAddPlaceToDayFromMap,
     onSelectAirportFromMap,
+    restaurantCandidatePoints,
+    restaurantSearchArea,
+    focusedRestaurant,
+    onSelectRestaurantFromMap,
     setError
   });
 

@@ -150,6 +150,7 @@ export interface TripVisitBlock {
 export interface TripMealBlock extends Omit<TripVisitBlock, "type"> {
   type: "meal";
   meal_type: "lunch" | "dinner";
+  // DB 음식점 ID. 식당이 없거나 지도에서 직접 지정한 식당이면 null
   restaurant_id: string | null;
 }
 
@@ -158,6 +159,8 @@ export type TripScheduleBlock = TripMoveBlock | TripVisitBlock | TripMealBlock;
 export interface TripDailyRoute {
   day: number;
   travel_date: string;
+  // 이 시간표를 만든 식사 계획
+  selected_meals: TripSelectedMeal[];
   transit_legs: TripTransitLeg[];
   daily_schedule: TripScheduleBlock[];
 }
@@ -173,18 +176,53 @@ export interface TripDailyRouteInput {
   end: TripRoutePlace;
 }
 
+// 식사의 식당. 지도에서 직접 지정한 식당(DB에 없음)은 restaurant_id가 null이다
+export interface TripMealRestaurant {
+  restaurant_id: string | null;
+  google_place_id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  address: string;
+}
+
+// 음식점 후보 조회의 식사 판정: 식사 시간 내내 영업, 영업시간 미확인, 그 시간에 영업 안 함
+export type TripMealFit = "open" | "unknown" | "closed";
+
+// 음식점 후보 조회 항목(기준 좌표 반경 안의 DB 음식점, 거리순)
+export interface TripRestaurantCandidate {
+  restaurant: TripMealRestaurant & {
+    restaurant_id: string;
+    label: string | null;
+    // 그날 0시 기준 분 단위 영업 구간(자정을 넘으면 1440 이상). 영업시간 미확인이면 null
+    opening_intervals: Array<[number, number]> | null;
+  };
+  distance_m: number;
+  // 식사 시각을 보내지 않았으면(직접 일정의 주변 식당 보기) null
+  meal_fit: TripMealFit | null;
+}
+
 // 시각은 일본 현지 시각(HH:MM:SS)
 export interface TripSelectedMeal {
   meal_type: "lunch" | "dinner";
   // 식사 전에 방문한 관광지 수
   after_visit_count: number;
+  // 음식점을 찾는 기준 장소(출발지·방문하는 관광지·도착지)
+  anchor_place_id: string;
   estimated_start_time: string;
   duration_minutes: number;
-  // 추천 식당이 없으면 null
+  // DB 음식점 ID. 식당이 없거나 지도에서 직접 지정한 식당이면 null
+  restaurant_id: string | null;
+  // 식당이 없으면 null
   selected: {
-    restaurant: { google_place_id: string; name: string; latitude: number; longitude: number };
+    restaurant: TripMealRestaurant;
+    // 기준 장소에서 식당까지의 직선거리(m)
     distance_m: number;
   } | null;
+  // 사용자가 고른 식당이면 true. 그날을 다시 계산할 때 조건이 맞으면 유지한다
+  pinned: boolean;
+  // 그날을 다시 계산하며 고른 식당을 유지하지 못했을 때의 안내(식당 이름과 이유)
+  released_pin_note: string | null;
 }
 
 export interface TripOptimizedRoute {
@@ -199,6 +237,23 @@ export interface TripAssignedDailyPlan {
   selected_meals: TripSelectedMeal[];
 }
 
+// 동선 편집 저장 형식. 날짜별 방문 순서와 식사만 보내고 나머지는 서버가 저장된 동선에서 가져온다.
+// 식당은 DB 음식점이면 ID, 지도에서 직접 지정한 식당이면 장소를 보내고, 식당 없이면 null
+export type TripRestaurantChoice = { restaurant_id: string } | { place: SelectedPlace };
+
+export interface TripMealEdit {
+  meal_type: "lunch" | "dinner";
+  anchor_place_id: string;
+  after_visit_count: number;
+  restaurant: TripRestaurantChoice | null;
+}
+
+export interface TripRouteEditDay {
+  day: number;
+  ordered_place_ids: string[];
+  meals: TripMealEdit[];
+}
+
 // 편집용 장소 문서(trips.places)의 관광지
 export interface TripPlace {
   place_id: string;
@@ -208,9 +263,13 @@ export interface TripPlace {
   address: string;
   // A가 고른 관광지는 LLM이 정한 도시, 직접 추가한 관광지는 비어 있을 수 있다
   city: string | null;
+  // 관광지 또는 식당. 식당은 직접 일정에만 넣는다
+  kind: "attraction" | "restaurant";
   planned_activity: string;
   // 사용자가 요청한 장소이면 요청 번호
   request_id: string | null;
+  // 식당이면 DB 음식점 ID. 지도에서 직접 고른 식당과 관광지는 null
+  restaurant_id: string | null;
 }
 
 export interface TripDayPlaces {

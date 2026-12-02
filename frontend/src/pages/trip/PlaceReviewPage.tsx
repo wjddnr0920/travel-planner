@@ -9,17 +9,20 @@ import PlaceEditControls from "../../components/trip/PlaceEditControls";
 import TripDatesForm from "../../components/trip/TripDatesForm";
 import TripDaySection from "../../components/trip/TripDaySection";
 import TripReviewBar, { changedDaysText } from "../../components/trip/TripReviewBar";
-import { ANCHOR_META, AnchorStop, PlaceStop, dayAnchorKinds, type AnchorKind } from "../../components/trip/TripStops";
+import { ANCHOR_META, AnchorStop, MealStop, PlaceStop, dayAnchorKinds, type AnchorKind } from "../../components/trip/TripStops";
 import {
   MAX_TRIP_DAYS,
   addPlace,
   findPlaceDay,
+  insertPlaceAfter,
   movePlace,
+  moveWithinDay,
   removeDay,
   removePlace,
   resizeDays,
   setActivity,
   swapDays,
+  toRestaurantPlace,
   toTripPlace
 } from "../../lib/placesDraft";
 import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../../lib/selectedPlace";
@@ -30,11 +33,14 @@ import type {
   SelectedPlace,
   TripDates,
   TripDayPlaces,
+  TripPlace,
   TripPlacesDocument,
   TripWithRun
 } from "../../types";
 import type { TripStagePageProps } from "./tripStagePage";
+import { useUnsavedEdits } from "./useUnsavedEdits";
 import { usePlaceAnchorPickers } from "./usePlaceAnchorPickers";
+import { type RestaurantPickRequest, useRestaurantPicker } from "./useRestaurantPicker";
 
 interface PlaceReviewPageProps extends TripStagePageProps {
   // A가 끝나기 전(실행 중·실패)에는 없다
@@ -58,7 +64,8 @@ function dayCities(dayPlaces: TripDayPlaces): string[] {
   return [...new Set(dayPlaces.places.flatMap((place) => (place.city ? [place.city] : [])))];
 }
 
-// 고른 날의 지도 마커: 출발지 → 관광지(장소 문서 순서) → 도착지. 아직 고르지 않은 숙소·공항은 빼고 그린다
+// 고른 날의 지도 마커: 출발지 → 관광지·식당(장소 문서 순서) → 도착지. 아직 고르지 않은 숙소·공항은 빼고 그린다.
+// 지도는 관광지 마커에만 순서 번호를 붙인다
 function placeMapPoints(places: TripPlacesDocument, day: number, lastDay: number): PlanRoutePoint[] {
   const anchors = dayAnchorKinds(day, lastDay);
   const anchorPoints = (kind: AnchorKind) => {
@@ -68,9 +75,43 @@ function placeMapPoints(places: TripPlacesDocument, day: number, lastDay: number
 
   return [
     ...anchorPoints(anchors.start),
-    ...places.days[day - 1].places.map((place) => toMapPoint(place, "attraction")),
+    ...places.days[day - 1].places.map((place) => toMapPoint(place, place.kind === "restaurant" ? "restaurant" : "attraction")),
     ...anchorPoints(anchors.end)
   ];
+}
+
+// 카드의 순서 번호. 지도 마커처럼 관광지에만 붙이고 식당은 번호 없이 둔다.
+// kind가 생기기 전에 저장한 문서는 장소에 kind가 없어 식당이 아니면 관광지로 센다
+function attractionNumbers(places: TripPlace[]): Array<number | null> {
+  let count = 0;
+  return places.map((place) => (place.kind === "restaurant" ? null : ++count));
+}
+
+// 관광지 주변 식당 넣기 창 내용: 관광지 중심, 정한 날짜가 있으면 그날 영업시간, 여행에 이미 넣은 장소
+function nearbyPickRequest(
+  places: TripPlacesDocument,
+  day: number,
+  place: TripPlace,
+  travelDate: string | null
+): RestaurantPickRequest {
+  const usedBy = new Map(
+    places.days.flatMap((dayPlaces) => dayPlaces.places.map((item) => [item.place_id, `${dayPlaces.day}일차`] as const))
+  );
+  return {
+    title: `${day}일차 주변 식당 넣기`,
+    subtitle: (
+      <>
+        <strong>{place.place_name}</strong> 근처 · 고른 식당은 이 관광지 바로 뒤에 들어가요
+      </>
+    ),
+    confirmLabel: "이 식당 넣기",
+    mapPickLabel: "식당으로 넣기",
+    center: { latitude: place.latitude, longitude: place.longitude },
+    travelDate,
+    meal: null,
+    currentRestaurant: null,
+    usedBy
+  };
 }
 
 // 편집본이 저장된 문서와 같은지. 둘 다 서버 JSON에서 칸 순서를 유지한 채 바꾼 값이라 문자열로 비교한다
@@ -155,25 +196,7 @@ function PlaceEditor({
   // 실행 중에는 고칠 수 없다(서버도 실행 중인 여행의 저장을 거절한다)
   const canEdit = data.status !== "running";
 
-  useEffect(() => {
-    onDirtyChange(dirty);
-  }, [dirty, onDirtyChange]);
-
-  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
-
-  // 저장하지 않은 편집이 있으면 새로고침·창 닫기 전에 브라우저가 묻는다
-  useEffect(() => {
-    if (!dirty) {
-      return;
-    }
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      // 브라우저마다 preventDefault와 returnValue 중 하나만 보는 경우가 있다
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedEdits(dirty, onDirtyChange);
 
   // 일차별 날짜와 이동만 하는 날. AI 계획은 여행 입력으로 계산한 일차 정보를 쓴다.
   // 직접 일정은 입출국 시각이 없어 일차 정보가 없으므로, 정한 입국일부터 하루씩 세고(날짜를 정하지 않았으면 없음)
@@ -213,6 +236,23 @@ function PlaceEditor({
     onChange: (change) => updateDraft({ ...draft, ...change }),
     onError: setEditError
   });
+  const restaurantPicker = useRestaurantPicker();
+
+  // 관광지 주변 식당 창을 연다(직접 일정). 고른 식당은 그 관광지 바로 뒤에 넣고, 이미 여행에 있는 장소는 넣지 않는다
+  function openNearbyRestaurants(day: number, place: TripPlace, travelDate: string | null) {
+    // 다른 날에서 열면 날만 바꾸고 지도는 찾는 반경에 맞춘다
+    if (day !== selectedDay) {
+      onSelectDay(day, false);
+    }
+    restaurantPicker.open(nearbyPickRequest(draft, day, place, travelDate), (restaurant) => {
+      const existingDay = findPlaceDay(draft, restaurant.google_place_id);
+      if (existingDay !== null) {
+        return `이미 ${existingDay}일차에 있는 장소예요: ${restaurant.name}`;
+      }
+      updateDraft(insertPlaceAfter(draft, day, place.place_id, toRestaurantPlace(restaurant)));
+      return null;
+    });
+  }
 
   // 검색하거나 지도에서 고른 장소를 그날 맨 뒤에 넣는다. 이미 여행에 있는 장소는 넣지 않는다
   function addSelectedPlace(day: number, selection: AutocompletePlace) {
@@ -243,7 +283,7 @@ function PlaceEditor({
     }
   }
 
-  // 정한 날짜의 기간만큼 일차를 맞춘다. 지워지는 뒷날에 관광지가 있으면 함께 지울지 묻는다
+  // 정한 날짜의 기간만큼 일차를 맞춘다. 지워지는 뒷날에 장소가 있으면 함께 지울지 묻는다
   function applyTripDates(next: TripDates) {
     const dayCount = countTripDays(next.entry_date, next.departure_date);
     const removedDays = draft.days.slice(dayCount).filter((dayPlaces) => dayPlaces.places.length > 0);
@@ -251,7 +291,7 @@ function PlaceEditor({
     if (
       removedPlaceCount > 0 &&
       !window.confirm(
-        `${formatDays(removedDays.map((dayPlaces) => dayPlaces.day))} 관광지 ${removedPlaceCount}곳이 함께 지워져요. 날짜를 바꿀까요?`
+        `${formatDays(removedDays.map((dayPlaces) => dayPlaces.day))} 장소 ${removedPlaceCount}곳이 함께 지워져요. 날짜를 바꿀까요?`
       )
     ) {
       return;
@@ -270,10 +310,10 @@ function PlaceEditor({
     }
   }
 
-  // 그날과 관광지를 지우고 뒷날들을 하루씩 당긴다. 날짜를 정했으면 출국일을 하루 앞당긴다
+  // 그날과 그날 장소를 지우고 뒷날들을 하루씩 당긴다. 날짜를 정했으면 출국일을 하루 앞당긴다
   function deleteDay(day: number) {
     const placeCount = draft.days[day - 1].places.length;
-    if (placeCount > 0 && !window.confirm(`${day}일차와 그날 관광지 ${placeCount}곳을 지울까요?`)) {
+    if (placeCount > 0 && !window.confirm(`${day}일차와 그날 장소 ${placeCount}곳을 지울까요?`)) {
       return;
     }
     updateDraft(removeDay(draft, day));
@@ -438,6 +478,7 @@ function PlaceEditor({
               // 일차 삭제는 직접 일정에서 한다. 하루는 남긴다
               const deletable = canEdit && manual && lastDay > 1;
               const moveTargets = placeDays.filter((targetDay) => targetDay !== day);
+              const numbers = attractionNumbers(dayPlaces.places);
 
               return (
                 <TripDaySection
@@ -493,26 +534,48 @@ function PlaceEditor({
                   ) : null}
                   <ul className="itinerary-stop-list">
                     <AnchorStop kind={anchors.start} placeName={anchorPlace(draft, anchors.start)?.place_name ?? null} />
-                    {dayPlaces.places.map((place, index) => (
-                      <PlaceStop
-                        key={place.place_id}
-                        number={index + 1}
-                        title={place.place_name}
-                        badge={place.request_id ? "요청한 장소" : undefined}
-                        memo={canEdit ? undefined : place.planned_activity}
-                      >
-                        {canEdit ? (
-                          <PlaceEditControls
-                            place={place}
-                            moveTargets={moveTargets}
-                            disabled={actionPending}
-                            onActivityChange={(activity) => updateDraft(setActivity(draft, day, place.place_id, activity))}
-                            onMove={(targetDay) => updateDraft(movePlace(draft, day, place.place_id, targetDay))}
-                            onRemove={() => updateDraft(removePlace(draft, day, place.place_id))}
-                          />
-                        ) : null}
-                      </PlaceStop>
-                    ))}
+                    {dayPlaces.places.map((place, index) => {
+                      const number = numbers[index];
+                      const controls = canEdit ? (
+                        <PlaceEditControls
+                          place={place}
+                          moveTargets={moveTargets}
+                          disabled={actionPending}
+                          onActivityChange={(activity) => updateDraft(setActivity(draft, day, place.place_id, activity))}
+                          onMove={(targetDay) => updateDraft(movePlace(draft, day, place.place_id, targetDay))}
+                          onRemove={() => updateDraft(removePlace(draft, day, place.place_id))}
+                          // 직접 일정은 사용자가 정한 순서가 방문 순서라 그날 안에서 순서를 바꾼다
+                          order={
+                            manual
+                              ? {
+                                  canMoveUp: index > 0,
+                                  canMoveDown: index < dayPlaces.places.length - 1,
+                                  onMoveUp: () => updateDraft(moveWithinDay(draft, day, index, -1)),
+                                  onMoveDown: () => updateDraft(moveWithinDay(draft, day, index, 1))
+                                }
+                              : undefined
+                          }
+                          onShowNearbyRestaurants={
+                            manual && number !== null ? () => openNearbyRestaurants(day, place, travelDate) : undefined
+                          }
+                        />
+                      ) : null;
+                      return number === null ? (
+                        <MealStop key={place.place_id} title={place.place_name}>
+                          {controls}
+                        </MealStop>
+                      ) : (
+                        <PlaceStop
+                          key={place.place_id}
+                          number={number}
+                          title={place.place_name}
+                          badge={place.request_id ? "요청한 장소" : undefined}
+                          memo={canEdit ? undefined : place.planned_activity}
+                        >
+                          {controls}
+                        </PlaceStop>
+                      );
+                    })}
                     <AnchorStop kind={anchors.end} placeName={anchorPlace(draft, anchors.end)?.place_name ?? null} />
                   </ul>
                   {canEdit && !moveOnly ? (
@@ -561,7 +624,14 @@ function PlaceEditor({
           ) : null}
         </>
       }
-      drawers={canEdit ? pickers.drawers : null}
+      drawers={
+        canEdit ? (
+          <>
+            {pickers.drawers}
+            {restaurantPicker.drawer}
+          </>
+        ) : null
+      }
       map={
         <GooglePlanMap
           points={mapPoints}
@@ -571,6 +641,8 @@ function PlaceEditor({
           // 지도에서 장소를 눌러 "N일차에 추가"할 수 있다(고칠 수 있을 때만)
           onAddPlaceToDayFromMap={canEdit && !actionPending ? addSelectedPlace : undefined}
           {...pickers.mapProps}
+          // 식당 창을 연 동안은 지도에서 누른 장소를 "식당으로 넣기"로 고른다
+          {...restaurantPicker.mapProps}
         />
       }
     />

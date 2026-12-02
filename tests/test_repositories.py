@@ -68,3 +68,17 @@ def test_restaurants_within_radius_and_opening_hours(engine):
             # v5의 영업 구간 변환이 받는 "HH:MM:SS" 문자열
             assert len(row["open_time"]) == 8
             assert len(row["close_time"]) == 8
+
+
+def test_fetch_restaurants_by_id_matches_radius_rows(engine):
+    repository = RestaurantRepository(engine)
+    rows = repository.find_meal_restaurants_within_radius(*DOTONBORI, 300, EXCLUDED_RESTAURANT_LABELS)[:3]
+
+    # 없는 ID는 결과에서 빠진다
+    fetched = repository.fetch_restaurants([row["restaurant_id"] for row in rows] + ["999999999"])
+
+    expected = sorted(
+        ({key: value for key, value in row.items() if key != "distance_m"} for row in rows),
+        key=lambda row: int(row["restaurant_id"]),
+    )
+    assert fetched == expected

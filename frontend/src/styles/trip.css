@@ -415,6 +415,144 @@ a.plan-sidebar-rail-item {
   cursor: not-allowed;
 }
 
+/* 동선의 식사 카드: 기준 장소에서 먼 식당·유지하지 못한 고른 식당 안내, 위치 바꾸기 */
+.trip-meal-note {
+  margin: 6px 0 0;
+  color: #8a5a12;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.trip-meal-edit {
+  margin-top: 10px;
+  display: grid;
+  gap: 8px;
+}
+
+.trip-meal-position {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: #607185;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.trip-meal-position select {
+  min-width: 0;
+  border: 1px solid #d5dcea;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #172131;
+  padding: 7px 10px;
+  font: inherit;
+  font-weight: 600;
+}
+
+.trip-meal-position select:focus-visible {
+  outline: 2px solid #3f66ab;
+  outline-offset: 1px;
+}
+
+/* 동선에서 뺀 관광지와 다시 넣기 */
+.trip-excluded-place {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.trip-excluded-place .trip-place-move {
+  flex: none;
+  margin-top: 8px;
+}
+
+/* 식사의 식당 고르기 창(숙소·공항 선택 창의 airport-drawer 스타일 위에 더한다) */
+.restaurant-radius-row {
+  padding: 14px 20px 16px;
+  border-bottom: 1px solid #dfe2e7;
+  display: flex;
+  gap: 8px;
+}
+
+.restaurant-radius-chip {
+  border: 1px solid #d0d4db;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #2f446c;
+  padding: 7px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.restaurant-radius-chip.is-selected {
+  border-color: #314b89;
+  background: #314b89;
+  color: #ffffff;
+}
+
+.restaurant-section-count {
+  margin-left: 4px;
+  color: #6b7486;
+  font-size: 0.7em;
+  font-weight: 700;
+}
+
+.restaurant-section-warning {
+  margin: -4px 0 10px;
+  color: #8a5a12;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.restaurant-option-meta {
+  margin: 6px 0 0;
+  color: #616c7e;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.restaurant-option-link {
+  display: inline-block;
+  margin-top: 8px;
+  color: #3f66ab;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.restaurant-map-hint {
+  margin: 16px 0 8px;
+  color: #6b7486;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* 하루 동선을 B로 다시 만들기 */
+.trip-day-reoptimize-button {
+  border: 1px solid #d5dcea;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #2f446c;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.trip-day-reoptimize-button:hover:not(:disabled) {
+  background: #f5f8ff;
+}
+
+.trip-day-reoptimize-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* 직접 일정에서 아직 고르지 않은 날짜·숙소·공항 */
 .schedule-info-value.is-unset,
 .anchor-card-title.is-unset {

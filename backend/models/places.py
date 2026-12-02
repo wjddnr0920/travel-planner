@@ -12,10 +12,12 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 # 활동을 비워 둔 관광지의 활동
 DEFAULT_PLANNED_ACTIVITY = "일반 관람"
+# 직접 일정에 넣은 식당의 활동(식당은 활동을 받지 않는다)
+RESTAURANT_ACTIVITY = "식사"
 
 
 class DayCityPlan(BaseModel):
@@ -200,20 +202,34 @@ class TripPlace(BaseModel):
         default=None,
         description="관광지가 속한 도시. A가 고른 관광지는 LLM이 정한 도시이고, 직접 추가한 관광지는 비어 있을 수 있다",
     )
-    planned_activity: str = Field(description=f"관광지에서 할 활동. 비우면 '{DEFAULT_PLANNED_ACTIVITY}'로 저장한다")
+    kind: Literal["attraction", "restaurant"] = Field(
+        default="attraction",
+        description="관광지 또는 식당. 식당은 직접 일정에만 넣는다(AI 계획의 식당은 동선 단계에서 고른다)",
+    )
+    planned_activity: str = Field(
+        description=f"할 활동. 비우면 관광지는 '{DEFAULT_PLANNED_ACTIVITY}', 식당은 '{RESTAURANT_ACTIVITY}'로 저장한다",
+    )
     request_id: str | None = Field(default=None, description="사용자 요청 장소이면 요청 장소 번호")
+    restaurant_id: str | None = Field(
+        default=None,
+        description="식당이면 DB 음식점 고유 ID. 지도에서 직접 고른 식당(DB에 없음)과 관광지는 None",
+    )
 
     @field_validator("planned_activity")
     @classmethod
-    def fill_blank_activity(cls, value: str) -> str:
-        # 활동은 선택 입력이다
-        return value.strip() or DEFAULT_PLANNED_ACTIVITY
+    def fill_blank_activity(cls, value: str, info: ValidationInfo) -> str:
+        # 활동은 선택 입력이다. 식당은 활동을 받지 않는다
+        default = RESTAURANT_ACTIVITY if info.data.get("kind") == "restaurant" else DEFAULT_PLANNED_ACTIVITY
+        return value.strip() or default
 
 
 class DayPlaces(BaseModel):
     day: int = Field(ge=1, description="여행 일차")
     places: list[TripPlace] = Field(
-        description="그날 방문할 관광지. 순서는 아직 최적화되지 않았고, 이동만 하는 날은 비어 있다",
+        description=(
+            "그날 방문할 관광지(직접 일정은 식당 포함). AI 계획은 순서를 B가 정하고, 직접 일정은 사용자가 정한 순서다. "
+            "이동만 하는 날은 비어 있다"
+        ),
     )
 
     def cities(self) -> list[str]:

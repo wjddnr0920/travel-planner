@@ -7,7 +7,6 @@ import pytest
 
 from backend.graphs.context import GraphContext
 from backend.graphs.nodes.daily_plan import (
-    build_opening_intervals,
     build_restaurant_context,
     collect_restaurant_candidates_node,
     get_required_meals,
@@ -30,41 +29,6 @@ from tests.fakes import (
 FRIDAY = date(2027, 1, 15)
 
 
-def hours(day_of_week: int, open_time: str, close_time: str, offset: int = 0) -> dict:
-    return {
-        "day_of_week": day_of_week,
-        "open_time": open_time,
-        "close_time": close_time,
-        "close_day_offset": offset,
-    }
-
-
-def test_opening_intervals_are_unknown_without_day_status():
-    assert build_opening_intervals(None, [hours(5, "11:00:00", "14:00:00")], FRIDAY) is None
-    assert build_opening_intervals("unknown", [], FRIDAY) is None
-
-
-def test_opening_intervals_keep_break_time_and_merge_overlaps():
-    rows = [
-        hours(5, "11:00:00", "14:00:00"),
-        hours(5, "13:30:00", "15:00:00"),
-        hours(5, "17:00:00", "21:00:00"),
-    ]
-
-    assert build_opening_intervals("open", rows, FRIDAY) == [(660, 900), (1020, 1260)]
-
-
-def test_opening_intervals_include_previous_day_after_midnight_even_if_closed():
-    # 목요일 18:00 ~ 금요일 02:00 영업, 금요일 당일 시작 구간은 없음
-    rows = [hours(4, "18:00:00", "02:00:00", offset=1)]
-
-    assert build_opening_intervals("closed", rows, FRIDAY) == [(0, 120)]
-
-
-def test_opening_intervals_ignore_previous_day_closing_before_midnight():
-    assert build_opening_intervals("open", [hours(4, "11:00:00", "22:00:00")], FRIDAY) == []
-
-
 def test_select_opening_hours_for_travel_weekday():
     descriptions = [f"{day}: 오전 9:00~오후 5:00" for day in WEEKDAYS]
 
@@ -82,6 +46,8 @@ def test_collect_restaurant_candidates_dedupes_places_and_builds_intervals(runti
     assert set(result["restaurant_candidates"]) == {"pid-hotel", "pid-stop"}
     assert [c.restaurant_id for c in result["restaurant_candidates"]["pid-stop"]] == ["1", "2", "3"]
     assert result["restaurant_details"]["1"].opening_intervals == [(660, 1320)]
+    # 자동 배정이 넓혀 찾는 가장 큰 반경(3,000m)으로 조회한다
+    assert [query[2] for query in services.restaurants.radius_queries] == [3000, 3000]
     # 여행 날짜와 전날의 영업 구간을 함께 조회
     assert services.restaurants.hour_queries[-1][1] == [4, 5]
 

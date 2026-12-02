@@ -46,6 +46,30 @@ class RestaurantRepository:
 
         return [dict(row) for row in rows]
 
+    def fetch_restaurants(self, restaurant_ids: list[str]) -> list[dict]:
+        """음식점 ID로 음식점을 읽는다(동선 편집에서 사용자가 고른 식당).
+
+        반경 조회와 같은 칼럼(거리 제외)으로 돌려주며, 없는 ID와 좌표가 없는 음식점은 결과에서 빠진다.
+        """
+        if not restaurant_ids:
+            return []
+
+        query = text(
+            """
+            select r.restaurant_id::text as restaurant_id, r.google_place_id, r.display_name, r.address, r.label,
+                   ST_Y(r.location::geometry) as latitude, ST_X(r.location::geometry) as longitude
+            from public.restaurants r
+            where r.restaurant_id = any(:restaurant_ids)
+              and r.location is not null
+            order by r.restaurant_id
+            """
+        )
+        params = {"restaurant_ids": [int(item) for item in restaurant_ids]}
+        with self._engine.connect() as conn:
+            rows = conn.execute(query, params).mappings().all()
+
+        return [dict(row) for row in rows]
+
     def fetch_business_day_statuses(
         self,
         restaurant_ids: list[str],

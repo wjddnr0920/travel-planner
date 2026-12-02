@@ -34,7 +34,7 @@ export default function TripPlannerPage() {
   // 지도에 보여 줄 일차. 단계를 옮겨도 유지한다
   const [selectedDay, setSelectedDay] = useState(1);
   const [mapFitRequestId, setMapFitRequestId] = useState(0);
-  // 장소 페이지에 저장하지 않은 편집이 있는지. 레일·홈·새 여행 만들기로 떠날 때 확인한다
+  // 장소·동선 페이지에 저장하지 않은 편집이 있는지. 레일·홈·새 여행 만들기로 떠날 때 확인한다
   const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
 
   // 링크의 여행 ID로 문서·최근 실행·화면 상태를 불러온다
@@ -124,10 +124,12 @@ export default function TripPlannerPage() {
     }
   }
 
-  // 일차를 고르면 지도를 그날 장소에 맞춘다
-  function selectDay(day: number) {
+  // 일차를 고르면 지도를 그날 장소에 맞춘다. fitMap이 false면 날만 바꾸고 지도는 그대로 둔다
+  function selectDay(day: number, fitMap = true) {
     setSelectedDay(day);
-    setMapFitRequestId((current) => current + 1);
+    if (fitMap) {
+      setMapFitRequestId((current) => current + 1);
+    }
   }
 
   // 저장하지 않은 편집이 있으면 떠날지 묻는다. 떠나도 되면 true
@@ -284,7 +286,7 @@ export default function TripPlannerPage() {
     return <PlaceReviewPage {...pageProps} places={trip.places} onDirtyChange={setHasUnsavedEdits} />;
   }
   if (viewStage === "routes") {
-    return <RouteReviewPage {...pageProps} routes={trip.routes!} />;
+    return <RouteReviewPage {...pageProps} routes={trip.routes!} onDirtyChange={setHasUnsavedEdits} />;
   }
   return <SchedulePage {...pageProps} routes={trip.routes!} schedule={trip.schedule!} />;
 }

@@ -86,6 +86,33 @@ def edit(client, trip_id: str, revision: int, stage: str, result: dict):
     )
 
 
+def edit_routes(client, trip_id: str, revision: int, days: list[dict]):
+    return client.patch(
+        f"/api/v2/trips/{trip_id}",
+        json={"revision": revision, "stage": "routes", "days": days},
+    )
+
+
+def route_days(routes: dict) -> list[dict]:
+    # 저장된 동선 결과를 고치지 않은 그대로 동선 편집 형식으로 바꾼다
+    return [
+        {
+            "day": plan["daily_input"]["day"],
+            "ordered_place_ids": list(plan["optimized_route"]["ordered_place_ids"]),
+            "meals": [
+                {
+                    "meal_type": meal["meal_type"],
+                    "anchor_place_id": meal["anchor_place_id"],
+                    "after_visit_count": meal["after_visit_count"],
+                    "restaurant": None if meal["selected"] is None else {"restaurant_id": meal["restaurant_id"]},
+                }
+                for meal in plan["selected_meals"]
+            ],
+        }
+        for plan in routes["assigned_daily_plans"]
+    ]
+
+
 def fail(prompt: str) -> dict:
     raise RuntimeError("LLM 호출 실패")
 
@@ -199,6 +226,59 @@ def test_airports_list_with_airlines(client):
     ]
 
 
+# 음식점 후보 조회 기준 좌표와 반경
+CANDIDATE_QUERY = {"latitude": 34.6687, "longitude": 135.5019, "radius_m": 2000}
+
+
+def test_restaurant_candidates_judge_meal_fit(client, services):
+    # 가짜 음식점은 11:00~22:00 영업이고, 2번은 영업시간 미확인
+    services.restaurants.unknown_ids = frozenset({"2"})
+    query = {**CANDIDATE_QUERY, "travel_date": "2027-01-15", "meal_minutes": 90}
+
+    lunch = client.get("/api/v2/restaurant-candidates", params={**query, "meal_start": "12:00"})
+    late_dinner = client.get("/api/v2/restaurant-candidates", params={**query, "meal_start": "21:00"})
+
+    assert lunch.status_code == 200
+    items = lunch.json()
+    assert [(item["restaurant"]["restaurant_id"], item["distance_m"]) for item in items] == [
+        ("1", 120.0), ("2", 450.0), ("3", 900.0),
+    ]
+    assert [item["restaurant"]["opening_intervals"] for item in items] == [[[660, 1320]], None, [[660, 1320]]]
+    assert [item["meal_fit"] for item in items] == ["open", "unknown", "open"]
+    # 22:30에 끝나는 식사는 22:00에 닫는 식당에서 할 수 없다
+    assert [item["meal_fit"] for item in late_dinner.json()] == ["closed", "unknown", "closed"]
+    # 요청한 반경으로 조회한다
+    assert services.restaurants.radius_queries[-1] == (34.6687, 135.5019, 2000)
+
+
+def test_restaurant_candidates_without_date_skip_hours(client, services):
+    response = client.get("/api/v2/restaurant-candidates", params=CANDIDATE_QUERY)
+
+    assert response.status_code == 200
+    assert [(item["restaurant"]["opening_intervals"], item["meal_fit"]) for item in response.json()] == [
+        (None, None), (None, None), (None, None),
+    ]
+    assert services.restaurants.hour_queries == []
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        # 반경은 1~3,000m(반경 조회 DB 함수의 상한)
+        {**CANDIDATE_QUERY, "radius_m": 0},
+        {**CANDIDATE_QUERY, "radius_m": 3001},
+        {**CANDIDATE_QUERY, "latitude": 91},
+        # 식사 시작 시각과 소요 시간은 함께 보낸다
+        {**CANDIDATE_QUERY, "travel_date": "2027-01-15", "meal_start": "12:00"},
+        # 식사 판정에는 여행 날짜가 필요하다
+        {**CANDIDATE_QUERY, "meal_start": "12:00", "meal_minutes": 90},
+    ],
+)
+def test_restaurant_candidates_reject_invalid_query(client, services, params):
+    assert client.get("/api/v2/restaurant-candidates", params=params).status_code == 422
+    assert services.restaurants.radius_queries == []
+
+
 def test_confirm_runs_next_stage_until_done(client):
     trip = create_trip(client)
     trip_id = trip["trip"]["id"]
@@ -299,10 +379,9 @@ def test_edit_saves_stage_and_moves_back_keeping_later_results(client):
 def test_edit_rejects_later_stage_stale_revision_invalid_result_and_active_run(client, trips):
     trip = create_trip(client)
     trip_id, places = trip["trip"]["id"], trip["trip"]["places"]
-    empty_routes = {"daily_route_inputs": [], "assigned_daily_plans": [], "failed_route_days": []}
 
     # ① 확인 단계에서는 동선을 고칠 수 없다
-    later = edit(client, trip_id, 2, "routes", empty_routes)
+    later = edit_routes(client, trip_id, 2, [])
     assert (later.status_code, later.json()["detail"]) == (409, "아직 확인할 차례가 아닌 단계는 수정할 수 없습니다.")
     stale = edit(client, trip_id, 1, "places", places)
     assert (stale.status_code, stale.json()["detail"]) == (409, STALE_REVISION_ERROR)
@@ -335,7 +414,7 @@ def test_edit_places_rejects_invalid_document(client, trips):
     # 2일차 오사카성을 3일차에도 넣은 경우
     assert rejected(
         lambda places: places["days"][2]["places"].append(places["days"][1]["places"][0]),
-    ) == "같은 관광지가 두 번 들어 있습니다: 오사카성"
+    ) == "같은 장소가 두 번 들어 있습니다: 오사카성"
     # 요청 장소 번호를 다른 장소에 붙이거나 없는 번호를 붙인 경우
     assert rejected(
         lambda places: places["days"][0]["places"][0].update(request_id="R1"),
@@ -709,3 +788,237 @@ def test_ai_trip_rejects_date_change(client):
     )
 
     assert (response.status_code, response.json()["detail"]) == (422, "AI로 만든 여행은 날짜와 일차 수를 바꿀 수 없습니다.")
+
+
+# 동선 편집에서 지도로 직접 지정한 식당
+CUSTOM_RESTAURANT = {
+    "place_id": "pid-custom",
+    "place_name": "직접 고른 식당",
+    "latitude": 34.6700,
+    "longitude": 135.5000,
+    "address": "일본 오사카부 오사카시 직접 고른 식당",
+}
+
+
+def test_edit_routes_without_changes_keeps_routes(client, services):
+    trip = scheduled_trip(client)
+    routes = trip["trip"]["routes"]
+
+    response = edit_routes(client, trip["trip"]["id"], 4, route_days(routes))
+
+    assert response.status_code == 200
+    edited = response.json()
+    # 동선 단계로 돌아가지만 동선 결과가 그대로라 시간표를 다시 만들 날이 없다
+    assert (edited["trip"]["stage"], edited["trip"]["revision"], edited["changed_days"]) == ("routes", 5, [])
+    assert edited["trip"]["routes"] == routes
+    # 식당을 바꾸지 않았으면 다시 읽을 음식점이 없다
+    assert services.restaurants.restaurant_queries == [[]]
+
+
+def test_edit_routes_merges_order_meals_and_restaurants(client, services):
+    trip = scheduled_trip(client)
+    routes = trip["trip"]["routes"]
+    plan = routes["assigned_daily_plans"][1]
+    stops = [stop["place_id"] for stop in plan["daily_input"]["stops"]]
+    lunch = plan["selected_meals"][0]
+    picked = next(restaurant_id for restaurant_id in ("1", "2", "3") if restaurant_id != lunch["restaurant_id"])
+    # 2일차: 순서를 뒤집고 첫 관광지를 빼고, 점심은 새 첫 관광지 본 뒤 DB 식당, 저녁은 지도에서 고른 식당으로
+    order = list(reversed(stops))[:-1]
+    days = route_days(routes)
+    days[1] = {
+        "day": 2,
+        "ordered_place_ids": order,
+        "meals": [
+            {
+                "meal_type": "lunch", "anchor_place_id": order[0], "after_visit_count": 1,
+                "restaurant": {"restaurant_id": picked},
+            },
+            {
+                "meal_type": "dinner", "anchor_place_id": order[-1], "after_visit_count": len(order),
+                "restaurant": {"place": CUSTOM_RESTAURANT},
+            },
+        ],
+    }
+
+    response = edit_routes(client, trip["trip"]["id"], 4, days)
+
+    assert response.status_code == 200
+    edited = response.json()
+    # 고친 2일차만 시간표를 다시 만든다
+    assert (edited["trip"]["stage"], edited["changed_days"]) == ("routes", [2])
+    saved = edited["trip"]["routes"]["assigned_daily_plans"]
+    assert (saved[0], saved[2]) == (routes["assigned_daily_plans"][0], routes["assigned_daily_plans"][2])
+    route = saved[1]["optimized_route"]
+    assert route["ordered_place_ids"] == order
+    assert route["excluded_places"] == [{"place_id": stops[0], "reason": "직접 뺐어요"}]
+    assert [(meal["anchor_place_id"], meal["after_visit_count"]) for meal in route["meal_plans"]] == [
+        (order[0], 1), (order[-1], len(order)),
+    ]
+    new_lunch, new_dinner = saved[1]["selected_meals"]
+    # 고른 DB 음식점은 다시 읽어 그날 영업 구간과 기준 장소와의 거리를 채우고 고정한다
+    assert (new_lunch["restaurant_id"], new_lunch["pinned"], new_lunch["alternatives"]) == (picked, True, [])
+    assert new_lunch["selected"]["restaurant"]["name"] == f"식당 {picked}"
+    assert new_lunch["selected"]["restaurant"]["opening_intervals"] == [[660, 1320]]
+    assert new_lunch["selected"]["distance_m"] > 0
+    assert new_lunch["estimated_start_time"] == lunch["estimated_start_time"]
+    # 지도에서 고른 식당은 DB ID와 영업시간이 없다
+    assert (new_dinner["restaurant_id"], new_dinner["pinned"]) == (None, True)
+    assert new_dinner["selected"]["restaurant"]["google_place_id"] == "pid-custom"
+    assert new_dinner["selected"]["restaurant"]["opening_intervals"] is None
+    # 바꾼 DB 음식점만 다시 읽는다
+    assert services.restaurants.restaurant_queries == [[picked]]
+
+
+def drop_last_day(days: list[dict]) -> None:
+    days.pop()
+
+
+def add_unknown_place(days: list[dict]) -> None:
+    days[1]["ordered_place_ids"].append("pid-unknown")
+
+
+def repeat_place(days: list[dict]) -> None:
+    days[1]["ordered_place_ids"].append(days[1]["ordered_place_ids"][0])
+
+
+def drop_dinner(days: list[dict]) -> None:
+    days[1]["meals"].pop()
+
+
+def anchor_outside_route(days: list[dict]) -> None:
+    days[1]["meals"][0]["anchor_place_id"] = "pid-unknown"
+
+
+def meal_beyond_route(days: list[dict]) -> None:
+    days[1]["meals"][1]["after_visit_count"] = 99
+
+
+def lunch_after_dinner(days: list[dict]) -> None:
+    days[1]["meals"][0]["after_visit_count"] = len(days[1]["ordered_place_ids"])
+    days[1]["meals"][1]["after_visit_count"] = 0
+
+
+def unknown_restaurant(days: list[dict]) -> None:
+    days[1]["meals"][0]["restaurant"] = {"restaurant_id": "999"}
+
+
+def restaurant_with_both_sources(days: list[dict]) -> None:
+    days[1]["meals"][0]["restaurant"] = {"restaurant_id": "1", "place": CUSTOM_RESTAURANT}
+
+
+def restaurant_with_text_id(days: list[dict]) -> None:
+    days[1]["meals"][0]["restaurant"] = {"restaurant_id": "abc"}
+
+
+@pytest.mark.parametrize(
+    ("change", "detail"),
+    [
+        (drop_last_day, "동선 계획이 있는 날을 모두 일차순으로 보내야 합니다."),
+        (add_unknown_place, "2일차: 방문 순서에는 그날 관광지를 중복 없이 넣어야 합니다."),
+        (repeat_place, "2일차: 방문 순서에는 그날 관광지를 중복 없이 넣어야 합니다."),
+        (drop_dinner, "2일차: 식사는 저장된 동선과 같은 종류로 보내야 합니다."),
+        (anchor_outside_route, "2일차 점심: 기준 장소는 출발지·도착지·방문하는 관광지 중 하나여야 합니다."),
+        (meal_beyond_route, "2일차 저녁: 식사 위치(99)가 방문 목록 범위(0~3)를 벗어났습니다."),
+        (lunch_after_dinner, "2일차 저녁: 식사 위치가 앞 식사보다 앞입니다. 점심이 저녁보다 앞이어야 합니다."),
+        (unknown_restaurant, "없는 음식점입니다: 999"),
+        # 요청 형식 검증(FastAPI)
+        (restaurant_with_both_sources, None),
+        (restaurant_with_text_id, None),
+    ],
+)
+def test_edit_routes_rejects_invalid_edit(client, change, detail):
+    trip = scheduled_trip(client)
+    days = route_days(trip["trip"]["routes"])
+    change(days)
+
+    response = edit_routes(client, trip["trip"]["id"], 4, days)
+
+    assert response.status_code == 422
+    if detail is not None:
+        assert response.json()["detail"] == detail
+    # 거절한 편집은 문서를 바꾸지 않는다
+    assert restore(client, trip["trip"]["id"])["trip"]["revision"] == 4
+
+
+def pin_second_day_lunch(client, trip: dict, place: dict) -> dict:
+    # 2일차 점심을 지도에서 고른 식당으로 바꿔 저장한다(고정)
+    days = route_days(trip["trip"]["routes"])
+    days[1]["meals"][0]["restaurant"] = {"place": place}
+    response = edit_routes(client, trip["trip"]["id"], trip["trip"]["revision"], days)
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_recalculating_day_keeps_pinned_restaurant(client):
+    trip = pin_second_day_lunch(client, scheduled_trip(client), CUSTOM_RESTAURANT)
+
+    # 2일차 동선을 다시 만든다(그날 다시 최적화와 같은 확정)
+    assert confirm(client, trip, "places", days=[2]).status_code == 202
+    lunch = restore(client, trip["trip"]["id"])["trip"]["routes"]["assigned_daily_plans"][1]["selected_meals"][0]
+
+    assert (lunch["selected"]["restaurant"]["google_place_id"], lunch["pinned"], lunch["released_pin_note"]) == (
+        "pid-custom", True, None,
+    )
+
+
+def test_recalculating_day_releases_far_pinned_restaurant_and_keeps_note_on_edit(client):
+    # 기준 장소에서 약 5.5km 떨어진 식당을 고른다
+    far = {**CUSTOM_RESTAURANT, "latitude": CUSTOM_RESTAURANT["latitude"] + 0.05}
+    trip = pin_second_day_lunch(client, scheduled_trip(client), far)
+
+    confirm(client, trip, "places", days=[2])
+    trip = restore(client, trip["trip"]["id"])
+    lunch = trip["trip"]["routes"]["assigned_daily_plans"][1]["selected_meals"][0]
+
+    # 새로 배정하고 유지하지 못한 이유를 남긴다
+    assert lunch["restaurant_id"] in ("1", "2", "3")
+    assert lunch["pinned"] is False
+    assert lunch["released_pin_note"] == "고른 식당(직접 고른 식당)을 유지하지 못했어요: 새 기준 장소에서 3,000m 안에 없어요"
+    # 고치지 않고 저장하면 안내를 포함해 동선 결과가 그대로다
+    edited = edit_routes(client, trip["trip"]["id"], trip["trip"]["revision"], route_days(trip["trip"]["routes"]))
+    assert edited.json()["trip"]["routes"] == trip["trip"]["routes"]
+
+
+def place_item(place_id: str, name: str, **fields) -> dict:
+    # 장소 문서의 관광지(종류를 주지 않으면 관광지)
+    return {
+        "place_id": place_id, "place_name": name, "latitude": 34.6687, "longitude": 135.5013,
+        "address": f"주소 {name}", "city": None, "planned_activity": "", "request_id": None, **fields,
+    }
+
+
+def test_manual_trip_saves_restaurants_in_user_order(client):
+    trip = create_manual_trip(client)
+    days = [{
+        "day": 1,
+        "places": [
+            place_item("pid-a", "관광지 A"),
+            place_item("pid-r1", "DB 식당", kind="restaurant", restaurant_id="1"),
+            place_item("pid-b", "관광지 B"),
+            place_item("pid-r2", "지도에서 고른 식당", kind="restaurant"),
+        ],
+    }]
+
+    response = save_places(client, trip["trip"]["id"], 1, {**trip["trip"]["places"], "days": days})
+
+    assert response.status_code == 200
+    saved = response.json()["trip"]["places"]["days"][0]["places"]
+    # 사용자가 정한 순서 그대로이고, 식당의 빈 활동은 "식사", 관광지는 "일반 관람"이다
+    assert [(place["place_id"], place["kind"], place["restaurant_id"], place["planned_activity"]) for place in saved] == [
+        ("pid-a", "attraction", None, "일반 관람"),
+        ("pid-r1", "restaurant", "1", "식사"),
+        ("pid-b", "attraction", None, "일반 관람"),
+        ("pid-r2", "restaurant", None, "식사"),
+    ]
+
+
+def test_ai_trip_rejects_restaurant_in_places(client):
+    trip = create_trip(client)
+    places = trip["trip"]["places"]
+    places["days"][0]["places"].append(place_item("pid-r1", "DB 식당", kind="restaurant", restaurant_id="1"))
+
+    response = save_places(client, trip["trip"]["id"], 2, places)
+
+    assert (response.status_code, response.json()["detail"]) == (
+        422, "AI로 만든 여행의 장소에는 관광지만 넣을 수 있습니다. 식당은 동선 단계에서 고릅니다.",
+    )

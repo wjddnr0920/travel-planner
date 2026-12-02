@@ -12,7 +12,8 @@ import type {
   TripDailyRouteInput,
   TripRoutesResult,
   TripScheduleBlock,
-  TripScheduleResult
+  TripScheduleResult,
+  TripSelectedMeal
 } from "../../types";
 import type { TripStagePageProps } from "./tripStagePage";
 
@@ -40,7 +41,15 @@ function scheduleMapPoints(dayInput: TripDailyRouteInput, route: TripDailyRoute 
   return points;
 }
 
-function TimelineBlock({ block }: { block: TripScheduleBlock }) {
+// mealsWithRestaurant: 그 시간표를 만든 식사 계획에서 식당이 있는 식사 종류.
+// 지도에서 직접 지정한 식당은 DB ID가 없어서 식사 블록의 restaurant_id로는 식당 유무를 알 수 없다
+function TimelineBlock({
+  block,
+  mealsWithRestaurant
+}: {
+  block: TripScheduleBlock;
+  mealsWithRestaurant: Set<TripSelectedMeal["meal_type"]>;
+}) {
   const timeRange = `${formatClock(block.start_at)}~${formatClock(block.end_at)}`;
 
   if (block.type === "move") {
@@ -64,7 +73,11 @@ function TimelineBlock({ block }: { block: TripScheduleBlock }) {
 
   if (block.type === "meal") {
     return (
-      <li className={`trip-timeline-item trip-timeline-item--meal ${block.restaurant_id ? "" : "is-unassigned"}`.trim()}>
+      <li
+        className={`trip-timeline-item trip-timeline-item--meal ${
+          mealsWithRestaurant.has(block.meal_type) ? "" : "is-unassigned"
+        }`.trim()}
+      >
         <span className="trip-timeline-time">{timeRange}</span>
         <div className="trip-timeline-body">
           <p className="trip-timeline-title">
@@ -118,6 +131,10 @@ export default function SchedulePage({
           <div className="itinerary-stack">
             {routes.daily_route_inputs.map((dayInput) => {
               const dailyRoute = schedule.daily_routes.find((route) => route.day === dayInput.day);
+              // 시간표가 있는 날만 쓴다. 시간표를 만든 식사 계획에서 식당이 있는 식사 종류
+              const mealsWithRestaurant = new Set(
+                (dailyRoute?.selected_meals ?? []).filter((meal) => meal.selected).map((meal) => meal.meal_type)
+              );
               const failure = [...routes.failed_route_days, ...schedule.failed_schedule_days].find(
                 (failedDay) => failedDay.day === dayInput.day
               );
@@ -140,7 +157,11 @@ export default function SchedulePage({
                   {dailyRoute ? (
                     <ol className="trip-timeline">
                       {dailyRoute.daily_schedule.map((block, index) => (
-                        <TimelineBlock key={`${block.type}-${block.start_at}-${index}`} block={block} />
+                        <TimelineBlock
+                          key={`${block.type}-${block.start_at}-${index}`}
+                          block={block}
+                          mealsWithRestaurant={mealsWithRestaurant}
+                        />
                       ))}
                     </ol>
                   ) : null}

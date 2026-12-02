@@ -4,6 +4,7 @@
 - `PlaceStayTime`, `PlaceOpeningHours`, `PlaceVisitDetails`: 관광지별 관람 시간·영업시간
 - `MealPlan`, `ExcludedPlace`, `UnallocatedMeal`, `RouteOptimizationResult`: ID 기반 동선·식사 슬롯과 제외·배치 불가 사유
 - `RestaurantCandidate`, `RestaurantDetails`, `RestaurantOption`, `SelectedMeal`: 음식점 후보·상세·선택
+- `MealFit`, `RestaurantCandidateItem`: 음식점 후보 조회 API의 식사 판정과 항목
 - `DailyPlanResult`, `AssignedDailyPlan`: 날짜별 계획 결과와 여행 전체 음식점 배정 결과
 - `FailedDay`: 날짜별 처리에 실패한 일차와 이유(B·C 공통)
 """
@@ -171,7 +172,9 @@ class RestaurantCandidate(BaseModel):
 
 
 class RestaurantDetails(BaseModel):
-    restaurant_id: str
+    restaurant_id: str | None = Field(
+        description="DB 음식점 고유 ID. 지도에서 직접 지정한 식당(DB에 없음)은 None",
+    )
     google_place_id: str = Field(
         min_length=1,
         description="Google Place ID. DB에서 NOT NULL·UNIQUE로 보장",
@@ -199,17 +202,39 @@ class RestaurantOption(BaseModel):
     )
 
 
+# 식사 시간 내내 영업(open), 영업시간 미확인(unknown), 식사 시간에 영업하지 않음(closed)
+MealFit = Literal["open", "unknown", "closed"]
+
+
+# 음식점 후보 조회 API의 항목. 대체 식당(RestaurantOption)과 같은 형태에 식사 판정을 더한다
+class RestaurantCandidateItem(RestaurantOption):
+    meal_fit: MealFit | None = Field(
+        description="식사 시간을 주었을 때의 식사 판정. 식사 시간을 주지 않았으면 None",
+    )
+
+
 # 식사 시간에 영업하는 후보가 없으면 식당 없이 식사 슬롯만 남긴다(추천 식당 없음)
 class SelectedMeal(MealPlan):
     restaurant_id: str | None = Field(
-        description="선택한 음식점의 DB 고유 ID. 추천 식당이 없으면 None",
+        description="선택한 음식점의 DB 고유 ID. 식당이 없거나 지도에서 직접 지정한 식당이면 None",
     )
     selected: RestaurantOption | None = Field(
-        description="선택한 음식점과 기준 장소와의 거리. 추천 식당이 없으면 None",
+        description="선택한 음식점과 기준 장소와의 거리. 식당이 없으면 None",
     )
     alternatives: list[RestaurantOption] = Field(
         default_factory=list,
-        description="같은 기준 장소·식사 시간에 선택 가능했던 나머지 음식점. 거리순",
+        description="같은 기준 장소·식사 시간에 선택 가능했던 나머지 음식점. 거리순. 편집으로 기준 장소나 식당이 바뀌면 비운다",
+    )
+    pinned: bool = Field(
+        default=False,
+        description="사용자가 고른 식당이면 True. 그날을 다시 계산할 때 조건이 맞으면 유지한다",
+    )
+    released_pin_note: str | None = Field(
+        default=None,
+        description=(
+            "그날을 다시 계산하며 사용자가 고른 식당을 유지하지 못했을 때의 안내(식당 이름과 이유). "
+            "동선 편집에서 식당을 바꾸면 지운다"
+        ),
     )
 
 

@@ -24,6 +24,27 @@ export function formatTime(time: string): string {
   return time.slice(0, 5);
 }
 
+// 거리(m) → "850m", 1,000m부터는 "1.4km"
+export function formatDistance(meters: number): string {
+  return meters < 1000 ? `${Math.round(meters)}m` : `${(meters / 1000).toFixed(1)}km`;
+}
+
+// 그날 0시 기준 분 단위 영업 구간 → "11:00~15:00, 17:00~다음 날 01:00". 그날 영업 구간이 없으면 "이날 영업 안 함", 모르면 "영업시간 미확인"
+export function formatOpeningIntervals(intervals: Array<[number, number]> | null): string {
+  if (intervals === null) {
+    return "영업시간 미확인";
+  }
+  if (intervals.length === 0) {
+    return "이날 영업 안 함";
+  }
+  const clock = (minutes: number) => {
+    const sameDay = minutes % 1440;
+    const text = `${String(Math.floor(sameDay / 60)).padStart(2, "0")}:${String(sameDay % 60).padStart(2, "0")}`;
+    return minutes >= 1440 ? `다음 날 ${text}` : text;
+  };
+  return intervals.map(([start, end]) => `${clock(start)}~${clock(end)}`).join(", ");
+}
+
 // [2, 3] → "2·3일차"
 export function formatDays(days: number[]): string {
   return `${days.join("·")}일차`;
