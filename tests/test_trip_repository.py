@@ -134,6 +134,23 @@ def test_save_edit_checks_revision_and_active_run(repository, created_trip_ids):
     assert repository.get_trip(trip.id) == saved
 
 
+def test_advance_stage_checks_revision_and_active_run(repository, created_trip_ids):
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
+    created_trip_ids.append(str(trip.id))
+
+    # A가 대기 중이면 단계를 넘기지 않는다
+    assert repository.advance_stage(trip.id, "routes", 1) is None
+
+    repository.save_run_result(run, {"days": []})
+    # 화면이 본 revision이 문서와 다르면 넘기지 않는다
+    assert repository.advance_stage(trip.id, "routes", 1) is None
+
+    # 단계와 revision만 바뀌고 단계 결과는 그대로다
+    advanced = repository.advance_stage(trip.id, "routes", 2)
+    assert (advanced.stage, advanced.revision, advanced.places, advanced.routes) == ("routes", 3, {"days": []}, None)
+    assert repository.get_trip(trip.id) == advanced
+
+
 def test_fail_active_runs(repository, created_trip_ids):
     trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
     created_trip_ids.append(str(trip.id))
