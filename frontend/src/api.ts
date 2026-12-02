@@ -1,7 +1,7 @@
 import type {
   AirportDirectoryItem,
-  ManualTripCreateRequest,
   TripCreateRequest,
+  TripDates,
   TripDay,
   TripPeriodRequest,
   TripPlacesDocument,
@@ -66,11 +66,11 @@ export function createTrip(payload: TripCreateRequest): Promise<TripWithRun> {
   );
 }
 
-// 직접 일정 만들기: 모든 날이 빈 장소 문서의 여행을 만든다. 실행은 없다
-export function createManualTrip(payload: ManualTripCreateRequest): Promise<TripWithRun> {
+// 직접 일정 만들기: 지역만으로 1일차 하나가 빈 장소 문서의 여행을 만든다. 날짜·숙소·공항은 장소 화면에서 정한다. 실행은 없다
+export function createManualTrip(prefecture: string): Promise<TripWithRun> {
   return requestJson<TripWithRun>(
     "/api/v2/trips/manual",
-    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(payload) },
+    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ prefecture }) },
     "일정을 만들지 못했어요. 잠시 후 다시 시도해 주세요."
   );
 }
@@ -92,19 +92,19 @@ export function getTripRun(tripId: string, runId: string, signal?: AbortSignal):
 }
 
 // 고친 장소 문서를 저장한다. 문서 단계가 장소로 돌아가고, 동선이 있으면 다시 만들 날(changed_days)도 돌려준다
-// 직접 일정에서 일차를 더하거나 뺐으면 바뀐 출국일(departureDate)을 함께 보낸다
+// 직접 일정에서 날짜를 정하거나 바꿨으면(일차를 더하거나 빼 출국일이 바뀐 경우 포함) 그 날짜(tripDates)를 함께 보낸다
 export function saveTripPlaces(
   tripId: string,
   revision: number,
   places: TripPlacesDocument,
-  departureDate: string | null = null
+  tripDates: TripDates | null = null
 ): Promise<TripWithRun> {
   return requestJson<TripWithRun>(
     `/api/v2/trips/${encodeURIComponent(tripId)}`,
     {
       method: "PATCH",
       headers: JSON_HEADERS,
-      body: JSON.stringify({ revision, stage: "places", result: places, departure_date: departureDate })
+      body: JSON.stringify({ revision, stage: "places", result: places, trip_dates: tripDates })
     },
     "장소를 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
   );
