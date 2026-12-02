@@ -17,7 +17,7 @@ import type {
   SelectedHotelMapPoint
 } from "./types";
 
-type SyncRouteMarkersFn = (points: PlanRoutePoint[], fallback: string, shouldFit: boolean) => void;
+type SyncRouteMarkersFn = (points: PlanRoutePoint[], fallback: string, shouldFit: boolean, animate: boolean) => void;
 type SyncAirportDirectoryMarkersFn = (airports: AirportDirectoryMapPoint[], visible: boolean) => void;
 type SyncSelectedHotelMarkersFn = (hotels: SelectedHotelMapPoint[]) => void;
 type FocusCommunityPlaceFn = (googlePlaceId: string) => void;
@@ -204,11 +204,12 @@ export function useGooglePlanMapEngine({
   }, [onAddPlaceToDayFromMap]);
 
   useEffect(() => {
-    syncRouteMarkersRef.current?.(points, fallbackQuery, false);
+    syncRouteMarkersRef.current?.(points, fallbackQuery, false, false);
   }, [points, fallbackQuery]);
 
+  // 맞추기 요청(일차 고르기, 전체 위치 보기)은 지금 보던 곳에서 부드럽게 옮긴다
   useEffect(() => {
-    syncRouteMarkersRef.current?.(pointsRef.current, fallbackQueryRef.current, true);
+    syncRouteMarkersRef.current?.(pointsRef.current, fallbackQueryRef.current, true, true);
   }, [routeFitRequestId]);
 
   useEffect(() => {
@@ -402,8 +403,8 @@ export function useGooglePlanMapEngine({
         infoWindow.open({ map });
       });
 
-      syncRouteMarkersRef.current = (routePoints, nextFallbackQuery, shouldFit) => {
-        void routeService.sync(routePoints, nextFallbackQuery, shouldFit);
+      syncRouteMarkersRef.current = (routePoints, nextFallbackQuery, shouldFit, animate) => {
+        void routeService.sync(routePoints, nextFallbackQuery, shouldFit, animate);
       };
       syncAirportDirectoryMarkersRef.current = (airports, visible) => {
         airportDirectoryService.render(airports, visible);
@@ -425,7 +426,8 @@ export function useGooglePlanMapEngine({
       };
       setSearchStatus("지도를 이동한 뒤 '식당 보기' 버튼을 눌러 주세요.");
 
-      void routeService.sync(pointsRef.current, fallbackQueryRef.current, true);
+      // 지도를 처음 열 때는 기본 위치에서 날아오지 않도록 바로 맞춘다
+      void routeService.sync(pointsRef.current, fallbackQueryRef.current, true, false);
       airportDirectoryService.render(airportDirectoryPointsRef.current, showAirportDirectoryRef.current);
       syncSelectedHotelMarkers(selectedHotelPointsRef.current);
       if (focusedAirportRef.current) {
