@@ -1,6 +1,7 @@
 """여행 문서로 A·B·C 중 한 단계를 실행한다.
 
 실행 한 번에 한 단계만 실행한다. 단계 입력은 저장된 여행 문서의 JSON을 단계 출력 형식으로 다시 읽어 만든다.
+A 결과는 편집용 장소 문서로 바꿔 저장하고, B 입력은 그 장소 문서에서 만든다.
 B·C는 지정한 일차만 다시 계산하고, 문서의 기존 결과에서 그 일차의 항목만 새 결과로 바꾼다.
 날짜를 지정하지 않으면 모든 일차를 계산해 결과 전체를 바꾼다. 노드는 DB를 모른다.
 실행 설정(config)은 그래프에 그대로 넘겨, LangSmith trace에 실행 이름과 메타데이터가 붙게 한다.
@@ -23,13 +24,14 @@ from backend.graphs.state import (
     RouteStageOutput,
     ScheduleStageOutput,
 )
+from backend.models.places import DayPlaces, PlaceAiNotes, PlacesDocument, TripPlace
 from backend.models.trip_document import RunStage, TripDocument
 from backend.models.trip_input import TravelPlanningInput
 from backend.services.container import Services
 
 # 단계 결과를 문서에 저장할 JSON으로 바꾸고, 저장된 JSON을 다음 단계 입력이나 합칠 기존 결과로 다시 읽는다
 STAGE_OUTPUT_ADAPTERS = {
-    "places": TypeAdapter(PlaceStageOutput),
+    "places": TypeAdapter(PlacesDocument),
     "routes": TypeAdapter(RouteStageOutput),
     "schedule": TypeAdapter(ScheduleStageOutput),
 }
@@ -92,14 +94,34 @@ def resolve_days(trip_input: TravelPlanningInput, days: list[int] | None) -> lis
     return days
 
 
+def to_places_document(trip_input: TravelPlanningInput, output: PlaceStageOutput) -> PlacesDocument:
+    """A 결과를 편집용 장소 문서로 바꾼다.
+
+    매핑한 관광지는 일차별로 나누고(이동만 하는 날은 빈 목록), 그 밖의 결과는 A의 기록으로 옮긴다.
+    한 일차 안의 관광지 순서는 A가 정한 순서 그대로다.
+    """
+    places_by_day: dict[int, list[TripPlace]] = {trip_day.day: [] for trip_day in trip_input.trip_days()}
+    for place in output["google_maps_places"]:
+        places_by_day[place.day].append(TripPlace(**place.model_dump(exclude={"day", "search_name"})))
+
+    return PlacesDocument(
+        days=[DayPlaces(day=day, places=places) for day, places in places_by_day.items()],
+        hotel=output["hotel_info"],
+        arrival_airport=output["arrival_airport_info"],
+        departure_airport=output["departure_airport_info"],
+        ai_notes=PlaceAiNotes(**{key: output[key] for key in PlaceAiNotes.model_fields}),
+    )
+
+
 def run_place_stage(
     document: TripDocument,
     context: GraphContext,
     config: RunnableConfig,
-) -> PlaceStageOutput:
-    """여행 입력으로 도시·관광지·숙소·공항을 정한다. 일차를 나누지 않고 전체를 계획한다."""
+) -> PlacesDocument:
+    """여행 입력으로 도시·관광지·숙소·공항을 정하고 편집용 장소 문서로 돌려준다. 일차를 나누지 않고 전체를 계획한다."""
     trip_input = TravelPlanningInput.model_validate(document.input)
-    return place_stage_graph.invoke(trip_input.model_dump(), config=config, context=context)
+    output = place_stage_graph.invoke(trip_input.model_dump(), config=config, context=context)
+    return to_places_document(trip_input, output)
 
 
 def run_route_stage(
@@ -109,16 +131,19 @@ def run_route_stage(
     config: RunnableConfig,
     on_progress: ProgressCallback,
 ) -> RouteStageOutput:
-    """확정된 장소 계획으로 지정한 일차의 동선을 계획하고 문서의 기존 동선 결과와 합친다."""
+    """확정된 장소 문서로 지정한 일차의 동선을 계획하고 문서의 기존 동선 결과와 합친다."""
     trip_input = TravelPlanningInput.model_validate(document.input)
     places = STAGE_OUTPUT_ADAPTERS["places"].validate_python(document.places)
     previous = STAGE_OUTPUT_ADAPTERS["routes"].validate_python(document.routes or EMPTY_ROUTES)
     run_days = resolve_days(trip_input, days)
 
-    # B 입력: 여행 입력 일부 + A 결과 + 계획할 일차
+    # B 입력: 여행 입력 일부 + 장소 문서의 일차별 관광지·숙소·공항 + 계획할 일차
     available = {
         **trip_input.model_dump(),
-        **places,
+        "day_places": places.days,
+        "hotel_info": places.hotel,
+        "arrival_airport_info": places.arrival_airport,
+        "departure_airport_info": places.departure_airport,
         "days": run_days,
         "kept_assigned_plans": [
             plan for plan in previous["assigned_daily_plans"]
