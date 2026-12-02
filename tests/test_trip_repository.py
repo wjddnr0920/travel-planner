@@ -134,6 +134,23 @@ def test_save_edit_checks_revision_and_active_run(repository, created_trip_ids):
     assert repository.get_trip(trip.id) == saved
 
 
+def test_manual_trip_has_no_run_and_saves_input_with_places(repository, created_trip_ids):
+    trip = repository.create_manual_trip({"prefecture": "오사카"}, {"days": []})
+    created_trip_ids.append(str(trip.id))
+
+    # 직접 일정은 실행 기록 없이 장소 단계로 시작한다
+    assert (trip.mode, trip.stage, trip.revision, trip.input, trip.places, trip.routes) == (
+        "manual", "places", 1, {"prefecture": "오사카"}, {"days": []}, None,
+    )
+    assert repository.get_latest_run(trip.id) is None
+
+    # 일차를 더하거나 빼면 여행 입력도 장소 문서와 함께 바꾸고, 주지 않으면 그대로 둔다
+    saved = repository.save_edit(trip.id, "places", {"days": [1]}, 1, {"prefecture": "교토"})
+    assert (saved.revision, saved.input, saved.places) == (2, {"prefecture": "교토"}, {"days": [1]})
+    kept = repository.save_edit(trip.id, "places", {"days": [2]}, 2)
+    assert (kept.revision, kept.input, kept.places) == (3, {"prefecture": "교토"}, {"days": [2]})
+
+
 def test_advance_stage_checks_revision_and_active_run(repository, created_trip_ids):
     trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
     created_trip_ids.append(str(trip.id))
