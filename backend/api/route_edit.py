@@ -2,7 +2,7 @@
 
 화면은 동선 계획이 있는 날마다 방문 순서와 식사(기준 장소·위치·식당)만 보내고, 나머지
 (하루 입력, 관람 정보, 동선 이유, 식사 예상 시각·소요 시간)는 저장된 동선 결과에서 가져온다.
-식사 규칙은 B가 동선 최적화 응답에 쓰는 규칙과 같다(기준 장소, 위치 범위, 점심이 저녁보다 앞).
+식사 규칙은 B가 동선 최적화 응답에 쓰는 규칙과 같다(위치 범위, 기준 장소는 식사 위치의 바로 앞·뒤 장소, 점심이 저녁보다 앞).
 식당을 바꾸면 DB 음식점은 다시 읽어 그날 영업 구간을 채우고, 기준 장소와의 거리를 계산해 고정(pinned)으로 표시한다.
 """
 
@@ -20,6 +20,7 @@ from backend.models.routes import (
     RestaurantOption,
     RoutePlace,
     SelectedMeal,
+    meal_neighbors,
 )
 from backend.models.trip_input import SelectedPlace
 from backend.repositories.restaurants import RestaurantRepository
@@ -46,7 +47,7 @@ class RestaurantChoice(BaseModel):
 
 class MealEdit(BaseModel):
     meal_type: Literal["lunch", "dinner"]
-    anchor_place_id: str = Field(description="음식점 검색 기준 장소. 출발지·도착지·방문하는 관광지 중 하나")
+    anchor_place_id: str = Field(description="음식점 검색 기준 장소. 식사 위치의 바로 앞 장소나 바로 뒤 장소")
     after_visit_count: int = Field(ge=0, description="식사 전에 방문한 관광지 수")
     restaurant: RestaurantChoice | None = Field(description="None이면 식당 없이(기준 장소 주변에서 식사)")
 
@@ -116,21 +117,21 @@ def check_day_edit(plan: AssignedDailyPlan, day: DayRouteEdit) -> None:
             detail=f"{label}: 식사는 저장된 동선과 같은 종류로 보내야 합니다.",
         )
 
-    anchor_ids = {daily_input.start.place_id, daily_input.end.place_id, *order}
     previous_count = 0
 
     for meal in day.meals:
         meal_label = f"{label} {MEAL_LABELS[meal.meal_type]}"
 
-        if meal.anchor_place_id not in anchor_ids:
-            raise HTTPException(
-                status_code=422,
-                detail=f"{meal_label}: 기준 장소는 출발지·도착지·방문하는 관광지 중 하나여야 합니다.",
-            )
         if meal.after_visit_count > len(order):
             raise HTTPException(
                 status_code=422,
                 detail=f"{meal_label}: 식사 위치({meal.after_visit_count})가 방문 목록 범위(0~{len(order)})를 벗어났습니다.",
+            )
+        neighbors = meal_neighbors(order, meal.after_visit_count, daily_input.start.place_id, daily_input.end.place_id)
+        if meal.anchor_place_id not in neighbors:
+            raise HTTPException(
+                status_code=422,
+                detail=f"{meal_label}: 기준 장소는 식사 위치의 바로 앞 장소나 바로 뒤 장소여야 합니다.",
             )
         if meal.after_visit_count < previous_count:
             raise HTTPException(
