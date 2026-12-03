@@ -220,7 +220,6 @@ def merge_meal_edit(
 
     식당이 그대로면 고정 여부와 고른 식당을 유지하지 못한 안내를 그대로 두고, 기준 장소가 바뀌었으면 거리를 다시 계산한다.
     식당을 바꾸면 그 안내는 지운다.
-    대체 식당 목록은 기준 장소나 식당이 바뀌면 비운다(식당 바꾸기 화면은 후보 조회 API를 쓴다).
     """
     plan_fields = {
         "meal_type": meal.meal_type,
@@ -242,7 +241,6 @@ def merge_meal_edit(
             **plan_fields,
             restaurant_id=stored.restaurant_id,
             selected=selected,
-            alternatives=[] if anchor_changed else stored.alternatives,
             pinned=stored.pinned,
             released_pin_note=stored.released_pin_note,
         )
