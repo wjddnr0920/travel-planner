@@ -17,6 +17,7 @@ from tests.fakes import (
     city_planning_response,
     fail_second_day_route,
     place_planning_response,
+    route_optimization_response,
 )
 
 
@@ -539,6 +540,49 @@ def test_confirm_places_without_changed_days_keeps_routes(client, trips):
     assert (again.status_code, again.json()["trip"]["revision"]) == (200, 5)
 
 
+def route_failed_trip(client, services) -> dict:
+    # 2일차 동선 최적화가 실패한 여행(revision 3)을 복원한 결과. 이후 동선 최적화는 성공한다
+    services.llm.responses["route_optimization"] = fail_second_day_route
+    trip = create_trip(client)
+    confirm(client, trip, "places")
+    services.llm.responses["route_optimization"] = route_optimization_response
+    return restore(client, trip["trip"]["id"])
+
+
+def test_confirm_places_recalculates_failed_route_days(client, services):
+    trip = route_failed_trip(client, services)
+    # 장소를 그대로 저장해 [이 장소로 동선 만들기]를 누를 수 있게 한다
+    edited = edit(client, trip["trip"]["id"], 3, "places", trip["trip"]["places"]).json()
+    # 장소는 그대로지만 동선이 실패한 2일차는 다시 만들 날이다
+    assert edited["changed_days"] == [2]
+
+    response = confirm(client, edited, "places")
+
+    assert (response.status_code, response.json()["run"]["days"]) == (202, [2])
+    trip = restore(client, trip["trip"]["id"])
+    routes = trip["trip"]["routes"]
+    assert (trip["trip"]["stage"], routes["failed_route_days"]) == ("routes", [])
+    assert [plan["daily_input"]["day"] for plan in routes["assigned_daily_plans"]] == [1, 2, 3]
+
+
+def test_confirm_places_with_days_adds_changed_days(client, services):
+    trip = route_failed_trip(client, services)
+    places = trip["trip"]["places"]
+    places["days"][2]["places"][0]["planned_activity"] = "야경 감상"
+    edited = edit(client, trip["trip"]["id"], 3, "places", places).json()
+
+    # 3일차 장소를 고친 뒤 실패한 2일차만 다시 만들어 달라고 확정한다.
+    # 2일차만 만들고 동선 단계로 넘어가면 3일차 편집이 동선에 반영되지 않은 채 남으므로 3일차도 함께 만든다
+    response = confirm(client, edited, "places", days=[2])
+
+    assert (response.status_code, response.json()["run"]["days"]) == (202, [2, 3])
+    trip = restore(client, trip["trip"]["id"])
+    third_day = trip["trip"]["routes"]["assigned_daily_plans"][2]["daily_input"]
+    assert (trip["trip"]["stage"], third_day["day"], third_day["stops"][0]["planned_activity"]) == (
+        "routes", 3, "야경 감상",
+    )
+
+
 def test_confirm_routes_recalculates_only_changed_days(client, services):
     trip = scheduled_trip(client)
     before = trip["trip"]["schedule"]
@@ -602,6 +646,38 @@ def test_confirm_routes_drops_schedule_of_day_without_route_plan(client, service
     trip = restore(client, trip["trip"]["id"])
     assert (trip["trip"]["stage"], trip["status"]) == ("schedule", "done")
     assert [route["day"] for route in trip["trip"]["schedule"]["daily_routes"]] == [1, 3]
+
+
+def test_confirm_routes_with_days_adds_changed_days(client, services, monkeypatch):
+    # 3일차 교통 조회가 실패해 3일차 시간표가 없는 여행
+    lookup = services.transit.lookup
+
+    def failing_lookup(origin, destination, departure_at):
+        if departure_at.date() == date(2027, 1, 17):
+            raise RuntimeError("교통 조회 오류")
+        return lookup(origin, destination, departure_at)
+
+    monkeypatch.setattr(services.transit, "lookup", failing_lookup)
+    trip = scheduled_trip(client)
+    monkeypatch.undo()
+    assert [failure["day"] for failure in trip["trip"]["schedule"]["failed_schedule_days"]] == [3]
+    # 2일차 점심을 식당 없이 바꿔 저장한다
+    days = route_days(trip["trip"]["routes"])
+    days[1]["meals"][0]["restaurant"] = None
+    edited = edit_routes(client, trip["trip"]["id"], 4, days).json()
+    assert edited["changed_days"] == [2, 3]
+    services.transit.calls.clear()
+
+    # 실패한 3일차 시간표만 다시 만들어 달라고 확정해도 동선을 고친 2일차 시간표를 함께 만든다
+    response = confirm(client, edited, "routes", days=[3])
+
+    assert (response.status_code, response.json()["run"]["days"]) == (202, [2, 3])
+    assert {departure_at.date() for _, _, departure_at in services.transit.calls} == {
+        date(2027, 1, 16), date(2027, 1, 17),
+    }
+    trip = restore(client, trip["trip"]["id"])
+    assert (trip["trip"]["stage"], trip["status"], trip["changed_days"]) == ("schedule", "done", None)
+    assert [route["day"] for route in trip["trip"]["schedule"]["daily_routes"]] == [1, 2, 3]
 
 
 def test_retry_reruns_interrupted_route_run(client, trips):
