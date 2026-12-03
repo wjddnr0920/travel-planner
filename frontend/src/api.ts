@@ -156,7 +156,8 @@ export function listRestaurantCandidates(
   );
 }
 
-// 확정한 단계로 다음 단계를 실행한다. days를 넣으면 그 일차만 다시 계산한다(실패한 날 다시 만들기, 그날 다시 최적화)
+// 확정한 단계로 다음 단계를 실행한다. days를 넣으면 그 일차를 다시 계산한다(실패한 날 다시 만들기, 그날 다시 최적화).
+// 다음 단계 결과가 있으면 서버가 앞 단계 결과가 바뀐 날(changed_days)을 더해 함께 다시 계산한다
 export function confirmTripStage(
   tripId: string,
   stage: "places" | "routes",

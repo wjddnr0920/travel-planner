@@ -2,7 +2,6 @@
 
 식사마다 기준 장소 반경 1,000m 안에서 식사 시간 내내 영업하는 음식점을 찾고, 없으면 2,000m, 3,000m로 넓힌다.
 가능한 식당이 적은 슬롯부터 배정하고, 이번 여행에서 사용 횟수가 가장 적은 식당 중에서 무작위로 골라 중복을 줄인다.
-식사마다 선택 식당과 같은 반경·조건에서 고를 수 있었던 나머지 식당(대체 식당, 거리순)을 남긴다.
 탐욕적 배정이라 전역 최적해를 보장하지 않는다.
 3,000m 안에도 식사 시간에 영업하는 후보가 없는 식사는 실패로 보지 않고 식당 없이 남긴다(추천 식당 없음).
 날짜를 지정한 실행이면 그 날짜의 식사만 배정하고, 다시 계산하지 않는 날의 식당도 사용 횟수에 넣는다.
@@ -178,23 +177,13 @@ def assign_trip_restaurants_node(state: RouteStageState) -> dict:
         plan = plans[plan_index]
         meal = plan.optimized_route.meal_plans[meal_index]
 
-        def to_option(item: RestaurantCandidate) -> RestaurantOption:
-            return RestaurantOption(
-                restaurant=plan.restaurant_details[item.restaurant_id],
-                distance_m=item.distance_m,
-            )
-
-        # 선택되지 않은 식사 가능 음식점을 대체 식당으로 거리순 저장
-        alternatives = sorted(
-            (item for other_id, item in eligible.items() if other_id != google_id),
-            key=lambda item: (item.distance_m, item.restaurant_id),
-        )
-
         selected_by_slot[(plan_index, meal_index)] = SelectedMeal(
             **meal.model_dump(),
             restaurant_id=candidate.restaurant_id,
-            selected=to_option(candidate),
-            alternatives=[to_option(item) for item in alternatives],
+            selected=RestaurantOption(
+                restaurant=plan.restaurant_details[candidate.restaurant_id],
+                distance_m=candidate.distance_m,
+            ),
             released_pin_note=released_note,
         )
         usage[google_id] += 1

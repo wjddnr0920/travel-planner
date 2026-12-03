@@ -401,11 +401,16 @@ def build_daily_schedule_node(
     return {"daily_schedule": daily_schedule}
 
 
-# 여행 날짜 0시 기준 분을 "HH:MM"으로 쓴다. 자정을 넘기면 "다음 날 HH:MM"
+# 여행 날짜 0시 기준 분을 "HH:MM"으로 쓴다. 자정을 넘기면 "다음 날 HH:MM",
+# 0시 전이면 "전날 HH:MM"(새벽 출국일에는 숙소 출발과 공항 도착 마감이 여행 날짜의 전날이다)
 def format_day_minute(minute: int) -> str:
     hour, rest = divmod(minute % 1440, 60)
     text = f"{hour:02d}:{rest:02d}"
-    return f"다음 날 {text}" if minute >= 1440 else text
+    if minute >= 1440:
+        return f"다음 날 {text}"
+    if minute < 0:
+        return f"전날 {text}"
+    return text
 
 
 # 관람·식사 시간(여행 날짜 0시 기준 분)이 영업 구간 안인지 보고 안내를 만든다.
@@ -440,7 +445,8 @@ def opening_notices(
 # 시간표 블록에 여행자가 알아야 할 사실을 붙인다. 계획을 평가하지 않고 사실만 적는다.
 # 관람: 영업시간 미확인, 도착했을 때 영업 안 함, 관람 중 영업 종료.
 # 식사: 추천 식당 없음, 식당 영업시간 미확인·식사 시각에 영업 안 함·식사 중 영업 종료, 식사 시간대 끝보다 늦은 시작.
-# 이동: 추정 이동 시간, 요청 시각에 탈 교통편 없음(한참 늦은 출발), 출국일 마지막 이동의 공항 도착 마감 초과.
+# 이동: 추정 이동 시간, 요청 시각에 탈 교통편 없음(한참 늦은 출발).
+# 출국일: 공항 도착 마감 초과. 그날 마지막 블록(공항으로 가는 이동이나 공항 식사)에 붙인다.
 # 안내는 매번 처음부터 다시 채운다(여유 시간 블록에는 안내가 없다).
 def attach_schedule_notices_node(state: DailyScheduleState) -> dict:
     daily_input = state["daily_input"]
@@ -454,6 +460,23 @@ def attach_schedule_notices_node(state: DailyScheduleState) -> dict:
 
     # 이동 블록은 생략하지 않은 구간마다 같은 순서로 만들어진다(build_daily_schedule_node)
     moved_legs = iter([leg for leg in state["transit_legs"] if not leg.move_skipped])
+
+    # 종료 시각이 필수 마감인 날(출국일)은 마지막 구간의 도착이 공항 도착이다. 공항 1,000m 안 식당에서 먹어
+    # 그 구간 이동을 생략했으면 식사가 끝나는 시각이 공항 도착이고, 그 식사가 그날 마지막 블록이다
+    airport_notices: list[ScheduleNotice] = []
+    if daily_input.end_time_is_strict:
+        deadline = day_minute(daily_input.end_by.replace(tzinfo=japan_tz))
+        late = day_minute(state["transit_legs"][-1].scheduled_arrival_at) - deadline
+        if late > 0:
+            ending = "늦어요" if blocks[-1].type == "move" else "늦게 끝나요"
+            airport_notices.append(
+                ScheduleNotice(
+                    kind="airport_deadline",
+                    level="notice",
+                    message=f"공항 도착 마감 {format_day_minute(deadline)}보다 {late}분 {ending}",
+                    over_minutes=late,
+                )
+            )
 
     noticed_blocks: list[ScheduleBlock] = []
 
@@ -516,19 +539,9 @@ def attach_schedule_notices_node(state: DailyScheduleState) -> dict:
                         )
                     )
 
-            # 종료 시각이 필수 마감인 날(출국일)의 마지막 이동은 공항으로 가는 이동이다
-            if index == len(blocks) - 1 and daily_input.end_time_is_strict:
-                deadline = daily_input.end_by.replace(tzinfo=japan_tz)
-                late = int((block.end_at - deadline).total_seconds() // 60)
-                if late > 0:
-                    notices.append(
-                        ScheduleNotice(
-                            kind="airport_deadline",
-                            level="notice",
-                            message=f"공항 도착 마감 {deadline:%H:%M}보다 {late}분 늦어요",
-                            over_minutes=late,
-                        )
-                    )
+        # 공항 도착 마감 안내는 그날 마지막 블록에 붙인다
+        if index == len(blocks) - 1:
+            notices += airport_notices
 
         noticed_blocks.append(block if block.type == "wait" else block.model_copy(update={"notices": notices}))
 

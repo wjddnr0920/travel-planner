@@ -65,7 +65,7 @@ def selected_meal(meal_type: str, after_visit_count: int, anchor: str, start: ti
     return SelectedMeal(
         meal_type=meal_type, after_visit_count=after_visit_count, anchor_place_id=anchor,
         estimated_start_time=start, duration_minutes=60, restaurant_id=restaurant_id,
-        selected=RestaurantOption(restaurant=restaurant, distance_m=100), alternatives=[],
+        selected=RestaurantOption(restaurant=restaurant, distance_m=100),
     )
 
 
@@ -420,6 +420,44 @@ def test_airport_deadline_notice_on_departure_day(runtime, services):
 
     assert notice_texts(blocks[0]) == [("airport_deadline", "notice", "공항 도착 마감 08:30보다 20분 늦어요")]
     assert blocks[0].notices[0].over_minutes == 20
+
+
+def test_airport_deadline_notice_on_previous_date(runtime, services):
+    # 00:30 출국이라 공항 도착 마감이 여행 날짜의 전날 22:30이다.
+    # 전날 20:50에 숙소를 나섰지만 실제로 120분이 걸려 22:50에 공항에 도착한다
+    services.transit.minutes = 120
+    state = move_only_state(move_only_input(
+        3, HOTEL, AIRPORT, start_at=datetime(2027, 1, 17, 9, 0), end_by=datetime(2027, 1, 16, 22, 30),
+    ))
+
+    blocks = noticed_schedule(state, runtime)
+
+    assert blocks[0].start_at == datetime(2027, 1, 16, 20, 50, tzinfo=TOKYO)
+    assert notice_texts(blocks[0]) == [("airport_deadline", "notice", "공항 도착 마감 전날 22:30보다 20분 늦어요")]
+
+
+def test_airport_deadline_notice_on_airport_meal(runtime, services):
+    # 21:00 출국이라 19:00까지 공항에 도착해야 한다. 저녁은 공항에서 약 170m 떨어진 터미널 식당이라
+    # 식당 → 공항 이동을 생략하고, 18:10~19:10 식사가 끝나는 시각이 공항 도착이다
+    state = schedule_state()
+    state["daily_input"] = state["daily_input"].model_copy(
+        update={"end": AIRPORT, "end_by": datetime(2027, 1, 15, 19, 0), "end_time_is_strict": True},
+    )
+    dinner = state["selected_meals"][1]
+    terminal = dinner.selected.restaurant.model_copy(update={"latitude": 34.4335, "longitude": 135.2304})
+    state["selected_meals"][1] = dinner.model_copy(
+        update={"anchor_place_id": "pid-kix", "selected": dinner.selected.model_copy(update={"restaurant": terminal})},
+    )
+
+    blocks = noticed_schedule(state, runtime)
+
+    assert state["transit_legs"][-1].move_skipped
+    move_to_dinner, dinner_block = blocks[-2:]
+    assert (dinner_block.type, dinner_block.end_at.strftime("%H:%M")) == ("meal", "19:10")
+    # 마감 안내는 공항 식사에 붙고, 식당으로 가는 이동에는 붙지 않는다
+    assert notice_texts(move_to_dinner) == []
+    assert notice_texts(dinner_block) == [("airport_deadline", "notice", "공항 도착 마감 19:00보다 10분 늦게 끝나요")]
+    assert dinner_block.notices[0].over_minutes == 10
 
 
 @pytest.mark.parametrize(

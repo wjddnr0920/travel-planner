@@ -3,6 +3,7 @@
 - `RoutePlace`, `DailyRouteInput`: 관광지·호텔·공항·음식점 공통 장소와 하루 입력
 - `PlaceStayTime`, `PlaceOpeningHours`, `PlaceVisitDetails`: 관광지별 관람 시간·영업시간
 - `MealPlan`, `ExcludedPlace`, `UnallocatedMeal`, `RouteOptimizationResult`: ID 기반 동선·식사 슬롯과 제외·배치 불가 사유
+- `meal_neighbors`: 식사 위치의 바로 앞·뒤 장소(식사 검색 기준 장소가 될 수 있는 곳)
 - `RestaurantCandidate`, `RestaurantDetails`, `RestaurantOption`, `SelectedMeal`: 음식점 후보·상세·선택
 - `MealFit`, `RestaurantCandidateItem`: 음식점 후보 조회 API의 식사 판정과 항목
 - `DailyPlanResult`, `AssignedDailyPlan`: 날짜별 계획 결과와 여행 전체 음식점 배정 결과
@@ -155,6 +156,17 @@ class MealPlan(BaseModel):
     duration_minutes: int = Field(gt=0)
 
 
+def meal_neighbors[T](order: list[T], after_visit_count: int, start: T, end: T) -> tuple[T, T]:
+    """식사 위치의 바로 앞 장소와 바로 뒤 장소. 식사의 검색 기준 장소는 이 둘 중 하나여야 한다.
+
+    바로 앞은 직전에 방문한 관광지(첫 관광지 전이면 출발 장소), 바로 뒤는 다음에 방문할 관광지(마지막 관광지 뒤면 도착 장소)다.
+    B 응답(장소 번호)과 동선 편집(장소 ID) 검증이 함께 쓴다. after_visit_count는 0~len(order) 안의 값이어야 한다.
+    """
+    before = start if after_visit_count == 0 else order[after_visit_count - 1]
+    after = end if after_visit_count == len(order) else order[after_visit_count]
+    return before, after
+
+
 class ExcludedPlace(BaseModel):
     place_id: str
     reason: str
@@ -217,7 +229,7 @@ class RestaurantOption(BaseModel):
 MealFit = Literal["open", "unknown", "closed"]
 
 
-# 음식점 후보 조회 API의 항목. 대체 식당(RestaurantOption)과 같은 형태에 식사 판정을 더한다
+# 음식점 후보 조회 API의 항목. 식사에 고른 식당(RestaurantOption)과 같은 형태에 식사 판정을 더한다
 class RestaurantCandidateItem(RestaurantOption):
     meal_fit: MealFit | None = Field(
         description="식사 시간을 주었을 때의 식사 판정. 식사 시간을 주지 않았으면 None",
@@ -231,10 +243,6 @@ class SelectedMeal(MealPlan):
     )
     selected: RestaurantOption | None = Field(
         description="선택한 음식점과 기준 장소와의 거리. 식당이 없으면 None",
-    )
-    alternatives: list[RestaurantOption] = Field(
-        default_factory=list,
-        description="같은 기준 장소·식사 시간에 선택 가능했던 나머지 음식점. 거리순. 편집으로 기준 장소나 식당이 바뀌면 비운다",
     )
     pinned: bool = Field(
         default=False,

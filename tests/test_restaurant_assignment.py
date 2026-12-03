@@ -83,7 +83,7 @@ def pinned_plan(day: int, meal_type: str, restaurant: RestaurantDetails) -> Assi
     )
 
 
-def test_spreads_restaurants_across_meals_and_keeps_alternatives():
+def test_spreads_restaurants_across_meals():
     plan = make_plan(
         1,
         [meal("lunch", time(12, 0)), meal("dinner", time(18, 0))],
@@ -95,7 +95,6 @@ def test_spreads_restaurants_across_meals_and_keeps_alternatives():
 
     # 사용 횟수가 적은 식당을 고르므로 두 식사가 서로 다른 식당을 쓴다
     assert sorted(item.restaurant_id for item in selected_meals) == ["1", "2"]
-    assert [len(item.alternatives) for item in selected_meals] == [1, 1]
 
 
 def test_assigns_scarce_slot_first():
@@ -132,9 +131,9 @@ def test_widens_radius_when_no_restaurant_is_open_nearby():
 
     lunch = assign(plan)[0].selected_meals[0]
 
+    # 후보는 처음 찾은 반경(2,000m) 안에서 영업하는 2·3번뿐이고, 그중에서 고른다
+    assert set(restaurant_assignment.find_eligible(plan, plan.optimized_route.meal_plans[0])) == {"g-2", "g-3"}
     assert lunch.restaurant_id in ("2", "3")
-    # 대체 식당은 찾은 반경(2,000m) 안의 나머지뿐이다
-    assert [item.restaurant.restaurant_id for item in lunch.alternatives] == [{"2": "3", "3": "2"}[lunch.restaurant_id]]
 
 
 def test_keeps_meal_without_restaurant_when_no_candidate_is_open():
@@ -148,7 +147,7 @@ def test_keeps_meal_without_restaurant_when_no_candidate_is_open():
     lunch, dinner = assign(plan)[0].selected_meals
 
     # 점심은 실패하지 않고 식당 없이 식사 슬롯만 남는다(추천 식당 없음)
-    assert (lunch.meal_type, lunch.restaurant_id, lunch.selected, lunch.alternatives) == ("lunch", None, None, [])
+    assert (lunch.meal_type, lunch.restaurant_id, lunch.selected) == ("lunch", None, None)
     assert (dinner.meal_type, dinner.restaurant_id) == ("dinner", "1")
 
 
@@ -205,7 +204,7 @@ def test_keeps_pinned_restaurant_first_and_counts_it():
     )[0].selected_meals
 
     # 고른 3번은 새 기준 장소 후보의 거리와 그날 영업 구간으로 그대로 둔다
-    assert (lunch.restaurant_id, lunch.pinned, lunch.selected.distance_m, lunch.alternatives) == ("3", True, 300, [])
+    assert (lunch.restaurant_id, lunch.pinned, lunch.selected.distance_m) == ("3", True, 300)
     assert lunch.released_pin_note is None
     # 3번을 이미 쓴 것으로 세어 저녁에는 다른 식당을 고른다
     assert dinner.restaurant_id in ("1", "2")

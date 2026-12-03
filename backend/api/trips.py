@@ -2,6 +2,7 @@
 
 편집 저장·확정·다시 시도는 대기·실행 중인 실행이 없고 화면이 가진 revision이 문서와 같을 때만 받는다(409).
 확인한 뒤 쓰기 전에 다른 요청이 끼어들어도 저장소가 쓰는 순간에 revision과 실행 중 여부를 다시 확인한다.
+실행을 읽을 때 작업 스레드가 오류로 끝나 대기·실행 중으로 남은 실행은 실패로 바꿔 보여 준다.
 직접 일정은 실행 기록 없이 장소 단계로 시작하고, 아직 동선·시간표를 만들지 않는다.
 """
 
@@ -69,8 +70,9 @@ class TripWithRun(BaseModel):
 
     @computed_field(
         description=(
-            "확정을 기다리는 단계(places·routes)에서 다음 단계 결과가 있으면, 날짜 없이 확정할 때 다음 단계를 다시 만들 일차. "
-            "그 밖에는 None"
+            "확정을 기다리는 단계(places·routes)에서 다음 단계 결과가 있으면, 확정할 때 다음 단계를 다시 만들 바뀐 날"
+            "(동선은 장소가 바뀌었거나 실패한 날, 시간표는 지금 동선을 반영하지 않거나 실패한 날). "
+            "날짜를 골라 확정하면 고른 날에 더해진다. 그 밖에는 None"
         ),
     )
     @property
@@ -117,7 +119,10 @@ class StageConfirm(RevisionRequest):
     days: list[int] | None = Field(
         default=None,
         min_length=1,
-        description="다음 단계에서 다시 계산할 일차. 비우면 다음 단계 결과가 없을 때는 모든 일차, 있을 때는 앞 단계 결과가 바뀐 날",
+        description=(
+            "다음 단계에서 다시 계산할 일차. 다음 단계 결과가 있으면 앞 단계 결과가 바뀐 날(changed_days)을 더해 계산한다. "
+            "비우면 다음 단계 결과가 없을 때는 모든 일차, 있을 때는 바뀐 날만"
+        ),
     )
 
 
@@ -125,6 +130,7 @@ def load_trip_for_change(request: Request, trip_id: UUID, revision: int) -> tupl
     """편집 저장·확정·다시 시도 전에 문서와 최근 실행(직접 일정은 없을 수 있다)을 읽는다.
 
     없는 여행이면 404, 대기·실행 중인 실행이 있거나 화면의 revision이 문서와 다르면 409.
+    작업 스레드가 오류로 끝나 대기·실행 중으로 남은 실행은 실패로 바꾼 뒤 본다.
     """
     trips = request.app.state.trips
 
@@ -132,7 +138,7 @@ def load_trip_for_change(request: Request, trip_id: UUID, revision: int) -> tupl
     if trip is None:
         raise HTTPException(status_code=404, detail="여행을 찾을 수 없습니다.")
 
-    run = trips.get_latest_run(trip_id)
+    run = request.app.state.runner.fail_if_orphaned(trips.get_latest_run(trip_id))
     if run is not None and run.status in ("queued", "running"):
         raise HTTPException(status_code=409, detail=ACTIVE_RUN_ERROR)
 
@@ -356,13 +362,13 @@ def create_manual_trip(manual: ManualTripInput, request: Request) -> TripWithRun
 @router.get("/trips/{trip_id}")
 def get_trip(trip_id: UUID, request: Request) -> TripWithRun:
     """새로고침 때 링크의 여행 ID로 문서와 최근 실행, 화면 상태를 복원한다."""
-    trips = request.app.state.trips
+    state = request.app.state
 
-    trip = trips.get_trip(trip_id)
+    trip = state.trips.get_trip(trip_id)
     if trip is None:
         raise HTTPException(status_code=404, detail="여행을 찾을 수 없습니다.")
 
-    return TripWithRun(trip=trip, run=trips.get_latest_run(trip_id))
+    return TripWithRun(trip=trip, run=state.runner.fail_if_orphaned(state.trips.get_latest_run(trip_id)))
 
 
 @router.patch("/trips/{trip_id}")
@@ -413,11 +419,12 @@ def confirm_stage(
 ) -> TripWithRun:
     """확정한 단계로 다음 단계(places → B 동선 계획, routes → C 시간표)를 실행한다.
 
-    날짜를 고르면 그 일차만 다시 계산한다. 실패한 날 다시 만들기도 날짜를 넣어 부르므로
+    다음 단계 결과가 있으면 앞 단계 결과가 바뀐 날을 다시 만든다
+    (장소 확정은 동선 입력이 바뀌었거나 동선이 실패한 날, 동선 확정은 시간표가 지금 동선을 반영하지 않거나 시간표가 실패한 날).
+    날짜를 고르면 고른 날에 바뀐 날을 더한다. 고른 날만 만들고 단계를 넘기면 다른 날의 편집이 반영되지 않은 채 남는다.
+    실패한 날 다시 만들기도 날짜를 넣어 부르므로
     (동선이 실패한 날은 places, 시간표가 실패한 날은 routes 확정) 문서 단계가 더 뒤에 있어도 받는다.
-    다음 단계 결과가 있는데 날짜 없이 확정하면 앞 단계 결과가 바뀐 날만 다시 만든다
-    (장소 확정은 동선 입력이 바뀐 날, 동선 확정은 시간표가 지금 동선을 반영하지 않는 날).
-    바뀐 날이 없으면 다음 단계 결과가 그대로 맞으므로 실행하지 않고 끝낸다(200).
+    날짜 없이 확정했는데 바뀐 날이 없으면 다음 단계 결과가 그대로 맞으므로 실행하지 않고 끝낸다(200).
     """
     trip, run = load_trip_for_change(request, trip_id, confirm.revision)
     next_stage = NEXT_STAGE[stage]
@@ -439,10 +446,10 @@ def confirm_stage(
     ):
         raise HTTPException(status_code=422, detail="고른 날짜에 확정할 동선이 없습니다.")
 
-    # 다음 단계 결과가 있는데 날짜 없이 확정하면 바뀐 날만 다시 만든다.
+    # 다음 단계 결과가 있으면 바뀐 날을 다시 만든다. 날짜를 골랐으면 고른 날에 더한다.
     # 시간표의 바뀐 날에는 동선이 실패해 예전 시간표만 지울 날도 들어 있을 수 있다
-    if days is None and getattr(trip, next_stage) is not None:
-        days = find_changed_days(trip, next_stage)
+    if getattr(trip, next_stage) is not None:
+        days = sorted(set(days or []) | set(find_changed_days(trip, next_stage)))
         if not days:
             response.status_code = 200
             return keep_next_stage(request, trip, run, next_stage)
@@ -453,7 +460,8 @@ def confirm_stage(
 @router.get("/trips/{trip_id}/runs/{run_id}")
 def get_run(trip_id: UUID, run_id: UUID, request: Request) -> TripRun:
     """화면이 진행 상태를 주기적으로 조회한다. 다른 여행의 실행은 찾지 않는다."""
-    run = request.app.state.trips.get_run(trip_id, run_id)
+    state = request.app.state
+    run = state.runner.fail_if_orphaned(state.trips.get_run(trip_id, run_id))
     if run is None:
         raise HTTPException(status_code=404, detail="실행 기록을 찾을 수 없습니다.")
 

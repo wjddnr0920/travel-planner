@@ -436,6 +436,12 @@ class FakeTripRepository:
     def fail_run(self, run_id, error) -> None:
         self._update_run(run_id, status="failed", error=error, finished_at=datetime.now(timezone.utc))
 
+    def fail_run_if_active(self, run_id, error) -> TripRun | None:
+        if self.runs[run_id].status not in ("queued", "running"):
+            return None
+        self.fail_run(run_id, error)
+        return self.runs[run_id]
+
     def fail_active_runs(self, error) -> int:
         active = [run.id for run in self.runs.values() if run.status in ("queued", "running")]
         for run_id in active:

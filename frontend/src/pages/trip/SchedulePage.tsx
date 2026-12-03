@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 import GooglePlanMap from "../../components/GooglePlanMap";
 import PlannerLayout from "../../components/planner/PlannerLayout";
 import TripDaySection from "../../components/trip/TripDaySection";
-import { formatClock } from "../../lib/tripFormat";
+import { formatClock, formatDays } from "../../lib/tripFormat";
 import { mapFallbackQuery, toMapPoint } from "../../lib/tripMap";
 import type {
   PlanRoutePoint,
@@ -15,7 +15,8 @@ import type {
   TripScheduleBlock,
   TripScheduleNotice,
   TripScheduleResult,
-  TripSelectedMeal
+  TripSelectedMeal,
+  TripWithRun
 } from "../../types";
 import type { TripStagePageProps } from "./tripStagePage";
 
@@ -43,9 +44,33 @@ function scheduleMapPoints(dayInput: TripDailyRouteInput, route: TripDailyRoute 
   return points;
 }
 
-// 시간표 시각. 그날이 아니라 다음 날이면 "다음 날"을 붙인다(서버 시각은 일본 현지 시각이라 문자열의 날짜가 현지 날짜다)
+// 앞 단계를 고친 뒤 시간표를 아직 다시 만들지 않았으면, 보이는 시간표가 지금 계획과 다르다는 안내.
+// 다시 만드는 중이거나 시간표가 지금 계획과 맞으면 null
+function staleScheduleNotice({ trip, status, changed_days }: TripWithRun): string | null {
+  if (status === "running") {
+    return null;
+  }
+  if (trip.stage === "places") {
+    return "장소를 고친 뒤라 시간표에 아직 반영되지 않았어요. 장소 페이지에서 동선부터 다시 만들어 주세요.";
+  }
+  // 동선 단계의 changed_days는 시간표가 지금 동선을 반영하지 않는 날이다
+  if (trip.stage === "routes" && changed_days?.length) {
+    return `${formatDays(changed_days)} 시간표는 지금 동선과 달라요. 동선 페이지에서 시간표를 다시 만들어 주세요.`;
+  }
+  return null;
+}
+
+// 시간표 시각. 그날이 아니면 "다음 날"이나 "전날"을 붙인다(서버 시각은 일본 현지 시각이라 문자열의 날짜가 현지 날짜다).
+// 전날은 새벽 출국일에 숙소를 전날 밤에 나서는 경우다
 function formatBlockTime(dateTime: string, travelDate: string): string {
-  return dateTime.slice(0, 10) > travelDate ? `다음 날 ${formatClock(dateTime)}` : formatClock(dateTime);
+  const date = dateTime.slice(0, 10);
+  if (date > travelDate) {
+    return `다음 날 ${formatClock(dateTime)}`;
+  }
+  if (date < travelDate) {
+    return `전날 ${formatClock(dateTime)}`;
+  }
+  return formatClock(dateTime);
 }
 
 // 블록 아래의 사실 안내. 확인 필요는 앞에 표시를 붙여 실제로 어긋나는 사실과 구분한다
@@ -177,6 +202,7 @@ export default function SchedulePage({
     const route = schedule.daily_routes.find((item) => item.day === selectedDay);
     return scheduleMapPoints(dayInput, route);
   }, [routes, schedule, selectedDay]);
+  const staleNotice = staleScheduleNotice(data);
 
   return (
     <PlannerLayout
@@ -184,6 +210,7 @@ export default function SchedulePage({
       sidebar={
         <>
           {head}
+          {staleNotice ? <p className="trip-day-notice">{staleNotice}</p> : null}
           <div className="itinerary-stack">
             {routes.daily_route_inputs.map((dayInput) => {
               const dailyRoute = schedule.daily_routes.find((route) => route.day === dayInput.day);
