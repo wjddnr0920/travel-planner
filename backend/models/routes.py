@@ -217,7 +217,7 @@ class RestaurantOption(BaseModel):
 MealFit = Literal["open", "unknown", "closed"]
 
 
-# 음식점 후보 조회 API의 항목. 대체 식당(RestaurantOption)과 같은 형태에 식사 판정을 더한다
+# 음식점 후보 조회 API의 항목. 식사에 고른 식당(RestaurantOption)과 같은 형태에 식사 판정을 더한다
 class RestaurantCandidateItem(RestaurantOption):
     meal_fit: MealFit | None = Field(
         description="식사 시간을 주었을 때의 식사 판정. 식사 시간을 주지 않았으면 None",
@@ -231,10 +231,6 @@ class SelectedMeal(MealPlan):
     )
     selected: RestaurantOption | None = Field(
         description="선택한 음식점과 기준 장소와의 거리. 식당이 없으면 None",
-    )
-    alternatives: list[RestaurantOption] = Field(
-        default_factory=list,
-        description="같은 기준 장소·식사 시간에 선택 가능했던 나머지 음식점. 거리순. 편집으로 기준 장소나 식당이 바뀌면 비운다",
     )
     pinned: bool = Field(
         default=False,
