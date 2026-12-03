@@ -64,8 +64,22 @@
     padding: 0 16px;
   }
 
+  /* 내 여행까지 있으면 메뉴가 두 줄로 넘쳐 뺀다. 메인 화면을 내리면 바로 보인다 */
+  .top-links .top-links-how {
+    display: none;
+  }
+
   .main-page {
     gap: 48px;
+  }
+
+  .main-mode-card {
+    padding: 24px;
+  }
+
+  /* 메인 화면 섹션 사이 간격과 같게 */
+  .main-footer {
+    margin-top: 48px;
   }
 
   .main-preview-photo img {
