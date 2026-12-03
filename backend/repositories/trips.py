@@ -309,6 +309,23 @@ class TripRepository:
                 {"run_id": str(run_id), "error": error},
             )
 
+    def fail_run_if_active(self, run_id: UUID, error: str) -> TripRun | None:
+        """대기·실행 중인 실행이면 실패로 끝내고 바뀐 실행을 돌려준다. 이미 끝난 실행은 바꾸지 않고 None을 돌려준다."""
+        with self._engine.begin() as conn:
+            row = conn.execute(
+                text(
+                    f"""
+                    update public.trip_runs
+                    set status = 'failed', error = :error, finished_at = now()
+                    where id = :run_id and status in ('queued', 'running')
+                    returning {RUN_COLUMNS}
+                    """
+                ),
+                {"run_id": str(run_id), "error": error},
+            ).mappings().one_or_none()
+
+        return TripRun(**row) if row else None
+
     def fail_active_runs(self, error: str) -> int:
         """대기·실행 중인 실행을 모두 실패로 끝내고 그 수를 돌려준다. 서버를 시작할 때 쓴다."""
         with self._engine.begin() as conn:
