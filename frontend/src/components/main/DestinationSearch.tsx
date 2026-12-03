@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { ArrowRight, Map as MapIcon, Search } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -14,10 +14,12 @@ const MAP_PICK_STATE = { stage: "destination" };
 interface DestinationSearchProps {
   // 고른 도도부현(한국어 이름)
   onSelect: (prefecture: string) => void;
+  // 메인 화면의 다른 시작 버튼이 이 입력창으로 옮겨 올 때 쓴다
+  inputRef: RefObject<HTMLInputElement>;
 }
 
 // 메인 화면의 지역 찾기: 이름·대표 명소로 찾거나, 자주 가는 지역을 바로 고르거나, 지도에서 고르러 간다
-export default function DestinationSearch({ onSelect }: DestinationSearchProps) {
+export default function DestinationSearch({ onSelect, inputRef }: DestinationSearchProps) {
   const navigate = useNavigate();
   const inputId = useId();
   const listId = useId();
@@ -79,6 +81,7 @@ export default function DestinationSearch({ onSelect }: DestinationSearchProps) 
         <div className="main-search-field">
           <Search className="main-search-icon" aria-hidden="true" />
           <input
+            ref={inputRef}
             id={inputId}
             type="text"
             role="combobox"
