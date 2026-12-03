@@ -75,107 +75,50 @@ a {
 
 .top-nav {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  width: 1320px;
-  min-width: 1320px;
-  margin-inline: auto;
+  gap: 12px 24px;
   padding: 6px 6px 18px;
   animation: fade-up 520ms ease both;
 }
 
 .brand {
-  font-size: 29px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
 }
 
 .top-links {
   display: flex;
   align-items: center;
-  gap: 24px;
-  color: var(--ink-soft);
-  font-size: 14px;
-  font-weight: 600;
+  gap: 28px;
+  color: #3a4558;
+  font-size: 15px;
+  font-weight: 700;
 }
 
 .top-links a {
-  transition: color 160ms ease;
+  transition: color 160ms ease, background-color 160ms ease;
 }
 
 .top-links a:hover {
   color: var(--ink-strong);
 }
 
-.hero {
-  position: relative;
-  min-height: min(64vh, 680px);
-  border-radius: 30px;
-  overflow: hidden;
-  box-shadow: var(--shadow-soft);
-  animation: fade-up 640ms ease both;
-}
-
-.hero-image {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.hero-overlay {
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(115deg, rgba(15, 18, 27, 0.75) 20%, rgba(15, 18, 27, 0.14) 64%),
-    radial-gradient(circle at 20% 25%, rgba(240, 161, 94, 0.28), transparent 58%);
-}
-
-.hero-copy {
-  position: absolute;
-  left: clamp(26px, 6vw, 54px);
-  bottom: clamp(26px, 6vw, 54px);
-  max-width: 470px;
-  color: #f6f8ff;
-}
-
-.eyebrow {
-  margin: 0 0 12px;
-  letter-spacing: 0.16em;
-  font-size: 12px;
-  text-transform: uppercase;
-  opacity: 0.85;
-}
-
-.hero h1 {
-  margin: 0;
-  font-size: clamp(38px, 6.2vw, 66px);
-  line-height: 1.04;
-  font-weight: 800;
-}
-
-.hero-subtitle {
-  margin: 16px 0 24px;
-  font-size: clamp(14px, 2.2vw, 18px);
-  line-height: 1.56;
-  color: rgba(244, 248, 255, 0.9);
-}
-
-.hero-button {
-  border: 0;
+.top-links .top-links-cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 20px;
   border-radius: 999px;
-  background: linear-gradient(130deg, #ffffff, #ecf2ff);
-  color: #1a2a45;
-  font-size: 15px;
-  font-weight: 700;
-  padding: 14px 24px;
-  cursor: pointer;
-  transition: transform 160ms ease, box-shadow 200ms ease;
+  background: var(--ink-strong);
+  color: #ffffff;
 }
 
-.hero-button:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 24px rgba(18, 29, 49, 0.24);
+.top-links .top-links-cta:hover {
+  background: #2a3242;
+  color: #ffffff;
 }
 
 .planner-grid {
