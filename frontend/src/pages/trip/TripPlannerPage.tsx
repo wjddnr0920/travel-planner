@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { confirmTripStage, getTrip, getTripRun, retryTripRun } from "../../api";
 import { RunFailure, RunProgress } from "../../components/trip/TripRunStatus";
 import TripStageRail from "../../components/trip/TripStageRail";
+import { recordRecentTrip } from "../../lib/recentTrips";
 import { countTripDays, formatDays, formatTime, formatTripDate, formatTripLength } from "../../lib/tripFormat";
 import { STAGES, currentStagePage } from "../../lib/tripStages";
 import type { TripRun, TripWithRun } from "../../types";
@@ -41,7 +42,11 @@ export default function TripPlannerPage() {
   useEffect(() => {
     const controller = new AbortController();
     getTrip(tripId, controller.signal)
-      .then(setData)
+      .then((loaded) => {
+        setData(loaded);
+        // 메인 화면의 내 여행에서 다시 열 수 있게 이 브라우저에 남긴다
+        recordRecentTrip(loaded.trip.id);
+      })
       .catch((error: unknown) => {
         if (controller.signal.aborted) {
           return;
@@ -199,7 +204,7 @@ export default function TripPlannerPage() {
               }
             }}
           >
-            JOURNEY
+            타베노트
           </Link>
           {/* 직접 일정의 날짜는 장소 페이지에서 정하고 고치므로 거기서 보여 준다 */}
           {trip.mode === "manual" ? (
