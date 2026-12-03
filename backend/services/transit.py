@@ -3,6 +3,7 @@
 요청 출발 일시 기준 조회를 최대 3회 시도한다. 모두 실패하면 날짜·시간 설정을 바꾸지 않은
 화면의 최단 소요 시간을 요청 출발 시각에 더하는 fallback을 한 번 호출하고, 결과를 추정값으로 표시한다.
 fallback까지 실패하면 출발지·도착지의 직선거리로 이동 시간을 추정한다.
+Browser Use 실행 한 번이 3분 안에 끝나지 않으면 그 실행을 취소하고 실패로 본다(재시도·fallback 대상).
 """
 
 import logging
@@ -10,9 +11,11 @@ import math
 from datetime import datetime, timedelta
 from time import sleep
 from urllib.parse import urlencode
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from browser_use_sdk.v4 import BrowserUse
+import httpx
+from browser_use_sdk.v4 import BrowserUse, BrowserUseError, RunSummary
 
 from backend.config import BROWSER_USE_MODEL
 from backend.models.llm_outputs import TransitCandidates, TransitDurationResult
@@ -31,6 +34,9 @@ logger = logging.getLogger(__name__)
 # 요청 일시 기준 조회 최대 시도 횟수와 재시도 간격(초)
 MAX_LOOKUP_ATTEMPTS = 3
 RETRY_DELAY_SECONDS = 2
+# Browser Use 실행 한 번의 완료 대기 제한(초). 넘기면 실행을 취소하고 실패로 본다.
+# 지난 실행 568건(2026-11-04~12-03)은 99%가 104초 안에 끝났고 가장 오래 걸린 것이 151초였다
+RUN_TIMEOUT_SECONDS = 180
 
 # 직선거리 기반 추정: 1km 이하는 도보(우회 1.25배, 시속 4.8km),
 # 그보다 멀면 대중교통(대기·환승 15분 + 10km까지 km당 2분 + 10km를 넘는 부분 km당 1분)
@@ -83,6 +89,21 @@ def build_directions_url(origin: RoutePlace, destination: RoutePlace) -> str:
     })
 
 
+def wait_for_run(client: BrowserUse, run_id: UUID) -> RunSummary:
+    """실행이 끝나기를 기다린다. 제한 시간 안에 끝나지 않으면 실행을 취소하고 TimeoutError를 그대로 낸다.
+
+    취소 요청이 실패해도 시간 초과로 처리한다(취소하지 못한 실행은 Browser Use 쪽에 남는다).
+    """
+    try:
+        return client.runs.wait_for_completion(run_id, timeout=RUN_TIMEOUT_SECONDS)
+    except TimeoutError:
+        try:
+            client.runs.cancel(run_id)
+        except (BrowserUseError, httpx.TransportError) as error:
+            logger.warning("[실행 취소 실패] Run ID: %s\n%s", run_id, error)
+        raise
+
+
 class BrowserUseTransitProvider:
     def __init__(self, api_key: str | None, llm_factory: LlmFactory):
         if not api_key:
@@ -102,10 +123,11 @@ class BrowserUseTransitProvider:
             try:
                 return self._lookup_at_departure(origin, destination, departure_at)
 
-            # 화면 조회·해석 실패만 재시도하고, 그 외 오류(코드 버그·인증·사용 한도 등)는 바로 중단
+            # 화면 조회·해석 실패와 시간 초과만 재시도하고, 그 외 오류(코드 버그·인증·사용 한도 등)는 바로 중단
             # RuntimeError: Browser Use 실행 미완료
             # ValueError: 경로 해석·검증 실패(pydantic 검증, 구조화 출력 파싱 오류 포함)
-            except (RuntimeError, ValueError) as error:
+            # TimeoutError: Browser Use 실행이 제한 시간 안에 끝나지 않음(실행은 취소했다)
+            except (RuntimeError, ValueError, TimeoutError) as error:
                 logger.warning(
                     "[조회 실패 %d/%d] %s → %s\n%s",
                     attempt,
@@ -167,7 +189,7 @@ class BrowserUseTransitProvider:
         with BrowserUse(api_key=self._api_key) as client:
             run = client.runs.create(task, model=BROWSER_USE_MODEL)
             logger.info("Run ID: %s", run.id)
-            result = client.runs.wait_for_completion(run.id)
+            result = wait_for_run(client, run.id)
 
         if result.status.value != "completed" or not result.result:
             raise RuntimeError(
@@ -251,7 +273,7 @@ class BrowserUseTransitProvider:
 
             logger.info("Fallback Run ID: %s", run.id)
 
-            result = client.runs.wait_for_completion(run.id)
+            result = wait_for_run(client, run.id)
 
             if result.status.value != "completed" or not result.result:
                 raise RuntimeError(
