@@ -1,0 +1,14 @@
+// 메인 화면 맨 아래: 서비스 소개와 일정에 쓰는 데이터의 출처
+export default function MainFooter() {
+  return (
+    <footer className="main-footer">
+      <p className="main-footer-brand">
+        <span className="main-footer-name">타베노트</span>
+        <span>식당까지 챙긴 일본 여행 노트</span>
+      </p>
+      <p className="main-footer-source">
+        장소 정보와 대중교통 경로는 Google 지도, 식당 목록은 한국인 여행자의 커뮤니티 게시글을 바탕으로 해요.
+      </p>
+    </footer>
+  );
+}
