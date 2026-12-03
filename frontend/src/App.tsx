@@ -14,11 +14,17 @@ function AppShell() {
   // 고른 여행지(도도부현). 여행 정보 입력 화면을 떠났다 와도 남긴다
   const [destination, setDestination] = useState("");
 
+  // 메인에서 고른 도도부현으로 여행 정보 입력을 시작한다. 도도부현 단계에서 지역 정보를 보고 만들 방법을 고른다
+  function selectDestination(prefecture: string) {
+    setDestination(prefecture);
+    navigate("/trip-info", { state: { stage: "prefecture" } });
+  }
+
   return (
     <div className={`page ${usesPlannerLayout ? "page--plan" : ""}`}>
       {!usesPlannerLayout ? <TopNav /> : null}
       <Routes>
-        <Route path="/" element={<MainPage onExplore={() => navigate("/trip-info")} />} />
+        <Route path="/" element={<MainPage onSelectDestination={selectDestination} />} />
         <Route
           path="/trip-info"
           element={<TripInfoPage destination={destination} onChangeDestination={setDestination} />}

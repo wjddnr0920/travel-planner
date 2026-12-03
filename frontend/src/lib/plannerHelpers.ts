@@ -1,9 +1,6 @@
 import type { AirportOption } from "../components/AirportPickerDrawer";
 import type { AirportDirectoryItem, TripPace, TripStyle } from "../types";
 
-export const HERO_IMAGE_URL =
-  "https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=1800&q=80";
-
 export const STYLE_OPTIONS = [
   "도심 위주",
   "균형 있게",
