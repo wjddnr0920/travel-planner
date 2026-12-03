@@ -21,6 +21,7 @@ from backend.models.routes import (
     RestaurantCandidate,
     RouteOptimizationResult,
     RoutePlace,
+    meal_neighbors,
 )
 from backend.prompts.route_optimization import build_route_optimization_prompt, build_stop_block
 from backend.prompts.stay_time import build_stay_time_prompt
@@ -312,7 +313,7 @@ def get_required_meals(daily_input: DailyRouteInput) -> list[str]:
     return required_meals
 
 
-# 동선 최적화 응답 검증: 관광지 방문·제외 누락과 중복, 식사 포함 정책, 식사 삽입 위치와 검색 기준 장소,
+# 동선 최적화 응답 검증: 관광지 방문·제외 누락과 중복, 식사 포함 정책, 식사 삽입 위치와 검색 기준 장소(위치의 바로 앞·뒤 장소),
 # 식사 시작 허용 시간대, 일정 시작·고정 종료, 식사 순서와 겹침을 확인하고 오류를 모두 모은다.
 # 재질문에 쓰도록 어긴 값과 허용 범위를 함께 적는다.
 def validate_route_response(
@@ -344,8 +345,6 @@ def validate_route_response(
             f"(포함 대상: {required_text})."
         )
 
-    valid_anchor_numbers = {0, stop_count + 1, *ordered_numbers}
-
     # 관광·식사가 있는 날은 일정 시작·종료가 여행 날짜 안에 있다
     day_start = daily_input.start_at.hour * 60 + daily_input.start_at.minute
     day_end = daily_input.end_by.hour * 60 + daily_input.end_by.minute
@@ -359,17 +358,20 @@ def validate_route_response(
         meal_start = meal.estimated_start_time.hour * 60 + meal.estimated_start_time.minute
         meal_end = meal_start + meal_minutes
 
+        # 삽입 위치가 범위 안일 때만 기준 장소를 본다(범위를 고친 다음 응답에서 본다)
         if not 0 <= meal.after_visit_count <= len(ordered_numbers):
             errors.append(
                 f"{label}: 식사 삽입 위치({meal.after_visit_count})가 "
                 f"방문 목록 범위(0~{len(ordered_numbers)})를 벗어났습니다."
             )
-
-        if meal.anchor_place_number not in valid_anchor_numbers:
-            errors.append(
-                f"{label}: 식사 검색 기준 장소 번호({meal.anchor_place_number})가 "
-                "출발 장소·최종 도착 장소·방문하는 관광지 번호가 아닙니다."
-            )
+        else:
+            before, after = meal_neighbors(ordered_numbers, meal.after_visit_count, 0, stop_count + 1)
+            if meal.anchor_place_number not in (before, after):
+                errors.append(
+                    f"{label}: 식사 검색 기준 장소 번호({meal.anchor_place_number})는 "
+                    f"식사 삽입 위치({meal.after_visit_count})의 바로 앞 장소({before}) 또는 "
+                    f"바로 뒤 장소({after})만 가능합니다."
+                )
 
         if not window_start.hour * 60 + window_start.minute <= meal_start <= window_end.hour * 60 + window_end.minute:
             errors.append(
