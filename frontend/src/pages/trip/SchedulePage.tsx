@@ -60,9 +60,17 @@ function staleScheduleNotice({ trip, status, changed_days }: TripWithRun): strin
   return null;
 }
 
-// 시간표 시각. 그날이 아니라 다음 날이면 "다음 날"을 붙인다(서버 시각은 일본 현지 시각이라 문자열의 날짜가 현지 날짜다)
+// 시간표 시각. 그날이 아니면 "다음 날"이나 "전날"을 붙인다(서버 시각은 일본 현지 시각이라 문자열의 날짜가 현지 날짜다).
+// 전날은 새벽 출국일에 숙소를 전날 밤에 나서는 경우다
 function formatBlockTime(dateTime: string, travelDate: string): string {
-  return dateTime.slice(0, 10) > travelDate ? `다음 날 ${formatClock(dateTime)}` : formatClock(dateTime);
+  const date = dateTime.slice(0, 10);
+  if (date > travelDate) {
+    return `다음 날 ${formatClock(dateTime)}`;
+  }
+  if (date < travelDate) {
+    return `전날 ${formatClock(dateTime)}`;
+  }
+  return formatClock(dateTime);
 }
 
 // 블록 아래의 사실 안내. 확인 필요는 앞에 표시를 붙여 실제로 어긋나는 사실과 구분한다
