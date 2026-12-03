@@ -69,8 +69,9 @@ class TripWithRun(BaseModel):
 
     @computed_field(
         description=(
-            "확정을 기다리는 단계(places·routes)에서 다음 단계 결과가 있으면, 날짜 없이 확정할 때 다음 단계를 다시 만들 일차. "
-            "그 밖에는 None"
+            "확정을 기다리는 단계(places·routes)에서 다음 단계 결과가 있으면, 확정할 때 다음 단계를 다시 만들 바뀐 날"
+            "(동선은 장소가 바뀌었거나 실패한 날, 시간표는 지금 동선을 반영하지 않거나 실패한 날). "
+            "날짜를 골라 확정하면 고른 날에 더해진다. 그 밖에는 None"
         ),
     )
     @property
@@ -117,7 +118,10 @@ class StageConfirm(RevisionRequest):
     days: list[int] | None = Field(
         default=None,
         min_length=1,
-        description="다음 단계에서 다시 계산할 일차. 비우면 다음 단계 결과가 없을 때는 모든 일차, 있을 때는 앞 단계 결과가 바뀐 날",
+        description=(
+            "다음 단계에서 다시 계산할 일차. 다음 단계 결과가 있으면 앞 단계 결과가 바뀐 날(changed_days)을 더해 계산한다. "
+            "비우면 다음 단계 결과가 없을 때는 모든 일차, 있을 때는 바뀐 날만"
+        ),
     )
 
 
@@ -413,11 +417,12 @@ def confirm_stage(
 ) -> TripWithRun:
     """확정한 단계로 다음 단계(places → B 동선 계획, routes → C 시간표)를 실행한다.
 
-    날짜를 고르면 그 일차만 다시 계산한다. 실패한 날 다시 만들기도 날짜를 넣어 부르므로
+    다음 단계 결과가 있으면 앞 단계 결과가 바뀐 날을 다시 만든다
+    (장소 확정은 동선 입력이 바뀌었거나 동선이 실패한 날, 동선 확정은 시간표가 지금 동선을 반영하지 않거나 시간표가 실패한 날).
+    날짜를 고르면 고른 날에 바뀐 날을 더한다. 고른 날만 만들고 단계를 넘기면 다른 날의 편집이 반영되지 않은 채 남는다.
+    실패한 날 다시 만들기도 날짜를 넣어 부르므로
     (동선이 실패한 날은 places, 시간표가 실패한 날은 routes 확정) 문서 단계가 더 뒤에 있어도 받는다.
-    다음 단계 결과가 있는데 날짜 없이 확정하면 앞 단계 결과가 바뀐 날만 다시 만든다
-    (장소 확정은 동선 입력이 바뀐 날, 동선 확정은 시간표가 지금 동선을 반영하지 않는 날).
-    바뀐 날이 없으면 다음 단계 결과가 그대로 맞으므로 실행하지 않고 끝낸다(200).
+    날짜 없이 확정했는데 바뀐 날이 없으면 다음 단계 결과가 그대로 맞으므로 실행하지 않고 끝낸다(200).
     """
     trip, run = load_trip_for_change(request, trip_id, confirm.revision)
     next_stage = NEXT_STAGE[stage]
@@ -439,10 +444,10 @@ def confirm_stage(
     ):
         raise HTTPException(status_code=422, detail="고른 날짜에 확정할 동선이 없습니다.")
 
-    # 다음 단계 결과가 있는데 날짜 없이 확정하면 바뀐 날만 다시 만든다.
+    # 다음 단계 결과가 있으면 바뀐 날을 다시 만든다. 날짜를 골랐으면 고른 날에 더한다.
     # 시간표의 바뀐 날에는 동선이 실패해 예전 시간표만 지울 날도 들어 있을 수 있다
-    if days is None and getattr(trip, next_stage) is not None:
-        days = find_changed_days(trip, next_stage)
+    if getattr(trip, next_stage) is not None:
+        days = sorted(set(days or []) | set(find_changed_days(trip, next_stage)))
         if not days:
             response.status_code = 200
             return keep_next_stage(request, trip, run, next_stage)
