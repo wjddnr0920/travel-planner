@@ -171,10 +171,17 @@ export default function TripPlannerPage() {
 
   // 실행 중이거나 실패한 실행이 있으면 실패한 날 다시 만들기를 숨긴다(실패는 다시 시도로 처리)
   const idle = status === "review" || status === "done";
-  // 동선이 실패한 날은 동선·시간표 페이지에서, 시간표가 실패한 날은 시간표 페이지에서 다시 만든다
-  const routeFailures = viewStage !== "places" && trip.routes ? trip.routes.failed_route_days.map((item) => item.day) : [];
+  // 동선이 실패한 날은 동선·시간표 페이지에서, 시간표가 실패한 날은 시간표 페이지에서 다시 만든다.
+  // 문서 단계가 그 단계 앞으로 돌아갔으면(앞 단계를 고쳤거나 다시 만든 뒤) 숨긴다.
+  // 그때는 앞 단계의 확정 버튼이 바뀐 날과 실패한 날을 함께 다시 만든다
+  const routeFailures =
+    viewStage !== "places" && trip.stage !== "places" && trip.routes
+      ? trip.routes.failed_route_days.map((item) => item.day)
+      : [];
   const scheduleFailures =
-    viewStage === "schedule" && trip.schedule ? trip.schedule.failed_schedule_days.map((item) => item.day) : [];
+    viewStage === "schedule" && trip.stage === "schedule" && trip.schedule
+      ? trip.schedule.failed_schedule_days.map((item) => item.day)
+      : [];
 
   const confirm = (confirmedStage: "places" | "routes", days: number[] | null = null) =>
     runAction(() => confirmTripStage(tripId, confirmedStage, trip.revision, days));
