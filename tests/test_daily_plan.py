@@ -1,5 +1,6 @@
 """B(동선 계획) 단계의 날짜별 계획 노드."""
 
+import re
 from datetime import date, time
 from types import SimpleNamespace
 
@@ -160,6 +161,43 @@ def test_optimize_daily_route_rejects_meal_outside_window_after_retries():
 
     # 처음 질문과 재질문 2번
     assert len(runtime.context.services.llm.prompts["route_optimization"]) == 3
+
+
+@pytest.mark.parametrize(
+    ("meal_index", "after_visit_count", "anchor", "error"),
+    [
+        # 첫 관광지 전 점심인데 두 번째 관광지 근처에서 식당을 찾는다
+        (0, 0, 2, "점심: 식사 검색 기준 장소 번호(2)는 식사 삽입 위치(0)의 바로 앞 장소(0) 또는 바로 뒤 장소(1)만 가능합니다."),
+        # 마지막 관광지 뒤 저녁인데 첫 관광지 근처에서 식당을 찾는다
+        (1, 2, 1, "저녁: 식사 검색 기준 장소 번호(1)는 식사 삽입 위치(2)의 바로 앞 장소(2) 또는 바로 뒤 장소(3)만 가능합니다."),
+    ],
+)
+def test_optimize_daily_route_rejects_meal_anchor_away_from_meal(meal_index, after_visit_count, anchor, error):
+    def response(prompt):
+        data = route_optimization_response(prompt)
+        data["meal_plans"][meal_index].update(after_visit_count=after_visit_count, anchor_place_number=anchor)
+        return data
+
+    runtime = optimize_with(response)
+    with pytest.raises(LlmValidationError, match=re.escape(error)):
+        optimize_daily_route_node(optimize_state(runtime, [route_place("pid-a"), route_place("pid-b")]), runtime)
+
+
+def test_optimize_daily_route_accepts_anchor_right_after_meal():
+    # 첫 관광지 전 점심은 첫 관광지, 마지막 관광지 뒤 저녁은 도착 장소(호텔) 근처에서 식당을 찾을 수 있다
+    def response(prompt):
+        data = route_optimization_response(prompt)
+        data["meal_plans"][0].update(after_visit_count=0, anchor_place_number=1)
+        data["meal_plans"][1].update(after_visit_count=2, anchor_place_number=3)
+        return data
+
+    runtime = optimize_with(response)
+    state = optimize_state(runtime, [route_place("pid-a"), route_place("pid-b")])
+    result = optimize_daily_route_node(state, runtime)["optimized_route"]
+
+    assert [(meal.after_visit_count, meal.anchor_place_id) for meal in result.meal_plans] == [
+        (0, "pid-a"), (2, "pid-hotel"),
+    ]
 
 
 def test_optimize_daily_route_uses_corrected_response_after_retry():

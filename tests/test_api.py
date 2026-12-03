@@ -1016,13 +1016,20 @@ def anchor_outside_route(days: list[dict]) -> None:
     days[1]["meals"][0]["anchor_place_id"] = "pid-unknown"
 
 
+def anchor_away_from_meal(days: list[dict]) -> None:
+    # 첫 관광지를 본 뒤 점심인데 세 번째 관광지 근처에서 식당을 찾는다
+    days[1]["meals"][0]["anchor_place_id"] = days[1]["ordered_place_ids"][2]
+
+
 def meal_beyond_route(days: list[dict]) -> None:
     days[1]["meals"][1]["after_visit_count"] = 99
 
 
 def lunch_after_dinner(days: list[dict]) -> None:
-    days[1]["meals"][0]["after_visit_count"] = len(days[1]["ordered_place_ids"])
-    days[1]["meals"][1]["after_visit_count"] = 0
+    # 점심은 마지막 관광지 뒤, 저녁은 첫 관광지 앞으로 옮긴다(기준 장소는 이웃한 그 관광지)
+    order = days[1]["ordered_place_ids"]
+    days[1]["meals"][0].update(after_visit_count=len(order), anchor_place_id=order[-1])
+    days[1]["meals"][1].update(after_visit_count=0, anchor_place_id=order[0])
 
 
 def unknown_restaurant(days: list[dict]) -> None:
@@ -1044,7 +1051,8 @@ def restaurant_with_text_id(days: list[dict]) -> None:
         (add_unknown_place, "2일차: 방문 순서에는 그날 관광지를 중복 없이 넣어야 합니다."),
         (repeat_place, "2일차: 방문 순서에는 그날 관광지를 중복 없이 넣어야 합니다."),
         (drop_dinner, "2일차: 식사는 저장된 동선과 같은 종류로 보내야 합니다."),
-        (anchor_outside_route, "2일차 점심: 기준 장소는 출발지·도착지·방문하는 관광지 중 하나여야 합니다."),
+        (anchor_outside_route, "2일차 점심: 기준 장소는 식사 위치의 바로 앞 장소나 바로 뒤 장소여야 합니다."),
+        (anchor_away_from_meal, "2일차 점심: 기준 장소는 식사 위치의 바로 앞 장소나 바로 뒤 장소여야 합니다."),
         (meal_beyond_route, "2일차 저녁: 식사 위치(99)가 방문 목록 범위(0~3)를 벗어났습니다."),
         (lunch_after_dinner, "2일차 저녁: 식사 위치가 앞 식사보다 앞입니다. 점심이 저녁보다 앞이어야 합니다."),
         (unknown_restaurant, "없는 음식점입니다: 999"),
