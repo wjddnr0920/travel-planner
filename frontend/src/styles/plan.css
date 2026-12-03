@@ -133,9 +133,8 @@
   color: #2c4168;
   font-size: 38px;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: -0.02em;
   line-height: 1;
-  text-transform: uppercase;
   text-shadow: 0 6px 16px rgba(22, 42, 88, 0.12);
 }
 
