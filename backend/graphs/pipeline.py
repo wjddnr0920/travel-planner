@@ -162,9 +162,11 @@ def daily_input_key(daily_input: DailyRouteInput) -> dict[str, Any]:
 
 
 def find_changed_route_days(document: TripDocument) -> list[int]:
-    """지금 장소 문서로 만든 일차별 동선 입력이 지금 동선 결과를 만들 때 쓴 입력과 다른 일차를 찾는다.
+    """동선을 다시 만들 일차를 찾는다: 장소가 바뀐 날과 동선이 실패한 날.
 
+    장소가 바뀐 날은 지금 장소 문서로 만든 일차별 동선 입력이 지금 동선 결과를 만들 때 쓴 입력과 다른 날로,
     관광지(활동·도시 포함), 출발·도착 장소(숙소·공항), 일정 시각이 다르면 바뀐 날이다.
+    동선이 실패한 날은 장소가 그대로여도 넣는다(시간표가 실패한 날을 넣는 find_changed_schedule_days와 맞춘다).
     동선 결과가 있는 문서에만 쓴다. 동선을 처음 계산할 때 모든 일차를 계산하므로 동선 결과에는 모든 일차의 입력이 있다.
     """
     trip_input = TravelPlanningInput.model_validate(document.input)
@@ -175,8 +177,13 @@ def find_changed_route_days(document: TripDocument) -> list[int]:
         build_route_stage_input(trip_input, places, resolve_days(trip_input, None), [], []),
     )["daily_route_inputs"]
     used = {daily_input.day: daily_input_key(daily_input) for daily_input in routes["daily_route_inputs"]}
+    failed_days = {failure.day for failure in routes["failed_route_days"]}
 
-    return [daily_input.day for daily_input in current if daily_input_key(daily_input) != used[daily_input.day]]
+    return [
+        daily_input.day
+        for daily_input in current
+        if daily_input_key(daily_input) != used[daily_input.day] or daily_input.day in failed_days
+    ]
 
 
 def find_changed_schedule_days(document: TripDocument) -> list[int]:
