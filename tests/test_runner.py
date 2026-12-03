@@ -2,7 +2,7 @@
 
 import pytest
 
-from backend.api.runner import INTERRUPTED_RUN_ERROR, STALE_DOCUMENT_ERROR, TripRunner
+from backend.api.runner import INTERRUPTED_RUN_ERROR, RUN_RECORD_ERROR, STALE_DOCUMENT_ERROR, TripRunner
 from backend.models.trip_document import trip_status
 from tests.fakes import FakeTripRepository, ImmediateExecutor, route_optimization_response
 
@@ -77,6 +77,49 @@ def test_fail_interrupted_runs(trips, runner, trip_input):
     assert (interrupted.status, interrupted.error) == ("failed", INTERRUPTED_RUN_ERROR)
     # 화면에서는 실패로 보여 다시 시도할 수 있다
     assert trip_status(trips.get_trip(trip.id), interrupted) == "failed"
+
+
+@pytest.mark.parametrize(
+    ("broken", "left_status"),
+    [
+        # 실행 시작을 기록하지 못함
+        ("start_run", "queued"),
+        # 다 계산했는데 결과를 저장하지 못함
+        ("save_run_result", "running"),
+    ],
+)
+def test_run_left_active_by_record_error_fails_when_read(
+    trips, runner, trip_input, monkeypatch, caplog, broken, left_status,
+):
+    def raise_db_error(*args):
+        raise RuntimeError("DB 연결 끊김")
+
+    monkeypatch.setattr(trips, broken, raise_db_error)
+    trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"))
+
+    runner.submit(run)
+
+    # 작업 스레드는 오류로 끝났는데 실행은 대기·실행 중으로 남는다
+    assert trips.runs[run.id].status == left_status
+    assert f"[여행 실행 기록 실패] run={run.id}" in caplog.text
+    # 실행을 읽을 때 실패로 바꿔 화면에서 다시 시도할 수 있게 한다
+    orphaned = runner.fail_if_orphaned(trips.runs[run.id])
+    assert (orphaned.status, orphaned.error) == ("failed", RUN_RECORD_ERROR)
+    assert trips.runs[run.id] == orphaned
+    assert trip_status(trips.get_trip(trip.id), orphaned) == "failed"
+
+
+def test_fail_if_orphaned_keeps_runs_not_ended_by_error(trips, runner, trip_input):
+    trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"))
+    # 막 만들어 아직 작업 스레드에 넘기지 않은 실행
+    assert runner.fail_if_orphaned(run) == run
+
+    runner.submit(run)
+
+    # 끝까지 기록한 실행
+    succeeded = trips.runs[run.id]
+    assert succeeded.status == "succeeded"
+    assert runner.fail_if_orphaned(succeeded) == succeeded
 
 
 def test_run_names_trace_and_attaches_trip_ids(trips, runner, trip_input, monkeypatch):

@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.api.app import create_app
-from backend.api.runner import INTERRUPTED_RUN_ERROR, TripRunner
+from backend.api.runner import INTERRUPTED_RUN_ERROR, RUN_RECORD_ERROR, TripRunner
 from backend.api.trips import ACTIVE_RUN_ERROR, STALE_REVISION_ERROR
 from tests.fakes import (
     PLACES,
@@ -689,6 +689,32 @@ def test_retry_reruns_interrupted_route_run(client, trips):
     assert restore(client, trip_id)["status"] == "failed"
 
     response = client.post(f"/api/v2/trips/{trip_id}/runs/{run.id}/retry", json={"revision": 2})
+
+    assert response.status_code == 202
+    trip = restore(client, trip_id)
+    assert (trip["trip"]["stage"], trip["trip"]["revision"], trip["status"]) == ("routes", 3, "review")
+
+
+def test_run_left_running_by_record_error_fails_on_next_poll(client, trips, monkeypatch):
+    trip = create_trip(client)
+    trip_id = trip["trip"]["id"]
+
+    # 장소를 확정해 시작한 B 실행이 결과를 저장하다 DB 오류로 끝나 실행 중으로 남는다
+    def raise_db_error(run, result):
+        raise RuntimeError("DB 연결 끊김")
+
+    monkeypatch.setattr(trips, "save_run_result", raise_db_error)
+    run_id = confirm(client, trip, "places").json()["run"]["id"]
+    # DB가 다시 살아났다
+    monkeypatch.undo()
+    assert trips.runs[UUID(run_id)].status == "running"
+
+    # 다음 진행 조회에서 실패로 바뀌어 화면이 실패 이유와 다시 시도를 보여 준다
+    polled = client.get(f"/api/v2/trips/{trip_id}/runs/{run_id}").json()
+    assert (polled["status"], polled["error"]) == ("failed", RUN_RECORD_ERROR)
+    assert restore(client, trip_id)["status"] == "failed"
+
+    response = client.post(f"/api/v2/trips/{trip_id}/runs/{run_id}/retry", json={"revision": 2})
 
     assert response.status_code == 202
     trip = restore(client, trip_id)
