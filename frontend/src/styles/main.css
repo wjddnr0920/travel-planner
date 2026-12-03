@@ -1,4 +1,4 @@
-/* 메인 화면(/): 히어로(소개·지역 찾기·시간표 예시)와 내 여행 */
+/* 메인 화면(/): 히어로(소개·지역 찾기·시간표 예시), 내 여행, 만드는 과정, 두 가지 방법, 푸터 */
 
 .main-page {
   --main-accent: #2760e2;
@@ -835,6 +835,331 @@
   height: 44px;
   margin: 0;
   border-radius: 12px;
+}
+
+/* 만드는 과정 */
+
+.main-how {
+  scroll-margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  padding: clamp(24px, 3.4vw, 48px);
+  border-radius: 30px;
+  background: var(--surface);
+}
+
+/* 흰 카드 안이라 좌우 여백을 없애고, 설명이 너무 길게 늘어나지 않게 한다 */
+.main-how .main-section-head {
+  max-width: 760px;
+  padding: 0;
+}
+
+.main-how-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.main-how-step {
+  flex: 1 1 280px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+  border: 1px solid #e3e8f1;
+  border-radius: 22px;
+  background: var(--surface-soft);
+}
+
+.main-how-step-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.main-how-step-number {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--main-accent);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.main-how-step-head h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.main-how-step-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+  color: #8a94a6;
+}
+
+.main-how-step-text {
+  margin: 0;
+  color: #3a4558;
+  font-size: 15px;
+  line-height: 1.7;
+  word-break: keep-all;
+}
+
+.main-how-features {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.main-how-features li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid #dde4ef;
+  border-radius: 999px;
+  background: var(--surface);
+  color: #26385c;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.main-how-features svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--main-accent);
+}
+
+/* 두 가지 방법 */
+
+.main-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.main-mode-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.main-mode-card {
+  flex: 1 1 340px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 32px;
+  border-radius: var(--radius-lg);
+}
+
+.main-mode-card--ai {
+  background: #1a2a45;
+  color: #ffffff;
+}
+
+.main-mode-card--manual {
+  border: 1px solid #dde4ef;
+  background: var(--surface);
+}
+
+.main-mode-icon {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+}
+
+.main-mode-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.main-mode-card--ai .main-mode-icon {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.main-mode-card--manual .main-mode-icon {
+  background: #f2f4f8;
+  color: #1f3458;
+}
+
+.main-mode-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.main-mode-copy h3 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.main-mode-copy p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.7;
+  word-break: keep-all;
+}
+
+.main-mode-card--ai .main-mode-copy p {
+  color: #d6deec;
+}
+
+.main-mode-card--manual .main-mode-copy p {
+  color: #4d5768;
+}
+
+.main-mode-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 좁은 화면에서 두 줄이 되어도 아이콘은 첫 줄에 맞춘다 */
+.main-mode-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.main-mode-points svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+}
+
+.main-mode-card--ai .main-mode-points li {
+  color: #eef2f9;
+}
+
+.main-mode-card--manual .main-mode-points li {
+  color: #3a4558;
+}
+
+.main-mode-card--manual .main-mode-points svg {
+  color: var(--main-accent);
+}
+
+/* 이 방법으로 아직 할 수 없는 것: 카드 맨 아래에 붙인다 */
+.main-mode-limit {
+  margin: auto 0 0;
+  padding-top: 16px;
+  border-top: 1px solid #e3e8f1;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+
+.main-modes-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 0 6px;
+}
+
+/* 히어로의 시작하기 버튼과 같은 모양 */
+.main-modes-start-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--main-accent);
+  color: #ffffff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.main-modes-start-button:hover {
+  background: var(--main-accent-ink);
+}
+
+.main-modes-start-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.main-modes-start p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 15px;
+  word-break: keep-all;
+}
+
+/* 푸터: main 밖에 있어 메인 화면 색 변수는 쓰지 않는다 */
+
+.main-footer {
+  margin-top: 72px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 24px 6px 4px;
+  border-top: 1px solid var(--line);
+}
+
+.main-footer-brand {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.main-footer-name {
+  color: var(--ink-strong);
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
+.main-footer-source {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.6;
+  word-break: keep-all;
 }
 
 /* 화면에는 보이지 않고 화면 낭독기만 읽는 안내 */
