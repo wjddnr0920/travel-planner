@@ -957,7 +957,7 @@ def test_edit_routes_merges_order_meals_and_restaurants(client, services):
     ]
     new_lunch, new_dinner = saved[1]["selected_meals"]
     # 고른 DB 음식점은 다시 읽어 그날 영업 구간과 기준 장소와의 거리를 채우고 고정한다
-    assert (new_lunch["restaurant_id"], new_lunch["pinned"], new_lunch["alternatives"]) == (picked, True, [])
+    assert (new_lunch["restaurant_id"], new_lunch["pinned"]) == (picked, True)
     assert new_lunch["selected"]["restaurant"]["name"] == f"식당 {picked}"
     assert new_lunch["selected"]["restaurant"]["opening_intervals"] == [[660, 1320]]
     assert new_lunch["selected"]["distance_m"] > 0

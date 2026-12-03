@@ -65,7 +65,7 @@ def selected_meal(meal_type: str, after_visit_count: int, anchor: str, start: ti
     return SelectedMeal(
         meal_type=meal_type, after_visit_count=after_visit_count, anchor_place_id=anchor,
         estimated_start_time=start, duration_minutes=60, restaurant_id=restaurant_id,
-        selected=RestaurantOption(restaurant=restaurant, distance_m=100), alternatives=[],
+        selected=RestaurantOption(restaurant=restaurant, distance_m=100),
     )
 
 
