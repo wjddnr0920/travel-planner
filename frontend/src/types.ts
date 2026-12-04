@@ -363,3 +363,11 @@ export interface TripWithRun {
   // 확정을 기다리는 단계(장소·동선)에서 다음 단계 결과가 있으면, 확정할 때 다음 단계를 다시 만들 일차. 그 밖에는 null
   changed_days: number[] | null;
 }
+
+// 식당 둘러보기 첫 화면(지역 고르기)의 곳 수. 영업 중이고 종류가 정해진 식당만 센다
+export interface RestaurantRegionCounts {
+  // 큰 범위(식당, 이자카야·바, 카페·디저트)별 곳 수
+  scope_counts: Record<string, number>;
+  // 도도부현(영어 이름)별 곳 수. 식당이 없는 도도부현은 빠진다
+  prefecture_counts: Record<string, number>;
+}
