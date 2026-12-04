@@ -3,7 +3,10 @@
 기본 실행에서는 제외되며 `uv run pytest -m integration`으로 실행한다.
 """
 
+from urllib.parse import parse_qs, urlparse
+
 import pytest
+from sqlalchemy import text
 
 from backend.config import get_settings
 from backend.repositories.airports import AirportRepository
@@ -77,6 +80,37 @@ def test_restaurant_counts_by_region(engine):
     assert set(counts.scope_counts) == {"식당", "이자카야·바", "카페·디저트"}
     assert sum(counts.scope_counts.values()) == sum(counts.prefecture_counts.values())
     assert counts.prefecture_counts["Osaka"] > 0
+
+
+def test_region_restaurants_match_restaurant_detail(engine):
+    repository = RestaurantRepository(engine)
+
+    restaurants = repository.list_region_restaurants("Osaka")
+
+    # 후기 수는 평가별 수의 합이고, 게시글 수에는 평가가 없는 글도 들어간다
+    assert restaurants
+    assert all(item.review_count == sum(item.sentiment_counts.values()) <= item.post_count for item in restaurants)
+    assert repository.list_region_restaurants("Nowhere") == []
+
+    # 식당 정보의 게시글은 목록의 게시글·후기 수와 맞고, 최신 글(글 번호가 큰 글)이 먼저다
+    item = max(restaurants, key=lambda restaurant: restaurant.post_count)
+    detail = repository.get_restaurant_detail(int(item.restaurant_id))
+    assert (detail.name, detail.prefecture, detail.category) == (item.name, "Osaka", item.category)
+    assert len(detail.posts) == item.post_count
+    assert sum(post.sentiment is not None for post in detail.posts) == item.review_count
+    assert all((post.sentiment is None) == (post.text is None) for post in detail.posts)
+    post_numbers = [int(parse_qs(urlparse(post.post_url).query)["no"][0]) for post in detail.posts]
+    assert post_numbers == sorted(post_numbers, reverse=True)
+    assert [day.day_of_week for day in detail.opening_hours] == sorted(day.day_of_week for day in detail.opening_hours)
+
+
+def test_restaurant_detail_skips_closed_restaurant(engine):
+    with engine.connect() as conn:
+        closed_id = conn.execute(
+            text("select restaurant_id from public.restaurants where business_status <> 'OPERATIONAL' limit 1")
+        ).scalar_one()
+
+    assert RestaurantRepository(engine).get_restaurant_detail(closed_id) is None
 
 
 def test_fetch_restaurants_by_id_matches_radius_rows(engine):
