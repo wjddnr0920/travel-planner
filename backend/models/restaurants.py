@@ -1,6 +1,11 @@
 """식당 둘러보기 화면의 응답 모델. 영업 중이고 종류가 정해진 식당만 보여 준다."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
+# 후기 평가
+Sentiment = Literal["만족", "보통", "불만족"]
 
 
 class RestaurantRegionCounts(BaseModel):
@@ -10,3 +15,59 @@ class RestaurantRegionCounts(BaseModel):
     prefecture_counts: dict[str, int] = Field(
         description="도도부현(DB의 영어 이름)별 곳 수. 식당이 없는 도도부현은 빠진다"
     )
+
+
+class RegionRestaurant(BaseModel):
+    """지역 화면 목록의 식당 하나."""
+
+    restaurant_id: str = Field(description="음식점 ID")
+    name: str = Field(description="음식점 이름")
+    scope: str = Field(description="큰 범위(식당, 이자카야·바, 카페·디저트)")
+    category: str = Field(description="음식 종류")
+    latitude: float = Field(ge=-90, le=90, description="위도")
+    longitude: float = Field(ge=-180, le=180, description="경도")
+    post_count: int = Field(description="이 식당이 나온 게시글 수. 평가가 없는 글도 센다")
+    review_count: int = Field(description="평가가 있는 게시글(후기) 수")
+    sentiment_counts: dict[Sentiment, int] = Field(description="평가별 후기 수")
+
+
+class RegionRestaurants(BaseModel):
+    """지역 화면의 식당 목록. 식당이 없는 지역이면 비어 있다."""
+
+    restaurants: list[RegionRestaurant]
+
+
+class RestaurantOpeningDay(BaseModel):
+    """식당 정보의 요일 하나."""
+
+    day_of_week: int = Field(ge=0, le=6, description="요일(Google 기준, 일요일=0)")
+    status: Literal["open", "closed", "unknown"] = Field(description="영업, 휴무, 영업시간 미확인")
+    intervals: list[tuple[int, int]] = Field(
+        description="영업 구간(그 요일 0시 기준 시작 분, 끝 분). 자정을 넘기면 끝 분이 1,440보다 크다"
+    )
+
+
+class RestaurantPost(BaseModel):
+    """식당이 나온 게시글 하나."""
+
+    post_url: str = Field(description="원문 게시글 주소")
+    sentiment: Sentiment | None = Field(description="평가. 평가가 없는 글은 null")
+    text: str | None = Field(description="후기 문장. 평가가 없는 글은 null")
+
+
+class RestaurantDetail(BaseModel):
+    """식당 둘러보기의 식당 정보."""
+
+    restaurant_id: str = Field(description="음식점 ID")
+    name: str = Field(description="음식점 이름")
+    prefecture: str = Field(description="도도부현(DB의 영어 이름)")
+    scope: str = Field(description="큰 범위(식당, 이자카야·바, 카페·디저트)")
+    category: str = Field(description="음식 종류")
+    address: str = Field(description="Google 지도 주소")
+    google_map_url: str = Field(description="Google 지도 링크")
+    latitude: float = Field(ge=-90, le=90, description="위도")
+    longitude: float = Field(ge=-180, le=180, description="경도")
+    opening_hours: list[RestaurantOpeningDay] = Field(
+        description="일요일부터 요일순. 영업시간을 모르는 요일은 상태가 unknown이고 영업 구간이 없다"
+    )
+    posts: list[RestaurantPost] = Field(description="이 식당이 나온 게시글. 최신 글이 먼저다")
