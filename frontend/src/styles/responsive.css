@@ -40,6 +40,18 @@
   .trip-info-section {
     padding: 18px;
   }
+
+  /* 식당 둘러보기 지역 화면: 목록과 지도를 한 줄로 쌓고, 긴 목록을 다 내리지 않아도 보이게 지도를 위에 낮게 둔다 */
+  .restaurants-region-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .restaurants-map-panel {
+    order: -1;
+    position: static;
+    height: 320px;
+    min-height: 0;
+  }
 }
 
 @media (max-width: 740px) {
