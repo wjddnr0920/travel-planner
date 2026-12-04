@@ -6,6 +6,7 @@
 - 관람 시간 조사: `StayTimeResult`
 - 동선 최적화(번호 기반): `RouteOrderResponse`, `MealPlanResponse`, `ExcludedPlaceResponse`
 - 교통 조회 해석: `TransitCandidate`, `TransitCandidates`, `TransitDurationResult`
+- 식당 후기 다듬기: `PolishedReview`, `PolishedReviewsResult`
 """
 
 from datetime import datetime, time
@@ -150,3 +151,16 @@ class TransitDurationResult(BaseModel):
     route_summary: str = Field(
         description="선택한 경로와 화면의 소요 시간 또는 실패 이유"
     )
+
+
+# 식당 후기 다듬기
+class PolishedReview(BaseModel):
+    review_number: int = Field(ge=1, description="후기 번호")
+    text: str = Field(
+        min_length=1,
+        description="다듬은 후기 문장. '~다는 후기예요.'나 '~라는 후기예요.'로 끝나는 한 문장",
+    )
+
+
+class PolishedReviewsResult(BaseModel):
+    reviews: list[PolishedReview] = Field(description="받은 후기마다 하나씩 다듬은 결과")
