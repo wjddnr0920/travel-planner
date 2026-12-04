@@ -7,6 +7,7 @@ import HowItWorks from "../components/main/HowItWorks";
 import MainFooter from "../components/main/MainFooter";
 import PlanningModes from "../components/main/PlanningModes";
 import RecentTrips from "../components/main/RecentTrips";
+import RestaurantShowcase from "../components/main/RestaurantShowcase";
 import SchedulePreview from "../components/main/SchedulePreview";
 
 const HERO_POINTS = ["로그인 없이 바로 시작", "만든 여행은 링크로 다시 열기", "단계마다 확인하고 고치기"];
@@ -16,7 +17,7 @@ interface MainPageProps {
   onSelectDestination: (prefecture: string) => void;
 }
 
-// 메인 화면(/): 서비스 소개와 지역 찾기, 이 브라우저에서 연 여행, 만드는 과정과 두 가지 방법
+// 메인 화면(/): 서비스 소개와 지역 찾기, 이 브라우저에서 연 여행, 만드는 과정과 두 가지 방법, 식당 둘러보기
 export default function MainPage({ onSelectDestination }: MainPageProps) {
   const location = useLocation();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -73,6 +74,7 @@ export default function MainPage({ onSelectDestination }: MainPageProps) {
         <RecentTrips />
         <HowItWorks />
         <PlanningModes onStart={focusDestinationSearch} />
+        <RestaurantShowcase />
       </main>
       <MainFooter />
     </>

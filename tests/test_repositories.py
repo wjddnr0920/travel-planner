@@ -76,10 +76,12 @@ def test_restaurants_within_radius_and_opening_hours(engine):
 def test_restaurant_counts_by_region(engine):
     counts = RestaurantRepository(engine).count_by_region()
 
-    # 큰 범위 세 가지로 나뉘고, 범위별 합과 도도부현별 합이 같다
+    # 큰 범위 세 가지로 나뉘고, 범위별 합과 도도부현별 합, 음식 종류별 합이 같다
     assert set(counts.scope_counts) == {"식당", "이자카야·바", "카페·디저트"}
     assert sum(counts.scope_counts.values()) == sum(counts.prefecture_counts.values())
+    assert sum(counts.scope_counts.values()) == sum(counts.category_counts.values())
     assert counts.prefecture_counts["Osaka"] > 0
+    assert counts.category_counts["라멘"] > 0
 
 
 def test_region_restaurants_match_restaurant_detail(engine):

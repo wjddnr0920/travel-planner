@@ -247,7 +247,7 @@ class FakeRestaurants:
 
     기준 좌표마다 같은 음식점 3곳(120m·450m·900m)을 돌려주고, 모든 요일 11:00~22:00 영업으로 응답한다.
     unknown_ids에 넣은 음식점은 요일 영업 상태를 unknown(영업시간 미확인)으로 응답한다.
-    식당 둘러보기 곳 수는 오사카 3곳(식당)·교토 1곳(카페·디저트)으로 응답한다.
+    식당 둘러보기 곳 수는 오사카 3곳(식당: 라멘 2·돈카츠·튀김 1)·교토 1곳(카페·디저트: 카페)으로 응답한다.
     지역 식당 목록은 오사카에만 두 곳이 있고, 식당 정보는 1번 식당만 있다.
     """
 
@@ -318,6 +318,7 @@ class FakeRestaurants:
         return RestaurantRegionCounts(
             scope_counts={"식당": 3, "카페·디저트": 1},
             prefecture_counts={"Osaka": 3, "Kyoto": 1},
+            category_counts={"라멘": 2, "돈카츠·튀김": 1, "카페": 1},
         )
 
     def list_region_restaurants(self, prefecture) -> list[RegionRestaurant]:

@@ -1,28 +1,17 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Clock, ExternalLink, Frown, MapPin, Meh, Smile } from "lucide-react";
+import { ArrowLeft, Clock, ExternalLink, MapPin } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { getRestaurantDetail } from "../../api";
-import { OPENING_WEEKDAYS, SENTIMENTS, SENTIMENT_TONE, describeOpeningDay } from "../../lib/restaurantBrowse";
+import { OPENING_WEEKDAYS, SENTIMENTS, describeOpeningDay } from "../../lib/restaurantBrowse";
 import type { RestaurantDetail, RestaurantSentiment } from "../../types";
 import RestaurantStats from "./RestaurantStats";
-
-const SENTIMENT_ICON = { 만족: Smile, 보통: Meh, 불만족: Frown };
+import SentimentBadge from "./SentimentBadge";
 
 type DetailLoad =
   | { status: "loading" }
   | { status: "loaded"; data: RestaurantDetail }
   | { status: "failed"; message: string };
-
-function SentimentBadge({ sentiment }: { sentiment: RestaurantSentiment }) {
-  const Icon = SENTIMENT_ICON[sentiment];
-  return (
-    <span className={`restaurants-review-badge restaurants-sentiment--${SENTIMENT_TONE[sentiment]}`}>
-      <Icon aria-hidden="true" />
-      {sentiment}
-    </span>
-  );
-}
 
 // 식당 정보 본문: 종류·이름·게시글 수, 주소, 요일별 영업시간, Google 지도 링크, 후기
 function RestaurantDetailView({ detail }: { detail: RestaurantDetail }) {

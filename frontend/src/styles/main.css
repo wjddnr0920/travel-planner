@@ -1,4 +1,4 @@
-/* 메인 화면(/): 히어로(소개·지역 찾기·시간표 예시), 내 여행, 만드는 과정, 두 가지 방법, 푸터 */
+/* 메인 화면(/): 히어로(소개·지역 찾기·시간표 예시), 내 여행, 만드는 과정, 두 가지 방법, 식당 둘러보기, 푸터 */
 
 .main-page {
   --main-accent: #2760e2;
@@ -1121,6 +1121,207 @@
   margin: 0;
   color: var(--ink-soft);
   font-size: 15px;
+  word-break: keep-all;
+}
+
+/* 식당 둘러보기: 왼쪽 소개·곳 수·버튼, 오른쪽 후기 예시 */
+
+.main-restaurants {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 40px;
+  padding: clamp(24px, 3.4vw, 48px);
+  border-radius: 30px;
+  background: var(--surface);
+}
+
+.main-restaurants .main-section-head {
+  padding: 0;
+}
+
+.main-restaurants-copy {
+  flex: 1 1 400px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.main-restaurants-features {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.main-restaurants-features li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #26385c;
+  font-size: 15px;
+  font-weight: 600;
+  word-break: keep-all;
+}
+
+.main-restaurants-feature-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--main-accent-soft);
+  color: var(--main-accent);
+}
+
+.main-restaurants-feature-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.main-restaurants-categories {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.main-restaurants-categories p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.main-restaurants-categories ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 누를 수 없는 숫자라 버튼보다 낮게 둔다 */
+.main-restaurants-categories li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid #e3e8f1;
+  border-radius: 999px;
+  background: #f5f7fb;
+  color: #1c2432;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.main-restaurants-categories li span {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.main-restaurants-button {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 22px;
+  border-radius: 14px;
+  background: var(--ink-strong);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 800;
+  transition: background-color 160ms ease;
+}
+
+.main-restaurants-button:hover {
+  background: #2a3242;
+}
+
+.main-restaurants-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.main-restaurants-samples {
+  flex: 1 1 440px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 식당 정보의 후기 카드와 같은 모양에 식당 이름과 위치를 더한다 */
+.main-restaurant-sample {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px 24px 10px;
+  border: 1px solid #e3e8f1;
+  border-radius: 22px;
+  background: var(--surface-soft);
+}
+
+.main-restaurant-sample-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.main-restaurant-sample-head div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.main-restaurant-sample-head .restaurants-review-badge {
+  flex: none;
+}
+
+.main-restaurant-sample h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.main-restaurant-sample h3 a {
+  color: var(--ink-strong);
+}
+
+.main-restaurant-sample h3 a:hover {
+  text-decoration: underline;
+}
+
+.main-restaurant-sample-head p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.main-restaurant-sample-text {
+  margin: 0;
+  color: #26385c;
+  font-size: 15px;
+  line-height: 1.7;
+  word-break: keep-all;
+}
+
+.main-restaurants-note {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.6;
   word-break: keep-all;
 }
 

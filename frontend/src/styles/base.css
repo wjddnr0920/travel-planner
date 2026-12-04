@@ -121,6 +121,11 @@ a {
   color: #ffffff;
 }
 
+/* 좁은 화면에서만 쓰는 짧은 메뉴 이름 */
+.top-links-short {
+  display: none;
+}
+
 .planner-grid {
   margin-top: 42px;
   display: grid;
