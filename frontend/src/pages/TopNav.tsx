@@ -13,6 +13,11 @@ export default function TopNav() {
       <nav className="top-links" aria-label="주요 메뉴">
         {/* 내 여행은 이 브라우저에서 연 여행이 있을 때만 메인 화면에 보인다 */}
         {recentTripIds.length > 0 ? <Link to="/#my-trips">내 여행</Link> : null}
+        {/* 좁은 화면에서는 메뉴가 한 줄에 들어가도록 "식당"으로 줄여 보여 준다 */}
+        <Link to="/restaurants" aria-label="식당 둘러보기">
+          <span className="top-links-full">식당 둘러보기</span>
+          <span className="top-links-short">식당</span>
+        </Link>
         <Link className="top-links-how" to="/#how">
           만드는 과정
         </Link>
