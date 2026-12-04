@@ -236,6 +236,35 @@ def test_restaurant_region_counts(client):
     }
 
 
+def test_region_restaurants_lists_only_that_prefecture(client):
+    osaka = client.get("/api/v2/restaurant-regions/Osaka").json()
+    tochigi = client.get("/api/v2/restaurant-regions/Tochigi").json()
+
+    assert [
+        (item["restaurant_id"], item["post_count"], item["review_count"], item["sentiment_counts"])
+        for item in osaka["restaurants"]
+    ] == [
+        ("1", 2, 1, {"만족": 1, "보통": 0, "불만족": 0}),
+        ("2", 1, 0, {"만족": 0, "보통": 0, "불만족": 0}),
+    ]
+    assert tochigi == {"restaurants": []}
+
+
+def test_restaurant_detail_and_unknown_restaurant(client):
+    detail = client.get("/api/v2/restaurants/1")
+    missing = client.get("/api/v2/restaurants/999")
+
+    assert detail.status_code == 200
+    body = detail.json()
+    assert body["opening_hours"][0] == {"day_of_week": 0, "status": "open", "intervals": [[660, 1320]]}
+    # 평가가 없는 글은 평가와 문장이 비어 있다
+    assert [(post["sentiment"], post["text"]) for post in body["posts"]] == [("만족", "테스트용"), (None, None)]
+    assert missing.status_code == 404
+    assert missing.json()["detail"] == "식당을 찾을 수 없습니다."
+    # 식당 ID는 숫자다
+    assert client.get("/api/v2/restaurants/abc").status_code == 422
+
+
 # 음식점 후보 조회 기준 좌표와 반경
 CANDIDATE_QUERY = {"latitude": 34.6687, "longitude": 135.5019, "radius_m": 2000}
 
