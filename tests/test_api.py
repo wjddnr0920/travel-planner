@@ -258,7 +258,10 @@ def test_restaurant_detail_and_unknown_restaurant(client):
     body = detail.json()
     assert body["opening_hours"][0] == {"day_of_week": 0, "status": "open", "intervals": [[660, 1320]]}
     # 평가가 없는 글은 평가와 문장이 비어 있다
-    assert [(post["sentiment"], post["text"]) for post in body["posts"]] == [("만족", "테스트용"), (None, None)]
+    assert [(post["sentiment"], post["text"]) for post in body["posts"]] == [
+        ("만족", "국물이 진하고 면이 쫄깃하다는 후기예요."),
+        (None, None),
+    ]
     assert missing.status_code == 404
     assert missing.json()["detail"] == "식당을 찾을 수 없습니다."
     # 식당 ID는 숫자다
