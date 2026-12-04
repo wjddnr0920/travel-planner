@@ -98,10 +98,17 @@ def test_region_restaurants_match_restaurant_detail(engine):
     assert (detail.name, detail.prefecture, detail.category) == (item.name, "Osaka", item.category)
     assert len(detail.posts) == item.post_count
     assert sum(post.sentiment is not None for post in detail.posts) == item.review_count
+    # 후기에는 다듬은 문장이 있고, 평가가 없는 글에는 문장이 없다
     assert all((post.sentiment is None) == (post.text is None) for post in detail.posts)
+    assert all(post.text.endswith("후기예요.") for post in detail.posts if post.text)
     post_numbers = [int(parse_qs(urlparse(post.post_url).query)["no"][0]) for post in detail.posts]
     assert post_numbers == sorted(post_numbers, reverse=True)
     assert [day.day_of_week for day in detail.opening_hours] == sorted(day.day_of_week for day in detail.opening_hours)
+
+
+def test_every_review_has_review_text(engine):
+    # 후기 다듬기 스크립트를 돌린 뒤에는 문장이 비어 있는 후기가 없다. 후기가 늘어나면 스크립트를 다시 돌린다
+    assert RestaurantRepository(engine).list_reviews_to_polish() == []
 
 
 def test_restaurant_detail_skips_closed_restaurant(engine):
