@@ -2,6 +2,7 @@ import { useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import MainPage from "./pages/MainPage";
+import RestaurantRegionPage from "./pages/restaurants/RestaurantRegionPage";
 import RestaurantRegionsPage from "./pages/restaurants/RestaurantRegionsPage";
 import TopNav from "./pages/TopNav";
 import TripInfoPage from "./pages/TripInfoPage";
@@ -30,8 +31,9 @@ function AppShell() {
           path="/trip-info"
           element={<TripInfoPage destination={destination} onChangeDestination={setDestination} />}
         />
-        {/* 식당 둘러보기: 지역 고르기 */}
+        {/* 식당 둘러보기: 지역 고르기, 지역 화면(식당 정보는 지역 화면의 목록 자리에 연다) */}
         <Route path="/restaurants" element={<RestaurantRegionsPage />} />
+        <Route path="/restaurants/:prefecture/:restaurantId?" element={<RestaurantRegionPage />} />
         {/* 새 API로 만든 여행의 단계별 페이지(장소·동선·시간표). 단계가 없는 주소는 지금 단계로 옮기고, 새로고침해도 복원한다 */}
         <Route path="/trips/:tripId/:stage?" element={<TripPlannerPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
