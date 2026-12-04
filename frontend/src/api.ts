@@ -1,5 +1,6 @@
 import type {
   AirportDirectoryItem,
+  RestaurantRegionCounts,
   TripCreateRequest,
   TripDates,
   TripDay,
@@ -194,5 +195,14 @@ export function listAirportDirectory(signal?: AbortSignal): Promise<AirportDirec
     "/api/v2/airports",
     { method: "GET", signal },
     "공항 목록을 불러오지 못했어요."
+  );
+}
+
+// 식당 둘러보기 첫 화면의 큰 범위별·도도부현별 곳 수
+export function getRestaurantRegionCounts(signal?: AbortSignal): Promise<RestaurantRegionCounts> {
+  return requestJson<RestaurantRegionCounts>(
+    "/api/v2/restaurant-regions",
+    { method: "GET", signal },
+    "식당 수를 불러오지 못했어요."
   );
 }

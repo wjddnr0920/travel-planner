@@ -1,10 +1,11 @@
-"""음식점 후보 조회 API(동선 페이지의 식당 바꾸기, 직접 일정의 주변 식당 보기)."""
+"""음식점 API: 음식점 후보 조회(동선 페이지의 식당 바꾸기, 직접 일정의 주변 식당 보기)와 식당 둘러보기."""
 
 from datetime import date, time
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from backend.models.restaurants import RestaurantRegionCounts
 from backend.models.routes import RestaurantCandidateItem
 from backend.rules import MAX_RESTAURANT_RADIUS_M
 from backend.services.restaurant_candidates import find_restaurant_candidates
@@ -45,3 +46,9 @@ def list_restaurant_candidates(
         travel_date,
         meal,
     )
+
+
+@router.get("/restaurant-regions")
+def get_restaurant_region_counts(request: Request) -> RestaurantRegionCounts:
+    """식당 둘러보기 첫 화면: 큰 범위별·도도부현별 곳 수. 영업 중이고 종류가 정해진 식당만 센다."""
+    return request.app.state.services.restaurants.count_by_region()

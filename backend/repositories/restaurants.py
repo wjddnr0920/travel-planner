@@ -1,12 +1,14 @@
-"""음식점 반경 조회와 요일별 영업 상태·영업 구간 조회.
+"""음식점 반경 조회, 요일별 영업 상태·영업 구간 조회, 식당 둘러보기 조회.
 
-반환 형식은 v5가 PostgREST로 받던 값과 같다. 음식점 ID와 영업 시각은 문자열이며,
+반경·영업 조회의 반환 형식은 v5가 PostgREST로 받던 값과 같다. 음식점 ID와 영업 시각은 문자열이며,
 영업 시각은 "HH:MM:SS" 형식이다. 요일 번호는 Google 기준(일요일=0)이다.
 """
 
 from collections import defaultdict
 
 from sqlalchemy import Engine, text
+
+from backend.models.restaurants import RestaurantRegionCounts
 
 # 반경 내 식사 후보(영업 중, 제외 업종 필터)를 거리순으로 반환하는 DB 함수
 RESTAURANT_RPC_NAME = "find_meal_restaurants_within_radius"
@@ -137,3 +139,28 @@ class RestaurantRepository:
             )
 
         return dict(rows_by_id)
+
+    def count_by_region(self) -> RestaurantRegionCounts:
+        """식당 둘러보기 대상(영업 중이고 종류가 정해진 식당)의 큰 범위별·도도부현별 곳 수."""
+        # 종류가 정해지지 않은 식당(식당이 아닌 곳 등)은 종류 테이블과 이어지지 않아 빠진다
+        query = text(
+            """
+            select r.prefecture, c.scope, count(*) as restaurant_count
+            from public.restaurants r
+            join public.restaurant_category_view v on v.restaurant_id = r.restaurant_id
+            join public.restaurant_categories c on c.category_id = v.category_id
+            where r.business_status = 'OPERATIONAL'
+            group by r.prefecture, c.scope
+            order by r.prefecture, c.scope
+            """
+        )
+        with self._engine.connect() as conn:
+            rows = conn.execute(query).mappings().all()
+
+        scope_counts: dict[str, int] = defaultdict(int)
+        prefecture_counts: dict[str, int] = defaultdict(int)
+        for row in rows:
+            scope_counts[row["scope"]] += row["restaurant_count"]
+            prefecture_counts[row["prefecture"]] += row["restaurant_count"]
+
+        return RestaurantRegionCounts(scope_counts=scope_counts, prefecture_counts=prefecture_counts)

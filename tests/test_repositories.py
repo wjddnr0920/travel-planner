@@ -70,6 +70,15 @@ def test_restaurants_within_radius_and_opening_hours(engine):
             assert len(row["close_time"]) == 8
 
 
+def test_restaurant_counts_by_region(engine):
+    counts = RestaurantRepository(engine).count_by_region()
+
+    # 큰 범위 세 가지로 나뉘고, 범위별 합과 도도부현별 합이 같다
+    assert set(counts.scope_counts) == {"식당", "이자카야·바", "카페·디저트"}
+    assert sum(counts.scope_counts.values()) == sum(counts.prefecture_counts.values())
+    assert counts.prefecture_counts["Osaka"] > 0
+
+
 def test_fetch_restaurants_by_id_matches_radius_rows(engine):
     repository = RestaurantRepository(engine)
     rows = repository.find_meal_restaurants_within_radius(*DOTONBORI, 300, EXCLUDED_RESTAURANT_LABELS)[:3]
