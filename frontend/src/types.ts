@@ -371,3 +371,59 @@ export interface RestaurantRegionCounts {
   // 도도부현(영어 이름)별 곳 수. 식당이 없는 도도부현은 빠진다
   prefecture_counts: Record<string, number>;
 }
+
+// 후기 평가
+export type RestaurantSentiment = "만족" | "보통" | "불만족";
+
+// 식당 둘러보기 지역 화면 목록의 식당 하나
+export interface RegionRestaurant {
+  restaurant_id: string;
+  name: string;
+  // 큰 범위(식당, 이자카야·바, 카페·디저트)
+  scope: string;
+  category: string;
+  latitude: number;
+  longitude: number;
+  // 이 식당이 나온 게시글 수. 평가가 없는 글도 센다
+  post_count: number;
+  // 평가가 있는 게시글(후기) 수
+  review_count: number;
+  sentiment_counts: Record<RestaurantSentiment, number>;
+}
+
+// 식당 둘러보기 지역 화면의 식당 목록. 식당이 없는 지역이면 비어 있다
+export interface RegionRestaurants {
+  restaurants: RegionRestaurant[];
+}
+
+// 식당 정보의 요일 하나(일요일=0). 영업 구간은 그 요일 0시 기준 분이고, 자정을 넘기면 끝 분이 1,440보다 크다
+export interface RestaurantOpeningDay {
+  day_of_week: number;
+  status: "open" | "closed" | "unknown";
+  intervals: Array<[number, number]>;
+}
+
+// 식당이 나온 게시글 하나. 평가가 없는 글은 평가와 문장이 null이다
+export interface RestaurantPost {
+  post_url: string;
+  sentiment: RestaurantSentiment | null;
+  text: string | null;
+}
+
+// 식당 둘러보기의 식당 정보
+export interface RestaurantDetail {
+  restaurant_id: string;
+  name: string;
+  // 도도부현(DB의 영어 이름)
+  prefecture: string;
+  scope: string;
+  category: string;
+  address: string;
+  google_map_url: string;
+  latitude: number;
+  longitude: number;
+  // 일요일부터 요일순. 영업시간을 모르는 요일은 상태가 unknown이다
+  opening_hours: RestaurantOpeningDay[];
+  // 최신 글이 먼저다
+  posts: RestaurantPost[];
+}
