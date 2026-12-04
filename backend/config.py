@@ -45,6 +45,10 @@ LLM_SETTINGS = {
         "thinking_level": "medium",
     },
     "transit_parsing": {"model": "google_genai:gemini-3.5-flash-lite"},
+    "review_polish": {
+        "model": "google_genai:gemini-4-hydrogen",
+        "thinking_level": "medium",
+    },
 }
 
 # Browser Use 교통 조회 모델
