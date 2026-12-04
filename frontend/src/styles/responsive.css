@@ -95,6 +95,15 @@
     display: none;
   }
 
+  /* 식당 둘러보기도 메인 화면과 같은 섹션 간격과 줄바꿈 */
+  .restaurants-page {
+    gap: 48px;
+  }
+
+  .restaurants-hero-break {
+    display: none;
+  }
+
   .main-search-submit {
     flex-basis: 100%;
   }
