@@ -158,14 +158,14 @@ class RestaurantRepository:
         return dict(rows_by_id)
 
     def count_by_region(self) -> RestaurantRegionCounts:
-        """식당 둘러보기 대상(영업 중이고 종류가 정해진 식당)의 큰 범위별·도도부현별 곳 수."""
+        """식당 둘러보기 대상(영업 중이고 종류가 정해진 식당)의 큰 범위별·도도부현별·음식 종류별 곳 수."""
         query = text(
             f"""
-            select r.prefecture, c.scope, count(*) as restaurant_count
+            select r.prefecture, c.scope, c.name as category, count(*) as restaurant_count
             from {BROWSE_TABLES}
             where r.business_status = 'OPERATIONAL'
-            group by r.prefecture, c.scope
-            order by r.prefecture, c.scope
+            group by r.prefecture, c.scope, c.name
+            order by r.prefecture, c.scope, c.name
             """
         )
         with self._engine.connect() as conn:
@@ -173,11 +173,17 @@ class RestaurantRepository:
 
         scope_counts: dict[str, int] = defaultdict(int)
         prefecture_counts: dict[str, int] = defaultdict(int)
+        category_counts: dict[str, int] = defaultdict(int)
         for row in rows:
             scope_counts[row["scope"]] += row["restaurant_count"]
             prefecture_counts[row["prefecture"]] += row["restaurant_count"]
+            category_counts[row["category"]] += row["restaurant_count"]
 
-        return RestaurantRegionCounts(scope_counts=scope_counts, prefecture_counts=prefecture_counts)
+        return RestaurantRegionCounts(
+            scope_counts=scope_counts,
+            prefecture_counts=prefecture_counts,
+            category_counts=category_counts,
+        )
 
     def list_region_restaurants(self, prefecture: str) -> list[RegionRestaurant]:
         """식당 둘러보기 지역 화면의 식당 목록. 도도부현은 DB의 영어 이름이다.
