@@ -12,6 +12,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID, uuid4
 
 from backend.models.places import AirportCandidate, AirportDirectoryItem
+from backend.models.restaurants import RestaurantRegionCounts
 from backend.models.routes import DailyRouteInput, RoutePlace
 from backend.models.schedule import TransitResult
 from backend.models.trip_document import TripDocument, TripRun
@@ -240,6 +241,7 @@ class FakeRestaurants:
 
     기준 좌표마다 같은 음식점 3곳(120m·450m·900m)을 돌려주고, 모든 요일 11:00~22:00 영업으로 응답한다.
     unknown_ids에 넣은 음식점은 요일 영업 상태를 unknown(영업시간 미확인)으로 응답한다.
+    식당 둘러보기 곳 수는 오사카 3곳(식당)·교토 1곳(카페·디저트)으로 응답한다.
     """
 
     def __init__(self, open_time: str = "11:00:00", close_time: str = "22:00:00"):
@@ -304,6 +306,12 @@ class FakeRestaurants:
             ]
             for restaurant_id in restaurant_ids
         }
+
+    def count_by_region(self) -> RestaurantRegionCounts:
+        return RestaurantRegionCounts(
+            scope_counts={"식당": 3, "카페·디저트": 1},
+            prefecture_counts={"Osaka": 3, "Kyoto": 1},
+        )
 
 
 class FakeTransit:
