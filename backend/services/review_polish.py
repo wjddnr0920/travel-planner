@@ -18,7 +18,7 @@ MAX_REVIEW_LENGTH = 100
 QUOTE_CHARACTERS = "'\"‘’“”"
 # 다듬은 문장에 남으면 안 되는 비속어. 초성으로 쓴 말(ㅈㄴ, ㅋㅋ 등)은 자모로 따로 찾는다
 PROFANITIES = ("존나", "졸라", "존맛", "개맛", "씨발", "병신", "좆", "지랄")
-JAMO_PATTERN = re.compile(r"[ㄱ-ㅎㅏ-ㅣ]")
+JAMO_PATTERN = re.compile(r"[ㄱ-ㅎㅏ-ㅣ]+")
 
 
 def validate_polished_reviews(result: PolishedReviewsResult, review_count: int) -> list[str]:
