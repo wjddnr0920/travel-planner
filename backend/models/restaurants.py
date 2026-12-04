@@ -1,4 +1,4 @@
-"""식당 둘러보기 화면의 응답 모델. 영업 중이고 종류가 정해진 식당만 보여 준다."""
+"""식당 둘러보기 화면의 응답 모델과 후기 다듬기 대상. 화면에는 영업 중이고 종류가 정해진 식당만 보여 준다."""
 
 from typing import Literal
 
@@ -71,3 +71,13 @@ class RestaurantDetail(BaseModel):
         description="일요일부터 요일순. 영업시간을 모르는 요일은 상태가 unknown이고 영업 구간이 없다"
     )
     posts: list[RestaurantPost] = Field(description="이 식당이 나온 게시글. 최신 글이 먼저다")
+
+
+class ReviewSource(BaseModel):
+    """후기 다듬기 대상인 후기 하나. 게시글과 식당 한 쌍마다 하나다."""
+
+    post_id: str = Field(description="게시글 ID")
+    restaurant_id: str = Field(description="음식점 ID")
+    category: str | None = Field(description="음식 종류. 종류가 정해지지 않은 식당(폐업·식당 아님 등)은 null")
+    sentiment: Sentiment = Field(description="평가")
+    evidence: str = Field(description="게시글에서 식당 평가를 뽑아 둔 원문(sentiment_evidence)")

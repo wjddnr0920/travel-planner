@@ -346,7 +346,9 @@ class FakeRestaurants:
             latitude=BASE_LAT + 0.001, longitude=BASE_LNG,
             opening_hours=[RestaurantOpeningDay(day_of_week=day, status="open", intervals=[(660, 1320)]) for day in range(7)],
             posts=[
-                RestaurantPost(post_url="https://example.com/posts/2", sentiment="만족", text="테스트용"),
+                RestaurantPost(
+                    post_url="https://example.com/posts/2", sentiment="만족", text="국물이 진하고 면이 쫄깃하다는 후기예요."
+                ),
                 RestaurantPost(post_url="https://example.com/posts/1", sentiment=None, text=None),
             ],
         )

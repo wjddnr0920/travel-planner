@@ -1,4 +1,4 @@
-"""음식점 반경 조회, 요일별 영업 상태·영업 구간 조회, 식당 둘러보기 조회.
+"""음식점 반경 조회, 요일별 영업 상태·영업 구간 조회, 식당 둘러보기 조회, 후기 다듬기 대상 조회·저장.
 
 반경·영업 조회의 반환 형식은 v5가 PostgREST로 받던 값과 같다. 음식점 ID와 영업 시각은 문자열이며,
 영업 시각은 "HH:MM:SS" 형식이다. 요일 번호는 Google 기준(일요일=0)이다.
@@ -14,6 +14,7 @@ from backend.models.restaurants import (
     RestaurantOpeningDay,
     RestaurantPost,
     RestaurantRegionCounts,
+    ReviewSource,
 )
 
 # 반경 내 식사 후보(영업 중, 제외 업종 필터)를 거리순으로 반환하는 DB 함수
@@ -26,9 +27,6 @@ BROWSE_TABLES = """
     join public.restaurant_category_view v on v.restaurant_id = r.restaurant_id
     join public.restaurant_categories c on c.category_id = v.category_id
 """
-
-# 후기 다듬기 전까지 식당 정보의 후기 문장 자리에 넣는 임시 문구
-TEMPORARY_REVIEW_TEXT = "테스트용"
 
 MINUTES_PER_DAY = 24 * 60
 
@@ -255,10 +253,10 @@ class RestaurantRepository:
             order by day_of_week, open_time
             """
         )
-        # 게시글 ID는 커뮤니티의 글 번호라 클수록 최신 글이다
+        # 게시글 ID는 커뮤니티의 글 번호라 클수록 최신 글이다. 후기 문장은 평가가 있는 글에만 있다
         post_query = text(
             """
-            select p.post_url, vi.has_review, vi.sentiment
+            select p.post_url, vi.has_review, vi.sentiment, vi.review_text
             from public.restaurant_visits vi
             join public.community_posts p on p.post_id = vi.post_id
             where vi.restaurant_id = :restaurant_id
@@ -293,8 +291,47 @@ class RestaurantRepository:
                 RestaurantPost(
                     post_url=row["post_url"],
                     sentiment=row["sentiment"] if row["has_review"] else None,
-                    text=TEMPORARY_REVIEW_TEXT if row["has_review"] else None,
+                    text=row["review_text"],
                 )
                 for row in posts
             ],
         )
+
+    def list_reviews_to_polish(self) -> list[ReviewSource]:
+        """후기 문장(review_text)이 비어 있는 후기. 게시글 ID·음식점 ID 순이다.
+
+        음식 종류는 둘러보기 대상인지와 상관없이 붙이고, 종류가 정해지지 않은 식당이면 None이다.
+        """
+        query = text(
+            """
+            select vi.post_id, vi.restaurant_id::text as restaurant_id, c.name as category,
+                   vi.sentiment, vi.sentiment_evidence as evidence
+            from public.restaurant_visits vi
+            left join public.restaurant_category_view v on v.restaurant_id = vi.restaurant_id
+            left join public.restaurant_categories c on c.category_id = v.category_id
+            where vi.has_review
+              and vi.review_text is null
+            order by vi.post_id::bigint, vi.restaurant_id
+            """
+        )
+        with self._engine.connect() as conn:
+            rows = conn.execute(query).mappings().all()
+
+        return [ReviewSource(**row) for row in rows]
+
+    def save_review_texts(self, reviews: list[ReviewSource], texts: list[str]) -> None:
+        """다듬은 후기 문장을 후기와 같은 순서로 받아 한 트랜잭션에 저장한다."""
+        query = text(
+            """
+            update public.restaurant_visits
+            set review_text = :review_text, updated_at = now()
+            where post_id = :post_id
+              and restaurant_id = :restaurant_id
+            """
+        )
+        params = [
+            {"post_id": review.post_id, "restaurant_id": int(review.restaurant_id), "review_text": review_text}
+            for review, review_text in zip(reviews, texts)
+        ]
+        with self._engine.begin() as conn:
+            conn.execute(query, params)
