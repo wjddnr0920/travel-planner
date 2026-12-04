@@ -370,6 +370,8 @@ export interface RestaurantRegionCounts {
   scope_counts: Record<string, number>;
   // 도도부현(영어 이름)별 곳 수. 식당이 없는 도도부현은 빠진다
   prefecture_counts: Record<string, number>;
+  // 음식 종류별 곳 수. 식당이 없는 종류는 빠진다
+  category_counts: Record<string, number>;
 }
 
 // 후기 평가
