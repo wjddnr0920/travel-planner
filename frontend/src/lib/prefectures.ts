@@ -176,10 +176,14 @@ export const PREFECTURE_ENGLISH_BY_CODE: Record<string, string> = {
   "47": "Okinawa"
 };
 
-// 사진 목록의 키는 도도부현 영문 이름 소문자다. 당분간 첫 장만 쓴다.
+// 도도부현 영문 이름 소문자. 사진 목록의 키와 식당 둘러보기 주소(/restaurants/osaka)에 쓴다
+export function toPrefectureSlug(prefecture: PrefectureOption): string {
+  return PREFECTURE_ENGLISH_BY_CODE[prefecture.code].toLowerCase();
+}
+
+// 당분간 사진 목록의 첫 장만 쓴다.
 export function toPrefectureImageSrc(prefecture: PrefectureOption): string {
-  const slug = PREFECTURE_ENGLISH_BY_CODE[prefecture.code].toLowerCase();
-  return getPrefectureImages(slug)[0].url;
+  return getPrefectureImages(toPrefectureSlug(prefecture))[0].url;
 }
 
 export const PREFECTURE_FEATURE_BY_CODE: Record<string, { description: string; highlights: readonly [string, string] }> = {
