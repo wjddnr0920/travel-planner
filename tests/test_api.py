@@ -227,6 +227,15 @@ def test_airports_list_with_airlines(client):
     ]
 
 
+def test_restaurant_region_counts(client):
+    counts = client.get("/api/v2/restaurant-regions").json()
+
+    assert counts == {
+        "scope_counts": {"식당": 3, "카페·디저트": 1},
+        "prefecture_counts": {"Osaka": 3, "Kyoto": 1},
+    }
+
+
 # 음식점 후보 조회 기준 좌표와 반경
 CANDIDATE_QUERY = {"latitude": 34.6687, "longitude": 135.5019, "radius_m": 2000}
 
