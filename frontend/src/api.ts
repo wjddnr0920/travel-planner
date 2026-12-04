@@ -1,5 +1,7 @@
 import type {
   AirportDirectoryItem,
+  RegionRestaurants,
+  RestaurantDetail,
   RestaurantRegionCounts,
   TripCreateRequest,
   TripDates,
@@ -204,5 +206,23 @@ export function getRestaurantRegionCounts(signal?: AbortSignal): Promise<Restaur
     "/api/v2/restaurant-regions",
     { method: "GET", signal },
     "식당 수를 불러오지 못했어요."
+  );
+}
+
+// 식당 둘러보기 지역 화면의 식당 목록. 도도부현은 영어 이름(DB 값)이다
+export function listRegionRestaurants(prefecture: string, signal?: AbortSignal): Promise<RegionRestaurants> {
+  return requestJson<RegionRestaurants>(
+    `/api/v2/restaurant-regions/${encodeURIComponent(prefecture)}`,
+    { method: "GET", signal },
+    "식당 목록을 불러오지 못했어요."
+  );
+}
+
+// 식당 둘러보기의 식당 정보
+export function getRestaurantDetail(restaurantId: string, signal?: AbortSignal): Promise<RestaurantDetail> {
+  return requestJson<RestaurantDetail>(
+    `/api/v2/restaurants/${encodeURIComponent(restaurantId)}`,
+    { method: "GET", signal },
+    "식당 정보를 불러오지 못했어요."
   );
 }
