@@ -40,6 +40,18 @@
   .trip-info-section {
     padding: 18px;
   }
+
+  /* 식당 둘러보기 지역 화면: 목록과 지도를 한 줄로 쌓고, 긴 목록을 다 내리지 않아도 보이게 지도를 위에 낮게 둔다 */
+  .restaurants-region-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .restaurants-map-panel {
+    order: -1;
+    position: static;
+    height: 320px;
+    min-height: 0;
+  }
 }
 
 @media (max-width: 740px) {
@@ -102,6 +114,41 @@
 
   .restaurants-hero-break {
     display: none;
+  }
+
+  /* 식당 둘러보기 지역 화면: 탭과 종류 칩을 한 줄로 두고 옆으로 밀어 본다. 지역 바가 짧아져 지도와 목록이 첫 화면에 보인다.
+     칩 줄은 지역 바 여백(18px)까지 넓혀 화면 끝에서 잘리게 한다 */
+  .restaurants-tabs,
+  .restaurants-category-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .restaurants-tabs::-webkit-scrollbar,
+  .restaurants-category-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .restaurants-category-chips {
+    margin: 0 -18px;
+    padding: 0 18px;
+  }
+
+  .restaurants-tab,
+  .restaurants-category-chip {
+    flex: none;
+  }
+
+  /* 큰 범위 탭 세 개는 390px 화면에서도 한 줄에 들어가게 줄인다. 더 좁으면 옆으로 밀어 본다 */
+  .restaurants-tabs {
+    gap: 6px;
+  }
+
+  .restaurants-tab {
+    gap: 5px;
+    padding: 0 10px;
+    font-size: 14px;
   }
 
   .main-search-submit {

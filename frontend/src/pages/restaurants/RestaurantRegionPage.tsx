@@ -1,0 +1,272 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, RotateCcw, Search } from "lucide-react";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+
+import { listRegionRestaurants } from "../../api";
+import RestaurantDetailPanel from "../../components/restaurants/RestaurantDetailPanel";
+import RestaurantList from "../../components/restaurants/RestaurantList";
+import RestaurantMap from "../../components/restaurants/RestaurantMap";
+import { PREFECTURE_BY_SLUG, PREFECTURE_ENGLISH_BY_CODE, REGION_BY_ID, type PrefectureOption } from "../../lib/prefectures";
+import {
+  RESTAURANT_SCOPES,
+  countCategories,
+  matchesName,
+  sortRestaurants,
+  type RestaurantSort
+} from "../../lib/restaurantBrowse";
+import type { RegionRestaurant } from "../../types";
+
+// 정보 맨 위로 옮길 때 화면 위에 남기는 여백(px)
+const DETAIL_SCROLL_MARGIN = 16;
+
+type RestaurantsLoad =
+  | { status: "loading" }
+  | { status: "loaded"; data: RegionRestaurant[] }
+  | { status: "failed"; message: string };
+
+interface RegionViewProps {
+  prefecture: PrefectureOption;
+  // 주소의 도도부현 이름(영문 소문자)
+  slug: string;
+  restaurantId: string | null;
+}
+
+function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
+  const navigate = useNavigate();
+  const [load, setLoad] = useState<RestaurantsLoad>({ status: "loading" });
+  // 다시 시도할 때 늘려서 다시 불러온다
+  const [attempt, setAttempt] = useState(0);
+  const [scope, setScope] = useState(RESTAURANT_SCOPES[0]);
+  // 고른 종류. null이면 전체
+  const [category, setCategory] = useState<string | null>(null);
+  const [sort, setSort] = useState<RestaurantSort>("posts");
+  const [query, setQuery] = useState("");
+  const bodyRef = useRef<HTMLDivElement>(null);
+  // 식당 정보를 열기 전 목록을 보던 스크롤 위치
+  const listScrollRef = useRef(0);
+  const listPath = `/restaurants/${slug}`;
+  const regionLabel = REGION_BY_ID.get(prefecture.regionId)!.label;
+
+  // 식당 정보 주소로 들어오면 그 식당의 큰 범위를, 아니면 식당이 있는 첫 범위를 연다(처음 불러올 때만 정한다)
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoad({ status: "loading" });
+    listRegionRestaurants(PREFECTURE_ENGLISH_BY_CODE[prefecture.code], controller.signal)
+      .then(({ restaurants }) => {
+        const opened = restaurants.find((restaurant) => restaurant.restaurant_id === restaurantId);
+        const firstScope = RESTAURANT_SCOPES.find((item) => restaurants.some((restaurant) => restaurant.scope === item));
+        setScope(opened?.scope ?? firstScope ?? RESTAURANT_SCOPES[0]);
+        setLoad({ status: "loaded", data: restaurants });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        setLoad({ status: "failed", message: error instanceof Error ? error.message : "식당 목록을 불러오지 못했어요." });
+      });
+    return () => controller.abort();
+  }, [prefecture, attempt]);
+
+  // 식당 정보를 열면 정보 맨 위가 보이게 올리고, 목록으로 돌아오면 목록을 보던 위치로 되돌린다
+  useLayoutEffect(() => {
+    if (restaurantId === null) {
+      window.scrollTo({ top: listScrollRef.current });
+      return;
+    }
+    const body = bodyRef.current;
+    // 목록을 불러오는 중에 식당 정보 주소로 들어오면 아직 본문이 없다
+    if (!body) {
+      return;
+    }
+    const top = body.getBoundingClientRect().top + window.scrollY - DETAIL_SCROLL_MARGIN;
+    if (window.scrollY > top) {
+      window.scrollTo({ top });
+    }
+  }, [restaurantId]);
+
+  const restaurants = useMemo(() => (load.status === "loaded" ? load.data : []), [load]);
+  const inScope = useMemo(() => restaurants.filter((restaurant) => restaurant.scope === scope), [restaurants, scope]);
+  const categories = useMemo(() => countCategories(inScope), [inScope]);
+  // 지도에도 넘기니 탭·칩·검색이 바뀔 때만 새로 만든다
+  const visible = useMemo(
+    () =>
+      inScope.filter(
+        (restaurant) => (category === null || restaurant.category === category) && matchesName(restaurant, query)
+      ),
+    [inScope, category, query]
+  );
+  const sorted = useMemo(() => sortRestaurants(visible, sort), [visible, sort]);
+
+  function rememberListScroll() {
+    if (restaurantId === null) {
+      listScrollRef.current = window.scrollY;
+    }
+  }
+
+  function openRestaurant(id: string) {
+    rememberListScroll();
+    navigate(`${listPath}/${id}`);
+  }
+
+  // 탭·칩·검색을 바꾸면 목록으로 돌아간다(고른 식당이 목록에서 빠질 수 있다)
+  function closeDetail() {
+    if (restaurantId !== null) {
+      navigate(listPath);
+    }
+  }
+
+  function changeScope(next: string) {
+    setScope(next);
+    setCategory(null);
+    closeDetail();
+  }
+
+  function changeCategory(next: string | null) {
+    setCategory(next);
+    closeDetail();
+  }
+
+  function changeQuery(next: string) {
+    setQuery(next);
+    closeDetail();
+  }
+
+  const isEmptyRegion = load.status === "loaded" && restaurants.length === 0;
+
+  return (
+    <main className="restaurants-region">
+      <section className="restaurants-region-bar" aria-labelledby="restaurants-region-title">
+        <div className="restaurants-region-top">
+          <div className="restaurants-region-heading">
+            <Link className="restaurants-back" to="/restaurants">
+              <ArrowLeft aria-hidden="true" />
+              지역 다시 고르기
+            </Link>
+            <h1 id="restaurants-region-title">
+              {prefecture.label}
+              <span className="restaurants-region-meta">
+                {regionLabel}
+                {load.status === "loaded" ? ` · 식당 ${restaurants.length.toLocaleString("ko-KR")}곳` : ""}
+              </span>
+            </h1>
+          </div>
+          {load.status === "loaded" && !isEmptyRegion ? (
+            <div className="restaurants-name-search">
+              <Search aria-hidden="true" />
+              <input
+                type="search"
+                aria-label={`${prefecture.label} 식당 이름으로 찾기`}
+                placeholder="식당 이름으로 찾기"
+                value={query}
+                onChange={(event) => changeQuery(event.target.value)}
+              />
+            </div>
+          ) : null}
+        </div>
+
+        {load.status === "loaded" && !isEmptyRegion ? (
+          <>
+            <div className="restaurants-tabs" role="tablist" aria-label="식당 범위">
+              {RESTAURANT_SCOPES.map((item) => {
+                const count = restaurants.filter((restaurant) => restaurant.scope === item).length;
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    role="tab"
+                    className="restaurants-tab"
+                    aria-selected={item === scope}
+                    disabled={count === 0}
+                    onClick={() => changeScope(item)}
+                  >
+                    {item}
+                    <span className="restaurants-tab-count">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="restaurants-category-chips" role="group" aria-label="음식 종류">
+              <button
+                type="button"
+                className="restaurants-category-chip"
+                aria-pressed={category === null}
+                onClick={() => changeCategory(null)}
+              >
+                전체
+                <span className="restaurants-category-count">{inScope.length}</span>
+              </button>
+              {categories.map((item) => (
+                <button
+                  key={item.category}
+                  type="button"
+                  className="restaurants-category-chip"
+                  aria-pressed={category === item.category}
+                  onClick={() => changeCategory(item.category)}
+                >
+                  {item.category}
+                  <span className="restaurants-category-count">{item.count}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
+      </section>
+
+      {load.status === "loading" ? (
+        <p className="restaurants-status" aria-busy="true">
+          식당 목록을 불러오고 있어요.
+        </p>
+      ) : null}
+      {load.status === "failed" ? (
+        <div className="restaurants-status" role="alert">
+          <p>{load.message}</p>
+          <button type="button" className="restaurants-retry" onClick={() => setAttempt((count) => count + 1)}>
+            <RotateCcw aria-hidden="true" />
+            다시 불러오기
+          </button>
+        </div>
+      ) : null}
+      {isEmptyRegion ? (
+        <div className="restaurants-status">
+          <p>아직 이 지역 식당이 없어요.</p>
+          <Link className="restaurants-back" to="/restaurants">
+            다른 지역 고르기
+          </Link>
+        </div>
+      ) : null}
+
+      {load.status === "loaded" && !isEmptyRegion ? (
+        <div className="restaurants-region-body" ref={bodyRef}>
+          <div className="restaurants-side">
+            <RestaurantList
+              title={`${scope} ${visible.length.toLocaleString("ko-KR")}곳`}
+              restaurants={sorted}
+              sort={sort}
+              onSortChange={setSort}
+              detailPath={(id) => `${listPath}/${id}`}
+              onOpenDetail={rememberListScroll}
+              hidden={restaurantId !== null}
+            />
+            {restaurantId !== null ? (
+              <RestaurantDetailPanel key={restaurantId} restaurantId={restaurantId} prefectureSlug={slug} />
+            ) : null}
+          </div>
+          <section className="restaurants-map-panel" aria-label={`${prefecture.label} 식당 지도`}>
+            <RestaurantMap restaurants={visible} selectedId={restaurantId} onSelect={openRestaurant} />
+          </section>
+        </div>
+      ) : null}
+    </main>
+  );
+}
+
+// 식당 둘러보기 지역 화면(/restaurants/:prefecture/:restaurantId?). 식당 정보는 목록 자리에 연다
+export default function RestaurantRegionPage() {
+  const { prefecture: slug = "", restaurantId } = useParams();
+  const prefecture = PREFECTURE_BY_SLUG.get(slug);
+  if (!prefecture) {
+    return <Navigate to="/restaurants" replace />;
+  }
+  // 지역이 바뀌면 탭·칩·검색을 처음으로 돌린다
+  return <RegionView key={slug} prefecture={prefecture} slug={slug} restaurantId={restaurantId ?? null} />;
+}

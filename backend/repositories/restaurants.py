@@ -8,10 +8,29 @@ from collections import defaultdict
 
 from sqlalchemy import Engine, text
 
-from backend.models.restaurants import RestaurantRegionCounts
+from backend.models.restaurants import (
+    RegionRestaurant,
+    RestaurantDetail,
+    RestaurantOpeningDay,
+    RestaurantPost,
+    RestaurantRegionCounts,
+)
 
 # 반경 내 식사 후보(영업 중, 제외 업종 필터)를 거리순으로 반환하는 DB 함수
 RESTAURANT_RPC_NAME = "find_meal_restaurants_within_radius"
+
+# 식당 둘러보기 대상(영업 중이고 종류가 정해진 식당)의 테이블. 조회마다 영업 중 조건(business_status)을 붙인다.
+# 종류가 정해지지 않은 식당(식당이 아닌 곳 등)은 종류 테이블과 이어지지 않아 빠진다
+BROWSE_TABLES = """
+    public.restaurants r
+    join public.restaurant_category_view v on v.restaurant_id = r.restaurant_id
+    join public.restaurant_categories c on c.category_id = v.category_id
+"""
+
+# 후기 다듬기 전까지 식당 정보의 후기 문장 자리에 넣는 임시 문구
+TEMPORARY_REVIEW_TEXT = "테스트용"
+
+MINUTES_PER_DAY = 24 * 60
 
 
 class RestaurantRepository:
@@ -142,13 +161,10 @@ class RestaurantRepository:
 
     def count_by_region(self) -> RestaurantRegionCounts:
         """식당 둘러보기 대상(영업 중이고 종류가 정해진 식당)의 큰 범위별·도도부현별 곳 수."""
-        # 종류가 정해지지 않은 식당(식당이 아닌 곳 등)은 종류 테이블과 이어지지 않아 빠진다
         query = text(
-            """
+            f"""
             select r.prefecture, c.scope, count(*) as restaurant_count
-            from public.restaurants r
-            join public.restaurant_category_view v on v.restaurant_id = r.restaurant_id
-            join public.restaurant_categories c on c.category_id = v.category_id
+            from {BROWSE_TABLES}
             where r.business_status = 'OPERATIONAL'
             group by r.prefecture, c.scope
             order by r.prefecture, c.scope
@@ -164,3 +180,121 @@ class RestaurantRepository:
             prefecture_counts[row["prefecture"]] += row["restaurant_count"]
 
         return RestaurantRegionCounts(scope_counts=scope_counts, prefecture_counts=prefecture_counts)
+
+    def list_region_restaurants(self, prefecture: str) -> list[RegionRestaurant]:
+        """식당 둘러보기 지역 화면의 식당 목록. 도도부현은 DB의 영어 이름이다.
+
+        게시글 수에는 평가가 없는 글도 넣고, 후기 수와 평가별 수에는 평가가 있는 글만 넣는다.
+        """
+        query = text(
+            f"""
+            select r.restaurant_id::text as restaurant_id, r.display_name as name, c.scope, c.name as category,
+                   ST_Y(r.location::geometry) as latitude, ST_X(r.location::geometry) as longitude,
+                   count(vi.post_id) as post_count,
+                   count(*) filter (where vi.has_review) as review_count,
+                   count(*) filter (where vi.has_review and vi.sentiment = '만족') as satisfied_count,
+                   count(*) filter (where vi.has_review and vi.sentiment = '보통') as neutral_count,
+                   count(*) filter (where vi.has_review and vi.sentiment = '불만족') as dissatisfied_count
+            from {BROWSE_TABLES}
+            left join public.restaurant_visits vi on vi.restaurant_id = r.restaurant_id
+            where r.business_status = 'OPERATIONAL'
+              and r.prefecture = :prefecture
+            group by r.restaurant_id, c.scope, c.name
+            order by r.restaurant_id
+            """
+        )
+        with self._engine.connect() as conn:
+            rows = conn.execute(query, {"prefecture": prefecture}).mappings().all()
+
+        return [
+            RegionRestaurant(
+                restaurant_id=row["restaurant_id"],
+                name=row["name"],
+                scope=row["scope"],
+                category=row["category"],
+                latitude=row["latitude"],
+                longitude=row["longitude"],
+                post_count=row["post_count"],
+                review_count=row["review_count"],
+                sentiment_counts={
+                    "만족": row["satisfied_count"],
+                    "보통": row["neutral_count"],
+                    "불만족": row["dissatisfied_count"],
+                },
+            )
+            for row in rows
+        ]
+
+    def get_restaurant_detail(self, restaurant_id: int) -> RestaurantDetail | None:
+        """식당 둘러보기의 식당 정보. 영업 중이 아니거나 종류가 정해지지 않은 식당이면 None이다."""
+        params = {"restaurant_id": restaurant_id}
+        restaurant_query = text(
+            f"""
+            select r.restaurant_id::text as restaurant_id, r.display_name as name, r.prefecture,
+                   c.scope, c.name as category, r.address, r.google_map_url,
+                   ST_Y(r.location::geometry) as latitude, ST_X(r.location::geometry) as longitude
+            from {BROWSE_TABLES}
+            where r.business_status = 'OPERATIONAL'
+              and r.restaurant_id = :restaurant_id
+            """
+        )
+        # 영업하는 요일에만 영업 구간이 있다. 영업시간을 모르는 요일은 상태가 unknown이다
+        day_query = text(
+            """
+            select day_of_week, status
+            from public.restaurant_business_days
+            where restaurant_id = :restaurant_id
+            order by day_of_week
+            """
+        )
+        hour_query = text(
+            """
+            select day_of_week, open_time, close_time, close_day_offset
+            from public.restaurant_opening_hours
+            where restaurant_id = :restaurant_id
+            order by day_of_week, open_time
+            """
+        )
+        # 게시글 ID는 커뮤니티의 글 번호라 클수록 최신 글이다
+        post_query = text(
+            """
+            select p.post_url, vi.has_review, vi.sentiment
+            from public.restaurant_visits vi
+            join public.community_posts p on p.post_id = vi.post_id
+            where vi.restaurant_id = :restaurant_id
+            order by vi.post_id::bigint desc
+            """
+        )
+        with self._engine.connect() as conn:
+            restaurant = conn.execute(restaurant_query, params).mappings().first()
+            if restaurant is None:
+                return None
+            days = conn.execute(day_query, params).mappings().all()
+            hours = conn.execute(hour_query, params).mappings().all()
+            posts = conn.execute(post_query, params).mappings().all()
+
+        intervals_by_day: dict[int, list[tuple[int, int]]] = defaultdict(list)
+        for row in hours:
+            start = row["open_time"].hour * 60 + row["open_time"].minute
+            end = row["close_time"].hour * 60 + row["close_time"].minute + row["close_day_offset"] * MINUTES_PER_DAY
+            intervals_by_day[row["day_of_week"]].append((start, end))
+
+        return RestaurantDetail(
+            **restaurant,
+            opening_hours=[
+                RestaurantOpeningDay(
+                    day_of_week=row["day_of_week"],
+                    status=row["status"],
+                    intervals=intervals_by_day[row["day_of_week"]],
+                )
+                for row in days
+            ],
+            posts=[
+                RestaurantPost(
+                    post_url=row["post_url"],
+                    sentiment=row["sentiment"] if row["has_review"] else None,
+                    text=TEMPORARY_REVIEW_TEXT if row["has_review"] else None,
+                )
+                for row in posts
+            ],
+        )

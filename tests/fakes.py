@@ -12,7 +12,13 @@ from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID, uuid4
 
 from backend.models.places import AirportCandidate, AirportDirectoryItem
-from backend.models.restaurants import RestaurantRegionCounts
+from backend.models.restaurants import (
+    RegionRestaurant,
+    RestaurantDetail,
+    RestaurantOpeningDay,
+    RestaurantPost,
+    RestaurantRegionCounts,
+)
 from backend.models.routes import DailyRouteInput, RoutePlace
 from backend.models.schedule import TransitResult
 from backend.models.trip_document import TripDocument, TripRun
@@ -242,6 +248,7 @@ class FakeRestaurants:
     기준 좌표마다 같은 음식점 3곳(120m·450m·900m)을 돌려주고, 모든 요일 11:00~22:00 영업으로 응답한다.
     unknown_ids에 넣은 음식점은 요일 영업 상태를 unknown(영업시간 미확인)으로 응답한다.
     식당 둘러보기 곳 수는 오사카 3곳(식당)·교토 1곳(카페·디저트)으로 응답한다.
+    지역 식당 목록은 오사카에만 두 곳이 있고, 식당 정보는 1번 식당만 있다.
     """
 
     def __init__(self, open_time: str = "11:00:00", close_time: str = "22:00:00"):
@@ -311,6 +318,37 @@ class FakeRestaurants:
         return RestaurantRegionCounts(
             scope_counts={"식당": 3, "카페·디저트": 1},
             prefecture_counts={"Osaka": 3, "Kyoto": 1},
+        )
+
+    def list_region_restaurants(self, prefecture) -> list[RegionRestaurant]:
+        if prefecture != "Osaka":
+            return []
+        return [
+            RegionRestaurant(
+                restaurant_id="1", name="식당 1", scope="식당", category="라멘",
+                latitude=BASE_LAT + 0.001, longitude=BASE_LNG, post_count=2, review_count=1,
+                sentiment_counts={"만족": 1, "보통": 0, "불만족": 0},
+            ),
+            RegionRestaurant(
+                restaurant_id="2", name="식당 2", scope="카페·디저트", category="카페",
+                latitude=BASE_LAT + 0.002, longitude=BASE_LNG, post_count=1, review_count=0,
+                sentiment_counts={"만족": 0, "보통": 0, "불만족": 0},
+            ),
+        ]
+
+    def get_restaurant_detail(self, restaurant_id) -> RestaurantDetail | None:
+        # 1번 식당은 매일 11:00~22:00 영업하고, 후기 하나와 평가가 없는 글 하나가 있다
+        if restaurant_id != 1:
+            return None
+        return RestaurantDetail(
+            restaurant_id="1", name="식당 1", prefecture="Osaka", scope="식당", category="라멘",
+            address="주소 1", google_map_url="https://maps.google.com/?cid=1",
+            latitude=BASE_LAT + 0.001, longitude=BASE_LNG,
+            opening_hours=[RestaurantOpeningDay(day_of_week=day, status="open", intervals=[(660, 1320)]) for day in range(7)],
+            posts=[
+                RestaurantPost(post_url="https://example.com/posts/2", sentiment="만족", text="테스트용"),
+                RestaurantPost(post_url="https://example.com/posts/1", sentiment=None, text=None),
+            ],
         )
 
 

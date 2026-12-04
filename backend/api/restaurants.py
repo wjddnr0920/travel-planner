@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from backend.models.restaurants import RestaurantRegionCounts
+from backend.models.restaurants import RegionRestaurants, RestaurantDetail, RestaurantRegionCounts
 from backend.models.routes import RestaurantCandidateItem
 from backend.rules import MAX_RESTAURANT_RADIUS_M
 from backend.services.restaurant_candidates import find_restaurant_candidates
@@ -52,3 +52,18 @@ def list_restaurant_candidates(
 def get_restaurant_region_counts(request: Request) -> RestaurantRegionCounts:
     """식당 둘러보기 첫 화면: 큰 범위별·도도부현별 곳 수. 영업 중이고 종류가 정해진 식당만 센다."""
     return request.app.state.services.restaurants.count_by_region()
+
+
+@router.get("/restaurant-regions/{prefecture}")
+def list_region_restaurants(request: Request, prefecture: str) -> RegionRestaurants:
+    """식당 둘러보기 지역 화면: 그 도도부현(DB의 영어 이름)의 식당 목록. 식당이 없는 지역이면 비어 있다."""
+    return RegionRestaurants(restaurants=request.app.state.services.restaurants.list_region_restaurants(prefecture))
+
+
+@router.get("/restaurants/{restaurant_id}")
+def get_restaurant_detail(request: Request, restaurant_id: int) -> RestaurantDetail:
+    """식당 둘러보기의 식당 정보. 영업 중이 아니거나 종류가 정해지지 않은 식당은 찾을 수 없다고 응답한다."""
+    detail = request.app.state.services.restaurants.get_restaurant_detail(restaurant_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="식당을 찾을 수 없습니다.")
+    return detail
