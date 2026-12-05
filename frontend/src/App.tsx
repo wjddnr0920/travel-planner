@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, matchPath, useLocation, useNavigate } from "react-router-dom";
 
 import MainPage from "./pages/MainPage";
 import RestaurantRegionPage from "./pages/restaurants/RestaurantRegionPage";
@@ -8,11 +8,16 @@ import TopNav from "./pages/TopNav";
 import TripInfoPage from "./pages/TripInfoPage";
 import TripPlannerPage from "./pages/trip/TripPlannerPage";
 
+// 식당 둘러보기 지역 화면의 주소. 식당 정보는 지역 화면의 목록 자리에 연다
+const RESTAURANT_REGION_PATH = "/restaurants/:prefecture/:restaurantId?";
+
 function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
   // 여행 단계 페이지는 지도를 화면 전체에 까는 레이아웃이라 위쪽 메뉴를 숨긴다
   const usesPlannerLayout = location.pathname.startsWith("/trips/");
+  // 식당 지역 화면은 넓은 화면에서만 지도를 화면 끝까지 채우고 위쪽 메뉴를 숨긴다. 화면 폭은 CSS가 가린다(page--region)
+  const usesRegionLayout = matchPath(RESTAURANT_REGION_PATH, location.pathname) !== null;
   // 고른 여행지(도도부현). 여행 정보 입력 화면을 떠났다 와도 남긴다
   const [destination, setDestination] = useState("");
 
@@ -23,7 +28,7 @@ function AppShell() {
   }
 
   return (
-    <div className={`page ${usesPlannerLayout ? "page--plan" : ""}`}>
+    <div className={`page ${usesPlannerLayout ? "page--plan" : ""} ${usesRegionLayout ? "page--region" : ""}`}>
       {!usesPlannerLayout ? <TopNav /> : null}
       <Routes>
         <Route path="/" element={<MainPage onSelectDestination={selectDestination} />} />
@@ -31,9 +36,9 @@ function AppShell() {
           path="/trip-info"
           element={<TripInfoPage destination={destination} onChangeDestination={setDestination} />}
         />
-        {/* 식당 둘러보기: 지역 고르기, 지역 화면(식당 정보는 지역 화면의 목록 자리에 연다) */}
+        {/* 식당 둘러보기: 지역 고르기, 지역 화면 */}
         <Route path="/restaurants" element={<RestaurantRegionsPage />} />
-        <Route path="/restaurants/:prefecture/:restaurantId?" element={<RestaurantRegionPage />} />
+        <Route path={RESTAURANT_REGION_PATH} element={<RestaurantRegionPage />} />
         {/* 새 API로 만든 여행의 단계별 페이지(장소·동선·시간표). 단계가 없는 주소는 지금 단계로 옮기고, 새로고침해도 복원한다 */}
         <Route path="/trips/:tripId/:stage?" element={<TripPlannerPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
