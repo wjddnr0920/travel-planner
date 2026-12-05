@@ -40,18 +40,6 @@
   .trip-info-section {
     padding: 18px;
   }
-
-  /* 식당 둘러보기 지역 화면: 목록과 지도를 한 줄로 쌓고, 긴 목록을 다 내리지 않아도 보이게 지도를 위에 낮게 둔다 */
-  .restaurants-region-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .restaurants-map-panel {
-    order: -1;
-    position: static;
-    height: 320px;
-    min-height: 0;
-  }
 }
 
 @media (max-width: 740px) {
@@ -763,5 +751,191 @@
   .jp-destination-picker--prefecture-step .jp-right-column {
     grid-template-rows: 1fr;
     min-height: auto;
+  }
+}
+
+/* 식당 둘러보기 지역 화면(넓은 화면): 여행 화면처럼 왼쪽 패널과 화면 끝까지 채운 지도로 바꾼다.
+   App이 이 화면에 page--region을 붙인다. 이보다 좁으면 restaurants.css의 쌓는 배치 그대로다 */
+@media (min-width: 1081px) {
+  .page--region {
+    width: 100vw;
+    height: 100vh;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  /* 위쪽 메뉴 대신 패널 머리에 서비스 이름과 새 여행 만들기를 둔다 */
+  .page--region > .top-nav {
+    display: none;
+  }
+
+  .restaurants-region {
+    display: grid;
+    grid-template-columns: var(--map-panel-width) minmax(0, 1fr);
+    gap: 0;
+    height: 100%;
+    background: #e8ecf1;
+  }
+
+  /* 패널: 여행 화면의 사이드바와 같은 폭과 모양. 머리는 고정하고 본문만 스크롤한다 */
+  .restaurants-panel {
+    position: relative;
+    z-index: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid #d9dfeb;
+    border-left: 0;
+    border-radius: 0 22px 22px 0;
+    background: #f5f7fb;
+    box-shadow: 0 18px 36px rgba(17, 27, 43, 0.2);
+  }
+
+  .restaurants-panel-head {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 14px 12px;
+    border-bottom: 1px solid #e3e8f1;
+  }
+
+  .restaurants-panel-brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .restaurants-panel-brand .plan-sidebar-brand {
+    margin: 0;
+  }
+
+  .restaurants-panel-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 12px 14px 20px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .restaurants-panel-body::-webkit-scrollbar {
+    display: none;
+  }
+
+  .restaurants-map-panel {
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+
+  /* 지역 바: 카드 모양을 벗고 패널 머리에 한 줄씩 쌓는다. 제목은 여행 화면의 제목과 같은 크기로 둔다 */
+  .restaurants-region-bar {
+    gap: 12px;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    animation: none;
+  }
+
+  .restaurants-region-top {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .restaurants-region-heading {
+    gap: 2px;
+  }
+
+  .restaurants-region-heading h1 {
+    font-size: 26px;
+    font-weight: 900;
+    line-height: 1.2;
+  }
+
+  .restaurants-region-meta {
+    font-size: 14px;
+  }
+
+  .restaurants-name-search {
+    flex: none;
+  }
+
+  /* 패널 바탕이 옅은 회색이라 탭과 칩은 흰 바탕으로 둔다 */
+  .restaurants-tab,
+  .restaurants-category-chip {
+    background: #ffffff;
+  }
+
+  /* 종류 칩: 한 줄로 두고 넘치면 옆으로 밀어 보거나 "더 보기"로 펼친다.
+     칩 줄의 안쪽 여백은 키보드로 고른 칩의 테두리가 잘리지 않게 두는 자리다 */
+  .restaurants-category-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .restaurants-category-chips {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    margin: -3px;
+    padding: 3px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .restaurants-category-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .restaurants-category-chip {
+    flex: none;
+  }
+
+  .restaurants-chips-toggle {
+    display: inline-flex;
+  }
+
+  /* 펼치면 칩을 여러 줄로 두고 "접기"를 마지막 칩 뒤에 둔다 */
+  .restaurants-category-row.is-open {
+    flex-wrap: wrap;
+  }
+
+  .restaurants-category-row.is-open .restaurants-category-chips {
+    display: contents;
+  }
+
+  /* 식당 정보는 패널 전체를 쓴다: 지역 바를 숨기고, 목록으로 돌아가는 줄은 정보를 내려도 위에 붙여 둔다 */
+  .restaurants-region.is-detail .restaurants-region-bar {
+    display: none;
+  }
+
+  .restaurants-region.is-detail .restaurants-panel-head {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .restaurants-region.is-detail .restaurants-panel-body {
+    padding-top: 0;
+  }
+
+  .restaurants-detail-back {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0 -14px;
+    padding: 8px 14px;
+    border-bottom: 1px solid #e3e8f1;
+    background: #f5f7fb;
+  }
+
+  .restaurants-detail-back .restaurants-back {
+    min-height: 44px;
+    padding: 0;
   }
 }
