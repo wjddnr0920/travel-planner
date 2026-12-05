@@ -123,10 +123,12 @@ interface RestaurantDetailPanelProps {
   restaurantId: string;
   // 지금 지역 화면의 도도부현 이름(영문 소문자)
   prefectureSlug: string;
+  // 지금 지역 화면의 도도부현 이름(예: 오사카)
+  prefectureLabel: string;
 }
 
 // 지역 화면에서 목록 자리에 여는 식당 정보. 다른 지역 식당이면 그 지역 화면으로 옮긴다
-export default function RestaurantDetailPanel({ restaurantId, prefectureSlug }: RestaurantDetailPanelProps) {
+export default function RestaurantDetailPanel({ restaurantId, prefectureSlug, prefectureLabel }: RestaurantDetailPanelProps) {
   const navigate = useNavigate();
   const [load, setLoad] = useState<DetailLoad>({ status: "loading" });
 
@@ -152,10 +154,13 @@ export default function RestaurantDetailPanel({ restaurantId, prefectureSlug }: 
 
   return (
     <section className="restaurants-detail-panel" aria-label="식당 정보">
-      <Link className="restaurants-back" to={`/restaurants/${prefectureSlug}`}>
-        <ArrowLeft aria-hidden="true" />
-        목록으로
-      </Link>
+      {/* 넓은 화면의 패널에서는 정보를 내려도 이 줄이 위에 붙어 있다 */}
+      <div className="restaurants-detail-back">
+        <Link className="restaurants-back" to={`/restaurants/${prefectureSlug}`}>
+          <ArrowLeft aria-hidden="true" />
+          {prefectureLabel} 식당 목록으로
+        </Link>
+      </div>
       {load.status === "loading" ? (
         <p className="restaurants-status" aria-busy="true">
           식당 정보를 불러오고 있어요.

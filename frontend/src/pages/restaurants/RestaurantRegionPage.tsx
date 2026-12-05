@@ -3,6 +3,7 @@ import { ArrowLeft, RotateCcw, Search } from "lucide-react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { listRegionRestaurants } from "../../api";
+import CategoryChips from "../../components/restaurants/CategoryChips";
 import RestaurantDetailPanel from "../../components/restaurants/RestaurantDetailPanel";
 import RestaurantList from "../../components/restaurants/RestaurantList";
 import RestaurantMap from "../../components/restaurants/RestaurantMap";
@@ -16,7 +17,7 @@ import {
 } from "../../lib/restaurantBrowse";
 import type { RegionRestaurant } from "../../types";
 
-// 정보 맨 위로 옮길 때 화면 위에 남기는 여백(px)
+// 좁은 화면에서 식당 정보를 열 때 지도 위에 남기는 여백(px)
 const DETAIL_SCROLL_MARGIN = 16;
 
 type RestaurantsLoad =
@@ -31,6 +32,8 @@ interface RegionViewProps {
   restaurantId: string | null;
 }
 
+// 넓은 화면(1081px 이상)은 왼쪽 패널과 화면 끝까지 채운 지도다: 패널 머리(지역 바)는 고정하고 본문(목록·식당 정보)만 스크롤한다.
+// 좁은 화면은 패널 상자 없이 지역 바 · 지도 · 목록 순으로 쌓고 문서를 스크롤한다. 배치는 CSS가 화면 폭으로 가린다
 function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
   const navigate = useNavigate();
   const [load, setLoad] = useState<RestaurantsLoad>({ status: "loading" });
@@ -41,9 +44,10 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
   const [category, setCategory] = useState<string | null>(null);
   const [sort, setSort] = useState<RestaurantSort>("posts");
   const [query, setQuery] = useState("");
-  const bodyRef = useRef<HTMLDivElement>(null);
-  // 식당 정보를 열기 전 목록을 보던 스크롤 위치
-  const listScrollRef = useRef(0);
+  const panelBodyRef = useRef<HTMLDivElement>(null);
+  const mapPanelRef = useRef<HTMLElement>(null);
+  // 식당 정보를 열기 전 목록을 보던 스크롤 위치. 넓은 화면은 패널 본문이, 좁은 화면은 문서가 스크롤된다
+  const listScrollRef = useRef({ panel: 0, page: 0 });
   const listPath = `/restaurants/${slug}`;
   const regionLabel = REGION_BY_ID.get(prefecture.regionId)!.label;
 
@@ -67,18 +71,26 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
     return () => controller.abort();
   }, [prefecture, attempt]);
 
+  // 탭·칩·검색·정렬을 바꾸면 새 목록을 처음부터 보여 준다(넓은 화면에서는 목록을 내린 채로도 바꿀 수 있다)
+  useLayoutEffect(() => {
+    panelBodyRef.current!.scrollTop = 0;
+  }, [scope, category, query, sort]);
+
   // 식당 정보를 열면 정보 맨 위가 보이게 올리고, 목록으로 돌아오면 목록을 보던 위치로 되돌린다
   useLayoutEffect(() => {
+    const panelBody = panelBodyRef.current!;
     if (restaurantId === null) {
-      window.scrollTo({ top: listScrollRef.current });
+      panelBody.scrollTop = listScrollRef.current.panel;
+      window.scrollTo({ top: listScrollRef.current.page });
       return;
     }
-    const body = bodyRef.current;
-    // 목록을 불러오는 중에 식당 정보 주소로 들어오면 아직 본문이 없다
-    if (!body) {
+    panelBody.scrollTop = 0;
+    // 좁은 화면에서는 지도부터 보이게 문서를 올린다. 목록을 불러오는 중에 식당 정보 주소로 들어오면 아직 지도가 없다
+    const mapPanel = mapPanelRef.current;
+    if (!mapPanel) {
       return;
     }
-    const top = body.getBoundingClientRect().top + window.scrollY - DETAIL_SCROLL_MARGIN;
+    const top = mapPanel.getBoundingClientRect().top + window.scrollY - DETAIL_SCROLL_MARGIN;
     if (window.scrollY > top) {
       window.scrollTo({ top });
     }
@@ -99,7 +111,7 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
 
   function rememberListScroll() {
     if (restaurantId === null) {
-      listScrollRef.current = window.scrollY;
+      listScrollRef.current = { panel: panelBodyRef.current!.scrollTop, page: window.scrollY };
     }
   }
 
@@ -132,129 +144,137 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
   }
 
   const isEmptyRegion = load.status === "loaded" && restaurants.length === 0;
+  const hasRestaurants = load.status === "loaded" && !isEmptyRegion;
 
   return (
-    <main className="restaurants-region">
-      <section className="restaurants-region-bar" aria-labelledby="restaurants-region-title">
-        <div className="restaurants-region-top">
-          <div className="restaurants-region-heading">
-            <Link className="restaurants-back" to="/restaurants">
-              <ArrowLeft aria-hidden="true" />
-              지역 다시 고르기
+    <main className={`restaurants-region ${restaurantId !== null ? "is-detail" : ""}`.trim()}>
+      <div className="restaurants-panel">
+        <div className="restaurants-panel-head">
+          {/* 넓은 화면에는 위쪽 메뉴가 없어 패널 머리에 서비스 이름과 새 여행 만들기를 둔다 */}
+          <div className="restaurants-panel-brand">
+            <Link className="plan-sidebar-brand" to="/">
+              타베노트
             </Link>
-            <h1 id="restaurants-region-title">
-              {prefecture.label}
-              <span className="restaurants-region-meta">
-                {regionLabel}
-                {load.status === "loaded" ? ` · 식당 ${restaurants.length.toLocaleString("ko-KR")}곳` : ""}
-              </span>
-            </h1>
+            <Link className="trip-secondary-button" to="/trip-info" state={{ stage: "destination" }}>
+              새 여행 만들기
+            </Link>
           </div>
-          {load.status === "loaded" && !isEmptyRegion ? (
-            <div className="restaurants-name-search">
-              <Search aria-hidden="true" />
-              <input
-                type="search"
-                aria-label={`${prefecture.label} 식당 이름으로 찾기`}
-                placeholder="식당 이름으로 찾기"
-                value={query}
-                onChange={(event) => changeQuery(event.target.value)}
-              />
-            </div>
-          ) : null}
-        </div>
 
-        {load.status === "loaded" && !isEmptyRegion ? (
-          <>
-            <div className="restaurants-tabs" role="tablist" aria-label="식당 범위">
-              {RESTAURANT_SCOPES.map((item) => {
-                const count = restaurants.filter((restaurant) => restaurant.scope === item).length;
-                return (
-                  <button
-                    key={item}
-                    type="button"
-                    role="tab"
-                    className="restaurants-tab"
-                    aria-selected={item === scope}
-                    disabled={count === 0}
-                    onClick={() => changeScope(item)}
-                  >
-                    {item}
-                    <span className="restaurants-tab-count">{count}</span>
-                  </button>
-                );
-              })}
+          {/* 지역 바: 넓은 화면에서 식당 정보를 여는 동안은 숨겨 정보가 패널 전체를 쓴다 */}
+          <section className="restaurants-region-bar" aria-labelledby="restaurants-region-title">
+            <div className="restaurants-region-top">
+              <div className="restaurants-region-heading">
+                <Link className="restaurants-back" to="/restaurants">
+                  <ArrowLeft aria-hidden="true" />
+                  지역 다시 고르기
+                </Link>
+                <h1 id="restaurants-region-title">
+                  {prefecture.label}
+                  <span className="restaurants-region-meta">
+                    {regionLabel}
+                    {load.status === "loaded" ? ` · 식당 ${restaurants.length.toLocaleString("ko-KR")}곳` : ""}
+                  </span>
+                </h1>
+              </div>
+              {hasRestaurants ? (
+                <div className="restaurants-name-search">
+                  <Search aria-hidden="true" />
+                  <input
+                    type="search"
+                    aria-label={`${prefecture.label} 식당 이름으로 찾기`}
+                    placeholder="식당 이름으로 찾기"
+                    value={query}
+                    onChange={(event) => changeQuery(event.target.value)}
+                  />
+                </div>
+              ) : null}
             </div>
-            <div className="restaurants-category-chips" role="group" aria-label="음식 종류">
-              <button
-                type="button"
-                className="restaurants-category-chip"
-                aria-pressed={category === null}
-                onClick={() => changeCategory(null)}
-              >
-                전체
-                <span className="restaurants-category-count">{inScope.length}</span>
-              </button>
-              {categories.map((item) => (
-                <button
-                  key={item.category}
-                  type="button"
-                  className="restaurants-category-chip"
-                  aria-pressed={category === item.category}
-                  onClick={() => changeCategory(item.category)}
-                >
-                  {item.category}
-                  <span className="restaurants-category-count">{item.count}</span>
-                </button>
-              ))}
-            </div>
-          </>
-        ) : null}
-      </section>
 
-      {load.status === "loading" ? (
-        <p className="restaurants-status" aria-busy="true">
-          식당 목록을 불러오고 있어요.
-        </p>
-      ) : null}
-      {load.status === "failed" ? (
-        <div className="restaurants-status" role="alert">
-          <p>{load.message}</p>
-          <button type="button" className="restaurants-retry" onClick={() => setAttempt((count) => count + 1)}>
-            <RotateCcw aria-hidden="true" />
-            다시 불러오기
-          </button>
-        </div>
-      ) : null}
-      {isEmptyRegion ? (
-        <div className="restaurants-status">
-          <p>아직 이 지역 식당이 없어요.</p>
-          <Link className="restaurants-back" to="/restaurants">
-            다른 지역 고르기
-          </Link>
-        </div>
-      ) : null}
-
-      {load.status === "loaded" && !isEmptyRegion ? (
-        <div className="restaurants-region-body" ref={bodyRef}>
-          <div className="restaurants-side">
-            <RestaurantList
-              title={`${scope} ${visible.length.toLocaleString("ko-KR")}곳`}
-              restaurants={sorted}
-              sort={sort}
-              onSortChange={setSort}
-              detailPath={(id) => `${listPath}/${id}`}
-              onOpenDetail={rememberListScroll}
-              hidden={restaurantId !== null}
-            />
-            {restaurantId !== null ? (
-              <RestaurantDetailPanel key={restaurantId} restaurantId={restaurantId} prefectureSlug={slug} />
+            {hasRestaurants ? (
+              <>
+                <div className="restaurants-tabs" role="tablist" aria-label="식당 범위">
+                  {RESTAURANT_SCOPES.map((item) => {
+                    const count = restaurants.filter((restaurant) => restaurant.scope === item).length;
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        role="tab"
+                        className="restaurants-tab"
+                        aria-selected={item === scope}
+                        disabled={count === 0}
+                        onClick={() => changeScope(item)}
+                      >
+                        {item}
+                        <span className="restaurants-tab-count">{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {/* 범위가 바뀌면 칩 줄을 접힌 처음 상태로 되돌린다 */}
+                <CategoryChips
+                  key={scope}
+                  categories={categories}
+                  total={inScope.length}
+                  selected={category}
+                  onChange={changeCategory}
+                />
+              </>
             ) : null}
-          </div>
-          <section className="restaurants-map-panel" aria-label={`${prefecture.label} 식당 지도`}>
-            <RestaurantMap restaurants={visible} selectedId={restaurantId} onSelect={openRestaurant} />
           </section>
         </div>
+
+        <div className="restaurants-panel-body" ref={panelBodyRef}>
+          {load.status === "loading" ? (
+            <p className="restaurants-status" aria-busy="true">
+              식당 목록을 불러오고 있어요.
+            </p>
+          ) : null}
+          {load.status === "failed" ? (
+            <div className="restaurants-status" role="alert">
+              <p>{load.message}</p>
+              <button type="button" className="restaurants-retry" onClick={() => setAttempt((count) => count + 1)}>
+                <RotateCcw aria-hidden="true" />
+                다시 불러오기
+              </button>
+            </div>
+          ) : null}
+          {isEmptyRegion ? (
+            <div className="restaurants-status">
+              <p>아직 이 지역 식당이 없어요.</p>
+              <Link className="restaurants-back" to="/restaurants">
+                다른 지역 고르기
+              </Link>
+            </div>
+          ) : null}
+          {hasRestaurants ? (
+            <>
+              <RestaurantList
+                title={`${scope} ${visible.length.toLocaleString("ko-KR")}곳`}
+                restaurants={sorted}
+                sort={sort}
+                onSortChange={setSort}
+                detailPath={(id) => `${listPath}/${id}`}
+                onOpenDetail={rememberListScroll}
+                hidden={restaurantId !== null}
+              />
+              {restaurantId !== null ? (
+                <RestaurantDetailPanel
+                  key={restaurantId}
+                  restaurantId={restaurantId}
+                  prefectureSlug={slug}
+                  prefectureLabel={prefecture.label}
+                />
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      </div>
+
+      {hasRestaurants ? (
+        <section className="restaurants-map-panel" ref={mapPanelRef} aria-label={`${prefecture.label} 식당 지도`}>
+          <RestaurantMap restaurants={visible} selectedId={restaurantId} onSelect={openRestaurant} />
+        </section>
       ) : null}
     </main>
   );

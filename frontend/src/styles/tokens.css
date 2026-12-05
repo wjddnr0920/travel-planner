@@ -12,6 +12,8 @@
   --radius-md: 16px;
   --shadow-soft: 0 20px 60px rgba(24, 33, 48, 0.12);
   --font-main: "Avenir Next", "SUIT Variable", "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", sans-serif;
+  /* 지도 화면(여행 단계, 식당 지역)의 왼쪽 패널 폭. 화면 폭에 따라 늘고 줄되 읽기 좋은 폭 안에 두고, 남는 공간은 지도에 준다 */
+  --map-panel-width: clamp(560px, 40vw, 760px);
   --jp-region-hokkaido: #f38a8d;
   --jp-region-tohoku: #f7ef6a;
   --jp-region-kanto: #83eb87;

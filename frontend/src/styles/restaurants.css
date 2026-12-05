@@ -1,5 +1,6 @@
 /* 식당 둘러보기: 지역 고르기(/restaurants: 히어로·큰 범위 소개, 지방별 도도부현 식당 수)와
-   지역 화면(/restaurants/:prefecture: 지역 바, 목록·식당 정보, 지도) */
+   지역 화면(/restaurants/:prefecture: 지역 바, 목록·식당 정보, 지도).
+   지역 화면은 넓은 화면(1081px 이상)에서 왼쪽 패널과 화면 끝까지 채운 지도로 바뀐다. 그 배치는 responsive.css에 있다 */
 
 /* 메인 화면과 같은 색. 지역 고르기에서 함께 쓰는 지역 검색창(main-search)도 이 변수를 쓴다 */
 .restaurants-page,
@@ -529,28 +530,63 @@ a.restaurants-prefecture-chip:hover {
   color: var(--main-accent-ink);
 }
 
-/* 지역 화면: 본문(왼쪽 목록·식당 정보, 오른쪽 지도) */
-
-.restaurants-region-body {
-  display: grid;
-  grid-template-columns: minmax(340px, 420px) minmax(0, 1fr);
-  align-items: start;
-  gap: 20px;
+/* 칩 줄을 펼치고 접는 버튼. 칩을 한 줄로 두는 넓은 화면의 패널에서만 보여 준다 */
+.restaurants-chips-toggle {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 12px 0 14px;
+  border: 1px solid #cfd8e8;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--main-accent-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.restaurants-side {
+.restaurants-chips-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.restaurants-chips-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* 한 줄에 칩이 다 들어가면 자리만 두고 숨긴다 */
+.restaurants-chips-toggle.is-idle {
+  visibility: hidden;
+}
+
+/* 지역 화면의 틀. 여기는 좁은 화면의 배치다: 패널 상자 없이 지역 바 · 지도 · 목록(식당 정보) 순으로 쌓는다 */
+
+.restaurants-panel,
+.restaurants-panel-head {
+  display: contents;
+}
+
+/* 넓은 화면에서 위쪽 메뉴 대신 보여 주는 서비스 이름과 새 여행 만들기 */
+.restaurants-panel-brand {
+  display: none;
+}
+
+.restaurants-panel-body {
+  order: 2;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-/* 지도는 목록을 내려도 화면에 붙어 있다 */
+/* 긴 목록을 다 내리지 않아도 보이게 지도를 목록 위에 낮게 둔다 */
 .restaurants-map-panel {
-  position: sticky;
-  top: 20px;
-  height: calc(100vh - 40px);
-  min-height: 420px;
+  order: 1;
+  height: 320px;
   overflow: hidden;
   border: 1px solid #dde2ea;
   border-radius: 24px;
@@ -735,7 +771,12 @@ a.restaurants-prefecture-chip:hover {
   gap: 12px;
 }
 
-.restaurants-detail-panel > .restaurants-back {
+/* 목록으로 돌아가는 줄 */
+.restaurants-detail-back {
+  display: flex;
+}
+
+.restaurants-detail-back .restaurants-back {
   min-height: 40px;
   padding: 0 4px;
 }
