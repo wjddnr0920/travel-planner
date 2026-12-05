@@ -20,7 +20,7 @@ const USER_EXCLUDED_REASON = "직접 뺐어요";
 // 기준 장소에서 이 거리보다 먼 식당은 거리를 알려 준다. 시간표도 이보다 먼 식당까지는 이동을 실제로 조회한다(서버 규칙과 같다)
 export const MEAL_NEARBY_MAX_M = 1000;
 
-export type MealPosition =
+type MealPosition =
   | { kind: "start" }
   | { kind: "end" }
   | { kind: "visit"; placeId: string; timing: "before" | "after" };
@@ -31,7 +31,7 @@ function dayPlaces(dayInput: TripDailyRouteInput): Map<string, TripRoutePlace> {
 }
 
 // 식사의 지금 위치. 출발지와 도착지가 같은 장소(숙소)면 첫 관광지 전은 출발 직후, 그 밖은 도착 전으로 본다
-export function mealPosition(plan: TripAssignedDailyPlan, meal: TripSelectedMeal): MealPosition {
+function mealPosition(plan: TripAssignedDailyPlan, meal: TripSelectedMeal): MealPosition {
   const index = plan.optimized_route.ordered_place_ids.indexOf(meal.anchor_place_id);
   if (index >= 0) {
     return { kind: "visit", placeId: meal.anchor_place_id, timing: meal.after_visit_count <= index ? "before" : "after" };
@@ -159,21 +159,40 @@ export function includeVisit(routes: TripRoutesResult, day: number, placeId: str
   );
 }
 
-// 식사를 고른 위치로 옮긴다
-export function moveMeal(
+// 식사를 관광지 하나만큼 앞(-1)이나 뒤(+1)로 옮길 수 있는지.
+// 넘어갈 관광지가 있어야 하고, 옮긴 뒤에도 점심이 저녁보다 앞이어야 한다(같은 자리는 된다)
+export function canShiftMeal(plan: TripAssignedDailyPlan, meal: TripSelectedMeal, delta: -1 | 1): boolean {
+  const count = meal.after_visit_count + delta;
+  const index = plan.selected_meals.indexOf(meal);
+  const neighbor = plan.selected_meals[index + delta];
+  if (count < 0 || count > plan.optimized_route.ordered_place_ids.length) {
+    return false;
+  }
+  return neighbor === undefined || (delta === -1 ? neighbor.after_visit_count <= count : count <= neighbor.after_visit_count);
+}
+
+// 식사를 관광지 하나만큼 앞(-1)이나 뒤(+1)로 옮긴다. 넘어간 관광지가 기준 장소가 된다:
+// 앞으로 옮기면 그 관광지를 보기 전에, 뒤로 옮기면 본 뒤에 그 근처에서 먹는다
+export function shiftMeal(
   routes: TripRoutesResult,
   day: number,
   mealType: TripSelectedMeal["meal_type"],
-  position: MealPosition
+  delta: -1 | 1
 ): TripRoutesResult {
-  return updatePlan(routes, day, (plan) =>
-    rebuildPlan(
+  return updatePlan(routes, day, (plan) => {
+    const order = plan.optimized_route.ordered_place_ids;
+    const count = plan.selected_meals.find((meal) => meal.meal_type === mealType)!.after_visit_count;
+    const position: MealPosition =
+      delta === -1
+        ? { kind: "visit", placeId: order[count - 1], timing: "before" }
+        : { kind: "visit", placeId: order[count], timing: "after" };
+    return rebuildPlan(
       plan,
-      plan.optimized_route.ordered_place_ids,
+      order,
       plan.optimized_route.excluded_places,
       new Map([...currentPositions(plan), [mealType, position]])
-    )
-  );
+    );
+  });
 }
 
 // 식사에 고른 식당을 넣는다. 기준 장소와의 거리를 재고, 저장하면 서버가 고정으로 표시하므로 편집본에도 미리 표시한다.
@@ -201,40 +220,6 @@ export function setMealRestaurant(
       )
     };
   });
-}
-
-export function mealPositionKey(position: MealPosition): string {
-  return position.kind === "visit" ? `${position.timing}:${position.placeId}` : position.kind;
-}
-
-export interface MealPositionOption {
-  key: string;
-  label: string;
-  position: MealPosition;
-}
-
-// 식사를 옮길 수 있는 위치를 하루 순서대로: 출발 직후, 관광지마다 보기 전·본 뒤, 도착 전
-export function mealPositionOptions(plan: TripAssignedDailyPlan): MealPositionOption[] {
-  const { start, end, stops } = plan.daily_input;
-  const stopsById = new Map(stops.map((stop) => [stop.place_id, stop]));
-  const options: MealPositionOption[] = [
-    { key: "start", label: `${start.place_name} 근처 · 출발 직후`, position: { kind: "start" } }
-  ];
-
-  for (const placeId of plan.optimized_route.ordered_place_ids) {
-    const name = stopsById.get(placeId)!.place_name;
-    for (const timing of ["before", "after"] as const) {
-      const position: MealPosition = { kind: "visit", placeId, timing };
-      options.push({
-        key: mealPositionKey(position),
-        label: `${name} 근처 · ${timing === "before" ? "보기 전" : "본 뒤"}`,
-        position
-      });
-    }
-  }
-
-  options.push({ key: "end", label: `${end.place_name} 근처 · 도착 전`, position: { kind: "end" } });
-  return options;
 }
 
 // 점심이 저녁보다 뒤에 있는 날(서버도 저장을 거절한다)
