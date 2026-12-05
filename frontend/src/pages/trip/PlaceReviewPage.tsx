@@ -6,10 +6,11 @@ import GooglePlanMap from "../../components/GooglePlanMap";
 import PlannerLayout from "../../components/planner/PlannerLayout";
 import AddPlaceControl from "../../components/trip/AddPlaceControl";
 import PlaceEditControls from "../../components/trip/PlaceEditControls";
+import TripAnchorStrip, { TripAnchorRow } from "../../components/trip/TripAnchorStrip";
 import TripDatesForm from "../../components/trip/TripDatesForm";
 import TripDaySection from "../../components/trip/TripDaySection";
 import TripReviewBar, { changedDaysText } from "../../components/trip/TripReviewBar";
-import { ANCHOR_META, AnchorStop, MealStop, PlaceStop, dayAnchorKinds, type AnchorKind } from "../../components/trip/TripStops";
+import { AnchorStop, MealStop, PlaceStop, dayAnchorKinds, type AnchorKind } from "../../components/trip/TripStops";
 import {
   MAX_TRIP_DAYS,
   addPlace,
@@ -38,6 +39,7 @@ import type {
   TripWithRun
 } from "../../types";
 import type { TripStagePageProps } from "./tripStagePage";
+import { useOpenStops } from "./useOpenStops";
 import { useUnsavedEdits } from "./useUnsavedEdits";
 import { usePlaceAnchorPickers } from "./usePlaceAnchorPickers";
 import { type RestaurantPickRequest, useRestaurantPicker } from "./useRestaurantPicker";
@@ -48,8 +50,6 @@ interface PlaceReviewPageProps extends TripStagePageProps {
   // 저장하지 않은 편집이 있는지 알린다. 페이지를 떠날 때 확인하는 데 쓴다
   onDirtyChange: (dirty: boolean) => void;
 }
-
-const ANCHOR_KINDS: AnchorKind[] = ["hotel", "arrival", "departure"];
 
 // 출발지·도착지 종류에 맞는 숙소·공항. 직접 일정에서 아직 고르지 않았으면 null
 function anchorPlace(places: TripPlacesDocument, kind: AnchorKind): SelectedPlace | null {
@@ -233,10 +233,14 @@ function PlaceEditor({
     hotel: draft.hotel,
     arrivalAirport: draft.arrival_airport,
     departureAirport: draft.departure_airport,
+    hotelAreaNote: draft.ai_notes
+      ? `AI 추천 숙박 권역: ${draft.ai_notes.hotel_area} · ${draft.ai_notes.hotel_reason}`
+      : null,
     onChange: (change) => updateDraft({ ...draft, ...change }),
     onError: setEditError
   });
   const restaurantPicker = useRestaurantPicker();
+  const openStops = useOpenStops();
 
   // 관광지 주변 식당 창을 연다(직접 일정). 고른 식당은 그 관광지 바로 뒤에 넣고, 이미 여행에 있는 장소는 넣지 않는다
   function openNearbyRestaurants(day: number, place: TripPlace, travelDate: string | null) {
@@ -389,82 +393,53 @@ function PlaceEditor({
             </div>
           ) : null}
 
-          <section className="schedule-info-card" aria-label={infoTitle}>
-            <div className="schedule-info-head">
-              <h3>{infoTitle}</h3>
-            </div>
-            <ul className="schedule-info-list">
-              {manual ? (
-                <>
-                  <li className="schedule-info-item">
-                    <div className="schedule-info-main">
-                      <span className="schedule-info-icon-wrap schedule-info-icon-wrap-dates">
-                        <CalendarDays className="schedule-info-icon" aria-hidden="true" />
-                      </span>
-                      <p className="schedule-info-label">여행 날짜</p>
-                      <p className={`schedule-info-value ${tripDates ? "" : "is-unset"}`.trim()}>
-                        {tripDates
-                          ? `${formatTripDate(tripDates.entry_date)} ~ ${formatTripDate(tripDates.departure_date)} · ${formatTripLength(
-                              countTripDays(tripDates.entry_date, tripDates.departure_date)
-                            )}`
-                          : "미정"}
-                      </p>
-                    </div>
-                    {canEdit && !dateFormOpen ? (
+          {/* 숙소·공항을 고르는 띠. 직접 일정은 여행 날짜 줄을 위에 더한다 */}
+          <TripAnchorStrip
+            label={infoTitle}
+            places={draft}
+            onPick={canEdit ? (kind) => (kind === "hotel" ? pickers.openHotelPicker() : pickers.openAirportPicker(kind)) : undefined}
+            disabled={actionPending}
+          >
+            {manual ? (
+              <>
+                <TripAnchorRow
+                  tone="dates"
+                  icon={<CalendarDays />}
+                  label="여행 날짜"
+                  value={
+                    tripDates
+                      ? `${formatTripDate(tripDates.entry_date)} ~ ${formatTripDate(tripDates.departure_date)} · ${formatTripLength(
+                          countTripDays(tripDates.entry_date, tripDates.departure_date)
+                        )}`
+                      : null
+                  }
+                  action={
+                    canEdit && !dateFormOpen ? (
                       <button
                         type="button"
-                        className="schedule-info-change-button"
+                        className="trip-anchor-button"
                         disabled={actionPending}
                         onClick={() => setDateFormOpen(true)}
                       >
                         {tripDates ? "날짜 바꾸기" : "날짜 정하기"}
                       </button>
-                    ) : null}
+                    ) : undefined
+                  }
+                />
+                {canEdit && dateFormOpen ? (
+                  <li className="trip-anchor-form">
+                    <TripDatesForm
+                      dates={tripDates}
+                      dayCount={lastDay}
+                      disabled={actionPending}
+                      onApply={applyTripDates}
+                      onCancel={() => setDateFormOpen(false)}
+                    />
                   </li>
-                  {canEdit && dateFormOpen ? (
-                    <li>
-                      <TripDatesForm
-                        dates={tripDates}
-                        dayCount={lastDay}
-                        disabled={actionPending}
-                        onApply={applyTripDates}
-                        onCancel={() => setDateFormOpen(false)}
-                      />
-                    </li>
-                  ) : null}
-                </>
-              ) : null}
-              {ANCHOR_KINDS.map((kind) => {
-                const place = anchorPlace(draft, kind);
-                return (
-                  <li key={kind} className={`schedule-info-item schedule-info-item-${kind}`}>
-                    <div className="schedule-info-main">
-                      <span className={`schedule-info-icon-wrap schedule-info-icon-wrap-${kind}`}>
-                        <img className="schedule-info-icon" src={ANCHOR_META[kind].icon} alt="" />
-                      </span>
-                      <p className="schedule-info-label">{ANCHOR_META[kind].label}</p>
-                      <p className={`schedule-info-value ${place ? "" : "is-unset"}`.trim()}>{place?.place_name ?? "미정"}</p>
-                    </div>
-                    {canEdit ? (
-                      <button
-                        type="button"
-                        className="schedule-info-change-button"
-                        disabled={actionPending}
-                        onClick={() => (kind === "hotel" ? pickers.openHotelPicker() : pickers.openAirportPicker(kind))}
-                      >
-                        {place ? "변경" : "고르기"}
-                      </button>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-            {draft.ai_notes ? (
-              <p className="trip-day-note">
-                AI 추천 숙박 권역: {draft.ai_notes.hotel_area} · {draft.ai_notes.hotel_reason}
-              </p>
+                ) : null}
+              </>
             ) : null}
-          </section>
+          </TripAnchorStrip>
 
           <div className="itinerary-stack">
             {draft.days.map((dayPlaces) => {
@@ -532,15 +507,18 @@ function PlaceEditor({
                   {!moveOnly && dayPlaces.places.length === 0 ? (
                     <p className="trip-day-note">방문할 관광지가 없어요.</p>
                   ) : null}
-                  <ul className="itinerary-stop-list">
+                  <ol className="trip-stop-list">
                     <AnchorStop kind={anchors.start} placeName={anchorPlace(draft, anchors.start)?.place_name ?? null} />
                     {dayPlaces.places.map((place, index) => {
                       const number = numbers[index];
-                      const controls = canEdit ? (
+                      const stopKey = `${day}:${place.place_id}`;
+                      // 고칠 수 있으면 편집, 실행 중이라 고칠 수 없으면 관광지의 활동만 보여 준다
+                      const detail = canEdit ? (
                         <PlaceEditControls
                           place={place}
                           moveTargets={moveTargets}
                           disabled={actionPending}
+                          aiPlanned={!manual}
                           onActivityChange={(activity) => updateDraft(setActivity(draft, day, place.place_id, activity))}
                           onMove={(targetDay) => updateDraft(movePlace(draft, day, place.place_id, targetDay))}
                           onRemove={() => updateDraft(removePlace(draft, day, place.place_id))}
@@ -559,10 +537,17 @@ function PlaceEditor({
                             manual && number !== null ? () => openNearbyRestaurants(day, place, travelDate) : undefined
                           }
                         />
+                      ) : number !== null && place.planned_activity ? (
+                        <p className="trip-stop-text">{place.planned_activity}</p>
                       ) : null;
                       return number === null ? (
-                        <MealStop key={place.place_id} title={place.place_name}>
-                          {controls}
+                        <MealStop
+                          key={place.place_id}
+                          title={place.place_name}
+                          open={openStops.isOpen(stopKey)}
+                          onToggle={() => openStops.toggle(stopKey)}
+                        >
+                          {detail}
                         </MealStop>
                       ) : (
                         <PlaceStop
@@ -570,14 +555,15 @@ function PlaceEditor({
                           number={number}
                           title={place.place_name}
                           badge={place.request_id ? "요청한 장소" : undefined}
-                          memo={canEdit ? undefined : place.planned_activity}
+                          open={openStops.isOpen(stopKey)}
+                          onToggle={() => openStops.toggle(stopKey)}
                         >
-                          {controls}
+                          {detail}
                         </PlaceStop>
                       );
                     })}
                     <AnchorStop kind={anchors.end} placeName={anchorPlace(draft, anchors.end)?.place_name ?? null} />
-                  </ul>
+                  </ol>
                   {canEdit && !moveOnly ? (
                     <AddPlaceControl
                       open={addingDay === day}

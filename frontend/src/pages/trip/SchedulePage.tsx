@@ -1,11 +1,12 @@
-import { useMemo } from "react";
-import { Hourglass, MapPin, TrainFront, Utensils } from "lucide-react";
+import { useMemo, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
 import GooglePlanMap from "../../components/GooglePlanMap";
 import PlannerLayout from "../../components/planner/PlannerLayout";
+import TripAnchorStrip from "../../components/trip/TripAnchorStrip";
 import TripDaySection from "../../components/trip/TripDaySection";
-import { formatClock, formatDays } from "../../lib/tripFormat";
+import { AnchorStop, MealStop, PlaceStop, StopGap, dayAnchorKinds } from "../../components/trip/TripStops";
+import { MEAL_LABELS, formatClock, formatDays, formatDistance } from "../../lib/tripFormat";
 import { mapFallbackQuery, toMapPoint } from "../../lib/tripMap";
 import type {
   PlanRoutePoint,
@@ -15,14 +16,19 @@ import type {
   TripScheduleBlock,
   TripScheduleNotice,
   TripScheduleResult,
-  TripSelectedMeal,
   TripWithRun
 } from "../../types";
 import type { TripStagePageProps } from "./tripStagePage";
+import { type OpenStops, useOpenStops } from "./useOpenStops";
 
 interface SchedulePageProps extends TripStagePageProps {
   routes: TripRoutesResult;
   schedule: TripScheduleResult;
+}
+
+// 시간표의 이동 순서대로 본 그날 장소: 출발지, 식당·관광지, 도착지
+function routePlaces(route: TripDailyRoute) {
+  return [route.transit_legs[0].origin.place, ...route.transit_legs.map((leg) => leg.destination.place)];
 }
 
 // 고른 날의 지도 마커: 시간표의 이동 순서. 기준 장소에서 바로 하는 식사처럼 같은 장소가 이어지면 한 번만 찍는다.
@@ -32,10 +38,9 @@ function scheduleMapPoints(dayInput: TripDailyRouteInput, route: TripDailyRoute 
     return [toMapPoint(dayInput.start, dayInput.start.place_type), toMapPoint(dayInput.end, dayInput.end.place_type)];
   }
 
-  const places = [route.transit_legs[0].origin.place, ...route.transit_legs.map((leg) => leg.destination.place)];
   const points: PlanRoutePoint[] = [];
 
-  for (const place of places) {
+  for (const place of routePlaces(route)) {
     if (points.length > 0 && points[points.length - 1].placeId === place.place_id) {
       continue;
     }
@@ -73,21 +78,16 @@ function formatBlockTime(dateTime: string, travelDate: string): string {
   return formatClock(dateTime);
 }
 
-// 블록 아래의 사실 안내. 확인 필요는 앞에 표시를 붙여 실제로 어긋나는 사실과 구분한다
-function BlockNotices({ notices }: { notices: TripScheduleNotice[] | undefined }) {
+// 블록에 붙는 사실 안내. 확인 필요는 앞에 표시를 붙여 실제로 어긋나는 사실과 구분한다. 안내가 없으면 아무것도 그리지 않는다
+function noticeLines(notices: TripScheduleNotice[] | undefined): ReactNode {
   if (!notices || notices.length === 0) {
-    return null;
+    return undefined;
   }
-
-  return (
-    <>
-      {notices.map((notice) => (
-        <p key={notice.kind} className={`trip-timeline-notice is-${notice.level}`}>
-          {notice.level === "check" ? `확인 필요 · ${notice.message}` : notice.message}
-        </p>
-      ))}
-    </>
-  );
+  return notices.map((notice) => (
+    <p key={notice.kind} className={`trip-stop-notice is-${notice.level}`}>
+      {notice.level === "check" ? `확인 필요 · ${notice.message}` : notice.message}
+    </p>
+  ));
 }
 
 // 그날 실제로 어긋나는 사실(확인 필요 제외)의 수
@@ -99,88 +99,103 @@ function countDayNotices(blocks: TripScheduleBlock[]): number {
   );
 }
 
-// mealsWithRestaurant: 그 시간표를 만든 식사 계획에서 식당이 있는 식사 종류.
-// 지도에서 직접 지정한 식당은 DB ID가 없어서 식사 블록의 restaurant_id로는 식당 유무를 알 수 없다
-function TimelineBlock({
-  block,
-  travelDate,
-  mealsWithRestaurant
-}: {
-  block: TripScheduleBlock;
-  travelDate: string;
-  mealsWithRestaurant: Set<TripSelectedMeal["meal_type"]>;
-}) {
-  const timeRange = `${formatBlockTime(block.start_at, travelDate)}~${formatBlockTime(block.end_at, travelDate)}`;
+// 관광지 블록의 순서 번호(지도 마커와 같다). 다른 블록은 null
+function visitNumbers(blocks: TripScheduleBlock[]): Array<number | null> {
+  let count = 0;
+  return blocks.map((block) => (block.type === "visit" ? ++count : null));
+}
 
-  if (block.type === "move") {
-    return (
-      <li className="trip-timeline-item trip-timeline-item--move">
-        <span className="trip-timeline-time">{timeRange}</span>
-        <div className="trip-timeline-body">
-          <p className="trip-timeline-title">
-            <TrainFront className="trip-timeline-icon" aria-hidden="true" />
-            {block.title}
-          </p>
-          <p className="trip-timeline-meta">
-            {block.minutes}분 이동
-            {block.is_estimated ? <span className="trip-badge">추정</span> : null}
-          </p>
-          <p className="trip-timeline-description">{block.description}</p>
-          <BlockNotices notices={block.notices} />
-        </div>
-      </li>
-    );
-  }
+interface DayScheduleProps {
+  dailyRoute: TripDailyRoute;
+  lastDay: number;
+  openStops: OpenStops;
+}
 
-  if (block.type === "wait") {
-    return (
-      <li className="trip-timeline-item trip-timeline-item--wait">
-        <span className="trip-timeline-time">{timeRange}</span>
-        <div className="trip-timeline-body">
-          <p className="trip-timeline-title">
-            <Hourglass className="trip-timeline-icon" aria-hidden="true" />
-            {block.title}
-          </p>
-          <p className="trip-timeline-meta">
-            {block.minutes}분 · {block.description}
-          </p>
-        </div>
-      </li>
-    );
-  }
-
-  if (block.type === "meal") {
-    return (
-      <li
-        className={`trip-timeline-item trip-timeline-item--meal ${
-          mealsWithRestaurant.has(block.meal_type) ? "" : "is-unassigned"
-        }`.trim()}
-      >
-        <span className="trip-timeline-time">{timeRange}</span>
-        <div className="trip-timeline-body">
-          <p className="trip-timeline-title">
-            <Utensils className="trip-timeline-icon" aria-hidden="true" />
-            {block.title}
-          </p>
-          <p className="trip-timeline-meta">{block.description}</p>
-          <BlockNotices notices={block.notices} />
-        </div>
-      </li>
-    );
-  }
+// 하루 시간표: 출발지 → 이동·여유 시간·관람·식사 → 도착지.
+// 관광지와 식사는 장소·동선과 같은 블록에 시각을 붙이고, 이동과 여유 시간은 블록 사이 한 줄로 보여 준다
+function DaySchedule({ dailyRoute, lastDay, openStops }: DayScheduleProps) {
+  const { day, travel_date: travelDate, daily_schedule: blocks } = dailyRoute;
+  const anchors = dayAnchorKinds(day, lastDay);
+  // 이 시간표를 만든 동선의 장소와 식사 계획
+  const places = routePlaces(dailyRoute);
+  const placesById = new Map(places.map((place) => [place.place_id, place]));
+  const mealsByType = new Map(dailyRoute.selected_meals.map((meal) => [meal.meal_type, meal]));
+  const numbers = visitNumbers(blocks);
+  const clock = (dateTime: string) => formatBlockTime(dateTime, travelDate);
 
   return (
-    <li className="trip-timeline-item trip-timeline-item--visit">
-      <span className="trip-timeline-time">{timeRange}</span>
-      <div className="trip-timeline-body">
-        <p className="trip-timeline-title">
-          <MapPin className="trip-timeline-icon" aria-hidden="true" />
-          {block.title}
-        </p>
-        <p className="trip-timeline-meta">{block.minutes}분 관람</p>
-        <BlockNotices notices={block.notices} />
-      </div>
-    </li>
+    <ol className="trip-stop-list">
+      <AnchorStop
+        kind={anchors.start}
+        placeName={places[0].place_name}
+        time={blocks.length > 0 ? `${clock(blocks[0].start_at)} 출발` : undefined}
+      />
+      {blocks.map((block, index) => {
+        if (block.type === "move") {
+          return (
+            <StopGap
+              key={`move-${index}`}
+              kind="move"
+              lead={`${block.minutes}분 이동`}
+              badge={block.is_estimated ? "추정" : undefined}
+              text={block.description}
+            >
+              {noticeLines(block.notices)}
+            </StopGap>
+          );
+        }
+
+        if (block.type === "wait") {
+          return <StopGap key={`wait-${index}`} kind="wait" lead={`여유 시간 ${block.minutes}분`} text={block.description} />;
+        }
+
+        const range = `${clock(block.start_at)}~${clock(block.end_at)}`;
+
+        if (block.type === "meal") {
+          const meal = mealsByType.get(block.meal_type)!;
+          const stopKey = `${day}:${block.meal_type}`;
+          return (
+            <MealStop
+              key={stopKey}
+              label={MEAL_LABELS[block.meal_type]}
+              title={meal.selected?.restaurant.name ?? "추천 식당 없음"}
+              unset={meal.selected === null}
+              time={{ range, length: `${block.minutes}분` }}
+              notes={noticeLines(block.notices)}
+              open={openStops.isOpen(stopKey)}
+              onToggle={() => openStops.toggle(stopKey)}
+            >
+              <p className="trip-stop-text">
+                {meal.selected
+                  ? `${placesById.get(meal.anchor_place_id)!.place_name} 근처 · ${formatDistance(meal.selected.distance_m)}`
+                  : block.description}
+              </p>
+            </MealStop>
+          );
+        }
+
+        const stopKey = `${day}:${block.place_id}`;
+        const activity = placesById.get(block.place_id)!.planned_activity;
+        return (
+          <PlaceStop
+            key={stopKey}
+            number={numbers[index]!}
+            title={block.title}
+            time={{ range, length: `${block.minutes}분 관람` }}
+            notes={noticeLines(block.notices)}
+            open={openStops.isOpen(stopKey)}
+            onToggle={() => openStops.toggle(stopKey)}
+          >
+            {activity ? <p className="trip-stop-text">{activity}</p> : null}
+          </PlaceStop>
+        );
+      })}
+      <AnchorStop
+        kind={anchors.end}
+        placeName={places[places.length - 1].place_name}
+        time={blocks.length > 0 ? `${clock(blocks[blocks.length - 1].end_at)} 도착` : undefined}
+      />
+    </ol>
   );
 }
 
@@ -196,6 +211,7 @@ export default function SchedulePage({
   head
 }: SchedulePageProps) {
   const navigate = useNavigate();
+  const openStops = useOpenStops();
   const mapPoints = useMemo(() => {
     // 동선 결과에는 모든 일차의 입력이 있다
     const dayInput = routes.daily_route_inputs.find((item) => item.day === selectedDay)!;
@@ -203,6 +219,7 @@ export default function SchedulePage({
     return scheduleMapPoints(dayInput, route);
   }, [routes, schedule, selectedDay]);
   const staleNotice = staleScheduleNotice(data);
+  const lastDay = routes.daily_route_inputs.length;
 
   return (
     <PlannerLayout
@@ -211,13 +228,11 @@ export default function SchedulePage({
         <>
           {head}
           {staleNotice ? <p className="trip-day-notice">{staleNotice}</p> : null}
+          {/* 시간표가 있으면 장소 문서도 있다 */}
+          <TripAnchorStrip label="숙소와 공항" places={data.trip.places!} />
           <div className="itinerary-stack">
             {routes.daily_route_inputs.map((dayInput) => {
               const dailyRoute = schedule.daily_routes.find((route) => route.day === dayInput.day);
-              // 시간표가 있는 날만 쓴다. 시간표를 만든 식사 계획에서 식당이 있는 식사 종류
-              const mealsWithRestaurant = new Set(
-                (dailyRoute?.selected_meals ?? []).filter((meal) => meal.selected).map((meal) => meal.meal_type)
-              );
               const failure = [...routes.failed_route_days, ...schedule.failed_schedule_days].find(
                 (failedDay) => failedDay.day === dayInput.day
               );
@@ -254,18 +269,7 @@ export default function SchedulePage({
                       <span className="trip-day-notice-reason">{failure.reason}</span>
                     </p>
                   ) : null}
-                  {dailyRoute ? (
-                    <ol className="trip-timeline">
-                      {dailyRoute.daily_schedule.map((block, index) => (
-                        <TimelineBlock
-                          key={`${block.type}-${block.start_at}-${index}`}
-                          block={block}
-                          travelDate={dailyRoute.travel_date}
-                          mealsWithRestaurant={mealsWithRestaurant}
-                        />
-                      ))}
-                    </ol>
-                  ) : null}
+                  {dailyRoute ? <DaySchedule dailyRoute={dailyRoute} lastDay={lastDay} openStops={openStops} /> : null}
                 </TripDaySection>
               );
             })}

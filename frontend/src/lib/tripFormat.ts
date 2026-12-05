@@ -2,6 +2,9 @@
 
 const WEEKDAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"];
 
+// 식사 종류의 화면 이름
+export const MEAL_LABELS = { lunch: "점심", dinner: "저녁" } as const;
+
 // "2027-01-15" → "1/15(금)"
 export function formatTripDate(date: string): string {
   const [year, month, day] = date.split("-").map(Number);

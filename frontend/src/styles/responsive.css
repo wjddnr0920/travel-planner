@@ -59,11 +59,6 @@
     flex-direction: column;
   }
 
-  .trip-timeline-item {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-
   .brand {
     font-size: 24px;
   }
