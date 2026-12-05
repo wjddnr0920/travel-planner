@@ -4,25 +4,23 @@ import { confirmTripStage, saveTripRoutes } from "../../api";
 import GooglePlanMap from "../../components/GooglePlanMap";
 import PlannerLayout from "../../components/planner/PlannerLayout";
 import { MealEditControls, VisitEditControls } from "../../components/trip/RouteEditControls";
+import TripAnchorStrip from "../../components/trip/TripAnchorStrip";
 import TripDaySection from "../../components/trip/TripDaySection";
 import TripReviewBar, { changedDaysText } from "../../components/trip/TripReviewBar";
 import { AnchorStop, MealStop, PlaceStop, dayAnchorKinds } from "../../components/trip/TripStops";
 import {
   MEAL_NEARBY_MAX_M,
+  canShiftMeal,
   excludeVisit,
   includeVisit,
   isSameRouteEdits,
   mealOrderErrorDays,
-  mealPosition,
-  mealPositionKey,
-  mealPositionOptions,
-  moveMeal,
   moveVisit,
   setMealRestaurant,
-  toRouteEditDays,
-  type MealPositionOption
+  shiftMeal,
+  toRouteEditDays
 } from "../../lib/routesDraft";
-import { formatDays, formatDistance, formatTime } from "../../lib/tripFormat";
+import { MEAL_LABELS, formatDays, formatDistance, formatTime } from "../../lib/tripFormat";
 import { mapFallbackQuery, toMapPoint } from "../../lib/tripMap";
 import type {
   PlanRoutePoint,
@@ -33,10 +31,9 @@ import type {
   TripWithRun
 } from "../../types";
 import type { TripStagePageProps } from "./tripStagePage";
+import { type OpenStops, useOpenStops } from "./useOpenStops";
 import { type RestaurantPickRequest, useRestaurantPicker } from "./useRestaurantPicker";
 import { useUnsavedEdits } from "./useUnsavedEdits";
-
-const MEAL_LABELS = { lunch: "점심", dinner: "저녁" } as const;
 
 interface RouteReviewPageProps extends TripStagePageProps {
   routes: TripRoutesResult;
@@ -134,7 +131,7 @@ interface DailyRouteEdits {
   onMoveVisit: (index: number, delta: -1 | 1) => void;
   onExcludeVisit: (placeId: string) => void;
   onIncludeVisit: (placeId: string) => void;
-  onMoveMeal: (mealType: TripSelectedMeal["meal_type"], option: MealPositionOption) => void;
+  onMoveMeal: (mealType: TripSelectedMeal["meal_type"], delta: -1 | 1) => void;
   onPickRestaurant: (mealType: TripSelectedMeal["meal_type"]) => void;
 }
 
@@ -142,47 +139,63 @@ interface DailyRouteProps {
   plan: TripAssignedDailyPlan;
   lastDay: number;
   edits: DailyRouteEdits | null;
+  openStops: OpenStops;
 }
 
 // 하루 동선: 출발지 → 방문 순서(사이에 점심·저녁) → 도착지, 동선에서 뺀 관광지와 넣지 못한 식사
-function DailyRoute({ plan, lastDay, edits }: DailyRouteProps) {
+function DailyRoute({ plan, lastDay, edits, openStops }: DailyRouteProps) {
   const { daily_input: dayInput, optimized_route: route } = plan;
   const anchors = dayAnchorKinds(dayInput.day, lastDay);
   const places = new Map([dayInput.start, ...dayInput.stops, dayInput.end].map((place) => [place.place_id, place]));
   const stopsById = new Map(dayInput.stops.map((stop) => [stop.place_id, stop]));
-  const positionOptions = edits ? mealPositionOptions(plan) : [];
   const items: ReactNode[] = [];
 
   const pushMeals = (visitCount: number) => {
     for (const meal of mealsAfter(plan, visitCount)) {
       const anchorName = places.get(meal.anchor_place_id)!.place_name;
+      const mealLabel = MEAL_LABELS[meal.meal_type];
+      const stopKey = `${dayInput.day}:${meal.meal_type}`;
+      // 고른 식당 안내가 생기기 전에 저장한 동선은 식사에 released_pin_note 칸이 없어, 없는 값도 함께 거른다
       const notes = [
         meal.selected && meal.selected.distance_m > MEAL_NEARBY_MAX_M
           ? `식당이 ${anchorName}에서 ${formatDistance(meal.selected.distance_m)} 떨어져 있어요.`
           : null,
         meal.released_pin_note
-      ].filter((note): note is string => note !== null);
+      ].filter((note): note is string => note != null);
 
       items.push(
         <MealStop
           key={`meal-${meal.meal_type}`}
-          title={`${MEAL_LABELS[meal.meal_type]} ${formatTime(meal.estimated_start_time)}`}
+          label={`${mealLabel} · ${formatTime(meal.estimated_start_time)}쯤`}
+          title={meal.selected?.restaurant.name ?? "추천 식당 없음"}
+          unset={meal.selected === null}
           badge={meal.pinned ? "고른 식당" : undefined}
-          memo={
-            meal.selected
-              ? `${meal.selected.restaurant.name} · ${anchorName}에서 ${formatDistance(meal.selected.distance_m)}`
-              : `${anchorName} 주변 · 추천 식당 없음`
+          notes={
+            notes.length > 0
+              ? notes.map((note) => (
+                  <p key={note} className="trip-meal-note">
+                    {note}
+                  </p>
+                ))
+              : undefined
           }
-          notes={notes}
+          open={openStops.isOpen(stopKey)}
+          onToggle={() => openStops.toggle(stopKey)}
         >
+          <p className="trip-stop-text">
+            {meal.selected
+              ? `${anchorName} 근처 · ${formatDistance(meal.selected.distance_m)}`
+              : `${anchorName} 주변에서 먹어요.`}
+          </p>
           {edits ? (
             <MealEditControls
-              mealLabel={MEAL_LABELS[meal.meal_type]}
-              options={positionOptions}
-              value={mealPositionKey(mealPosition(plan, meal))}
+              mealLabel={mealLabel}
               hasRestaurant={meal.selected !== null}
+              canMoveUp={canShiftMeal(plan, meal, -1)}
+              canMoveDown={canShiftMeal(plan, meal, 1)}
               disabled={edits.disabled}
-              onMove={(option) => edits.onMoveMeal(meal.meal_type, option)}
+              onMoveUp={() => edits.onMoveMeal(meal.meal_type, -1)}
+              onMoveDown={() => edits.onMoveMeal(meal.meal_type, 1)}
               onPickRestaurant={() => edits.onPickRestaurant(meal.meal_type)}
             />
           ) : null}
@@ -194,18 +207,30 @@ function DailyRoute({ plan, lastDay, edits }: DailyRouteProps) {
   pushMeals(0);
   route.ordered_place_ids.forEach((placeId, index) => {
     const stop = stopsById.get(placeId)!;
+    const stopKey = `${dayInput.day}:${placeId}`;
     items.push(
-      <PlaceStop key={placeId} number={index + 1} title={stop.place_name} memo={stop.planned_activity}>
-        {edits ? (
-          <VisitEditControls
-            placeName={stop.place_name}
-            canMoveUp={index > 0}
-            canMoveDown={index < route.ordered_place_ids.length - 1}
-            disabled={edits.disabled}
-            onMoveUp={() => edits.onMoveVisit(index, -1)}
-            onMoveDown={() => edits.onMoveVisit(index, 1)}
-            onExclude={() => edits.onExcludeVisit(placeId)}
-          />
+      <PlaceStop
+        key={placeId}
+        number={index + 1}
+        title={stop.place_name}
+        open={openStops.isOpen(stopKey)}
+        onToggle={() => openStops.toggle(stopKey)}
+      >
+        {stop.planned_activity || edits ? (
+          <>
+            {stop.planned_activity ? <p className="trip-stop-text">{stop.planned_activity}</p> : null}
+            {edits ? (
+              <VisitEditControls
+                placeName={stop.place_name}
+                canMoveUp={index > 0}
+                canMoveDown={index < route.ordered_place_ids.length - 1}
+                disabled={edits.disabled}
+                onMoveUp={() => edits.onMoveVisit(index, -1)}
+                onMoveDown={() => edits.onMoveVisit(index, 1)}
+                onExclude={() => edits.onExcludeVisit(placeId)}
+              />
+            ) : null}
+          </>
         ) : null}
       </PlaceStop>
     );
@@ -214,11 +239,11 @@ function DailyRoute({ plan, lastDay, edits }: DailyRouteProps) {
 
   return (
     <>
-      <ul className="itinerary-stop-list">
+      <ol className="trip-stop-list">
         <AnchorStop kind={anchors.start} placeName={dayInput.start.place_name} />
         {items}
         <AnchorStop kind={anchors.end} placeName={dayInput.end.place_name} />
-      </ul>
+      </ol>
       {route.excluded_places.map((excluded) => (
         <div key={excluded.place_id} className="trip-excluded-place">
           <p className="trip-day-note">
@@ -280,6 +305,7 @@ export default function RouteReviewPage({
   useUnsavedEdits(dirty, onDirtyChange);
 
   const restaurantPicker = useRestaurantPicker();
+  const openStops = useOpenStops();
 
   const mapPoints = useMemo(() => {
     const dayInput = draft.daily_route_inputs.find((item) => item.day === selectedDay)!;
@@ -373,6 +399,8 @@ export default function RouteReviewPage({
           {trip.stage === "places" ? (
             <p className="trip-day-notice">장소를 고친 뒤라 지금은 동선을 고칠 수 없어요. 장소 페이지에서 동선을 다시 만들어 주세요.</p>
           ) : null}
+          {/* 동선이 있으면 장소 문서도 있다 */}
+          <TripAnchorStrip label="숙소와 공항" places={trip.places!} />
           <div className="itinerary-stack">
             {draft.daily_route_inputs.map((dayInput) => {
               const day = dayInput.day;
@@ -412,6 +440,7 @@ export default function RouteReviewPage({
                     <DailyRoute
                       plan={plan}
                       lastDay={lastDay}
+                      openStops={openStops}
                       edits={
                         editable
                           ? {
@@ -419,7 +448,7 @@ export default function RouteReviewPage({
                               onMoveVisit: (index, delta) => setDraft(moveVisit(draft, day, index, delta)),
                               onExcludeVisit: (placeId) => setDraft(excludeVisit(draft, day, placeId)),
                               onIncludeVisit: (placeId) => setDraft(includeVisit(draft, day, placeId)),
-                              onMoveMeal: (mealType, option) => setDraft(moveMeal(draft, day, mealType, option.position)),
+                              onMoveMeal: (mealType, delta) => setDraft(shiftMeal(draft, day, mealType, delta)),
                               // 지도에 그날 동선과 후보 식당을 함께 보여 준다. 지도는 식당 고르기 창이 반경 원에 맞추므로
                               // 날만 바꾼다(그날 장소에 맞추는 움직임이 반경 원 맞추기를 덮지 않게)
                               onPickRestaurant: (mealType) => {
