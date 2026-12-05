@@ -135,6 +135,16 @@
   font-weight: 800;
 }
 
+/* 숙소 선택 창의 AI 추천 숙박 권역 설명 */
+.airport-drawer-note {
+  margin: 10px 20px 0;
+  color: #5b6474;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
 .airport-drawer-search-wrap {
   padding: 14px 20px 16px;
   border-bottom: 1px solid #dfe2e7;
