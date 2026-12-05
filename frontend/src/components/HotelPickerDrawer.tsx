@@ -18,6 +18,8 @@ interface HotelPickerDrawerProps {
   open: boolean;
   selectedHotel?: HotelOption | null;
   currentHotelName?: string;
+  // 지금 숙소 아래에 보여 주는 AI 추천 숙박 권역 설명. 직접 일정은 null
+  areaNote: string | null;
   locationBiasQuery?: string;
   onClose: () => void;
   onConfirm: (hotel: HotelOption) => void;
@@ -50,6 +52,7 @@ export default function HotelPickerDrawer({
   open,
   selectedHotel = null,
   currentHotelName,
+  areaNote,
   locationBiasQuery = "",
   onClose,
   onConfirm,
@@ -123,6 +126,7 @@ export default function HotelPickerDrawer({
             현재 숙소 <strong>{currentHotelLabel}</strong>
           </p>
         </div>
+        {areaNote ? <p className="airport-drawer-note">{areaNote}</p> : null}
 
         <div className="airport-drawer-search-wrap">
           <PlaceAutocompleteInput
