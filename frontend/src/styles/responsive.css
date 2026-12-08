@@ -662,11 +662,6 @@
     font-size: 12px;
   }
 
-  .trip-period-field {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-  }
-
   .trip-airport-button {
     flex-basis: 100%;
   }
