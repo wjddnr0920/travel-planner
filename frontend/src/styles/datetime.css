@@ -1,0 +1,428 @@
+/* 날짜 칸·기간 달력·시각 스피너. 여행 정보 입력과 직접 일정의 여행 날짜가 함께 쓴다 */
+
+/* 날짜 칸: 입국일 → 출국일과 기간 칩 */
+.date-range-field {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 59px;
+  border: 1px solid #d6d9de;
+  border-radius: 11px;
+  background: #f7f7f8;
+  padding: 9px 13px;
+  color: #1f2735;
+  font: inherit;
+  text-align: left;
+}
+
+/* 보여 주기만 하는 칸에는 펼침 표시가 없다 */
+div.date-range-field {
+  grid-template-columns: 18px minmax(0, 1fr);
+}
+
+button.date-range-field {
+  cursor: pointer;
+}
+
+.date-range-field.is-active {
+  border-color: #2a66e6;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(61, 120, 237, 0.16);
+}
+
+.date-range-field-icon {
+  width: 18px;
+  height: 18px;
+  color: #5b6474;
+}
+
+.date-range-field-dates {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.date-range-field-part {
+  display: grid;
+  gap: 3px;
+  margin: -4px -10px;
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+
+/* 다음에 누르는 날짜가 들어갈 쪽 */
+.date-range-field-part.is-picking {
+  background: #e9f0ff;
+  box-shadow: inset 0 -2px 0 #2a66e6;
+}
+
+.date-range-field-label {
+  color: #7f8592;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.date-range-field-value {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.date-range-field-value.is-empty {
+  color: #9095a1;
+  font-weight: 700;
+}
+
+.date-range-field-arrow {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: #8f95a3;
+}
+
+.date-range-field-chip {
+  border-radius: 999px;
+  background: #e9f0ff;
+  color: #163f9b;
+  font-size: 13px;
+  font-weight: 900;
+  padding: 6px 11px;
+  white-space: nowrap;
+}
+
+.date-range-field-chevron {
+  width: 16px;
+  height: 16px;
+  color: #8f95a3;
+}
+
+/* 기간 달력을 담는 창과 아래의 안내·버튼 줄 */
+.date-range-panel {
+  border: 1px solid #e3e8f0;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(20, 30, 48, 0.08);
+  padding: 14px 18px 12px;
+}
+
+.date-range-panel-footer {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #edf0f6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.date-range-panel-message {
+  margin: 0;
+  min-width: 0;
+  color: #7f8592;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.date-range-panel-message.is-strong {
+  color: #3a4252;
+}
+
+.date-range-panel-message.is-warning {
+  color: #b45309;
+}
+
+/* 입국일만 고른 동안에는 완료·적용을 누를 수 없다 */
+.date-range-panel-footer .trip-primary-button:disabled {
+  cursor: not-allowed;
+}
+
+/* 기간 달력 */
+.date-range-calendar {
+  display: grid;
+  gap: 28px;
+}
+
+.date-range-calendar.is-two-months {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.date-range-month-head {
+  height: 36px;
+  margin-bottom: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.date-range-month-title {
+  color: #172131;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.date-range-nav {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #dfe3ea;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #2c4168;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.date-range-nav:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.date-range-nav svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.4;
+}
+
+.date-range-nav-spacer {
+  width: 32px;
+}
+
+.date-range-weekdays,
+.date-range-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.date-range-days {
+  row-gap: 2px;
+}
+
+.date-range-weekday {
+  padding: 6px 0;
+  color: #7f8592;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.date-range-weekday.is-sunday {
+  color: #d14343;
+}
+
+.date-range-weekday.is-saturday {
+  color: #2f63da;
+}
+
+.date-range-day {
+  height: 38px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  font: inherit;
+  cursor: pointer;
+}
+
+.date-range-day:disabled {
+  cursor: default;
+}
+
+/* 기간 띠: 입국일은 오른쪽 절반, 출국일은 왼쪽 절반, 그 사이는 칸 전체 */
+.date-range-day.is-between {
+  background: #e9f0ff;
+}
+
+.date-range-day.is-band-start {
+  background: linear-gradient(90deg, transparent 50%, #e9f0ff 50%);
+}
+
+.date-range-day.is-band-end {
+  background: linear-gradient(90deg, #e9f0ff 50%, transparent 50%);
+}
+
+.date-range-day-number {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  color: #1f2735;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.date-range-day.is-sunday .date-range-day-number {
+  color: #d14343;
+}
+
+.date-range-day.is-saturday .date-range-day-number {
+  color: #2f63da;
+}
+
+.date-range-day:disabled .date-range-day-number {
+  color: #c3c8d2;
+}
+
+.date-range-day.is-today .date-range-day-number {
+  box-shadow: inset 0 0 0 1.5px #9fb5e6;
+}
+
+.date-range-day:not(:disabled):not(.is-picked):hover .date-range-day-number {
+  background: #f0f4fb;
+}
+
+.date-range-day.is-picked .date-range-day-number {
+  background: #2760e2;
+  color: #ffffff;
+  font-weight: 900;
+  box-shadow: none;
+}
+
+/* 시각 칸과, 그 바로 아래에 같은 폭으로 겹쳐 뜨는 스피너 창 */
+.time-spinner-field {
+  position: relative;
+  display: grid;
+}
+
+.time-spinner-button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid #d6d9de;
+  border-radius: 11px;
+  background: #f7f7f8;
+  padding: 0 13px;
+  color: #1f2735;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.time-spinner-button.is-open {
+  border-color: #2a66e6;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(61, 120, 237, 0.16);
+  color: #163f9b;
+}
+
+.time-spinner-button-icon {
+  display: grid;
+  place-items: center;
+  color: #5b6474;
+}
+
+.time-spinner-button-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.time-spinner-button-label {
+  margin-right: 8px;
+  color: #7f8592;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.time-spinner-button-value.is-empty {
+  color: #9095a1;
+  font-weight: 700;
+}
+
+.time-spinner-button-chevron {
+  width: 16px;
+  height: 16px;
+  color: #8f95a3;
+}
+
+.time-spinner-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  border: 1px solid #e3e8f0;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 18px 40px rgba(14, 25, 45, 0.18);
+  padding: 8px 10px 10px;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.time-spinner {
+  position: relative;
+  display: inline-flex;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+/* 가운데 줄(고른 값)에 까는 옅은 띠 */
+.time-spinner::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 72px;
+  height: 36px;
+  border-radius: 10px;
+  background: #eef2f8;
+}
+
+.time-spinner-column {
+  position: relative;
+  width: 56px;
+  display: grid;
+  grid-template-rows: repeat(5, 36px);
+}
+
+.time-spinner-slot {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #c3c8d2;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.time-spinner-slot.is-near {
+  color: #7f8592;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.time-spinner-slot.is-current {
+  color: #172131;
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.time-spinner-colon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: #172131;
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.time-spinner-panel .time-spinner-done {
+  justify-self: stretch;
+}
