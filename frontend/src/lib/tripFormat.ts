@@ -12,6 +12,25 @@ export function formatTripDate(date: string): string {
   return `${month}/${day}(${weekday})`;
 }
 
+// "2027-01-15" → "1월 15일 (금)"
+export function formatTripDateLong(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const weekday = WEEKDAY_NAMES[new Date(year, month - 1, day).getDay()];
+  return `${month}월 ${day}일 (${weekday})`;
+}
+
+// "2027-01-15" → "1/15"
+export function formatMonthDay(date: string): string {
+  const [, month, day] = date.split("-").map(Number);
+  return `${month}/${day}`;
+}
+
+// 브라우저 시간대 기준 오늘 날짜(YYYY-MM-DD)
+export function todayDate(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
 // "2027-01-15T11:00:00" 또는 "2027-01-15T11:00:00+09:00" → "11:00"
 export function formatClock(dateTime: string): string {
   return dateTime.slice(11, 16);
