@@ -1,13 +1,16 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import {
   Building2,
   CalendarDays,
   Check,
   ChevronRight,
+  Clock,
   Compass,
   Gauge,
   MapPin,
   Plane,
+  PlaneLanding,
+  PlaneTakeoff,
   Sparkles,
   X
 } from "lucide-react";
@@ -15,8 +18,11 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { checkTripDays, createManualTrip, createTrip, listAirportDirectory } from "../api";
 import AirportPickerDrawer, { type AirportOption, type AirportSelectionTarget } from "../components/AirportPickerDrawer";
+import DateRangeCalendar, { rangePickHint } from "../components/DateRangeCalendar";
+import DateRangeField from "../components/DateRangeField";
 import JapanDestinationPicker from "../components/JapanDestinationPicker";
 import PlaceAutocompleteInput from "../components/PlaceAutocompleteInput";
+import TimeSpinnerField from "../components/TimeSpinnerField";
 import {
   HOTEL_PLACE_TYPES,
   PACE_OPTIONS,
@@ -26,7 +32,7 @@ import {
   toAirportOptions
 } from "../lib/plannerHelpers";
 import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../lib/selectedPlace";
-import { formatClock, formatTripDate, formatTripLength } from "../lib/tripFormat";
+import { formatMonthDay } from "../lib/tripFormat";
 import type { SelectedPlace, TripCreateRequest, TripDay } from "../types";
 
 type TripInfoStage = "destination" | "prefecture" | "details";
@@ -88,24 +94,28 @@ type TripDaysCheck =
   | { status: "ready"; days: TripDay[] }
   | { status: "error"; message: string };
 
-// 이동만 하는 날은 입국일이면 공항 → 숙소, 출국일이면 숙소 → 공항만 이동한다
-function describeTripDay(day: TripDay, dayCount: number, details: TripDetails): string {
-  const isFirstDay = day.day === 1;
+// 시각 칸. 여는 창의 이름과 입력 칸 이름이 같다
+type TimeField = "entryTime" | "departureTime" | "dailyStartTime" | "dailyEndTime";
+// 날짜·시각 선택 창은 한 번에 하나만 연다
+type PickerKey = "dates" | TimeField;
 
-  if (day.move_only) {
-    return isFirstDay
-      ? `${details.entryTime} 입국 · 공항 → 숙소 이동만 해요`
-      : `${details.departureTime} 출국 · 숙소 → 공항 이동만 해요`;
+// 이동만 하는 날 안내. 활동할 시간이 없는 날은 입국일(공항 → 숙소)과 출국일(숙소 → 공항)에만 생긴다
+function describeMoveOnlyDays(days: TripDay[]): string | null {
+  const first = days[0];
+  const last = days[days.length - 1];
+  if (days.length === 1) {
+    return first.move_only ? "입국과 출국 사이에 활동할 시간이 없어요." : null;
   }
-
-  const notes = [`${formatClock(day.start_at)}~${formatClock(day.end_by)}`];
-  if (isFirstDay) {
-    notes.push("공항에서 출발");
+  if (first.move_only && last.move_only) {
+    return `1일차는 공항 → 숙소, ${last.day}일차는 숙소 → 공항 이동만 해요.`;
   }
-  if (day.day === dayCount) {
-    notes.push("공항 도착 마감");
+  if (first.move_only) {
+    return `입국이 늦어 1일차(${formatMonthDay(first.travel_date)})에는 공항 → 숙소 이동만 해요.`;
   }
-  return notes.join(" · ");
+  if (last.move_only) {
+    return `출국이 일러 ${last.day}일차(${formatMonthDay(last.travel_date)})에는 숙소 → 공항 이동만 해요.`;
+  }
+  return null;
 }
 
 function buildTripRequest(prefecture: string, details: TripDetails): TripCreateRequest {
@@ -146,6 +156,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     return destination.trim() ? "prefecture" : "destination";
   });
   const [details, setDetails] = useState<TripDetails>(INITIAL_DETAILS);
+  const [openPicker, setOpenPicker] = useState<PickerKey | null>(null);
   const [tripDaysCheck, setTripDaysCheck] = useState<TripDaysCheck>({ status: "idle" });
   const [visitPlaceError, setVisitPlaceError] = useState<string | null>(null);
   const [hotelError, setHotelError] = useState<string | null>(null);
@@ -254,6 +265,28 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     setDetails((previous) => ({ ...previous, ...changes }));
   }
 
+  function togglePicker(picker: PickerKey) {
+    setOpenPicker((previous) => (previous === picker ? null : picker));
+  }
+
+  function closePicker() {
+    setOpenPicker(null);
+  }
+
+  function renderTimeField(field: TimeField, icon: ReactNode, label: string) {
+    return (
+      <TimeSpinnerField
+        icon={icon}
+        label={label}
+        value={details[field]}
+        open={openPicker === field}
+        onToggle={() => togglePicker(field)}
+        onClose={closePicker}
+        onChange={(value) => setDetails((previous) => ({ ...previous, [field]: value }))}
+      />
+    );
+  }
+
   function addVisitPlace(place: AutocompletePlace) {
     const selected = toSelectedPlace(place);
     if (!selected) {
@@ -304,6 +337,8 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
 
   const hasAnyAirport = details.airports.arrival !== null || details.airports.departure !== null;
   const hasBothAirports = details.airports.arrival !== null && details.airports.departure !== null;
+  const pickingDeparture = details.entryDate !== "" && details.departureDate === "";
+  const moveOnlyNotice = tripDaysCheck.status === "ready" ? describeMoveOnlyDays(tripDaysCheck.days) : null;
 
   // 생성 버튼 아래에 안내할 남은 항목
   const missingItems = [
@@ -344,9 +379,22 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   return (
     <main className="page-stack">
       <section className="panel form-panel single-panel trip-info-panel">
-        <div className="panel-head">
-          <p className="section-label">Trip Brief</p>
-          <h2>{stage === "details" ? "여행 기본 정보" : "여행지 선택"}</h2>
+        <div className="panel-head trip-info-head">
+          <div>
+            <p className="section-label">Trip Brief</p>
+            <h2>{stage === "details" ? "여행 기본 정보" : "여행지 선택"}</h2>
+          </div>
+          {stage === "details" ? (
+            <div className="trip-info-head-destination">
+              <div className="trip-destination-pill">
+                <MapPin className="trip-info-head-pin" aria-hidden="true" />
+                <p className="trip-destination-pill-text">{destination}</p>
+              </div>
+              <button type="button" className="trip-info-change-button" onClick={() => setStage("prefecture")}>
+                도도부현 다시 선택
+              </button>
+            </div>
+          ) : null}
         </div>
 
         <form
@@ -414,179 +462,129 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
               <section className="trip-info-section">
                 <div className="trip-info-section-head">
                   <span className="trip-info-section-icon" aria-hidden="true">
-                    <MapPin className="trip-info-section-icon-svg" />
-                  </span>
-                  <p className="trip-info-section-title">선택한 여행지</p>
-                </div>
-                <div className="trip-destination-row">
-                  <div className="trip-destination-pill">
-                    <p className="trip-destination-pill-text">{destination}</p>
-                  </div>
-                  <button type="button" className="trip-info-change-button" onClick={() => setStage("prefecture")}>
-                    도도부현 다시 선택
-                  </button>
-                </div>
-              </section>
-
-              <section className="trip-info-section">
-                <div className="trip-info-section-head">
-                  <span className="trip-info-section-icon" aria-hidden="true">
                     <CalendarDays className="trip-info-section-icon-svg" />
                   </span>
                   <p className="trip-info-section-title">여행 일정</p>
                 </div>
-                <div className="trip-period-grid">
-                  <div className="trip-period-field">
-                    <span className="trip-period-label">입국</span>
-                    <div className="trip-period-inputs">
-                      <input
-                        type="date"
-                        value={details.entryDate}
-                        onChange={(event) => updateDetails({ entryDate: event.target.value })}
-                        aria-label="입국 날짜"
-                      />
-                      <input
-                        type="time"
-                        value={details.entryTime}
-                        onChange={(event) => updateDetails({ entryTime: event.target.value })}
-                        aria-label="입국 시각"
-                      />
-                    </div>
-                  </div>
-                  <div className="trip-period-field">
-                    <span className="trip-period-label">출국</span>
-                    <div className="trip-period-inputs">
-                      <input
-                        type="date"
-                        value={details.departureDate}
-                        onChange={(event) => updateDetails({ departureDate: event.target.value })}
-                        aria-label="출국 날짜"
-                      />
-                      <input
-                        type="time"
-                        value={details.departureTime}
-                        onChange={(event) => updateDetails({ departureTime: event.target.value })}
-                        aria-label="출국 시각"
-                      />
-                    </div>
-                  </div>
-                  <div className="trip-period-field">
-                    <span className="trip-period-label">하루 활동</span>
-                    <div className="trip-period-inputs">
-                      <input
-                        type="time"
-                        value={details.dailyStartTime}
-                        onChange={(event) => updateDetails({ dailyStartTime: event.target.value })}
-                        aria-label="하루 일정 시작 시각"
-                      />
-                      <input
-                        type="time"
-                        value={details.dailyEndTime}
-                        onChange={(event) => updateDetails({ dailyEndTime: event.target.value })}
-                        aria-label="하루 일정 종료 시각"
-                      />
-                    </div>
-                  </div>
+                {/* 첫 줄은 기간과 입국·출국 시각. 달력은 줄 아래에 펼치고, 시각 창은 칸 아래에 겹쳐 띄운다 */}
+                <div className="trip-schedule-row">
+                  <DateRangeField
+                    entryDate={details.entryDate}
+                    departureDate={details.departureDate}
+                    active={openPicker === "dates"}
+                    onToggle={() => togglePicker("dates")}
+                  />
+                  {renderTimeField("entryTime", <PlaneLanding />, "입국")}
+                  {renderTimeField("departureTime", <PlaneTakeoff />, "출국")}
                 </div>
-
-                {tripDaysCheck.status === "checking" ? (
-                  <p className="trip-days-status">여행 기간을 확인하고 있어요...</p>
+                {openPicker === "dates" ? (
+                  <div className="date-range-panel">
+                    <DateRangeCalendar
+                      months={2}
+                      entryDate={details.entryDate}
+                      departureDate={details.departureDate}
+                      onChange={(entryDate, departureDate) => updateDetails({ entryDate, departureDate })}
+                    />
+                    <div className="date-range-panel-footer">
+                      <p className="date-range-panel-message">{rangePickHint(pickingDeparture)}</p>
+                      <button
+                        type="button"
+                        className="trip-primary-button"
+                        disabled={pickingDeparture}
+                        onClick={closePicker}
+                      >
+                        완료
+                      </button>
+                    </div>
+                  </div>
                 ) : null}
+                {moveOnlyNotice ? <p className="trip-move-only-notice">{moveOnlyNotice}</p> : null}
+                <div className="trip-daily-row">
+                  <span className="trip-daily-label">하루 활동</span>
+                  {renderTimeField("dailyStartTime", <Clock />, "시작")}
+                  <span className="trip-daily-tilde" aria-hidden="true">
+                    ~
+                  </span>
+                  {renderTimeField("dailyEndTime", <Clock />, "끝")}
+                </div>
                 {tripDaysCheck.status === "error" ? (
                   <p className="trip-days-status is-error">{tripDaysCheck.message}</p>
-                ) : null}
-                {tripDaysCheck.status === "ready" ? (
-                  <div className="trip-days-summary">
-                    <p className="trip-days-length">{formatTripLength(tripDaysCheck.days.length)}</p>
-                    <ul className="trip-days-list">
-                      {tripDaysCheck.days.map((day) => (
-                        <li key={day.day} className={`trip-days-item ${day.move_only ? "is-move-only" : ""}`.trim()}>
-                          <span className="trip-days-label">
-                            {day.day}일차 {formatTripDate(day.travel_date)}
-                          </span>
-                          <span className="trip-days-detail">
-                            {describeTripDay(day, tripDaysCheck.days.length, details)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                    {tripDaysCheck.days.some((day) => day.move_only) ? (
-                      <p className="trip-days-note">이동만 하는 날은 관광과 식사 없이 공항과 숙소 사이만 이동해요.</p>
-                    ) : null}
-                  </div>
                 ) : null}
                 <p className="trip-info-section-help">
                   시각은 일본 현지 시각이에요. 입국일과 출국일은 공항 이동과 수속 시간을 빼고 일정을 짜요.
                 </p>
               </section>
 
-              <section className="trip-info-section">
-                <div className="trip-info-section-head">
-                  <span className="trip-info-section-icon" aria-hidden="true">
-                    <Compass className="trip-info-section-icon-svg" />
-                  </span>
-                  <p className="trip-info-section-title">원하는 장소</p>
-                  <span className="trip-info-section-optional">선택사항</span>
-                </div>
-                <PlaceAutocompleteInput
-                  className="place-autocomplete-shell--trip"
-                  locationBiasQuery={destination}
-                  placeholder="가고 싶은 장소를 검색해서 고르세요"
-                  onSelectPlace={addVisitPlace}
-                />
-                {visitPlaceError ? <p className="trip-days-status is-error">{visitPlaceError}</p> : null}
-                {details.visitPlaces.length > 0 ? (
-                  <div className="trip-place-tags">
-                    {details.visitPlaces.map((place) => (
-                      <button
-                        key={place.place_id}
-                        type="button"
-                        className="trip-place-tag"
-                        onClick={() => removeVisitPlace(place.place_id)}
-                        aria-label={`${place.place_name} 빼기`}
-                      >
-                        <span>{place.place_name}</span>
-                        <X className="trip-place-tag-remove" aria-hidden="true" />
-                      </button>
-                    ))}
+              {/* 원하는 장소와 숙소는 한 줄에 나란히 */}
+              <div className="trip-info-pair">
+                <section className="trip-info-section">
+                  <div className="trip-info-section-head">
+                    <span className="trip-info-section-icon" aria-hidden="true">
+                      <Compass className="trip-info-section-icon-svg" />
+                    </span>
+                    <p className="trip-info-section-title">원하는 장소</p>
+                    <span className="trip-info-section-optional">선택사항</span>
                   </div>
-                ) : null}
-                <p className="trip-info-section-help">여러 곳을 고를 수 있어요. 고른 장소를 누르면 빠져요.</p>
-              </section>
-
-              <section className="trip-info-section">
-                <div className="trip-info-section-head">
-                  <span className="trip-info-section-icon" aria-hidden="true">
-                    <Building2 className="trip-info-section-icon-svg" />
-                  </span>
-                  <p className="trip-info-section-title">숙소</p>
-                  <span className="trip-info-section-optional">선택사항</span>
-                </div>
-                {details.reservedHotel ? (
-                  <div className="trip-destination-row">
-                    <div className="trip-destination-pill">
-                      <p className="trip-destination-pill-text">{details.reservedHotel.place_name}</p>
-                    </div>
-                    <button
-                      type="button"
-                      className="trip-info-change-button"
-                      onClick={() => updateDetails({ reservedHotel: null })}
-                    >
-                      다시 고르기
-                    </button>
-                  </div>
-                ) : (
                   <PlaceAutocompleteInput
                     className="place-autocomplete-shell--trip"
-                    placeTypes={HOTEL_PLACE_TYPES}
                     locationBiasQuery={destination}
-                    placeholder="예약한 숙소를 검색해서 고르세요"
-                    onSelectPlace={selectHotel}
+                    placeholder="가고 싶은 장소를 검색해서 고르세요"
+                    onSelectPlace={addVisitPlace}
                   />
-                )}
-                {hotelError ? <p className="trip-days-status is-error">{hotelError}</p> : null}
-                <p className="trip-info-section-help">숙소를 고르지 않으면 일정에 맞는 숙박 지역의 호텔을 찾아요.</p>
-              </section>
+                  {visitPlaceError ? <p className="trip-days-status is-error">{visitPlaceError}</p> : null}
+                  {details.visitPlaces.length > 0 ? (
+                    <div className="trip-place-tags">
+                      {details.visitPlaces.map((place) => (
+                        <button
+                          key={place.place_id}
+                          type="button"
+                          className="trip-place-tag"
+                          onClick={() => removeVisitPlace(place.place_id)}
+                          aria-label={`${place.place_name} 빼기`}
+                        >
+                          <span>{place.place_name}</span>
+                          <X className="trip-place-tag-remove" aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  <p className="trip-info-section-help">여러 곳을 고를 수 있어요. 고른 장소를 누르면 빠져요.</p>
+                </section>
+  
+                <section className="trip-info-section">
+                  <div className="trip-info-section-head">
+                    <span className="trip-info-section-icon" aria-hidden="true">
+                      <Building2 className="trip-info-section-icon-svg" />
+                    </span>
+                    <p className="trip-info-section-title">숙소</p>
+                    <span className="trip-info-section-optional">선택사항</span>
+                  </div>
+                  {details.reservedHotel ? (
+                    <div className="trip-destination-row">
+                      <div className="trip-destination-pill">
+                        <p className="trip-destination-pill-text">{details.reservedHotel.place_name}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="trip-info-change-button"
+                        onClick={() => updateDetails({ reservedHotel: null })}
+                      >
+                        다시 고르기
+                      </button>
+                    </div>
+                  ) : (
+                    <PlaceAutocompleteInput
+                      className="place-autocomplete-shell--trip"
+                      placeTypes={HOTEL_PLACE_TYPES}
+                      locationBiasQuery={destination}
+                      placeholder="예약한 숙소를 검색해서 고르세요"
+                      onSelectPlace={selectHotel}
+                    />
+                  )}
+                  {hotelError ? <p className="trip-days-status is-error">{hotelError}</p> : null}
+                  <p className="trip-info-section-help">숙소를 고르지 않으면 일정에 맞는 숙박 지역의 호텔을 찾아요.</p>
+                </section>
+              </div>
 
               <section className="trip-info-section">
                 <div className="trip-info-section-head">
