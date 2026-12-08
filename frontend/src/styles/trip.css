@@ -982,66 +982,16 @@ button.trip-stop-head:focus-visible {
   padding: 8px 0 10px;
 }
 
-/* 직접 일정의 여행 날짜 입력(입국일·출국일) */
+/* 직접 일정의 여행 날짜 입력: 날짜 칸과 한 달 달력(datetime.css) */
 .trip-dates-form {
-  border: 1px solid #e1e7f3;
-  border-radius: 12px;
-  background: #f8faff;
-  padding: 12px;
   display: grid;
-  gap: 10px;
-}
-
-.trip-dates-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.trip-dates-field {
-  display: grid;
-  gap: 6px;
-  color: #2d3f61;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.trip-dates-field input {
-  min-width: 0;
-  border: 1px solid #d5dcea;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #172131;
-  padding: 8px 10px;
-  font: inherit;
-  font-weight: 600;
-}
-
-.trip-dates-field input:focus-visible {
-  outline: 2px solid #3f66ab;
-  outline-offset: 1px;
-}
-
-.trip-dates-message {
-  margin: 0;
-  color: #4a5a78;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.trip-dates-message.is-error {
-  color: #9a3434;
-}
-
-.trip-dates-actions {
-  display: flex;
-  justify-content: flex-end;
   gap: 8px;
 }
 
-/* 날짜를 다 고르지 않았거나 기간이 맞지 않아 적용할 수 없을 때 */
-.trip-dates-actions .trip-primary-button:disabled {
-  cursor: not-allowed;
+.trip-dates-actions {
+  flex: none;
+  display: flex;
+  gap: 8px;
 }
 
 /* 일차에 관광지 더하기 */
