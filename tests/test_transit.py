@@ -108,12 +108,15 @@ def test_picks_earliest_arrival_departing_after_request(monkeypatch):
 
 
 def test_walking_only_route_adds_duration_to_requested_time(monkeypatch):
-    provider, _ = make_provider(monkeypatch, [("completed", "경로 목록")], [route(None, None, 12, True, "도보")])
+    provider, _ = make_provider(
+        monkeypatch, [("completed", "경로 목록")], [route(None, None, 12, True, "전 구간 도보 12분")],
+    )
 
     result = provider.lookup(route_place("a"), route_place("b"), DEPARTURE)
 
     assert result.arrival_at.strftime("%H:%M") == "10:12"
-    assert result.route_summary == "도보 (도보 12분, 도착 시각 계산)"
+    # 해석 결과의 설명과 상관없이 "도보"로만 둔다
+    assert result.route_summary == "도보"
 
 
 def test_falls_back_to_duration_after_three_failures(monkeypatch, no_sleep):
@@ -190,9 +193,11 @@ def test_estimate_travel_by_distance(distance_km, expected):
     assert estimate_travel(distance_km) == expected
 
 
-def test_directions_url_uses_place_ids_and_transit_mode():
+def test_directions_url_uses_place_ids_transit_mode_and_korean():
     url = build_directions_url(route_place("pid-a", place_name="A"), route_place("pid-b", place_name="B"))
 
     assert "origin_place_id=pid-a" in url
     assert "destination_place_id=pid-b" in url
     assert "travelmode=transit" in url
+    # 작업 지시가 한국어 화면 기준이다
+    assert "hl=ko" in url

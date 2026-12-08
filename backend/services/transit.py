@@ -79,6 +79,7 @@ def estimate_travel(distance_km: float) -> tuple[int, str]:
 
 def build_directions_url(origin: RoutePlace, destination: RoutePlace) -> str:
     # 출발지·도착지 Place ID를 지정한 Google Maps 대중교통 길찾기 URL
+    # 작업 지시와 경로 설명이 한국어 화면 기준이므로 한국어 화면으로 연다
     return "https://www.google.com/maps/dir/?" + urlencode({
         "api": 1,
         "origin": origin.place_name,
@@ -86,6 +87,7 @@ def build_directions_url(origin: RoutePlace, destination: RoutePlace) -> str:
         "destination": destination.place_name,
         "destination_place_id": destination.place_id,
         "travelmode": "transit",
+        "hl": "ko",
     })
 
 
@@ -214,7 +216,8 @@ class BrowserUseTransitProvider:
         for index, route in enumerate(candidates.routes, start=1):
             start = route.departure_at
             end = route.arrival_at
-            summary = route.route_summary
+            # 이동 블록에 소요 시간이 따로 나오므로 전 구간 도보 경로의 설명은 "도보"로만 둔다
+            summary = "도보" if route.walking_only else route.route_summary
 
             # 화면에 도보 소요 시간만 있으면 요청 시각에 더한다.
             if route.walking_only and start is None and end is None:
@@ -224,7 +227,6 @@ class BrowserUseTransitProvider:
 
                 start = requested_at
                 end = start + timedelta(minutes=minutes)
-                summary = f"{summary} (도보 {minutes}분, 도착 시각 계산)"
 
             if start is None or end is None:
                 raise ValueError(f"{index}번째 경로의 출발·도착 시각이 누락됐습니다.")
