@@ -11,7 +11,6 @@ wheels/
 .env
 .gemini
 .taskmaster
-test/
 notebook/
 docs/
 scripts/
