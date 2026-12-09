@@ -1,7 +1,7 @@
 """음식점 반경 조회, 요일별 영업 상태·영업 구간 조회, 식당 둘러보기 조회, 후기 다듬기 대상 조회·저장.
 
-반경·영업 조회의 반환 형식은 v5가 PostgREST로 받던 값과 같다. 음식점 ID와 영업 시각은 문자열이며,
-영업 시각은 "HH:MM:SS" 형식이다. 요일 번호는 Google 기준(일요일=0)이다.
+반경·영업 조회의 반환 형식은 v5가 PostgREST로 받던 값과 같고, 반경 조회에는 음식 종류(category)를 더했다.
+음식점 ID와 영업 시각은 문자열이며, 영업 시각은 "HH:MM:SS" 형식이다. 요일 번호는 Google 기준(일요일=0)이다.
 """
 
 from collections import defaultdict
@@ -43,15 +43,17 @@ class RestaurantRepository:
         excluded_labels: list[str],
     ) -> list[dict]:
         """기준 좌표 반경 안의 식사 후보 음식점을 거리순으로 반환한다."""
-        # DB 함수와 같은 정렬(거리, 숫자 ID)을 명시
+        # DB 함수와 같은 정렬(거리, 숫자 ID)을 명시. 음식 종류는 지도 그림을 고르는 데 쓰며, 모든 음식점에 종류가 있다
         query = text(
             f"""
-            select restaurant_id, google_place_id, display_name, address, label,
-                   distance_m, latitude, longitude
+            select f.restaurant_id, f.google_place_id, f.display_name, f.address, f.label, c.name as category,
+                   f.distance_m, f.latitude, f.longitude
             from public.{RESTAURANT_RPC_NAME}(
                 :latitude, :longitude, :radius_m, :excluded_labels
-            )
-            order by distance_m, restaurant_id::bigint
+            ) f
+            join public.restaurant_category_view v on v.restaurant_id = f.restaurant_id::bigint
+            join public.restaurant_categories c on c.category_id = v.category_id
+            order by f.distance_m, f.restaurant_id::bigint
             """
         )
         params = {
@@ -76,8 +78,11 @@ class RestaurantRepository:
         query = text(
             """
             select r.restaurant_id::text as restaurant_id, r.google_place_id, r.display_name, r.address, r.label,
+                   c.name as category,
                    ST_Y(r.location::geometry) as latitude, ST_X(r.location::geometry) as longitude
             from public.restaurants r
+            join public.restaurant_category_view v on v.restaurant_id = r.restaurant_id
+            join public.restaurant_categories c on c.category_id = v.category_id
             where r.restaurant_id = any(:restaurant_ids)
               and r.location is not null
             order by r.restaurant_id
