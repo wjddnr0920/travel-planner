@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { ChevronDown, Hourglass, TrainFront, Utensils } from "lucide-react";
+import { ChevronDown, ExternalLink, Hourglass, TrainFront, Utensils } from "lucide-react";
 
 import hotelIcon from "../../assets/hotel.svg";
 import planeArrivalIcon from "../../assets/plane-arrival.svg";
@@ -180,12 +180,14 @@ interface StopGapProps {
   lead: string;
   badge?: string;
   text?: string;
+  // 줄 끝의 길찾기 링크(새 탭). label은 화면 읽기 프로그램이 읽는 링크 이름
+  directions?: { url: string; label: string };
   // 줄 아래에 붙이는 안내
   children?: ReactNode;
 }
 
 // 블록 사이의 한 줄: 시간표의 이동과 여유 시간
-export function StopGap({ kind, lead, badge, text, children }: StopGapProps) {
+export function StopGap({ kind, lead, badge, text, directions, children }: StopGapProps) {
   const Icon = kind === "move" ? TrainFront : Hourglass;
 
   return (
@@ -197,6 +199,18 @@ export function StopGap({ kind, lead, badge, text, children }: StopGapProps) {
           <span className="trip-stop-gap-lead">{lead}</span>
           {badge ? <span className="trip-badge">{badge}</span> : null}
           {text ? <span className="trip-stop-gap-text">{text}</span> : null}
+          {directions ? (
+            <a
+              className="trip-stop-gap-link"
+              href={directions.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={directions.label}
+            >
+              길찾기
+              <ExternalLink aria-hidden="true" strokeWidth={2.4} />
+            </a>
+          ) : null}
         </p>
         {children}
       </div>
