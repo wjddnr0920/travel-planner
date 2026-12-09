@@ -438,3 +438,15 @@ export interface RestaurantDetail {
   // 최신 글이 먼저다
   posts: RestaurantPost[];
 }
+
+// 메인 화면 식당 섹션에 흘려 보여 주는 후기 하나. 서버가 부를 때마다 식당마다 하나씩 무작위로 고른다(불만족은 빠진다)
+export interface RestaurantReviewSample {
+  restaurant_id: string;
+  name: string;
+  // 도도부현(DB의 영어 이름)
+  prefecture: string;
+  category: string;
+  sentiment: Exclude<RestaurantSentiment, "불만족">;
+  text: string;
+  post_url: string;
+}
