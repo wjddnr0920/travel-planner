@@ -22,7 +22,15 @@ function updateDay(
 // 검색하거나 지도에서 고른 장소로 관광지를 만든다.
 // 도시는 비워 두고(직접 추가한 관광지의 도시는 나중에 정한다), 활동은 비워 두면 저장할 때 "일반 관람"이 된다
 export function toTripPlace(place: SelectedPlace, requestId: string | null): TripPlace {
-  return { ...place, city: null, kind: "attraction", planned_activity: "", request_id: requestId, restaurant_id: null };
+  return {
+    ...place,
+    city: null,
+    kind: "attraction",
+    planned_activity: "",
+    request_id: requestId,
+    restaurant_id: null,
+    category: null
+  };
 }
 
 // 직접 일정에 넣을 식당. 활동은 받지 않아 저장할 때 "식사"가 된다
@@ -37,7 +45,8 @@ export function toRestaurantPlace(restaurant: TripMealRestaurant): TripPlace {
     kind: "restaurant",
     planned_activity: "",
     request_id: null,
-    restaurant_id: restaurant.restaurant_id
+    restaurant_id: restaurant.restaurant_id,
+    category: restaurant.category
   };
 }
 
