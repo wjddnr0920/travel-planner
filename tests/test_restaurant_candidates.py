@@ -34,3 +34,13 @@ def test_load_restaurant_details_without_date_leaves_hours_unknown():
     assert [item.opening_intervals for item in details.values()] == [None, None, None]
     # 날짜를 정하지 않은 직접 일정은 영업 정보를 조회하지 않는다
     assert restaurants.hour_queries == []
+
+
+def test_load_restaurant_details_keeps_category():
+    # 음식 종류는 지도에 찍는 그림을 고르는 데 쓴다
+    restaurants = FakeRestaurants()
+    rows = restaurants.find_meal_restaurants_within_radius(34.7, 135.5, 1000, [])
+
+    details = load_restaurant_details(restaurants, rows, None)
+
+    assert [item.category for item in details.values()] == ["라멘", "라멘", "라멘"]
