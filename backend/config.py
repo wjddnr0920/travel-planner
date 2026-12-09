@@ -41,7 +41,7 @@ LLM_SETTINGS = {
     "airport_selection": {"model": "google_genai:gemini-3.8-flash"},
     "stay_time": {"model": "google_genai:gemini-3.5-flash-lite"},
     "route_optimization": {
-        "model": "google_genai:gemini-4-carbon",
+        "model": "google_genai:gemini-4-neon",
         "thinking_level": "medium",
     },
     "transit_parsing": {"model": "google_genai:gemini-3.5-flash-lite"},
