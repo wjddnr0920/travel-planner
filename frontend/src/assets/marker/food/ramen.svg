@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="4 4 64 64"><path fill="#D22F27" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M26 56h20l-1.6 6H27.6Z"/>
+<path fill="#D22F27" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 35h56c0 13.3-12.5 23-28 23S8 48.3 8 35Z"/>
+<path fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" d="M13 44.5h3.5v3h3.5v-3h3.5v3h3.5v-3h3.5v3h3.5v-3h3.5v3h3.5v-3h3.5v3h3.5v-3h3.5"/>
+<path fill="#186648" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15.5 21.5l9.5 2.6-2.6 11.5-9.5-2.6Z"/>
+<ellipse cx="36" cy="35" rx="28" ry="8.5" fill="#FFFFFF" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path fill="#186648" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15.5 21.5l9.5 2.6-1.6 7.2c-3-.4-6.2-.6-9.8-.6Z"/>
+<ellipse cx="36" cy="35.6" rx="25" ry="7" fill="#A57939"/>
+<clipPath id="ramen-soup"><ellipse cx="36" cy="35.6" rx="25" ry="7"/></clipPath>
+<g clip-path="url(#ramen-soup)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path stroke="#000" stroke-width="3.2" d="M8 32.6c2-1.6 4 1.6 6 0s4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 M8 35.4c2-1.6 4 1.6 6 0s4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 M8 38.2c2-1.6 4 1.6 6 0s4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0"/><path stroke="#FCEA2B" stroke-width="1.6" d="M8 32.6c2-1.6 4 1.6 6 0s4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 M8 35.4c2-1.6 4 1.6 6 0s4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 M8 38.2c2-1.6 4 1.6 6 0s4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0 4-1.6 6 0 4 1.6 6 0"/>
+</g>
+<ellipse cx="36" cy="35.6" rx="25" ry="7" fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="47" cy="34.6" rx="7" ry="4.4" fill="#C19A65" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="47" cy="34.4" rx="4.6" ry="2.6" fill="#FADCBC"/>
+<ellipse cx="28.5" cy="38.2" rx="5" ry="3.3" fill="#FFFFFF" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="29" cy="38.2" r="1.9" fill="#F4AA41"/>
+<circle cx="37.5" cy="31.6" r="2.8" fill="#FFFFFF" stroke="#000" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path fill="none" stroke="#FFA7C0" stroke-width="1" stroke-linecap="round" d="M37.5 31.6c.6-.4 1.2.2.8.9-.5.8-1.8.6-2-.3-.3-1.2 1-2 2.1-1.7"/>
+<circle cx="38" cy="37.8" r="1.4" fill="#B1CC33" stroke="#000" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="41.2" cy="38.8" r="1.4" fill="#B1CC33" stroke="#000" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="35.2" cy="39" r="1.4" fill="#B1CC33" stroke="#000" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/></svg>
