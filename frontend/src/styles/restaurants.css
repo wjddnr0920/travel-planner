@@ -144,9 +144,11 @@
   font-weight: 800;
 }
 
+/* 0부터 셀 때 숫자 폭이 흔들리지 않게 숫자 너비를 고정한다 */
 .restaurants-scope-count {
   color: var(--main-accent-ink);
   font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
 
 .restaurants-scope-description {
