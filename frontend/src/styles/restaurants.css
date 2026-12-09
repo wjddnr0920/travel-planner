@@ -520,6 +520,18 @@ a.restaurants-prefecture-chip:hover {
   font-weight: 600;
 }
 
+/* 종류 칩 글자 앞의 음식 그림(지도의 그림과 같다) */
+.restaurants-category-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+/* 그림이 있는 칩은 왼쪽 여백을 줄인다. 그림 둘레에도 빈자리가 있어 14px를 다 두면 그림 앞이 넓어 보인다 */
+.restaurants-category-chip.has-icon {
+  padding-left: 10px;
+}
+
 .restaurants-category-chip[aria-pressed="true"] {
   border-color: var(--main-accent);
   background: var(--main-accent-soft);
