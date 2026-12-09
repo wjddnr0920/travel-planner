@@ -5,8 +5,10 @@ import { createAirportDirectoryMarkerIcon } from "./markerIcons";
 import type { AirportDirectoryFocusRequest, AirportDirectoryMapPoint } from "./types";
 
 const AIRPORT_DIRECTORY_MARKER_HOVER_SIZE = 38;
-const AIRPORT_DIRECTORY_MARKER_BASE_Z_INDEX = 8;
-const AIRPORT_DIRECTORY_MARKER_HOVER_Z_INDEX = 28;
+// 공항 선택 창을 연 동안에는 일정 핀(12 + 순번, 마우스를 올리면 20 더)보다 위에 둔다.
+// 지금 공항 자리에는 일정의 공항 핀이 같은 크기로 겹쳐 있어서, 아래에 있으면 그 공항을 지도에서 고를 수 없다
+const AIRPORT_DIRECTORY_MARKER_BASE_Z_INDEX = 100;
+const AIRPORT_DIRECTORY_MARKER_HOVER_Z_INDEX = 120;
 const AIRPORT_DIRECTORY_OPEN_ZOOM = 8;
 
 interface CreateAirportDirectoryServiceParams {
