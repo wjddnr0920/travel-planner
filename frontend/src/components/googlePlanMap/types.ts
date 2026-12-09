@@ -43,6 +43,8 @@ export interface RestaurantCandidateMapPoint {
   name: string;
   lat: number;
   lng: number;
+  // 음식 종류(지도에 찍는 그림)
+  category: string;
   fit: "open" | "unknown" | "closed";
 }
 
