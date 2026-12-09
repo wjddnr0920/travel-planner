@@ -4,6 +4,8 @@ export interface AirportDirectoryMapPoint {
   id: string;
   code: string;
   name: string;
+  // 구글 장소 ID. 공항 핀을 누르면 다른 핀처럼 장소 카드를 띄운다
+  placeId: string;
   lat: number;
   lng: number;
   recommended?: boolean;

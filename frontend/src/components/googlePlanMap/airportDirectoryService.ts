@@ -1,5 +1,6 @@
 import { fitSinglePointWithPadding, getOverlayAwareViewportPadding } from "./geometry";
-import { buildAirportInfoContent, buildAirportInfoHeader } from "./infoContent";
+import { buildPoiInfoContent } from "./infoContent";
+import { attachHoverLabel, hideHoverLabel } from "./markerHoverLabel";
 import { createAirportDirectoryMarkerIcon } from "./markerIcons";
 import type { AirportDirectoryFocusRequest, AirportDirectoryMapPoint } from "./types";
 
@@ -30,6 +31,7 @@ export function createAirportDirectoryService({
   let wasVisible = false;
 
   const clearAirportDirectoryMarkers = () => {
+    hideHoverLabel(map);
     for (const marker of airportDirectoryMarkers) {
       google.maps.event.clearInstanceListeners(marker);
       marker.setMap(null);
@@ -38,10 +40,10 @@ export function createAirportDirectoryService({
     airportDirectoryMarkerById.clear();
   };
 
+  // 다른 핀과 같은 장소 카드를 띄운다(코드·추천은 공항 선택 창에 있다)
   const openAirportInfoWindow = (airport: AirportDirectoryMapPoint, marker?: google.maps.Marker | null) => {
     const markerPosition = marker?.getPosition() ?? new google.maps.LatLng(airport.lat, airport.lng);
-    infoWindow.setHeaderContent(buildAirportInfoHeader(airport));
-    infoWindow.setContent(buildAirportInfoContent(airport));
+    infoWindow.setContent(buildPoiInfoContent({ placeId: airport.placeId }));
     infoWindow.setPosition(markerPosition);
     if (marker) {
       infoWindow.open({ map, anchor: marker });
@@ -93,6 +95,7 @@ export function createAirportDirectoryService({
         marker.setIcon(defaultIcon);
         marker.setZIndex(AIRPORT_DIRECTORY_MARKER_BASE_Z_INDEX);
       });
+      attachHoverLabel(marker, map);
       airportDirectoryMarkerById.set(airport.id, marker);
       marker.addListener("click", () => {
         const airportCode = airport.code.trim();
