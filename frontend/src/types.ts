@@ -16,6 +16,8 @@ export interface PlanRoutePoint {
   lat: number;
   lng: number;
   pointType?: "airport" | "hotel" | "attraction" | "restaurant";
+  // 식당의 음식 종류. 있으면 음식 그림으로 찍고, 지도에서 직접 고른 식당처럼 없으면 주황 식당 핀으로 찍는다
+  category?: string | null;
 }
 
 // 새 API(/api/v2)의 여행 입력·문서·실행 타입. 칸 이름은 백엔드 모델과 같다
@@ -206,7 +208,7 @@ export interface TripDailyRouteInput {
   end: TripRoutePlace;
 }
 
-// 식사의 식당. 지도에서 직접 지정한 식당(DB에 없음)은 restaurant_id가 null이다
+// 식사의 식당. 지도에서 직접 지정한 식당(DB에 없음)은 restaurant_id와 category가 null이다
 export interface TripMealRestaurant {
   restaurant_id: string | null;
   google_place_id: string;
@@ -214,6 +216,8 @@ export interface TripMealRestaurant {
   latitude: number;
   longitude: number;
   address: string;
+  // 음식 종류(지도에 찍는 그림)
+  category: string | null;
 }
 
 // 음식점 후보 조회의 식사 판정: 식사 시간 내내 영업, 영업시간 미확인, 그 시간에 영업 안 함
@@ -223,6 +227,7 @@ export type TripMealFit = "open" | "unknown" | "closed";
 export interface TripRestaurantCandidate {
   restaurant: TripMealRestaurant & {
     restaurant_id: string;
+    category: string;
     label: string | null;
     // 그날 0시 기준 분 단위 영업 구간(자정을 넘으면 1440 이상). 영업시간 미확인이면 null
     opening_intervals: Array<[number, number]> | null;
@@ -300,6 +305,8 @@ export interface TripPlace {
   request_id: string | null;
   // 식당이면 DB 음식점 ID. 지도에서 직접 고른 식당과 관광지는 null
   restaurant_id: string | null;
+  // 식당이면 음식 종류(지도에 찍는 그림). 지도에서 직접 고른 식당과 관광지는 null
+  category: string | null;
 }
 
 export interface TripDayPlaces {

@@ -14,7 +14,8 @@ export function normalizePlaces(values: PlanRoutePoint[]): PlanRoutePoint[] {
       placeName,
       lat: value.lat,
       lng: value.lng,
-      pointType: value.pointType ?? "attraction"
+      pointType: value.pointType ?? "attraction",
+      category: value.category
     });
   }
   return out;

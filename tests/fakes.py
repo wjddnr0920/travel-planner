@@ -268,6 +268,7 @@ class FakeRestaurants:
                 "display_name": f"식당 {restaurant_id}",
                 "address": f"주소 {restaurant_id}",
                 "label": "라멘 전문점",
+                "category": "라멘",
                 "distance_m": distance,
                 "latitude": latitude + 0.001,
                 "longitude": longitude,
@@ -285,6 +286,7 @@ class FakeRestaurants:
                 "display_name": f"식당 {restaurant_id}",
                 "address": f"주소 {restaurant_id}",
                 "label": "라멘 전문점",
+                "category": "라멘",
                 "latitude": BASE_LAT + 0.001 * int(restaurant_id),
                 "longitude": BASE_LNG,
             }

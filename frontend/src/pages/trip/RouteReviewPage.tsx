@@ -64,7 +64,8 @@ function routeMapPoints(dayInput: TripDailyRouteInput, plan: TripAssignedDailyPl
                 latitude: restaurant.latitude,
                 longitude: restaurant.longitude
               },
-              "restaurant"
+              "restaurant",
+              restaurant.category
             )
           );
         }

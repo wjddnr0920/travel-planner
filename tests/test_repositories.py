@@ -59,6 +59,8 @@ def test_restaurants_within_radius_and_opening_hours(engine):
     assert distances == sorted(distances)
     assert max(distances) <= 500
     assert all(row["label"] not in EXCLUDED_RESTAURANT_LABELS for row in rows)
+    # 지도 그림을 고르는 음식 종류가 모든 후보에 있다
+    assert all(row["category"] for row in rows)
 
     restaurant_ids = [str(row["restaurant_id"]) for row in rows]
     statuses = repository.fetch_business_day_statuses(restaurant_ids, 5)

@@ -98,6 +98,7 @@ export function useRestaurantPicker() {
         name: candidate.restaurant.name,
         lat: candidate.restaurant.latitude,
         lng: candidate.restaurant.longitude,
+        category: candidate.restaurant.category,
         // 식사 시각이 없으면 판정 없이 모두 또렷하게 찍는다
         fit: candidate.meal_fit ?? "open"
       })),
@@ -146,11 +147,12 @@ export function useRestaurantPicker() {
       name: restaurant.name,
       latitude: restaurant.latitude,
       longitude: restaurant.longitude,
-      address: restaurant.address
+      address: restaurant.address,
+      category: restaurant.category
     });
   }
 
-  // 지도에서 누른 장소를 식당으로 고른다. DB에 없는 식당이라 영업시간은 모른다
+  // 지도에서 누른 장소를 식당으로 고른다. DB에 없는 식당이라 영업시간과 음식 종류는 모른다
   function pickFromMap(_: number, place: MapPlaceSelection) {
     const selected = toSelectedPlace(place);
     if (!selected) {
@@ -163,7 +165,8 @@ export function useRestaurantPicker() {
       name: selected.place_name,
       latitude: selected.latitude,
       longitude: selected.longitude,
-      address: selected.address
+      address: selected.address,
+      category: null
     });
   }
 

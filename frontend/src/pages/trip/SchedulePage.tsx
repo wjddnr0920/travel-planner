@@ -39,12 +39,18 @@ function scheduleMapPoints(dayInput: TripDailyRouteInput, route: TripDailyRoute 
   }
 
   const points: PlanRoutePoint[] = [];
+  // 이동의 식당 장소에는 음식 종류가 없어, 그날 식사의 식당(같은 Google 장소)에서 찾는다
+  const categoryByPlaceId = new Map(
+    route.selected_meals.flatMap((meal) =>
+      meal.selected ? [[meal.selected.restaurant.google_place_id, meal.selected.restaurant.category] as const] : []
+    )
+  );
 
   for (const place of routePlaces(route)) {
     if (points.length > 0 && points[points.length - 1].placeId === place.place_id) {
       continue;
     }
-    points.push(toMapPoint(place, place.place_type));
+    points.push(toMapPoint(place, place.place_type, categoryByPlaceId.get(place.place_id)));
   }
   return points;
 }
