@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Coffee, RotateCcw, Utensils, Wine } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { getRestaurantRegionCounts } from "../../api";
 import DestinationSearch from "../../components/main/DestinationSearch";
@@ -18,6 +18,9 @@ const SCOPES = [
 // 식당이 이만큼 이상인 도도부현은 칩을 강조해 식당이 많은 곳이 한눈에 보이게 한다
 const MANY_RESTAURANTS_MIN = 100;
 
+// 큰 범위 곳 수를 0부터 세는 시간(ms)
+const COUNT_UP_MS = 1200;
+
 type CountsLoad =
   | { status: "loading" }
   | { status: "loaded"; data: RestaurantRegionCounts }
@@ -25,6 +28,30 @@ type CountsLoad =
 
 function formatCount(count: number): string {
   return count.toLocaleString("ko-KR");
+}
+
+// 곳 수를 0부터 세어 올라간 비율(0~1). 시작하면 COUNT_UP_MS 동안 빠르게 올라가다 천천히 멈춘다
+function useCountUpProgress(started: boolean): number {
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    if (!started) {
+      return;
+    }
+    let frame = 0;
+    const begin = performance.now();
+    const step = (now: number) => {
+      const elapsed = Math.min(1, (now - begin) / COUNT_UP_MS);
+      setProgress(1 - (1 - elapsed) ** 3);
+      if (elapsed < 1) {
+        frame = requestAnimationFrame(step);
+      }
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [started]);
+
+  return progress;
 }
 
 // 지방 하나: 지방 식당 수와 도도부현 칩. 식당이 없는 도도부현은 누를 수 없게 점선으로 둔다
@@ -70,9 +97,15 @@ function RegionCard({ region, counts }: { region: (typeof REGION_DATA)[number]; 
 // 식당 둘러보기 첫 화면(/restaurants): 큰 범위 소개와 지역 찾기, 지방별 도도부현 식당 수
 export default function RestaurantRegionsPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [load, setLoad] = useState<CountsLoad>({ status: "loading" });
   // 다시 시도할 때 늘려서 다시 불러온다
   const [attempt, setAttempt] = useState(0);
+
+  // 열 때마다(위쪽 메뉴의 "식당 둘러보기"를 다시 눌러도) 맨 위에서 보여 준다. 앞 화면에서 내려간 만큼 내려간 채로 열리지 않게 한다
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.key]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,6 +128,8 @@ export default function RestaurantRegionsPage() {
 
   const counts = load.status === "loaded" ? load.data : null;
   const total = counts ? Object.values(counts.scope_counts).reduce((sum, count) => sum + count, 0) : null;
+  // 큰 범위 곳 수는 받은 뒤 0부터 센다
+  const scopeCountProgress = useCountUpProgress(counts !== null);
 
   return (
     <>
@@ -128,7 +163,11 @@ export default function RestaurantRegionsPage() {
                   <div className="restaurants-scope-body">
                     <p className="restaurants-scope-name">
                       {scope}
-                      {counts ? <span className="restaurants-scope-count">{formatCount(counts.scope_counts[scope])}곳</span> : null}
+                      {counts ? (
+                        <span className="restaurants-scope-count">
+                          {formatCount(Math.round(counts.scope_counts[scope] * scopeCountProgress))}곳
+                        </span>
+                      ) : null}
                     </p>
                     <p className="restaurants-scope-description">{description}</p>
                   </div>
