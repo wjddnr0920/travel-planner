@@ -1327,8 +1327,10 @@
   animation: main-restaurants-flow linear infinite;
 }
 
+/* 키보드 초점은 :focus-visible만 본다. 마우스로 누른 링크(원문 게시글 보기)에 남은 초점까지 보면
+   새 창을 닫고 돌아와 마우스를 빼도 멈춘 채로 남는다 */
 .main-restaurants-flow:hover .main-restaurants-flow-track,
-.main-restaurants-flow:focus-within .main-restaurants-flow-track {
+.main-restaurants-flow:has(:focus-visible) .main-restaurants-flow-track {
   animation-play-state: paused;
 }
 
