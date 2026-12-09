@@ -5,8 +5,7 @@ import { getGoogleMapsLoader } from "../../lib/googleMapsLoader";
 import { createCategoryMarkerIcon } from "./categoryMarkerIcons";
 import type { RegionRestaurant } from "../../types";
 
-// 식당 자리에 찍는 음식 종류 그림의 크기(px). 고른 식당은 더 크게 찍는다
-const MARKER_SIZE = 40;
+// 고른 식당의 음식 그림 크기(px). 고르지 않은 식당은 markerSize로 확대 정도에 따라 정한다
 const MARKER_SELECTED_SIZE = 52;
 const MARKER_Z_INDEX = 6;
 // 숫자 원은 식당 마커 위에, 고른 식당은 숫자 원보다도 위에 둔다
@@ -27,6 +26,18 @@ const FIT_TRIM_MIN_COUNT = 20;
 const FIT_TRIM_RATIO = 0.05;
 // 식당을 찍기 전 처음 보여 주는 곳(일본 가운데)
 const INITIAL_CENTER = { lat: 36.2, lng: 138.25 };
+
+// 식당 자리에 찍는 음식 그림 크기(px). 그림은 숫자 원이 풀리는 확대 15부터 보이는데,
+// 넓게 볼수록 작게 찍어 번화가에서 그림이 덜 겹치게 한다
+function markerSize(zoom: number): number {
+  if (zoom < 16) {
+    return 32;
+  }
+  if (zoom < 17) {
+    return 36;
+  }
+  return 40;
+}
 
 const clusterIcons = new Map<number, google.maps.Icon>();
 
@@ -113,10 +124,16 @@ export default function RestaurantMap({ restaurants, selectedId, onSelect }: Res
   const onSelectRef = useRef(onSelect);
   // 목록으로 돌아온 때(고른 식당이 없어진 때)를 알아보려고 직전에 고른 식당을 둔다
   const previousSelectedRef = useRef(selectedId);
+  // 확대 정도가 바뀌어 그림 크기를 다시 정할 때 고른 식당은 건너뛰려고 지금 고른 식당을 둔다
+  const selectedIdRef = useRef(selectedId);
 
   useEffect(() => {
     onSelectRef.current = onSelect;
   }, [onSelect]);
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
 
   useEffect(() => {
     const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim();
@@ -159,11 +176,12 @@ export default function RestaurantMap({ restaurants, selectedId, onSelect }: Res
       return;
     }
     const markers = markersRef.current;
+    let size = markerSize(map.getZoom()!);
     for (const restaurant of restaurants) {
       const marker = new google.maps.Marker({
         position: { lat: restaurant.latitude, lng: restaurant.longitude },
         title: restaurant.name,
-        icon: createCategoryMarkerIcon(restaurant.category, MARKER_SIZE),
+        icon: createCategoryMarkerIcon(restaurant.category, size),
         zIndex: MARKER_Z_INDEX
       });
       marker.addListener("click", () => onSelectRef.current(restaurant.restaurant_id));
@@ -176,9 +194,23 @@ export default function RestaurantMap({ restaurants, selectedId, onSelect }: Res
       renderer: clusterRenderer
     });
     clustererRef.current = clusterer;
+    // 확대 정도가 바뀌어 그림 크기 단계가 달라지면 고른 식당 말고는 모두 새 크기로 찍는다
+    const zoomListener = map.addListener("zoom_changed", () => {
+      const nextSize = markerSize(map.getZoom()!);
+      if (nextSize === size) {
+        return;
+      }
+      size = nextSize;
+      for (const restaurant of restaurants) {
+        if (restaurant.restaurant_id !== selectedIdRef.current) {
+          markers.get(restaurant.restaurant_id)!.setIcon(createCategoryMarkerIcon(restaurant.category, size));
+        }
+      }
+    });
     fitToRestaurants(map, restaurants);
 
     return () => {
+      zoomListener.remove();
       clusterer.setMap(null);
       clustererRef.current = null;
       for (const marker of markers.values()) {
@@ -207,7 +239,7 @@ export default function RestaurantMap({ restaurants, selectedId, onSelect }: Res
     }
 
     return () => {
-      marker.setIcon(createCategoryMarkerIcon(restaurant.category, MARKER_SIZE));
+      marker.setIcon(createCategoryMarkerIcon(restaurant.category, markerSize(map.getZoom()!)));
       marker.setZIndex(MARKER_Z_INDEX);
       // 보여 줄 식당이 바뀌어 묶음을 새로 만드는 중이면 옛 묶음에 돌려놓지 않는다
       if (clustererRef.current === clusterer) {
