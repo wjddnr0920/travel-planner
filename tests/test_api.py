@@ -269,6 +269,19 @@ def test_restaurant_detail_and_unknown_restaurant(client):
     assert client.get("/api/v2/restaurants/abc").status_code == 422
 
 
+def test_restaurant_review_samples(client, services):
+    samples = client.get("/api/v2/restaurant-review-samples").json()
+
+    assert samples == [
+        {
+            "restaurant_id": "1", "name": "식당 1", "prefecture": "Osaka", "category": "라멘", "sentiment": "만족",
+            "text": "국물이 진하고 면이 쫄깃하다는 후기예요.", "post_url": "https://example.com/posts/2",
+        }
+    ]
+    # 메인 화면에는 후기 12개를 고른다
+    assert services.restaurants.review_sample_limits == [12]
+
+
 # 음식점 후보 조회 기준 좌표와 반경
 CANDIDATE_QUERY = {"latitude": 34.6687, "longitude": 135.5019, "radius_m": 2000}
 
