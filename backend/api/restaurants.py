@@ -1,16 +1,24 @@
-"""음식점 API: 음식점 후보 조회(동선 페이지의 식당 바꾸기, 직접 일정의 주변 식당 보기)와 식당 둘러보기."""
+"""음식점 API: 음식점 후보 조회(동선 페이지의 식당 바꾸기, 직접 일정의 주변 식당 보기), 식당 둘러보기, 메인 화면 후기."""
 
 from datetime import date, time
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from backend.models.restaurants import RegionRestaurants, RestaurantDetail, RestaurantRegionCounts
+from backend.models.restaurants import (
+    RegionRestaurants,
+    RestaurantDetail,
+    RestaurantRegionCounts,
+    RestaurantReviewSample,
+)
 from backend.models.routes import RestaurantCandidateItem
 from backend.rules import MAX_RESTAURANT_RADIUS_M
 from backend.services.restaurant_candidates import find_restaurant_candidates
 
 router = APIRouter(tags=["restaurants"])
+
+# 메인 화면 식당 섹션에 흘려 보여 주는 후기 수
+REVIEW_SAMPLE_COUNT = 12
 
 
 @router.get("/restaurant-candidates")
@@ -67,3 +75,9 @@ def get_restaurant_detail(request: Request, restaurant_id: int) -> RestaurantDet
     if detail is None:
         raise HTTPException(status_code=404, detail="식당을 찾을 수 없습니다.")
     return detail
+
+
+@router.get("/restaurant-review-samples")
+def list_restaurant_review_samples(request: Request) -> list[RestaurantReviewSample]:
+    """메인 화면 식당 섹션의 후기: 둘러보기 대상 식당의 만족·보통 후기를 식당마다 하나씩, 부를 때마다 무작위로 고른다."""
+    return request.app.state.services.restaurants.pick_review_samples(REVIEW_SAMPLE_COUNT)
