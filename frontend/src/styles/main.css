@@ -363,11 +363,12 @@
   font-weight: 700;
 }
 
+/* 사진 지역(도쿄)의 지방 색 */
 .main-preview-photo-dot {
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: #9d9ef5;
+  background: var(--jp-region-kanto);
 }
 
 .main-preview-card {
@@ -423,35 +424,59 @@
 }
 
 .main-preview-steps {
-  margin: 0;
-  padding: 0;
-  list-style: none;
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.main-preview-steps li {
+/* 단계 버튼: 누르면 그 단계에서 만든 결과를 보여 준다. 고른 단계는 파랗게, 나머지는 체크 표시를 둔다 */
+.main-preview-step {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 5px 10px;
+  border: 0;
   border-radius: 999px;
   background: #eef2f8;
   color: #3a4558;
+  font: inherit;
   font-size: 12px;
   font-weight: 700;
+  cursor: pointer;
 }
 
-.main-preview-steps svg {
+.main-preview-step:hover {
+  background: #e2e8f2;
+}
+
+.main-preview-step:focus-visible {
+  outline: 2px solid var(--main-accent);
+  outline-offset: 2px;
+}
+
+.main-preview-step svg {
   width: 12px;
   height: 12px;
 }
 
-.main-preview-steps li.is-current {
+.main-preview-step[aria-pressed="true"] {
   background: var(--main-accent);
   color: #ffffff;
   font-weight: 800;
+  cursor: default;
+}
+
+/* 세 단계 목록을 같은 자리에 겹친다. 카드 높이가 가장 긴 목록에 맞춰져 단계를 바꿔도 그대로다 */
+.main-preview-stages {
+  display: grid;
+}
+
+.main-preview-stages > .main-preview-blocks {
+  grid-area: 1 / 1;
+}
+
+.main-preview-blocks.is-hidden {
+  visibility: hidden;
 }
 
 .main-preview-blocks {
@@ -550,6 +575,34 @@
   color: var(--ink-soft);
   font-size: 13px;
   font-weight: 400;
+}
+
+/* 장소·동선 줄: 시각 없이 번호(관광지)나 그림(입국 공항·숙소·식사)과 이름을 둔다 */
+.main-preview-block--stop {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+}
+
+.main-preview-number {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.main-preview-block--anchor .main-preview-icon {
+  background: #e8edf5;
+  color: #3a4558;
+}
+
+/* 장소 단계의 할 일. 두 줄까지만 보여 준다 */
+.main-preview-activity {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
 }
 
 /* 내 여행 */
