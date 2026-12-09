@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { MarkerClusterer, SuperClusterAlgorithm, type Cluster } from "@googlemaps/markerclusterer";
+import { MarkerClusterer, SuperClusterAlgorithm, type Cluster, type ClusterStats } from "@googlemaps/markerclusterer";
 
 import { getGoogleMapsLoader } from "../../lib/googleMapsLoader";
+import { attachHoverLabel, hideHoverLabel } from "../googlePlanMap/markerHoverLabel";
 import { createCategoryMarkerIcon } from "./categoryMarkerIcons";
 import type { RegionRestaurant } from "../../types";
 
@@ -69,16 +70,19 @@ function createClusterIcon(size: number): google.maps.Icon {
   return clusterIcons.get(size)!;
 }
 
-// 가까운 식당 묶음: 곳 수가 많을수록 큰 원
+// 가까운 식당 묶음: 곳 수가 많을수록 큰 원. 마우스를 올리면 "식당 n곳" 이름표를 띄운다
 const clusterRenderer = {
-  render: ({ count, position }: Cluster) =>
-    new google.maps.Marker({
+  render: ({ count, position }: Cluster, _stats: ClusterStats, map: google.maps.Map) => {
+    const marker = new google.maps.Marker({
       position,
       icon: createClusterIcon(count < 10 ? 36 : count < 50 ? 44 : 52),
       label: { text: String(count), color: "#ffffff", fontSize: "13px", fontWeight: "800" },
       title: `식당 ${count}곳`,
       zIndex: CLUSTER_Z_INDEX + count
-    })
+    });
+    attachHoverLabel(marker, map);
+    return marker;
+  }
 };
 
 // 식당 대부분이 보이게 지도를 맞춘다. 멀리 떨어진 몇 곳 때문에 지도가 너무 넓어지지 않게(도쿄의 섬 식당 등)
@@ -185,6 +189,7 @@ export default function RestaurantMap({ restaurants, selectedId, onSelect }: Res
         zIndex: MARKER_Z_INDEX
       });
       marker.addListener("click", () => onSelectRef.current(restaurant.restaurant_id));
+      attachHoverLabel(marker, map);
       markers.set(restaurant.restaurant_id, marker);
     }
     const clusterer = new MarkerClusterer({
@@ -211,6 +216,7 @@ export default function RestaurantMap({ restaurants, selectedId, onSelect }: Res
 
     return () => {
       zoomListener.remove();
+      hideHoverLabel(map);
       clusterer.setMap(null);
       clustererRef.current = null;
       for (const marker of markers.values()) {
