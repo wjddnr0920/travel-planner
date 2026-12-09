@@ -173,6 +173,15 @@
     grid-column: 3;
   }
 
+  /* 장소·동선 줄은 시각 칸이 없어, 오른쪽 글(입국 공항·숙소·식사 시각)을 이름 아래로 내린다 */
+  .main-preview-block--stop {
+    grid-template-columns: 32px minmax(0, 1fr);
+  }
+
+  .main-preview-block--stop .main-preview-duration {
+    grid-column: 2;
+  }
+
   .panel {
     padding: 20px;
   }
