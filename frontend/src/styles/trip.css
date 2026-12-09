@@ -767,6 +767,67 @@ button.trip-stop-head:focus-visible {
   padding: 0 12px;
 }
 
+/* 다른 날로 옮기기 버튼. 목록을 연 동안 테두리를 칠하고 화살표를 뒤집는다 */
+.trip-move-day {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.trip-move-day svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.trip-move-day[aria-expanded="true"] {
+  border-color: #9db5e8;
+}
+
+.trip-move-day[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* 옮길 날 목록(body에 띄움). 지도 카드의 "일정에 담기" 메뉴와 같은 모양이다 */
+.trip-move-day-menu {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid #cfe1ff;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 12px 26px rgba(25, 39, 63, 0.16);
+  box-sizing: border-box;
+}
+
+.trip-move-day-item {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #1f3560;
+  font-family: var(--font-main);
+  font-size: 14px;
+  font-weight: 800;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.trip-move-day-item:hover,
+.trip-move-day-item:focus-visible {
+  background: #edf5ff;
+  color: #2183f6;
+  outline: none;
+}
+
 /* 식사 블록에서 가장 자주 쓰는 식당 고르기 */
 .trip-stop-detail .trip-stop-primary {
   border-color: #b9c9ee;
