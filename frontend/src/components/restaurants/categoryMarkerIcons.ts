@@ -26,8 +26,8 @@ import yakinikuIcon from "../../assets/marker/food/yakiniku.svg";
 import yakitoriIcon from "../../assets/marker/food/yakitori.svg";
 import yoshokuIcon from "../../assets/marker/food/yoshoku.svg";
 
-// 음식 종류(restaurant_categories의 name)마다 지도에 찍을 그림
-const CATEGORY_ICON_URLS: Record<string, string> = {
+// 음식 종류(restaurant_categories의 name)마다 지도에 찍고 종류 칩 앞에도 두는 그림
+export const CATEGORY_ICON_URLS: Record<string, string> = {
   "라멘": ramenIcon,
   "우동·소바": udonIcon,
   "스시·해산물": sushiIcon,
