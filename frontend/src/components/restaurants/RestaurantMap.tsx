@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { MarkerClusterer, SuperClusterAlgorithm, type Cluster } from "@googlemaps/markerclusterer";
 
 import { getGoogleMapsLoader } from "../../lib/googleMapsLoader";
-import { createRouteMarkerIcon } from "../googlePlanMap/markerIcons";
+import { createCategoryMarkerIcon } from "./categoryMarkerIcons";
 import type { RegionRestaurant } from "../../types";
 
-const MARKER_SIZE = 28;
-const MARKER_SELECTED_SIZE = 40;
+// 식당 자리에 찍는 음식 종류 그림의 크기(px). 고른 식당은 더 크게 찍는다
+const MARKER_SIZE = 40;
+const MARKER_SELECTED_SIZE = 52;
 const MARKER_Z_INDEX = 6;
 // 숫자 원은 식당 마커 위에, 고른 식당은 숫자 원보다도 위에 둔다
 const CLUSTER_Z_INDEX = 100;
@@ -14,7 +15,7 @@ const MARKER_SELECTED_Z_INDEX = 10000;
 // 이 확대 정도까지만 가까운 식당을 숫자 원으로 묶는다. 식당 정보를 열면 이보다 크게 확대해 식당이 하나하나 보인다
 const CLUSTER_MAX_ZOOM = 14;
 const SELECTED_ZOOM = 15;
-// 숫자 원 색. 식당 마커와 같은 색이다
+// 숫자 원 색(주황)
 const CLUSTER_COLOR = "#F97316";
 const CLUSTER_HALO_COLOR = "rgba(249, 115, 22, 0.25)";
 // 식당이 한 곳뿐일 때의 확대 정도
@@ -158,12 +159,11 @@ export default function RestaurantMap({ restaurants, selectedId, onSelect }: Res
       return;
     }
     const markers = markersRef.current;
-    const icon = createRouteMarkerIcon("restaurant", MARKER_SIZE);
     for (const restaurant of restaurants) {
       const marker = new google.maps.Marker({
         position: { lat: restaurant.latitude, lng: restaurant.longitude },
         title: restaurant.name,
-        icon,
+        icon: createCategoryMarkerIcon(restaurant.category, MARKER_SIZE),
         zIndex: MARKER_Z_INDEX
       });
       marker.addListener("click", () => onSelectRef.current(restaurant.restaurant_id));
@@ -191,14 +191,15 @@ export default function RestaurantMap({ restaurants, selectedId, onSelect }: Res
 
   // 고른 식당은 묶음에서 빼서 늘 크게 찍고, 그 식당을 가운데 두고 동네가 보이게 확대한다
   useEffect(() => {
-    const marker = selectedId === null ? undefined : markersRef.current.get(selectedId);
+    const restaurant = restaurants.find((item) => item.restaurant_id === selectedId);
+    const marker = restaurant && markersRef.current.get(restaurant.restaurant_id);
     const clusterer = clustererRef.current;
-    if (!map || !marker || !clusterer) {
+    if (!map || !restaurant || !marker || !clusterer) {
       return;
     }
     clusterer.removeMarker(marker);
     marker.setMap(map);
-    marker.setIcon(createRouteMarkerIcon("restaurant", MARKER_SELECTED_SIZE));
+    marker.setIcon(createCategoryMarkerIcon(restaurant.category, MARKER_SELECTED_SIZE));
     marker.setZIndex(MARKER_SELECTED_Z_INDEX);
     map.panTo(marker.getPosition()!);
     if (map.getZoom()! < SELECTED_ZOOM) {
@@ -206,7 +207,7 @@ export default function RestaurantMap({ restaurants, selectedId, onSelect }: Res
     }
 
     return () => {
-      marker.setIcon(createRouteMarkerIcon("restaurant", MARKER_SIZE));
+      marker.setIcon(createCategoryMarkerIcon(restaurant.category, MARKER_SIZE));
       marker.setZIndex(MARKER_Z_INDEX);
       // 보여 줄 식당이 바뀌어 묶음을 새로 만드는 중이면 옛 묶음에 돌려놓지 않는다
       if (clustererRef.current === clusterer) {
