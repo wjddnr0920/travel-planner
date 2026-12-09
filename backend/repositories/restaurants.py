@@ -1,4 +1,4 @@
-"""음식점 반경 조회, 요일별 영업 상태·영업 구간 조회, 식당 둘러보기 조회, 후기 다듬기 대상 조회·저장.
+"""음식점 반경 조회, 요일별 영업 상태·영업 구간 조회, 식당 둘러보기 조회, 메인 화면 후기 고르기, 후기 다듬기 대상 조회·저장.
 
 반경·영업 조회의 반환 형식은 v5가 PostgREST로 받던 값과 같고, 반경 조회에는 음식 종류(category)를 더했다.
 음식점 ID와 영업 시각은 문자열이며, 영업 시각은 "HH:MM:SS" 형식이다. 요일 번호는 Google 기준(일요일=0)이다.
@@ -14,6 +14,7 @@ from backend.models.restaurants import (
     RestaurantOpeningDay,
     RestaurantPost,
     RestaurantRegionCounts,
+    RestaurantReviewSample,
     ReviewSource,
 )
 
@@ -307,6 +308,32 @@ class RestaurantRepository:
                 for row in posts
             ],
         )
+
+    def pick_review_samples(self, limit: int) -> list[RestaurantReviewSample]:
+        """메인 화면 식당 섹션의 후기. 둘러보기 대상 식당의 만족·보통 후기 중에서 식당마다 하나씩, 무작위로 고른다."""
+        query = text(
+            f"""
+            select * from (
+                select distinct on (r.restaurant_id)
+                       r.restaurant_id::text as restaurant_id, r.display_name as name, r.prefecture,
+                       c.name as category, vi.sentiment, vi.review_text as text, p.post_url
+                from {BROWSE_TABLES}
+                join public.restaurant_visits vi on vi.restaurant_id = r.restaurant_id
+                join public.community_posts p on p.post_id = vi.post_id
+                where r.business_status = 'OPERATIONAL'
+                  and vi.has_review
+                  and vi.review_text is not null
+                  and vi.sentiment in ('만족', '보통')
+                order by r.restaurant_id, random()
+            ) picked
+            order by random()
+            limit :limit
+            """
+        )
+        with self._engine.connect() as conn:
+            rows = conn.execute(query, {"limit": limit}).mappings().all()
+
+        return [RestaurantReviewSample(**row) for row in rows]
 
     def list_reviews_to_polish(self) -> list[ReviewSource]:
         """후기 문장(review_text)이 비어 있는 후기. 게시글 ID·음식점 ID 순이다.
