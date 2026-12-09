@@ -25,6 +25,7 @@ from backend.models.routes import (
     SelectedMeal,
 )
 from backend.models.schedule import RouteVisit
+from backend.services.transit import build_directions_url
 from tests.fakes import BASE_LAT, BASE_LNG, daily_input, route_place
 
 TOKYO = ZoneInfo("Asia/Tokyo")
@@ -123,6 +124,10 @@ def test_transit_times_and_schedule_blocks(runtime, services):
 
     # 생략한 이동과 최종 도착지에는 블록을 만들지 않는다
     assert [block.type for block in blocks] == ["move", "visit", "meal", "move", "visit", "meal", "move"]
+    # 이동 블록에는 그 구간의 Google Maps 길찾기 URL을 넣는다
+    assert [block.directions_url for block in blocks if block.type == "move"] == [
+        build_directions_url(leg.origin.place, leg.destination.place) for leg in legs if not leg.move_skipped
+    ]
 
 
 def test_meal_without_restaurant_stays_at_anchor_place(runtime, services):
