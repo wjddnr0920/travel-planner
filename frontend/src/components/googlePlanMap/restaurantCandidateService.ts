@@ -1,9 +1,10 @@
 import { getOverlayAwareViewportPadding } from "./geometry";
-import { createRouteMarkerIcon } from "./markerIcons";
+import { createCategoryMarkerIcon } from "../restaurants/categoryMarkerIcons";
 import type { RestaurantCandidateMapPoint, RestaurantFocusRequest, RestaurantSearchArea } from "./types";
 
-const CANDIDATE_MARKER_SIZE = 28;
-const CANDIDATE_MARKER_FOCUS_SIZE = 38;
+// 후보 식당의 음식 그림 크기(px). 식당 지도의 확대 15와 같고, 고른 후보는 크게 찍는다
+const CANDIDATE_MARKER_SIZE = 32;
+const CANDIDATE_MARKER_FOCUS_SIZE = 44;
 const CANDIDATE_MARKER_BASE_Z_INDEX = 6;
 const CANDIDATE_MARKER_FOCUS_Z_INDEX = 30;
 // 식사 판정별 마커 불투명도. 영업시간 미확인·그 시간에 영업 안 함은 흐리게 찍는다
@@ -21,20 +22,25 @@ interface RestaurantCandidateService {
   dispose: () => void;
 }
 
+// 후보 마커와 그 식당의 음식 그림(보통 크기, 고른 크기)
+interface CandidateMarker {
+  marker: google.maps.Marker;
+  icon: google.maps.Icon;
+  focusIcon: google.maps.Icon;
+}
+
 // 식당 고르기 창의 후보 식당 마커와 검색 반경 원. 마커를 누르면 그 식당을 창의 목록에서 고른다
 export function createRestaurantCandidateService({
   map,
   onSelectRestaurantFromMap
 }: CreateRestaurantCandidateServiceParams): RestaurantCandidateService {
-  const markers = new Map<string, google.maps.Marker>();
-  const defaultIcon = createRouteMarkerIcon("restaurant", CANDIDATE_MARKER_SIZE);
-  const focusIcon = createRouteMarkerIcon("restaurant", CANDIDATE_MARKER_FOCUS_SIZE);
+  const markers = new Map<string, CandidateMarker>();
   let focusedId: string | null = null;
   let circle: google.maps.Circle | null = null;
   let areaKey = "";
 
   const clearMarkers = () => {
-    for (const marker of markers.values()) {
+    for (const { marker } of markers.values()) {
       google.maps.event.clearInstanceListeners(marker);
       marker.setMap(null);
     }
@@ -44,22 +50,23 @@ export function createRestaurantCandidateService({
   // 고른 식당 마커만 크게 찍는다
   const setFocused = (id: string | null) => {
     const previous = focusedId === null ? undefined : markers.get(focusedId);
-    previous?.setIcon(defaultIcon);
-    previous?.setZIndex(CANDIDATE_MARKER_BASE_Z_INDEX);
+    previous?.marker.setIcon(previous.icon);
+    previous?.marker.setZIndex(CANDIDATE_MARKER_BASE_Z_INDEX);
     focusedId = id;
     const next = id === null ? undefined : markers.get(id);
-    next?.setIcon(focusIcon);
-    next?.setZIndex(CANDIDATE_MARKER_FOCUS_Z_INDEX);
+    next?.marker.setIcon(next.focusIcon);
+    next?.marker.setZIndex(CANDIDATE_MARKER_FOCUS_Z_INDEX);
   };
 
   const render = (candidates: RestaurantCandidateMapPoint[], area: RestaurantSearchArea | null) => {
     clearMarkers();
     for (const candidate of candidates) {
+      const icon = createCategoryMarkerIcon(candidate.category, CANDIDATE_MARKER_SIZE);
       const marker = new google.maps.Marker({
         map,
         position: { lat: candidate.lat, lng: candidate.lng },
         title: candidate.name,
-        icon: defaultIcon,
+        icon,
         opacity: FIT_OPACITY[candidate.fit],
         zIndex: CANDIDATE_MARKER_BASE_Z_INDEX
       });
@@ -67,7 +74,11 @@ export function createRestaurantCandidateService({
         setFocused(candidate.id);
         onSelectRestaurantFromMap(candidate.id);
       });
-      markers.set(candidate.id, marker);
+      markers.set(candidate.id, {
+        marker,
+        icon,
+        focusIcon: createCategoryMarkerIcon(candidate.category, CANDIDATE_MARKER_FOCUS_SIZE)
+      });
     }
     setFocused(focusedId !== null && markers.has(focusedId) ? focusedId : null);
 
@@ -98,12 +109,12 @@ export function createRestaurantCandidateService({
   };
 
   const focus = (request: RestaurantFocusRequest) => {
-    const marker = markers.get(request.id);
-    if (!marker) {
+    const entry = markers.get(request.id);
+    if (!entry) {
       return;
     }
     setFocused(request.id);
-    map.panTo(marker.getPosition()!);
+    map.panTo(entry.marker.getPosition()!);
   };
 
   const dispose = () => {
