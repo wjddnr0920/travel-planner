@@ -2,12 +2,15 @@ import { useEffect, useState } from "react";
 import { ArrowRight, ExternalLink, LayoutGrid, Map as MapIcon, MessageSquareText, type LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import { getRestaurantRegionCounts } from "../../api";
-import type { RestaurantRegionCounts, RestaurantSentiment } from "../../types";
+import { getRestaurantRegionCounts, listRestaurantReviewSamples } from "../../api";
+import { PREFECTURE_BY_SLUG } from "../../lib/prefectures";
+import type { RestaurantRegionCounts, RestaurantReviewSample } from "../../types";
 import SentimentBadge from "../restaurants/SentimentBadge";
 
 // 곳 수가 많은 순으로 보여 줄 음식 종류 수
 const CATEGORY_LIMIT = 8;
+// 후기가 흐르는 빠르기: 후기 카드 하나(높이 약 200px)가 지나가는 시간(초)
+const FLOW_SECONDS_PER_REVIEW = 6;
 
 const FEATURES: Array<{ icon: LucideIcon; text: string }> = [
   { icon: MapIcon, text: "지도에서 지역별 분포 보기" },
@@ -15,44 +18,57 @@ const FEATURES: Array<{ icon: LucideIcon; text: string }> = [
   { icon: MessageSquareText, text: "원문 게시글 링크와 함께 후기 확인하기" }
 ];
 
-interface SampleReview {
-  name: string;
-  // 식당 둘러보기의 식당 정보 주소
-  path: string;
-  place: string;
-  sentiment: RestaurantSentiment;
-  text: string;
-  postUrl: string;
+interface ReviewSampleCardProps {
+  sample: RestaurantReviewSample;
+  // 끊김 없이 흐르게 이어 붙인 두 번째 목록의 카드. 화면 읽기 프로그램과 Tab 이동에서 뺀다
+  duplicate: boolean;
 }
 
-// 후기 예시: 식당 둘러보기에 실제로 보이는 후기를 옮겨 적은 고정 데이터
-const SAMPLE_REVIEWS: SampleReview[] = [
-  {
-    name: "라이스카레 만텐",
-    path: "/restaurants/tokyo/5",
-    place: "도쿄 · 카레",
-    sentiment: "만족",
-    text: "카츠카레가 800엔에 양이 많고, 카레가 진해서 맛있다는 후기예요.",
-    postUrl: "https://gall.dcinside.com/mgallery/board/view/?id=nokanto&no=802817&search_head=100&page=1"
-  },
-  {
-    name: "시나노",
-    path: "/restaurants/hokkaido/3",
-    place: "홋카이도 · 라멘",
-    sentiment: "보통",
-    text: "간이 센 음식을 좋아한다면 추천하기 어렵지만, 고소하고 깔끔한 닭 육수를 즐기고 싶다면 추천할 만하다는 후기예요.",
-    postUrl: "https://gall.dcinside.com/mgallery/board/view/?id=nokanto&no=710036&search_head=100&page=11"
-  }
-];
+// 후기 카드: 식당 이름(식당 둘러보기의 식당 정보로 이동), 지역·음식 종류, 평가, 후기 문장, 원문 게시글 링크
+function ReviewSampleCard({ sample, duplicate }: ReviewSampleCardProps) {
+  const slug = sample.prefecture.toLowerCase();
+  const tabIndex = duplicate ? -1 : undefined;
 
-// 메인 화면의 식당 둘러보기 소개: 전체·음식 종류별 곳 수, 할 수 있는 것, 후기 예시
+  return (
+    <article className="main-restaurant-sample" aria-hidden={duplicate || undefined}>
+      <div className="main-restaurant-sample-head">
+        <div>
+          <h3>
+            <Link to={`/restaurants/${slug}/${sample.restaurant_id}`} tabIndex={tabIndex}>
+              {sample.name}
+            </Link>
+          </h3>
+          <p>
+            {PREFECTURE_BY_SLUG.get(slug)!.label} · {sample.category}
+          </p>
+        </div>
+        <SentimentBadge sentiment={sample.sentiment} />
+      </div>
+      <p className="main-restaurant-sample-text">{sample.text}</p>
+      <a className="restaurants-post-link" href={sample.post_url} target="_blank" rel="noreferrer" tabIndex={tabIndex}>
+        원문 게시글 보기
+        <ExternalLink aria-hidden="true" />
+      </a>
+    </article>
+  );
+}
+
+// 메인 화면의 식당 둘러보기 소개: 전체·음식 종류별 곳 수, 할 수 있는 것, 무작위 후기
 export default function RestaurantShowcase() {
   const [counts, setCounts] = useState<RestaurantRegionCounts | null>(null);
+  const [samples, setSamples] = useState<RestaurantReviewSample[] | null>(null);
 
   // 곳 수는 소개를 돕는 숫자라, 불러오지 못하면 숫자 없이 문장과 버튼만 보여 준다
   useEffect(() => {
     const controller = new AbortController();
     getRestaurantRegionCounts(controller.signal).then(setCounts, () => undefined);
+    return () => controller.abort();
+  }, []);
+
+  // 후기는 메인 화면을 열 때마다 무작위로 받아 온다. 불러오지 못하면 후기 칸을 보여 주지 않는다
+  useEffect(() => {
+    const controller = new AbortController();
+    listRestaurantReviewSamples(controller.signal).then(setSamples, () => undefined);
     return () => controller.abort();
   }, []);
 
@@ -112,27 +128,24 @@ export default function RestaurantShowcase() {
         </Link>
       </div>
 
-      <div className="main-restaurants-samples">
-        {SAMPLE_REVIEWS.map((review) => (
-          <article key={review.path} className="main-restaurant-sample">
-            <div className="main-restaurant-sample-head">
-              <div>
-                <h3>
-                  <Link to={review.path}>{review.name}</Link>
-                </h3>
-                <p>{review.place}</p>
-              </div>
-              <SentimentBadge sentiment={review.sentiment} />
+      {samples ? (
+        <div className="main-restaurants-samples">
+          {/* 같은 목록을 두 번 이어 붙여 흘린다. 절반만큼 올라가면 처음과 같은 모습이 되어 끊김 없이 돈다 */}
+          <div className="main-restaurants-flow">
+            <div
+              className="main-restaurants-flow-track"
+              style={{ animationDuration: `${samples.length * FLOW_SECONDS_PER_REVIEW}s` }}
+            >
+              {[false, true].map((duplicate) =>
+                samples.map((sample) => (
+                  <ReviewSampleCard key={`${duplicate}-${sample.restaurant_id}`} sample={sample} duplicate={duplicate} />
+                ))
+              )}
             </div>
-            <p className="main-restaurant-sample-text">{review.text}</p>
-            <a className="restaurants-post-link" href={review.postUrl} target="_blank" rel="noreferrer">
-              원문 게시글 보기
-              <ExternalLink aria-hidden="true" />
-            </a>
-          </article>
-        ))}
-        <p className="main-restaurants-note">후기는 원문을 읽기 쉽게 다듬어 보여 주고, 원문 게시글 링크를 함께 달아요.</p>
-      </div>
+          </div>
+          <p className="main-restaurants-note">후기는 원문을 읽기 쉽게 다듬어 보여 주고, 원문 게시글 링크를 함께 달아요.</p>
+        </div>
+      ) : null}
     </section>
   );
 }

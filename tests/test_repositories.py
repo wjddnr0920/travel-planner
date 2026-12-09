@@ -110,6 +110,21 @@ def test_region_restaurants_match_restaurant_detail(engine):
     assert [day.day_of_week for day in detail.opening_hours] == sorted(day.day_of_week for day in detail.opening_hours)
 
 
+def test_review_samples_pick_one_review_per_restaurant_at_random(engine):
+    repository = RestaurantRepository(engine)
+
+    samples = repository.pick_review_samples(12)
+
+    # 식당마다 하나씩, 다듬은 문장이 있는 만족·보통 후기만 고른다
+    assert len(samples) == 12
+    assert len({sample.restaurant_id for sample in samples}) == 12
+    assert {sample.sentiment for sample in samples} <= {"만족", "보통"}
+    assert all(sample.text.endswith("후기예요.") for sample in samples)
+    # 부를 때마다 다르게 고른다
+    again = repository.pick_review_samples(12)
+    assert [sample.restaurant_id for sample in again] != [sample.restaurant_id for sample in samples]
+
+
 def test_every_review_has_review_text(engine):
     # 후기 다듬기 스크립트를 돌린 뒤에는 문장이 비어 있는 후기가 없다. 후기가 늘어나면 스크립트를 다시 돌린다
     assert RestaurantRepository(engine).list_reviews_to_polish() == []

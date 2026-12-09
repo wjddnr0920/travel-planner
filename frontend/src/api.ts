@@ -3,6 +3,7 @@ import type {
   RegionRestaurants,
   RestaurantDetail,
   RestaurantRegionCounts,
+  RestaurantReviewSample,
   TripCreateRequest,
   TripDates,
   TripDay,
@@ -224,5 +225,14 @@ export function getRestaurantDetail(restaurantId: string, signal?: AbortSignal):
     `/api/v2/restaurants/${encodeURIComponent(restaurantId)}`,
     { method: "GET", signal },
     "식당 정보를 불러오지 못했어요."
+  );
+}
+
+// 메인 화면 식당 섹션의 후기. 부를 때마다 무작위로 고른다
+export function listRestaurantReviewSamples(signal?: AbortSignal): Promise<RestaurantReviewSample[]> {
+  return requestJson<RestaurantReviewSample[]>(
+    "/api/v2/restaurant-review-samples",
+    { method: "GET", signal },
+    "식당 후기를 불러오지 못했어요."
   );
 }

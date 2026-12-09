@@ -18,6 +18,7 @@ from backend.models.restaurants import (
     RestaurantOpeningDay,
     RestaurantPost,
     RestaurantRegionCounts,
+    RestaurantReviewSample,
 )
 from backend.models.routes import DailyRouteInput, RoutePlace
 from backend.models.schedule import TransitResult
@@ -248,7 +249,7 @@ class FakeRestaurants:
     기준 좌표마다 같은 음식점 3곳(120m·450m·900m)을 돌려주고, 모든 요일 11:00~22:00 영업으로 응답한다.
     unknown_ids에 넣은 음식점은 요일 영업 상태를 unknown(영업시간 미확인)으로 응답한다.
     식당 둘러보기 곳 수는 오사카 3곳(식당: 라멘 2·돈카츠·튀김 1)·교토 1곳(카페·디저트: 카페)으로 응답한다.
-    지역 식당 목록은 오사카에만 두 곳이 있고, 식당 정보는 1번 식당만 있다.
+    지역 식당 목록은 오사카에만 두 곳이 있고, 식당 정보는 1번 식당만 있다. 메인 화면 후기는 1번 식당의 후기 하나다.
     """
 
     def __init__(self, open_time: str = "11:00:00", close_time: str = "22:00:00"):
@@ -258,6 +259,7 @@ class FakeRestaurants:
         self.radius_queries: list[tuple] = []
         self.restaurant_queries: list[list[str]] = []
         self.hour_queries: list[tuple] = []
+        self.review_sample_limits: list[int] = []
 
     def find_meal_restaurants_within_radius(self, latitude, longitude, radius_m, excluded_labels) -> list[dict]:
         self.radius_queries.append((latitude, longitude, radius_m))
@@ -355,6 +357,15 @@ class FakeRestaurants:
                 RestaurantPost(post_url="https://example.com/posts/1", sentiment=None, text=None),
             ],
         )
+
+    def pick_review_samples(self, limit) -> list[RestaurantReviewSample]:
+        self.review_sample_limits.append(limit)
+        return [
+            RestaurantReviewSample(
+                restaurant_id="1", name="식당 1", prefecture="Osaka", category="라멘", sentiment="만족",
+                text="국물이 진하고 면이 쫄깃하다는 후기예요.", post_url="https://example.com/posts/2",
+            )
+        ]
 
 
 class FakeTransit:

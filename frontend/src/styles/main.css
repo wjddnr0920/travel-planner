@@ -1311,6 +1311,39 @@
   gap: 16px;
 }
 
+/* 후기가 위로 천천히 계속 흐르는 칸(카드 두 장 높이). 위아래 가장자리는 흐리게 하고,
+   마우스를 올리거나 키보드로 카드 링크에 들어가면 멈춘다 */
+.main-restaurants-flow {
+  height: 412px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+}
+
+/* 흐르는 시간은 후기 수에 맞춰 화면에서 정한다(animation-duration) */
+.main-restaurants-flow-track {
+  display: flex;
+  flex-direction: column;
+  animation: main-restaurants-flow linear infinite;
+}
+
+.main-restaurants-flow:hover .main-restaurants-flow-track,
+.main-restaurants-flow:focus-within .main-restaurants-flow-track {
+  animation-play-state: paused;
+}
+
+/* 카드 간격은 margin으로 둔다. gap이면 목록 끝에 간격이 하나 모자라, 처음으로 돌아가는 자리에서 튄다 */
+.main-restaurants-flow .main-restaurant-sample {
+  margin-bottom: 16px;
+}
+
+/* 같은 목록을 두 번 이어 붙였으므로 절반만큼 올라가면 처음과 같은 모습이다 */
+@keyframes main-restaurants-flow {
+  to {
+    transform: translateY(-50%);
+  }
+}
+
 /* 식당 정보의 후기 카드와 같은 모양에 식당 이름과 위치를 더한다 */
 .main-restaurant-sample {
   display: flex;
