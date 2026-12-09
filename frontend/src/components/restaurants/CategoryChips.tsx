@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { CATEGORY_ICON_URLS } from "./categoryMarkerIcons";
 
 interface CategoryChipsProps {
   // 고른 범위의 종류별 곳 수(많은 순)
@@ -70,10 +71,12 @@ export default function CategoryChips({ categories, total, selected, onChange }:
           <button
             key={item.category}
             type="button"
-            className="restaurants-category-chip"
+            className="restaurants-category-chip has-icon"
             aria-pressed={selected === item.category}
             onClick={() => choose(item.category)}
           >
+            {/* 지도에 찍는 것과 같은 음식 그림. 칩 글자가 종류를 알려 주니 그림은 읽지 않게 둔다 */}
+            <img className="restaurants-category-icon" src={CATEGORY_ICON_URLS[item.category]} alt="" />
             {item.category}
             <span className="restaurants-category-count">{item.count}</span>
           </button>
