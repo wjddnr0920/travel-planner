@@ -8,6 +8,8 @@ interface PlaceAutocompleteInputProps {
   placeholder?: string;
   placeTypes?: string[];
   locationBiasQuery?: string;
+  // 장소를 고른 뒤 검색어를 지운다. 여러 곳을 연달아 고르는 칸에서 쓴다
+  clearOnSelect?: boolean;
   onSelectPlace: (place: { placeName: string; placeId: string; lat?: number; lng?: number; address?: string }) => void;
 }
 
@@ -28,6 +30,9 @@ type PlaceAutocompleteWidgetElement = HTMLElement & {
 };
 
 const LOCATION_BIAS_RADIUS_METERS = 50_000;
+// 장소 종류를 받지 않으면 업체·시설 전체를 찾는다.
+// 렌더할 때마다 새 배열을 만들면 검색창을 다시 만들게 되므로 상수로 둔다
+const DEFAULT_PLACE_TYPES = ["establishment"];
 
 function extractLatLng(location: PlaceLike["location"]): { lat?: number; lng?: number } {
   if (!location) {
@@ -123,8 +128,9 @@ async function resolveLocationBiasCenter(query: string): Promise<google.maps.Lat
 export default function PlaceAutocompleteInput({
   className,
   placeholder = "장소 검색 후 선택",
-  placeTypes = ["establishment"],
+  placeTypes = DEFAULT_PLACE_TYPES,
   locationBiasQuery = "",
+  clearOnSelect,
   onSelectPlace
 }: PlaceAutocompleteInputProps) {
   const widgetHostRef = useRef<HTMLDivElement>(null);
@@ -138,7 +144,7 @@ export default function PlaceAutocompleteInput({
     onSelectPlaceRef.current = onSelectPlace;
   }, [onSelectPlace]);
 
-  async function emitSelectedPlace(place: PlaceLike) {
+  async function emitSelectedPlace(place: PlaceLike, widget: PlaceAutocompleteWidgetElement) {
     const placeId = String(place.id ?? "").trim();
     if (!placeId) {
       return;
@@ -176,6 +182,9 @@ export default function PlaceAutocompleteInput({
       lng,
       address: String(place.formattedAddress ?? "").trim() || undefined
     });
+    if (clearOnSelect) {
+      widget.value = "";
+    }
   }
 
   useEffect(() => {
@@ -256,7 +265,7 @@ export default function PlaceAutocompleteInput({
           return;
         }
         const place = placePrediction.toPlace();
-        void emitSelectedPlace(place);
+        void emitSelectedPlace(place, widgetWithApi);
       };
 
       errorHandler = () => {
@@ -298,7 +307,7 @@ export default function PlaceAutocompleteInput({
             return;
           }
           const place = firstPrediction.toPlace();
-          await emitSelectedPlace(place);
+          await emitSelectedPlace(place, widgetWithApi);
         } catch {
           // Keep native behavior if fetching first suggestion fails.
         } finally {
