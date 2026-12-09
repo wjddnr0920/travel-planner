@@ -674,6 +674,33 @@ button.trip-stop-head:focus-visible {
   word-break: break-word;
 }
 
+/* 이동 줄 오른쪽 끝의 Google 지도 길찾기 링크. 줄 높이는 줄 글자(13px × 1.5)에 맞춘다 */
+.trip-stop-gap-link {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #1d66c4;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 19.5px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.trip-stop-gap-link svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.trip-stop-gap-link:hover,
+.trip-stop-gap-link:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* 시간표 블록의 사실 안내: 실제로 어긋나는 사실(주황)과 확인 필요(회색) */
 .trip-stop-notice {
   margin: 0;
