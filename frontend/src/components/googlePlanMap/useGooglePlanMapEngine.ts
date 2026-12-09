@@ -5,6 +5,7 @@ import type { PlanRoutePoint } from "../../types";
 import { createAirportDirectoryService } from "./airportDirectoryService";
 import { fitSinglePointWithPadding, getOverlayAwareViewportPadding } from "./geometry";
 import { buildPoiInfoContent } from "./infoContent";
+import { attachHoverLabel, hideHoverLabel } from "./markerHoverLabel";
 import { createSelectedHotelMarkerIcon } from "./markerIcons";
 import { createRestaurantCandidateService } from "./restaurantCandidateService";
 import { createRouteMarkerService } from "./routeMarkerService";
@@ -305,6 +306,7 @@ export function useGooglePlanMapEngine({
       const selectedHotelMarkers = new Map<string, google.maps.Marker>();
 
       const clearSelectedHotelMarkers = () => {
+        hideHoverLabel(map);
         for (const marker of selectedHotelMarkers.values()) {
           google.maps.event.clearInstanceListeners(marker);
           marker.setMap(null);
@@ -346,9 +348,9 @@ export function useGooglePlanMapEngine({
             marker.setIcon(selectedHotelDefaultIcon);
             marker.setZIndex(defaultZIndex);
           });
+          attachHoverLabel(marker, map);
           marker.addListener("click", () => {
             const markerPosition = marker.getPosition();
-            infoWindow.setHeaderContent(null);
             infoWindow.setContent(buildSelectedHotelContent(hotel));
             if (markerPosition) {
               infoWindow.setPosition(markerPosition);
@@ -367,7 +369,6 @@ export function useGooglePlanMapEngine({
         const targetZoom = currentZoom > 0 ? Math.max(currentZoom, 13) : 13;
         const viewportPadding = getOverlayAwareViewportPadding(map);
         fitSinglePointWithPadding(map, markerPosition, viewportPadding, targetZoom);
-        infoWindow.setHeaderContent(null);
         infoWindow.setContent(buildSelectedHotelContent(hotel));
         infoWindow.setPosition(markerPosition);
         if (selectedHotelMarker) {
@@ -401,7 +402,6 @@ export function useGooglePlanMapEngine({
           : [];
         const content = buildPoiInfoContent({ placeId, guideActions });
 
-        infoWindow.setHeaderContent(null);
         infoWindow.setContent(content);
 
         if (iconEvent.latLng) {

@@ -1,4 +1,5 @@
 import { getOverlayAwareViewportPadding } from "./geometry";
+import { attachHoverLabel, hideHoverLabel } from "./markerHoverLabel";
 import { createCategoryMarkerIcon } from "../restaurants/categoryMarkerIcons";
 import type { RestaurantCandidateMapPoint, RestaurantFocusRequest, RestaurantSearchArea } from "./types";
 
@@ -40,6 +41,7 @@ export function createRestaurantCandidateService({
   let areaKey = "";
 
   const clearMarkers = () => {
+    hideHoverLabel(map);
     for (const { marker } of markers.values()) {
       google.maps.event.clearInstanceListeners(marker);
       marker.setMap(null);
@@ -74,6 +76,7 @@ export function createRestaurantCandidateService({
         setFocused(candidate.id);
         onSelectRestaurantFromMap(candidate.id);
       });
+      attachHoverLabel(marker, map);
       markers.set(candidate.id, {
         marker,
         icon,
