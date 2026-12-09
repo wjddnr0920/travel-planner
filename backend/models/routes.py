@@ -204,6 +204,10 @@ class RestaurantDetails(BaseModel):
     )
     name: str
     label: str | None = None
+    category: str | None = Field(
+        default=None,
+        description="음식 종류(restaurant_categories의 name). 지도에 찍는 그림을 고른다. 지도에서 직접 지정한 식당은 None",
+    )
 
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)

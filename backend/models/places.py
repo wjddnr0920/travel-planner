@@ -214,6 +214,10 @@ class TripPlace(BaseModel):
         default=None,
         description="식당이면 DB 음식점 고유 ID. 지도에서 직접 고른 식당(DB에 없음)과 관광지는 None",
     )
+    category: str | None = Field(
+        default=None,
+        description="식당이면 음식 종류(restaurant_categories의 name). 지도에서 직접 고른 식당과 관광지는 None",
+    )
 
     @field_validator("planned_activity")
     @classmethod
