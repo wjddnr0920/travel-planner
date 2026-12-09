@@ -1,4 +1,5 @@
 import type { TripPlace } from "../../types";
+import MoveDayMenu from "./MoveDayMenu";
 import StopOrderButtons from "./StopOrderButtons";
 
 // 그날 안에서 한 칸씩 옮기기(직접 일정)
@@ -62,22 +63,7 @@ export default function PlaceEditControls({
           </button>
         ) : null}
         {moveTargets.length > 0 ? (
-          <select
-            className="trip-place-move"
-            value=""
-            disabled={disabled}
-            aria-label={`${place.place_name} 다른 날로 옮기기`}
-            onChange={(event) => onMove(Number(event.target.value))}
-          >
-            <option value="" disabled>
-              다른 날로 옮기기
-            </option>
-            {moveTargets.map((day) => (
-              <option key={day} value={day}>
-                {day}일차로 옮기기
-              </option>
-            ))}
-          </select>
+          <MoveDayMenu name={place.place_name} days={moveTargets} disabled={disabled} onMove={onMove} />
         ) : null}
         <button type="button" className="trip-place-remove" disabled={disabled} onClick={onRemove}>
           삭제
