@@ -145,6 +145,7 @@ function DaySchedule({ dailyRoute, lastDay, openStops }: DayScheduleProps) {
               lead={`${block.minutes}분 이동`}
               badge={block.is_estimated ? "추정" : undefined}
               text={block.description}
+              directions={{ url: block.directions_url, label: `${block.title} Google 지도 길찾기(새 탭)` }}
             >
               {noticeLines(block.notices)}
             </StopGap>

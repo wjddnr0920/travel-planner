@@ -134,6 +134,9 @@ class MoveBlock(BaseModel):
     source_duration_minutes: int | None = Field(
         description="fallback에서 읽은 원본 소요 시간(분)",
     )
+    directions_url: str = Field(
+        description="Google Maps 대중교통 길찾기 URL. 교통 조회가 여는 주소와 같다",
+    )
     notices: list[ScheduleNotice] = Field(
         default_factory=list,
         description="추정 이동 시간, 요청 시각에 탈 교통편 없음, 출국일 공항 도착 마감 초과",

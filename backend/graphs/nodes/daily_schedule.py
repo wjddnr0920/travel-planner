@@ -37,7 +37,7 @@ from backend.rules import (
     MEAL_WAIT_MAX_MINUTES,
     TIMEZONE_NAME,
 )
-from backend.services.transit import estimate_travel, straight_distance_km
+from backend.services.transit import build_directions_url, estimate_travel, straight_distance_km
 
 logger = logging.getLogger(__name__)
 
@@ -330,6 +330,7 @@ def build_daily_schedule_node(
                     description=leg.transit.route_summary,
                     is_estimated=leg.transit.is_estimated,
                     source_duration_minutes=leg.transit.source_duration_minutes,
+                    directions_url=build_directions_url(leg.origin.place, place),
                 )
             )
 
