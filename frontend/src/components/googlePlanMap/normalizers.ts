@@ -40,6 +40,7 @@ export function normalizeAirportDirectoryPoints(values: AirportDirectoryMapPoint
       id: value.id.trim(),
       code: value.code.trim(),
       name: value.name.trim(),
+      placeId: value.placeId,
       lat: value.lat,
       lng: value.lng,
       recommended: value.recommended === true

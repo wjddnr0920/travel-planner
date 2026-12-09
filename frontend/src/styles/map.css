@@ -43,8 +43,9 @@
   line-height: 1.4;
 }
 
+/* 지도 위 장소 카드. 폭은 infoContent.ts의 카드 폭(360px)과 같다 */
 .map-poi-info {
-  width: min(500px, calc(100vw - 64px));
+  width: min(360px, calc(100vw - 64px));
   padding: 0;
   border-radius: 20px;
   background: #ffffff;
@@ -73,44 +74,21 @@
   display: none !important;
 }
 
-.map-airport-info {
-  min-width: 96px;
-  min-height: 21px;
-  padding: 0;
-  font-family: var(--font-main);
-}
-
-.gm-style .gm-style-iw-chr:has(.map-airport-info-header) {
-  align-items: center;
-}
-
-.gm-style .gm-style-iw-ch:has(.map-airport-info-header) {
-  padding-top: 0;
-  display: flex;
-  align-items: center;
-}
-
-.gm-style .gm-style-iw-chr:has(.map-airport-info-header) .gm-ui-hover-effect {
-  top: 0 !important;
-}
-
-.map-airport-info-header {
-  display: flex;
-  align-items: center;
-  min-height: 40px;
+/* 핀에 마우스를 올리면 핀 위에 뜨는 이름표(markerHoverLabel.ts가 자리를 잡는다) */
+.map-hover-label {
+  position: absolute;
+  padding: 5px 10px;
+  border: 1px solid #d5dcea;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgba(25, 39, 63, 0.16);
   color: #1b263c;
-  font-size: 16px;
-  line-height: 1;
-  font-weight: 500;
-  white-space: nowrap;
   font-family: var(--font-main);
-}
-
-.map-airport-info p {
-  margin: 8px 0 0;
-  color: #2e3a4f;
-  font-size: 15px;
-  line-height: 1.2;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .map-poi-ui-kit {
@@ -133,7 +111,7 @@
 .map-poi-guide-button {
   display: flex;
   align-items: stretch;
-  min-height: 34px;
+  min-height: 30px;
   margin: 0;
   padding: 0;
   border: 2px solid #5aa1ff;
@@ -141,7 +119,7 @@
   background: #ffffff;
   color: #2183f6;
   font-family: var(--font-main);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 800;
   line-height: 1;
   cursor: pointer;

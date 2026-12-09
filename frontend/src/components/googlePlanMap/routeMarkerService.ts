@@ -6,6 +6,7 @@ import {
   moveCameraSmoothly
 } from "./geometry";
 import { buildPoiInfoContent, type PlaceGuideAction } from "./infoContent";
+import { attachHoverLabel, hideHoverLabel } from "./markerHoverLabel";
 import { createRouteMarkerIcon } from "./markerIcons";
 import { createCategoryMarkerIcon } from "../restaurants/categoryMarkerIcons";
 import type { PlanRoutePoint } from "../../types";
@@ -45,6 +46,7 @@ export function createRouteMarkerService({
   let routeRenderSeq = 0;
 
   const clearRouteMarkers = () => {
+    hideHoverLabel(map);
     for (const marker of routeMarkers) {
       google.maps.event.clearInstanceListeners(marker);
       marker.setMap(null);
@@ -109,6 +111,7 @@ export function createRouteMarkerService({
           marker.setIcon(defaultIcon);
           marker.setZIndex(defaultZIndex);
         });
+        attachHoverLabel(marker, map);
         marker.addListener("click", () => {
           const onAddPlaceToDay = getOnAddPlaceToDayFromMap();
           const guideActions: PlaceGuideAction[] = onAddPlaceToDay && point.pointType === "attraction"
@@ -129,7 +132,6 @@ export function createRouteMarkerService({
             placeId: point.placeId,
             guideActions
           });
-          infoWindow.setHeaderContent(null);
           infoWindow.setContent(content);
           const markerPosition = marker.getPosition();
           if (markerPosition) {

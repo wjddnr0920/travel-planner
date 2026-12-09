@@ -80,15 +80,17 @@ export function usePlaceAnchorPickers({
     return () => controller.abort();
   }, [airportTarget, airportOptions, prefecture]);
 
+  // 지도에 찍는 공항: 자리와 구글 장소 ID(누르면 장소 카드)가 있는 공항
   const airportDirectoryPoints = useMemo<AirportDirectoryMapPoint[]>(
     () =>
       (airportOptions ?? []).flatMap((airport) =>
-        typeof airport.lat === "number" && typeof airport.lng === "number"
+        typeof airport.lat === "number" && typeof airport.lng === "number" && airport.googlePlaceId
           ? [
               {
                 id: airport.code,
                 code: airport.code,
                 name: airport.nameKo,
+                placeId: airport.googlePlaceId,
                 lat: airport.lat,
                 lng: airport.lng,
                 recommended: airport.recommended === true
@@ -133,7 +135,7 @@ export function usePlaceAnchorPickers({
   }
 
   function focusAirport(option: AirportOption) {
-    if (typeof option.lat !== "number" || typeof option.lng !== "number") {
+    if (typeof option.lat !== "number" || typeof option.lng !== "number" || !option.googlePlaceId) {
       return;
     }
     setFocusedAirport({
@@ -141,6 +143,7 @@ export function usePlaceAnchorPickers({
       id: option.code,
       code: option.code,
       name: option.nameKo,
+      placeId: option.googlePlaceId,
       lat: option.lat,
       lng: option.lng
     });
