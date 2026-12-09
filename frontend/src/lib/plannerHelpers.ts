@@ -183,6 +183,17 @@ async function geocodeDestinationCenter(
   });
 }
 
+// 공항 검색: 공항 코드·이름·지역에 검색어가 들어 있으면 보여 준다. 검색어가 비면 모두 보여 준다
+export function matchesAirportKeyword(airport: AirportOption, keyword: string): boolean {
+  const value = keyword.trim().toLowerCase();
+  if (!value) {
+    return true;
+  }
+  return [airport.code, airport.nameKo, airport.nameEn ?? "", airport.locationHint ?? ""].some((field) =>
+    field.toLowerCase().includes(value)
+  );
+}
+
 export async function toAirportOptions(
   rows: AirportDirectoryItem[],
   destination: string,

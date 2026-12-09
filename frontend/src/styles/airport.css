@@ -629,3 +629,198 @@
     clip-path: inset(0 0 0 100%);
   }
 }
+
+/* 여행 정보 입력: 공항 칸 바로 아래에 같은 폭으로 겹쳐 뜨는 공항 목록 창 */
+.airport-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: 516px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #e3e8f0;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 18px 40px rgba(14, 25, 45, 0.18);
+}
+
+.airport-dropdown-search {
+  padding: 12px 14px;
+  border-bottom: 1px solid #dfe2e7;
+}
+
+/* 창이 폼 안에 있어서 폼의 입력칸·라벨 공통 모양(.trip-form input, .trip-form label)이 검색칸과 체크에 들지 않게 되돌린다 */
+.airport-dropdown .airport-drawer-sync-checkbox {
+  display: inline-flex;
+  gap: 9px;
+  color: #263750;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.airport-dropdown .airport-drawer-search-field input,
+.airport-dropdown .airport-drawer-search-field input:focus {
+  padding: 0;
+  border-radius: 0;
+  font-weight: 400;
+  box-shadow: none;
+}
+
+.airport-dropdown .airport-drawer-sync-checkbox input,
+.airport-dropdown .airport-drawer-sync-checkbox input:focus {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.airport-dropdown-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 10px;
+  scrollbar-width: none;
+}
+
+.airport-dropdown-list::-webkit-scrollbar {
+  display: none;
+}
+
+.airport-dropdown-group {
+  display: grid;
+  gap: 2px;
+}
+
+/* 추천 공항과 기타 공항 사이 구분선 */
+.airport-dropdown-group + .airport-dropdown-group::before {
+  content: "";
+  height: 1px;
+  margin: 10px 10px 0;
+  background: #e5e8ee;
+}
+
+.airport-dropdown-group-title {
+  margin: 12px 10px 4px;
+  color: #7f8592;
+  font-size: 12px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.airport-dropdown-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  padding: 8px 10px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.airport-dropdown-row:hover {
+  background: #f4f6fa;
+}
+
+.airport-dropdown-row:focus-visible {
+  outline: 2px solid #4a74d8;
+  outline-offset: 2px;
+}
+
+.airport-dropdown-row.is-selected {
+  background: #eaf1ff;
+}
+
+.airport-dropdown-code {
+  flex: none;
+  min-width: 44px;
+  border-radius: 999px;
+  background: #e9ecf1;
+  color: #3a4558;
+  padding: 4px 8px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.airport-dropdown-row.is-selected .airport-dropdown-code {
+  background: #2f6fed;
+  color: #ffffff;
+}
+
+.airport-dropdown-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.airport-dropdown-name {
+  color: #1f2735;
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 800;
+}
+
+.airport-dropdown-hint {
+  color: #7f8592;
+  font-size: 12px;
+  line-height: 1.3;
+  font-weight: 500;
+}
+
+.airport-dropdown-badge {
+  flex: none;
+  border-radius: 999px;
+  background: #dfe9ff;
+  color: #2f63da;
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 800;
+  padding: 4px 8px;
+}
+
+.airport-dropdown-check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: #2f63da;
+  stroke-width: 2.6;
+}
+
+.airport-dropdown-footer {
+  border-top: 1px solid #dfe2e7;
+  background: #eceff4;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.airport-dropdown-actions {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+
+.airport-dropdown-clear {
+  border: 1px solid #cfd5de;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #414f65;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  padding: 10px 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}

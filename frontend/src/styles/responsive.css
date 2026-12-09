@@ -662,10 +662,6 @@
     font-size: 12px;
   }
 
-  .trip-airport-button {
-    flex-basis: 100%;
-  }
-
   .trip-option-grid--style {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

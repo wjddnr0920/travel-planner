@@ -17,7 +17,8 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { checkTripDays, createManualTrip, createTrip, listAirportDirectory } from "../api";
-import AirportPickerDrawer, { type AirportOption, type AirportSelectionTarget } from "../components/AirportPickerDrawer";
+import AirportDropdownField from "../components/AirportDropdownField";
+import type { AirportOption, AirportSelectionTarget } from "../components/AirportPickerDrawer";
 import DateRangeCalendar, { rangePickHint } from "../components/DateRangeCalendar";
 import DateRangeField from "../components/DateRangeField";
 import JapanDestinationPicker from "../components/JapanDestinationPicker";
@@ -53,6 +54,11 @@ const PACE_OPTION_DESCRIPTIONS: Record<string, string> = {
 const AIRPORT_TARGET_LABELS: Record<AirportSelectionTarget, string> = {
   arrival: "입국 공항",
   departure: "출국 공항"
+};
+// 공항 창에서 반대쪽 칸에도 같은 공항을 넣는 체크의 문구
+const AIRPORT_SYNC_LABELS: Record<AirportSelectionTarget, string> = {
+  arrival: "출국 공항도 같은 공항으로 변경",
+  departure: "입국 공항도 같은 공항으로 변경"
 };
 
 // 날짜·시각 입력이 멈춘 뒤 일차 판정을 요청하기까지 기다리는 시간(ms)
@@ -96,8 +102,8 @@ type TripDaysCheck =
 
 // 시각 칸. 여는 창의 이름과 입력 칸 이름이 같다
 type TimeField = "entryTime" | "departureTime" | "dailyStartTime" | "dailyEndTime";
-// 날짜·시각 선택 창은 한 번에 하나만 연다
-type PickerKey = "dates" | TimeField;
+// 날짜·시각·공항 선택 창은 한 번에 하나만 연다
+type PickerKey = "dates" | TimeField | AirportSelectionTarget;
 
 // 이동만 하는 날 안내. 활동할 시간이 없는 날은 입국일(공항 → 숙소)과 출국일(숙소 → 공항)에만 생긴다
 function describeMoveOnlyDays(days: TripDay[]): string | null {
@@ -160,7 +166,6 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   const [tripDaysCheck, setTripDaysCheck] = useState<TripDaysCheck>({ status: "idle" });
   const [visitPlaceError, setVisitPlaceError] = useState<string | null>(null);
   const [hotelError, setHotelError] = useState<string | null>(null);
-  const [airportTarget, setAirportTarget] = useState<AirportSelectionTarget | null>(null);
   const [airportOptions, setAirportOptions] = useState<AirportOption[]>([]);
   const [airportOptionsDestination, setAirportOptionsDestination] = useState<string | null>(null);
   const [isAirportLoading, setIsAirportLoading] = useState(false);
@@ -234,9 +239,10 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     };
   }, [entryDate, entryTime, departureDate, departureTime, dailyStartTime, dailyEndTime]);
 
-  // 공항 선택 창을 처음 열 때 공항 목록을 불러온다. 추천 공항은 여행 지역에 따라 달라서 지역이 바뀌면 다시 계산한다
+  // 공항 칸을 처음 열 때 공항 목록을 불러온다. 추천 공항은 여행 지역에 따라 달라서 지역이 바뀌면 다시 계산한다
+  const isAirportPickerOpen = openPicker === "arrival" || openPicker === "departure";
   useEffect(() => {
-    if (airportTarget === null || airportOptionsDestination === destination) {
+    if (!isAirportPickerOpen || airportOptionsDestination === destination) {
       return;
     }
 
@@ -259,7 +265,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
       });
 
     return () => controller.abort();
-  }, [airportTarget, airportOptionsDestination, destination]);
+  }, [isAirportPickerOpen, airportOptionsDestination, destination]);
 
   function updateDetails(changes: Partial<TripDetails>) {
     setDetails((previous) => ({ ...previous, ...changes }));
@@ -318,21 +324,39 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     updateDetails({ reservedHotel: selected });
   }
 
-  function confirmAirport(airport: AirportOption, options: { syncBothAirports: boolean }) {
-    // 선택 창은 공항 종류를 정해 열 때만 보인다
-    if (airportTarget === null) {
-      return;
-    }
-    const otherTarget: AirportSelectionTarget = airportTarget === "arrival" ? "departure" : "arrival";
+  // 고른 공항은 바로 칸에 들어간다. 같은 공항 체크가 켜져 있으면 반대쪽 칸에도 넣는다
+  function pickAirport(target: AirportSelectionTarget, airport: AirportOption, syncBoth: boolean) {
     setDetails((previous) => ({
       ...previous,
-      airports: {
-        ...previous.airports,
-        [airportTarget]: airport,
-        ...(options.syncBothAirports ? { [otherTarget]: airport } : {})
-      }
+      airports: syncBoth ? { arrival: airport, departure: airport } : { ...previous.airports, [target]: airport }
     }));
-    setAirportTarget(null);
+  }
+
+  // 선택 안 함: 그 칸을 비운다. 같은 공항 체크가 켜져 있으면 반대쪽 칸도 비운다
+  function clearAirport(target: AirportSelectionTarget, syncBoth: boolean) {
+    setDetails((previous) => ({
+      ...previous,
+      airports: syncBoth ? { arrival: null, departure: null } : { ...previous.airports, [target]: null }
+    }));
+  }
+
+  function renderAirportField(target: AirportSelectionTarget) {
+    return (
+      <AirportDropdownField
+        label={AIRPORT_TARGET_LABELS[target]}
+        value={details.airports[target]}
+        open={openPicker === target}
+        onToggle={() => togglePicker(target)}
+        onClose={closePicker}
+        airports={airportOptions}
+        loading={isAirportLoading}
+        errorMessage={airportLoadError}
+        recommendedTitle={`${destination} 여행 추천 공항`}
+        syncLabel={AIRPORT_SYNC_LABELS[target]}
+        onPick={(airport, syncBoth) => pickAirport(target, airport, syncBoth)}
+        onClear={(syncBoth) => clearAirport(target, syncBoth)}
+      />
+    );
   }
 
   const hasAnyAirport = details.airports.arrival !== null || details.airports.departure !== null;
@@ -595,27 +619,10 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
                   <p className="trip-info-section-title">공항</p>
                   <span className="trip-info-section-optional">선택사항</span>
                 </div>
+                {/* 칸을 누르면 칸 아래에 공항 목록 창이 겹쳐 뜬다 */}
                 <div className="trip-airport-row">
-                  {(["arrival", "departure"] as const).map((target) => (
-                    <button
-                      key={target}
-                      type="button"
-                      className="trip-airport-button"
-                      onClick={() => setAirportTarget(target)}
-                    >
-                      <span className="trip-airport-label">{AIRPORT_TARGET_LABELS[target]}</span>
-                      <strong className="trip-airport-name">{details.airports[target]?.nameKo ?? "선택 안 함"}</strong>
-                    </button>
-                  ))}
-                  {hasAnyAirport ? (
-                    <button
-                      type="button"
-                      className="trip-info-change-button"
-                      onClick={() => updateDetails({ airports: { arrival: null, departure: null } })}
-                    >
-                      선택 해제
-                    </button>
-                  ) : null}
+                  {renderAirportField("arrival")}
+                  {renderAirportField("departure")}
                 </div>
                 <p className="trip-info-section-help">
                   고르지 않으면 여행 지역에 맞춰 AI가 정해요. 고를 때는 입국·출국 공항을 모두 골라 주세요.
@@ -681,18 +688,6 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
           ) : null}
         </form>
       </section>
-
-      <AirportPickerDrawer
-        open={airportTarget !== null}
-        target={airportTarget}
-        airports={airportOptions}
-        loading={isAirportLoading}
-        errorMessage={airportLoadError}
-        selectedAirportCode={airportTarget ? details.airports[airportTarget]?.code : undefined}
-        currentAirportName={airportTarget ? details.airports[airportTarget]?.nameKo ?? "" : ""}
-        onClose={() => setAirportTarget(null)}
-        onConfirm={confirmAirport}
-      />
     </main>
   );
 }
