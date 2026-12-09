@@ -138,13 +138,14 @@ function DaySchedule({ dailyRoute, lastDay, openStops }: DayScheduleProps) {
       />
       {blocks.map((block, index) => {
         if (block.type === "move") {
+          // 추정 이동은 조회 과정을 적은 긴 설명 대신 추정 표시·확인 필요 안내·길찾기만 보여 준다
           return (
             <StopGap
               key={`move-${index}`}
               kind="move"
               lead={`${block.minutes}분 이동`}
               badge={block.is_estimated ? "추정" : undefined}
-              text={block.description}
+              text={block.is_estimated ? undefined : block.description}
               directions={{ url: block.directions_url, label: `${block.title} Google 지도 길찾기(새 탭)` }}
             >
               {noticeLines(block.notices)}

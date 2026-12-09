@@ -6,12 +6,12 @@ from datetime import datetime
 def build_transit_lookup_task(url: str, requested_at: datetime) -> str:
     # 요청 출발 일시를 설정하고 화면에 표시된 경로를 모두 읽게 하는 Browser Use 작업
     return f"""
-다음 Google Maps URL을 열고 대중교통 경로 목록을 읽어라.
+다음 Google Maps URL을 열고 대중교통(도보 포함) 경로 목록을 읽어라.
 
 URL: {url}
 요청 출발 일시(일본 현지 시각): {requested_at.isoformat()}
 
-1. URL을 열고 대중교통 경로 목록이 로드될 때까지 기다린다.
+1. URL을 열고 대중교통(도보 포함) 경로 목록이 로드될 때까지 기다린다.
 
 2. '지금 출발'에서 '출발시간'을 선택하고, 시간을 먼저 바꾼 다음 요청 날짜를 설정한다.
     - 먼저 input의 대상을 현재 시각이 표시된 시간 입력칸으로 지정하고,
