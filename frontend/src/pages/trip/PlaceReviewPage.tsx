@@ -75,7 +75,9 @@ function placeMapPoints(places: TripPlacesDocument, day: number, lastDay: number
 
   return [
     ...anchorPoints(anchors.start),
-    ...places.days[day - 1].places.map((place) => toMapPoint(place, place.kind === "restaurant" ? "restaurant" : "attraction")),
+    ...places.days[day - 1].places.map((place) =>
+      toMapPoint(place, place.kind === "restaurant" ? "restaurant" : "attraction", place.category)
+    ),
     ...anchorPoints(anchors.end)
   ];
 }
