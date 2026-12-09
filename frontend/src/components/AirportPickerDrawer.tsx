@@ -14,6 +14,7 @@ import tWayLogo from "../assets/airlines/t_way.svg";
 import airportIcon from "../assets/airport_panel.svg";
 import markerMapIcon from "../assets/marker/marker-map.svg";
 import rightArrowIcon from "../assets/right-arrow.svg";
+import { matchesAirportKeyword } from "../lib/plannerHelpers";
 
 export type AirportSelectionTarget = "arrival" | "departure";
 
@@ -99,16 +100,6 @@ function resolveAirlineLogo(airline: string): string | null {
 
 function resolveAirlineLogoClassName(logoSrc: string): string {
   return AIRLINE_LOGO_CLASS_BY_SRC.get(logoSrc) ?? "";
-}
-
-function matchesKeyword(airport: AirportOption, keyword: string): boolean {
-  const value = keyword.trim().toLowerCase();
-  if (!value) {
-    return true;
-  }
-  return [airport.code, airport.nameKo, airport.nameEn ?? "", airport.locationHint ?? ""].some((field) =>
-    field.toLowerCase().includes(value)
-  );
 }
 
 export default function AirportPickerDrawer({
@@ -220,7 +211,7 @@ export default function AirportPickerDrawer({
   }, [openAirlinePopoverCode]);
 
   const filteredAirports = useMemo(
-    () => airports.filter((airport) => matchesKeyword(airport, keyword)),
+    () => airports.filter((airport) => matchesAirportKeyword(airport, keyword)),
     [airports, keyword]
   );
   const recommendedAirports = filteredAirports.filter((airport) => airport.recommended);
