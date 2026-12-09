@@ -39,6 +39,7 @@ def load_restaurant_details(
                 google_place_id=row["google_place_id"],
                 name=row["display_name"],
                 label=row.get("label"),
+                category=row["category"],
                 latitude=row["latitude"],
                 longitude=row["longitude"],
                 address=row["address"],
