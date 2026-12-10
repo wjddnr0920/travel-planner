@@ -1,7 +1,7 @@
 import { CalendarClock, MapPin, Route, type LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import { STAGES, STAGE_TEXT } from "../../lib/tripStages";
+import { STAGES, STAGE_TEXT, canOpenStage } from "../../lib/tripStages";
 import type { RunStage, TripDocument } from "../../types";
 
 const STAGE_ICONS: Record<RunStage, LucideIcon> = {
@@ -12,15 +12,14 @@ const STAGE_ICONS: Record<RunStage, LucideIcon> = {
 
 interface TripStageRailProps {
   trip: TripDocument;
-  // 문서의 지금 단계 페이지와 보고 있는 단계 페이지
-  currentPage: RunStage;
+  // 보고 있는 단계 페이지
   viewStage: RunStage;
   // 저장하지 않은 편집이 있으면 떠날지 묻는다. 떠나도 되면 true
   confirmLeave: () => boolean;
 }
 
-// 레일의 단계 메뉴. 결과가 있는 단계와 문서의 지금 단계만 누를 수 있다
-export default function TripStageRail({ trip, currentPage, viewStage, confirmLeave }: TripStageRailProps) {
+// 레일의 단계 메뉴. 열 수 있는 단계(결과가 있는 단계, 문서의 지금 단계, 직접 일정의 동선)만 누를 수 있다
+export default function TripStageRail({ trip, viewStage, confirmLeave }: TripStageRailProps) {
   return (
     <nav className="plan-sidebar-rail" aria-label="여행 단계">
       <ul className="plan-sidebar-rail-menu">
@@ -37,7 +36,7 @@ export default function TripStageRail({ trip, currentPage, viewStage, confirmLea
 
           return (
             <li key={stage}>
-              {stage === currentPage || trip[stage] !== null ? (
+              {canOpenStage(trip, stage) ? (
                 <Link
                   to={`/trips/${trip.id}/${stage}`}
                   className={`plan-sidebar-rail-item ${stage === viewStage ? "is-active" : ""}`.trim()}
