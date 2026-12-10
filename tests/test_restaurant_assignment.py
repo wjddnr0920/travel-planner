@@ -265,3 +265,28 @@ def test_keeps_custom_restaurant_within_3000m_and_releases_farther():
     assert 2200 < near.selected.distance_m < 2250
     assert far.restaurant_id in ("1", "2", "3")
     assert far.released_pin_note == "고른 식당(직접 고른 식당)을 유지하지 못했어요: 새 기준 장소에서 3,000m 안에 없어요"
+
+
+def test_fixed_meal_keeps_chosen_restaurant_and_counts_usage():
+    # 직접 일정의 고정 끼니(점심 식당 1)는 그대로 두고, 같은 식당은 사용 횟수에 넣어 저녁은 다른 식당을 고른다
+    lunch = meal("lunch", time(12, 0)).model_copy(update={"fixed_place_id": "g-1"})
+    plan = make_plan(1, [lunch, meal("dinner", time(18, 0))], [candidate("1", 100), candidate("2", 300)], {
+        "1": details("1"), "2": details("2"),
+    }).model_copy(update={"fixed_restaurants": {"g-1": details("1")}})
+
+    lunch_meal, dinner_meal = assign(plan)[0].selected_meals
+
+    assert (lunch_meal.restaurant_id, lunch_meal.pinned, lunch_meal.fixed_place_id) == ("1", True, "g-1")
+    assert (dinner_meal.restaurant_id, dinner_meal.pinned) == ("2", False)
+
+
+def test_fixed_meal_wins_over_meal_changed_on_route_page():
+    # 다시 계산하는 날에 동선 화면에서 바꾼 점심 식당(3번)이 있어도, 고정 끼니(장소 페이지의 식당 1)가 먼저다
+    lunch = meal("lunch", time(12, 0)).model_copy(update={"fixed_place_id": "g-1"})
+    plan = make_plan(1, [lunch], [candidate("1", 100)], {"1": details("1")}).model_copy(
+        update={"fixed_restaurants": {"g-1": details("1")}},
+    )
+
+    assigned = assign(plan, replaced=[pinned_plan(1, "lunch", details("3"))])[0].selected_meals[0]
+
+    assert (assigned.restaurant_id, assigned.released_pin_note) == ("1", None)
