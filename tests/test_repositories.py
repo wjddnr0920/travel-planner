@@ -1,16 +1,19 @@
-"""Supabase 저장소 통합 테스트(실제 DB 읽기).
+"""Supabase 저장소 통합 테스트(실제 DB 읽기. 사진 표 쓰기 테스트는 넣은 행을 지운다).
 
 기본 실행에서는 제외되며 `uv run pytest -m integration`으로 실행한다.
 """
 
 from urllib.parse import parse_qs, urlparse
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
 
 from backend.config import get_settings
+from backend.models.place_photos import PlacePhotoRecord
 from backend.repositories.airports import AirportRepository
 from backend.repositories.db import create_db_engine
+from backend.repositories.place_photos import PlacePhotoRepository
 from backend.repositories.restaurants import RestaurantRepository
 from backend.rules import EXCLUDED_MEAL_BAR_LABELS
 
@@ -26,6 +29,11 @@ def engine():
     if not database_url:
         pytest.skip("DATABASE_URL이 없어 DB 테스트를 건너뜁니다.")
     return create_db_engine(database_url)
+
+
+def photo_url(path: str) -> str:
+    # 사진 서비스 대신 사진 경로로 공개 주소를 만든다
+    return f"https://photos.test/{path}"
 
 
 def test_airport_candidates_are_sorted_by_code(engine):
@@ -89,16 +97,27 @@ def test_restaurant_counts_by_region(engine):
 def test_region_restaurants_match_restaurant_detail(engine):
     repository = RestaurantRepository(engine)
 
-    restaurants = repository.list_region_restaurants("Osaka")
+    restaurants = repository.list_region_restaurants("Osaka", photo_url)
 
     # 후기 수는 평가별 수의 합이고, 게시글 수에는 평가가 없는 글도 들어간다
     assert restaurants
     assert all(item.review_count == sum(item.sentiment_counts.values()) <= item.post_count for item in restaurants)
-    assert repository.list_region_restaurants("Nowhere") == []
+    assert repository.list_region_restaurants("Nowhere", photo_url) == []
+    # 둘러보기 식당의 사진은 모두 받아 두었다. 목록에는 작은 사진 주소가 들어간다
+    assert all(
+        item.photo_url is not None
+        and item.photo_url.startswith("https://photos.test/")
+        and item.photo_url.endswith("/small.jpg")
+        for item in restaurants
+    )
 
     # 식당 정보의 게시글은 목록의 게시글·후기 수와 맞고, 최신 글(글 번호가 큰 글)이 먼저다
     item = max(restaurants, key=lambda restaurant: restaurant.post_count)
-    detail = repository.get_restaurant_detail(int(item.restaurant_id))
+    detail = repository.get_restaurant_detail(int(item.restaurant_id), photo_url)
+    # 식당 정보에는 같은 사진의 큰 사진과 출처가 들어간다
+    assert detail.photo.small_url == item.photo_url
+    assert detail.photo.large_url == item.photo_url.replace("/small.jpg", "/large.jpg")
+    assert detail.photo.author_name and detail.photo.google_maps_uri
     assert (detail.name, detail.prefecture, detail.category) == (item.name, "Osaka", item.category)
     assert len(detail.posts) == item.post_count
     assert sum(post.sentiment is not None for post in detail.posts) == item.review_count
@@ -136,7 +155,34 @@ def test_restaurant_detail_skips_closed_restaurant(engine):
             text("select restaurant_id from public.restaurants where business_status <> 'OPERATIONAL' limit 1")
         ).scalar_one()
 
-    assert RestaurantRepository(engine).get_restaurant_detail(closed_id) is None
+    assert RestaurantRepository(engine).get_restaurant_detail(closed_id, photo_url) is None
+
+
+def test_place_photo_repository_finds_and_saves(engine):
+    repository = PlacePhotoRepository(engine)
+    with engine.connect() as conn:
+        stored_id = conn.execute(
+            text("select place_id from public.place_photos where small_path is not null limit 1")
+        ).scalar_one()
+
+    found = repository.find([stored_id, f"test-missing-{uuid4()}"])
+
+    # 표에 없는 장소는 빠진다
+    assert list(found) == [stored_id]
+    assert (found[stored_id].small_path, found[stored_id].large_path) == (
+        f"{stored_id}/small.jpg",
+        f"{stored_id}/large.jpg",
+    )
+
+    # 새 장소는 넣고, 이미 있는 장소는 그대로 둔다. 테스트가 넣은 행은 지운다
+    test_id = f"test-{uuid4()}"
+    try:
+        repository.save(PlacePhotoRecord(place_id=test_id))
+        repository.save(PlacePhotoRecord(place_id=test_id, small_path="x/small.jpg", large_path="x/large.jpg"))
+        assert repository.find([test_id]) == {test_id: PlacePhotoRecord(place_id=test_id)}
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("delete from public.place_photos where place_id = :place_id"), {"place_id": test_id})
 
 
 def test_restaurant_candidate_groups_split_by_category(engine):
