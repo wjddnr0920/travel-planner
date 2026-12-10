@@ -7,7 +7,14 @@ import { MealEditControls, VisitEditControls } from "../../components/trip/Route
 import TripAnchorStrip from "../../components/trip/TripAnchorStrip";
 import TripDaySection from "../../components/trip/TripDaySection";
 import TripReviewBar, { changedDaysText } from "../../components/trip/TripReviewBar";
-import { AnchorStop, MealStop, PlaceStop, dayAnchorKinds } from "../../components/trip/TripStops";
+import {
+  AnchorStop,
+  CollectedStop,
+  MealStop,
+  PlaceStop,
+  dayAnchorKinds,
+  type CollectedKind
+} from "../../components/trip/TripStops";
 import {
   MEAL_NEARBY_MAX_M,
   canShiftMeal,
@@ -142,10 +149,12 @@ interface DailyRouteProps {
   lastDay: number;
   edits: DailyRouteEdits | null;
   openStops: OpenStops;
+  // 장소 문서의 장소 종류(동선에서 뺀 곳의 그림). 장소 문서에서 뺀 장소는 없다
+  placeKinds: Map<string, CollectedKind>;
 }
 
-// 하루 동선: 출발지 → 방문 순서(사이에 점심·저녁) → 도착지, 동선에서 뺀 관광지와 넣지 못한 식사
-function DailyRoute({ plan, lastDay, edits, openStops }: DailyRouteProps) {
+// 하루 동선: 출발지 → 방문 순서(사이에 점심·저녁) → 도착지, 동선에서 뺀 곳과 넣지 못한 식사
+function DailyRoute({ plan, lastDay, edits, openStops, placeKinds }: DailyRouteProps) {
   const { daily_input: dayInput, optimized_route: route } = plan;
   const anchors = dayAnchorKinds(dayInput.day, lastDay);
   const places = new Map([dayInput.start, ...dayInput.stops, dayInput.end].map((place) => [place.place_id, place]));
@@ -246,23 +255,34 @@ function DailyRoute({ plan, lastDay, edits, openStops }: DailyRouteProps) {
         {items}
         <AnchorStop kind={anchors.end} placeName={dayInput.end.place_name} />
       </ol>
-      {route.excluded_places.map((excluded) => (
-        <div key={excluded.place_id} className="trip-excluded-place">
-          <p className="trip-day-note">
-            동선에서 뺀 곳: {stopsById.get(excluded.place_id)!.place_name} — {excluded.reason}
-          </p>
-          {edits ? (
-            <button
-              type="button"
-              className="trip-place-move"
-              disabled={edits.disabled}
-              onClick={() => edits.onIncludeVisit(excluded.place_id)}
-            >
-              다시 넣기
-            </button>
-          ) : null}
-        </div>
-      ))}
+      {route.excluded_places.length > 0 ? (
+        <section className="trip-excluded" aria-label="동선에서 뺀 곳">
+          <p className="trip-excluded-head">동선에서 뺀 곳</p>
+          <ul className="trip-excluded-list">
+            {route.excluded_places.map((excluded) => (
+              <CollectedStop
+                key={excluded.place_id}
+                // 동선을 만든 뒤 장소 페이지에서 뺀 장소는 장소 문서에 없어 관광지 그림을 쓴다
+                kind={placeKinds.get(excluded.place_id) ?? "attraction"}
+                title={stopsById.get(excluded.place_id)!.place_name}
+                subtitle={excluded.reason}
+                action={
+                  edits ? (
+                    <button
+                      type="button"
+                      className="trip-place-move"
+                      disabled={edits.disabled}
+                      onClick={() => edits.onIncludeVisit(excluded.place_id)}
+                    >
+                      다시 넣기
+                    </button>
+                  ) : undefined
+                }
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {route.unallocated_meals.map((meal) => (
         <p key={meal.meal_type} className="trip-day-note">
           {MEAL_LABELS[meal.meal_type]}을 넣지 못했어요 — {meal.reason}
@@ -298,6 +318,12 @@ export default function RouteReviewPage({
   // 동선 결과에는 모든 일차의 입력이 있다
   const lastDay = draft.daily_route_inputs.length;
   const dirty = !isSameRouteEdits(draft, routes);
+  // 동선이 있으면 장소 문서도 있다. AI 일정의 장소는 모두 관광지다
+  const placeKinds = useMemo(
+    () =>
+      new Map(data.trip.places!.days.flatMap((day) => day.places.map((place) => [place.place_id, place.kind] as const))),
+    [data]
+  );
   // 실행 중이거나, 장소를 고쳐 아직 동선을 다시 만들지 않았으면(문서 단계가 장소) 고칠 수 없다(서버도 거절한다)
   const canEdit = data.status !== "running" && trip.stage !== "places";
   const orderErrorDays = mealOrderErrorDays(draft);
@@ -443,6 +469,7 @@ export default function RouteReviewPage({
                       plan={plan}
                       lastDay={lastDay}
                       openStops={openStops}
+                      placeKinds={placeKinds}
                       edits={
                         editable
                           ? {

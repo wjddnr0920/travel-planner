@@ -242,18 +242,29 @@ export function CollectedHead({ kind, title, count }: CollectedHeadProps) {
   );
 }
 
-interface CollectedStopProps extends ExpandableStopProps {
+interface CollectedStopProps extends Omit<ExpandableStopProps, "open" | "onToggle"> {
   kind: CollectedKind;
-  // 이름 아래의 작은 글(음식 종류)
+  // 펼칠 수 있는 카드(장소 페이지)만 받는다. 동선에서 뺀 곳은 펼치지 않는다
+  open?: boolean;
+  onToggle?: () => void;
+  // 이름 아래의 작은 글(음식 종류, 동선에서 뺀 이유)
   subtitle?: string;
   // 방금 넣은 장소면 테두리로 눈에 띄게 한다(이름 옆 표시는 badge로 넘긴다)
   fresh?: boolean;
+  // 카드 오른쪽의 버튼(동선 페이지의 뺀 곳: 다시 넣기)
+  action?: ReactNode;
 }
 
-// 장소 페이지에 모은 장소. 순서가 없어 번호·세로 줄 없이 왼쪽에 종류 그림을 둔다
-export function CollectedStop({ kind, fresh = false, ...card }: CollectedStopProps) {
+// 장소 페이지에 모은 장소와 동선에서 뺀 곳. 순서가 없어 번호·세로 줄 없이 왼쪽에 종류 그림을 둔다
+export function CollectedStop({ kind, fresh = false, action, ...card }: CollectedStopProps) {
   const Icon = COLLECTED_ICONS[kind];
-  const classes = ["trip-collected", `trip-collected--${kind}`, kind !== "attraction" ? "is-food" : "", fresh ? "is-new" : ""];
+  const classes = [
+    "trip-collected",
+    `trip-collected--${kind}`,
+    kind !== "attraction" ? "is-food" : "",
+    fresh ? "is-new" : "",
+    action ? "has-action" : ""
+  ];
 
   return (
     <li className={classes.filter(Boolean).join(" ")}>
@@ -265,6 +276,7 @@ export function CollectedStop({ kind, fresh = false, ...card }: CollectedStopPro
         }
         {...card}
       />
+      {action}
     </li>
   );
 }
