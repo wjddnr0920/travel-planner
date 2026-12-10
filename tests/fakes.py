@@ -107,8 +107,10 @@ def stay_time_response(prompt: str) -> dict:
 
 
 def route_optimization_response(prompt: str) -> dict:
-    # 모든 관광지를 입력 순서대로 방문하고, 첫 관광지 뒤 점심·마지막 관광지 뒤 저녁을 둔다
+    # 모든 관광지를 입력 순서대로 방문하고, 첫 관광지 뒤 점심·마지막 관광지 뒤 저녁을 둔다.
+    # 고정 식사(직접 일정)가 있으면 번호 순서대로 점심·저녁 자리에 쓴다
     stop_count = prompt.count("관광지 번호: ")
+    fixed_count = prompt.count("고정 식사 번호: ")
     meals = []
     if "점심 포함 대상: 예" in prompt:
         meals.append({
@@ -116,6 +118,7 @@ def route_optimization_response(prompt: str) -> dict:
             "after_visit_count": min(1, stop_count),
             "anchor_place_number": 1 if stop_count else 0,
             "estimated_start_time": "12:00",
+            "fixed_meal_number": None,
         })
     if "저녁 포함 대상: 예" in prompt:
         meals.append({
@@ -123,7 +126,10 @@ def route_optimization_response(prompt: str) -> dict:
             "after_visit_count": stop_count,
             "anchor_place_number": stop_count if stop_count else stop_count + 1,
             "estimated_start_time": "18:00",
+            "fixed_meal_number": None,
         })
+    for number, meal in enumerate(meals[:fixed_count], start=1):
+        meal["fixed_meal_number"] = number
     return {
         "ordered_stop_numbers": list(range(1, stop_count + 1)),
         "excluded_places": [],
@@ -247,7 +253,8 @@ class FakeRestaurants:
     """RestaurantRepository 대신 쓰는 가짜.
 
     기준 좌표마다 같은 음식점 3곳(120m·450m·900m)을 돌려주고, 모든 요일 11:00~22:00 영업으로 응답한다.
-    unknown_ids에 넣은 음식점은 요일 영업 상태를 unknown(영업시간 미확인)으로 응답한다.
+    unknown_ids에 넣은 음식점은 요일 영업 상태를 unknown(영업시간 미확인)으로, closed_ids에 넣은 음식점은
+    closed(영업 구간 없음, 쉬는 날)로 응답한다.
     식당 둘러보기 곳 수는 오사카 3곳(식당: 라멘 2·돈카츠·튀김 1)·교토 1곳(카페·디저트: 카페)으로 응답한다.
     지역 식당 목록은 오사카에만 두 곳이 있고, 식당 정보는 1번 식당만 있다. 메인 화면 후기는 1번 식당의 후기 하나다.
     """
@@ -256,6 +263,7 @@ class FakeRestaurants:
         self.open_time = open_time
         self.close_time = close_time
         self.unknown_ids: frozenset[str] = frozenset()
+        self.closed_ids: frozenset[str] = frozenset()
         self.radius_queries: list[tuple] = []
         self.restaurant_queries: list[list[str]] = []
         self.hour_queries: list[tuple] = []
@@ -298,7 +306,11 @@ class FakeRestaurants:
 
     def fetch_business_day_statuses(self, restaurant_ids, day_of_week) -> dict[str, str]:
         return {
-            restaurant_id: "unknown" if restaurant_id in self.unknown_ids else "open"
+            restaurant_id: (
+                "unknown" if restaurant_id in self.unknown_ids
+                else "closed" if restaurant_id in self.closed_ids
+                else "open"
+            )
             for restaurant_id in restaurant_ids
         }
 
@@ -316,6 +328,7 @@ class FakeRestaurants:
                 for day in days_of_week
             ]
             for restaurant_id in restaurant_ids
+            if restaurant_id not in self.closed_ids
         }
 
     def count_by_region(self) -> RestaurantRegionCounts:
@@ -440,12 +453,14 @@ class FakeTripRepository:
         self.runs[run.id] = run
         return run
 
-    def save_edit(self, trip_id, stage, result, revision, trip_input=None) -> TripDocument | None:
+    def save_edit(self, trip_id, stage, result, revision, trip_input=None, clear_later_results=False) -> TripDocument | None:
         trip = self.trips[trip_id]
         if trip.revision != revision or self._has_active_run(trip_id):
             return None
 
+        cleared = {"routes": None, "schedule": None} if clear_later_results else {}
         self.trips[trip_id] = trip.model_copy(update={
+            **cleared,
             stage: result, "input": trip.input if trip_input is None else trip_input, "stage": stage,
             "revision": trip.revision + 1, "updated_at": datetime.now(timezone.utc),
         })
