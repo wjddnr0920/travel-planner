@@ -41,9 +41,10 @@ function formatTripPeriod(trip: TripDocument): string {
   return `${formatTripDate(input.entry_date)} – ${formatTripDate(input.departure_date)} · ${length}`;
 }
 
-// 여행 상태를 카드 문구로 바꾼다. 진행·실패 문구는 여행 페이지와 같은 단계 문구를 쓴다
+// 여행 상태를 카드 문구로 바꾼다. 진행·실패 문구는 여행 페이지와 같은 단계 문구를 쓴다.
+// 직접 일정은 AI로 동선·시간표를 만드는 중이거나 실패했을 때만 AI 일정과 같은 문구를 쓰고, 그 밖에는 모은 장소 수를 보여 준다
 function describeTripStatus({ trip, run, status }: TripWithRun): TripStatusView {
-  if (trip.mode === "manual") {
+  if (trip.mode === "manual" && status !== "running" && status !== "failed") {
     const places = trip.places!.days.flatMap((day) => day.places);
     const attractionCount = places.filter((place) => !isFoodPlace(place)).length;
     const restaurantCount = places.filter((place) => place.kind === "restaurant").length;

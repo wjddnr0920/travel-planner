@@ -6,6 +6,7 @@ import { confirmTripStage, saveTripPlaces } from "../../api";
 import GooglePlanMap from "../../components/GooglePlanMap";
 import PlannerLayout from "../../components/planner/PlannerLayout";
 import AddPlaceControl from "../../components/trip/AddPlaceControl";
+import ManualAiDialog, { aiSettingsDraft } from "../../components/trip/ManualAiDialog";
 import PlaceEditControls from "../../components/trip/PlaceEditControls";
 import TripAnchorStrip, { TripAnchorRow } from "../../components/trip/TripAnchorStrip";
 import TripDatesForm from "../../components/trip/TripDatesForm";
@@ -30,7 +31,17 @@ import { drinkKindFromTypes, foodKindFromTypes } from "../../lib/placeKinds";
 import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../../lib/selectedPlace";
 import { addDays, countTripDays, formatDays, formatTripDate, formatTripLength } from "../../lib/tripFormat";
 import { mapFallbackQuery } from "../../lib/tripMap";
-import type { FoodKind, TripDates, TripDayPlaces, TripMealRestaurant, TripPlace, TripPlacesDocument, TripWithRun } from "../../types";
+import type {
+  FoodKind,
+  ManualAiSettings,
+  RouteRunProblem,
+  TripDates,
+  TripDayPlaces,
+  TripMealRestaurant,
+  TripPlace,
+  TripPlacesDocument,
+  TripWithRun
+} from "../../types";
 import { isSameDocument, placeMapPoints, savedTripDates } from "./placesView";
 import type { TripStagePageProps } from "./tripStagePage";
 import { useOpenStops } from "./useOpenStops";
@@ -40,6 +51,10 @@ import { type RestaurantPickRequest, useRestaurantPicker } from "./useRestaurant
 
 // 관광지 추가로 먹고 마시는 곳을 넣었을 때 알림을 보여 주는 시간(ms)
 const PLACE_NOTICE_MS = 4000;
+
+// AI 동선이 있는 직접 일정에서 날짜·일차 수를 바꾸면(저장할 때) 동선·시간표가 지워지고 AI가 잠긴다
+const AI_RESET_NOTICE =
+  "날짜나 일차 수를 바꾸면 AI가 만든 동선과 시간표가 지워져요. 이 여행에서는 AI를 다시 쓸 수 없고, 모아 둔 장소는 그대로 남아요.";
 
 // 관광지 주변에서 넣는 곳: 식당(바 제외), 카페·바
 type NearbyGroup = "restaurant" | "cafe_bar";
@@ -155,6 +170,9 @@ function PlaceEditor({
   const [editError, setEditError] = useState<string | null>(null);
   // 관광지 추가로 먹고 마시는 곳을 넣었을 때 잠깐 보여 주는 알림과 그 장소(카드에 "방금 넣음")
   const [notice, setNotice] = useState<{ placeId: string; text: string } | null>(null);
+  // 직접 일정의 AI 창. 넣고 있는 값은 창을 닫았다 열어도(날짜·숙소를 고치러 갔다 와도) 남긴다
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiSettings, setAiSettings] = useState(() => aiSettingsDraft(trip.mode === "manual" ? trip.input.ai_settings : null));
   const savedPlacesRef = useRef(places);
 
   useEffect(() => {
@@ -177,6 +195,10 @@ function PlaceEditor({
   const dirty = dateChange !== null || !isSameDocument(draft, places);
   // 실행 중에는 고칠 수 없다(서버도 실행 중인 여행의 저장을 거절한다)
   const canEdit = data.status !== "running";
+  // 동선을 만든 뒤 날짜·일차 수를 바꾼 직접 일정은 AI를 다시 쓸 수 없다
+  const aiLocked = trip.mode === "manual" && trip.input.ai_locked;
+  // AI 동선이 있으면 날짜·일차 수를 바꿀 때 지워진다고 알린다(AI는 날짜를 정해야 쓸 수 있다)
+  const aiResultsExist = manual && trip.routes !== null;
 
   useUnsavedEdits(dirty, onDirtyChange);
 
@@ -303,6 +325,9 @@ function PlaceEditor({
 
   // 맨 뒤에 빈 날을 더한다. 날짜를 정했으면 출국일을 하루 늦춘다
   function addDay() {
+    if (aiResultsExist && !window.confirm(`${AI_RESET_NOTICE} 일차를 더할까요?`)) {
+      return;
+    }
     updateDraft(resizeDays(draft, lastDay + 1));
     if (tripDates) {
       changeDates({ ...tripDates, departure_date: addDays(tripDates.departure_date, 1) });
@@ -312,7 +337,8 @@ function PlaceEditor({
   // 그날과 그날 장소를 지우고 뒷날들을 하루씩 당긴다. 날짜를 정했으면 출국일을 하루 앞당긴다
   function deleteDay(day: number) {
     const placeCount = draft.days[day - 1].places.length;
-    if (placeCount > 0 && !window.confirm(`${day}일차와 그날 장소 ${placeCount}곳을 지울까요?`)) {
+    const question = placeCount > 0 ? `${day}일차와 그날 장소 ${placeCount}곳을 지울까요?` : `${day}일차를 지울까요?`;
+    if ((placeCount > 0 || aiResultsExist) && !window.confirm(aiResultsExist ? `${AI_RESET_NOTICE} ${question}` : question)) {
       return;
     }
     updateDraft(removeDay(draft, day));
@@ -345,6 +371,37 @@ function PlaceEditor({
     await runAction(() => confirmTripStage(trip.id, "places", revision));
   }
 
+  // AI 창은 저장한 장소로 확인하므로, 저장하지 않은 편집이 있으면 먼저 저장하고 연다(직접 일정)
+  async function saveAndOpenAiDialog() {
+    if (dirty && !(await save())) {
+      return;
+    }
+    setAiOpen(true);
+  }
+
+  // AI 창의 설정을 장소와 함께 저장하고, 그 장소로 동선을 만든다. 끝나면 동선 페이지로 옮겨 간다
+  async function createAiRoutes(settings: ManualAiSettings) {
+    setAiOpen(false);
+    const saved = await runAction(() => saveTripPlaces(trip.id, trip.revision, draft, null, settings));
+    if (saved) {
+      await runAction(() => confirmTripStage(trip.id, "places", saved.trip.revision));
+    }
+  }
+
+  // AI 창에서 고칠 곳(날짜·숙소·공항 고르기)을 연다
+  function fixAiProblem(kind: RouteRunProblem["kind"]) {
+    setAiOpen(false);
+    if (kind === "missing_dates") {
+      setDateFormOpen(true);
+    } else if (kind === "missing_hotel") {
+      pickers.openHotelPicker();
+    } else if (kind === "missing_arrival_airport") {
+      pickers.openAirportPicker("arrival");
+    } else if (kind === "missing_departure_airport") {
+      pickers.openAirportPicker("departure");
+    }
+  }
+
   // 저장하지 않은 편집이 있으면 먼저 저장하고 동선 페이지로 옮긴다(직접 일정)
   async function saveAndOpenRoutes() {
     if (dirty && !(await save())) {
@@ -366,7 +423,11 @@ function PlaceEditor({
   const reviewNotes = dirty
     ? [laterResultsExist ? "저장하면 동선·시간표를 다시 확정해야 해요. 확정할 때 바뀐 날만 다시 만들어요." : null]
     : manual
-      ? ["동선 페이지에서 직접 순서를 정할 수 있어요."]
+      ? [
+          aiLocked
+            ? "날짜나 일차 수를 바꾼 여행이라 AI로 동선을 다시 만들 수 없어요."
+            : "AI가 순서와 점심·저녁을 정하거나, 직접 순서를 정할 수 있어요."
+        ]
       : [changedDaysText(data.changed_days, "동선을")];
   const infoTitle = manual ? "날짜와 숙소·공항" : "숙소와 공항";
 
@@ -386,9 +447,20 @@ function PlaceEditor({
                     </button>
                   ) : null}
                   {manual ? (
-                    <button type="button" className="trip-secondary-button" disabled={actionPending} onClick={saveAndOpenRoutes}>
-                      직접 순서 정하기
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        className="trip-primary-button"
+                        disabled={actionPending || aiLocked}
+                        onClick={saveAndOpenAiDialog}
+                      >
+                        AI로 동선 만들기
+                      </button>
+                      {/* AI 동선이 생긴 뒤에는 동선 페이지가 AI 동선 화면이다(거기서도 순서를 옮길 수 있다) */}
+                      <button type="button" className="trip-secondary-button" disabled={actionPending} onClick={saveAndOpenRoutes}>
+                        {trip.routes ? "동선 보기" : "직접 순서 정하기"}
+                      </button>
+                    </>
                   ) : (
                     <button type="button" className="trip-primary-button" disabled={actionPending} onClick={saveAndConfirm}>
                       이 장소로 동선 만들기
@@ -436,6 +508,7 @@ function PlaceEditor({
                 {canEdit && dateFormOpen ? (
                   <li className="trip-anchor-form">
                     <TripDatesForm
+                      notice={aiResultsExist ? AI_RESET_NOTICE : undefined}
                       dates={tripDates}
                       dayCount={lastDay}
                       disabled={actionPending}
@@ -632,6 +705,19 @@ function PlaceEditor({
           <>
             {pickers.drawers}
             {restaurantPicker.drawer}
+            {aiOpen ? (
+              <ManualAiDialog
+                tripId={trip.id}
+                places={draft}
+                tripDates={tripDates}
+                settings={aiSettings}
+                onSettingsChange={setAiSettings}
+                pending={actionPending}
+                onClose={() => setAiOpen(false)}
+                onCreate={createAiRoutes}
+                onFix={fixAiProblem}
+              />
+            ) : null}
           </>
         ) : null
       }

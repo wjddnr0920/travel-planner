@@ -1,10 +1,12 @@
-"""여행 API: 생성(AI 계획·직접 일정), 문서·실행 상태 조회, 편집 저장, 단계 확정, 다시 시도, 입력 화면의 일차 판정.
+"""여행 API: 생성(AI 계획·직접 일정), 문서·실행 상태 조회, 편집 저장, 단계 확정, 다시 시도, 입력 화면의 일차 판정,
+직접 일정 AI 창의 미리 확인.
 
 편집 저장·확정·다시 시도는 대기·실행 중인 실행이 없고 화면이 가진 revision이 문서와 같을 때만 받는다(409).
 확인한 뒤 쓰기 전에 다른 요청이 끼어들어도 저장소가 쓰는 순간에 revision과 실행 중 여부를 다시 확인한다.
 실행을 읽을 때 작업 스레드가 오류로 끝나 대기·실행 중으로 남은 실행은 실패로 바꿔 보여 준다.
 직접 일정은 실행 기록 없이 장소 단계로 시작한다. 날짜·숙소·공항·AI 설정(입출국 시각·페이스)을 정하면
-장소를 확정해 AI로 동선·시간표를 만든다. 동선을 만든 뒤 날짜·일차 수를 바꾸면 동선·시간표를 지우고 AI를 잠근다.
+장소를 확정해 AI로 동선·시간표를 만든다. AI 창은 저장하지 않은 AI 설정으로 만들 수 없는 이유를 미리 받는다.
+동선을 만든 뒤 날짜·일차 수를 바꾸면 동선·시간표를 지우고 AI를 잠근다.
 """
 
 from collections import Counter
@@ -41,6 +43,7 @@ STAGE_ORDER: list[TripStage] = ["input", "places", "routes", "schedule"]
 NEXT_STAGE: dict[str, Literal["routes", "schedule"]] = {"places": "routes", "routes": "schedule"}
 
 ACTIVE_RUN_ERROR = "실행 중인 작업이 끝난 뒤에 다시 시도해 주세요."
+AI_LOCKED_ERROR = "날짜나 일차 수를 바꾼 여행이라 AI로 동선을 다시 만들 수 없습니다."
 STALE_REVISION_ERROR = "다른 곳에서 여행이 바뀌었습니다. 새로고침한 뒤 다시 시도해 주세요."
 # 확인한 뒤 쓰기 전에 다른 요청이 문서를 바꾸거나 실행을 시작한 경우
 OVERLAPPED_REQUEST_ERROR = "다른 요청과 겹쳐 처리하지 못했습니다. 새로고침한 뒤 다시 시도해 주세요."
@@ -340,14 +343,29 @@ def can_eat_during(
     )
 
 
+class RouteRunProblem(BaseModel):
+    # 직접 일정으로 AI 동선을 만들 수 없는 이유 하나. 화면(AI 창)은 문구를 그대로 보여 주고, 종류로 고칠 곳(날짜·숙소·공항 고르기)을 잇는다
+    kind: Literal[
+        "missing_dates",
+        "missing_hotel",
+        "missing_arrival_airport",
+        "missing_departure_airport",
+        "invalid_times",
+        "move_only_places",
+        "too_many_restaurants",
+        "unfit_restaurants",
+    ]
+    message: str = Field(description="사용자에게 보여 줄 이유와 고칠 방법")
+
+
 def unfit_restaurants(
     restaurants: RestaurantRepository,
     trip_days: list[TripDay],
     meals_by_day: dict[int, list[MealType]],
     restaurants_by_day: dict[int, list[TripPlace]],
     meal_minutes: int,
-) -> list[str]:
-    """그날 끼니 시간에 넣을 수 없는 고른 식당을 "N일차 식당(이유)"로 모은다.
+) -> list[RouteRunProblem]:
+    """그날 끼니 시간에 넣을 수 없는 고른 식당을 모은다.
 
     DB 식당은 그날 영업시간으로 보고(쉬는 날, 그날 끼니 시간에 영업하지 않음), 두 곳이 같은 끼니에만 맞아 나눠 넣을 수
     없는 경우도 막는다. 영업시간을 모르는 식당(지도에서 고른 식당 등)은 어느 끼니에나 넣을 수 있다고 본다.
@@ -363,6 +381,9 @@ def unfit_restaurants(
         }))
     }
     trip_day_by_number = {trip_day.day: trip_day for trip_day in trip_days}
+
+    def problem(message: str) -> RouteRunProblem:
+        return RouteRunProblem(kind="unfit_restaurants", message=message)
 
     unfit = []
     for day, places in restaurants_by_day.items():
@@ -386,94 +407,119 @@ def unfit_restaurants(
             }
             fits.append(fit)
             if not fit:
-                reason = "그날 쉬는 날" if not intervals else "그날 끼니 시간에 영업하지 않음"
-                unfit.append(f"{day}일차 {place.place_name}({reason})")
+                reason = "그날 쉬는 식당이 있어요" if not intervals else "그날 끼니 시간에 영업하지 않는 식당이 있어요"
+                unfit.append(problem(f"{reason}: {day}일차 {place.place_name}. 다른 날로 옮겨 주세요."))
 
         # 식당마다 넣을 끼니가 있어도, 두 곳이 같은 끼니에만 맞으면 나눠 넣을 수 없다
         if all(fits) and not any(
             all(meal_type in fit for meal_type, fit in zip(order, fits))
             for order in permutations(meals_by_day[day], len(places))
         ):
-            unfit.append(
-                f"{day}일차 {'·'.join(place.place_name for place in places)}"
-                f"(둘 다 {meal_labels[next(iter(fits[0]))]}에만 갈 수 있음)"
-            )
+            unfit.append(problem(
+                f"둘 다 {meal_labels[next(iter(fits[0]))]}에만 갈 수 있는 식당이 있어요: "
+                f"{day}일차 {'·'.join(place.place_name for place in places)}. 한 곳을 다른 날로 옮겨 주세요."
+            ))
 
     return unfit
 
 
-def check_manual_route_run(trip: TripDocument, restaurants: RestaurantRepository) -> None:
-    """직접 일정으로 AI 동선을 만들 수 있는지 확인한다. 잠긴 여행은 409, 그 밖의 막는 조건은 이유와 함께 422.
+def manual_route_problems(
+    trip: TripDocument,
+    ai_settings: ManualAiSettings,
+    restaurants: RestaurantRepository,
+) -> list[RouteRunProblem]:
+    """직접 일정을 이 AI 설정으로 AI 동선을 만들 수 없는 이유를 모두 모은다(없으면 빈 목록).
 
-    날짜·숙소·공항·AI 설정을 정해야 하고, 입출국 시각 때문에 이동만 하는 날에는 장소가 없어야 하며,
-    그날 끼니 수보다 식당(끼니로 고정한다)이 많지 않아야 한다. 카페·바는 끼니로 세지 않는다.
-    끼니 수는 동선 단계와 같은 규칙이다(출국일은 마감 전에 식사를 끝낼 수 있는 끼니만).
-    고른 식당은 그날 끼니 시간에 넣을 수 있어야 한다(쉬는 날, 끼니 시간에 영업하지 않음, 두 곳이 같은 끼니에만 맞음).
+    날짜·숙소·공항을 정해야 하고, 입출국 시각이 기간과 맞아야 하며, 입출국 시각 때문에 이동만 하는 날에는 장소가 없어야 한다.
+    그날 끼니 수보다 식당(끼니로 고정한다)이 많지 않아야 한다. 카페·바는 끼니로 세지 않고, 끼니 수는 동선 단계와 같은 규칙이다
+    (출국일은 마감 전에 식사를 끝낼 수 있는 끼니만). 고른 식당은 그날 끼니 시간에 넣을 수 있어야 한다.
+    날짜가 없거나 시각이 기간과 맞지 않으면 일차를 정할 수 없어 그 뒤 조건은 보지 않는다.
     """
     manual = ManualTripInput.model_validate(trip.input)
-    if manual.ai_locked:
-        raise HTTPException(status_code=409, detail="날짜나 일차 수를 바꾼 여행이라 AI로 동선을 다시 만들 수 없습니다.")
-
     places = STAGE_OUTPUT_ADAPTERS["places"].validate_python(trip.places)
-    missing = [
-        label
-        for label, value in (
-            ("여행 날짜", manual.entry_date),
-            ("숙소", places.hotel),
-            ("입국 공항", places.arrival_airport),
-            ("출국 공항", places.departure_airport),
+    problems = [
+        RouteRunProblem(kind=kind, message=message)
+        for kind, value, message in (
+            ("missing_dates", manual.entry_date, "여행 날짜를 아직 정하지 않았어요."),
+            ("missing_hotel", places.hotel, "숙소를 아직 정하지 않았어요."),
+            ("missing_arrival_airport", places.arrival_airport, "입국 공항을 아직 정하지 않았어요."),
+            ("missing_departure_airport", places.departure_airport, "출국 공항을 아직 정하지 않았어요."),
         )
         if value is None
     ]
-    if missing:
-        raise HTTPException(status_code=422, detail=f"AI로 동선을 만들려면 먼저 정해 주세요: {', '.join(missing)}")
-    if manual.ai_settings is None:
-        raise HTTPException(status_code=422, detail="AI로 동선을 만들려면 입출국 시각과 페이스를 정해 주세요.")
+    if manual.entry_date is None:
+        return problems
     try:
-        trip_days = manual.route_planning_input().trip_days()
+        trip_days = manual.model_copy(update={"ai_settings": ai_settings}).route_planning_input().trip_days()
     except ValidationError as error:
-        raise HTTPException(status_code=422, detail=validation_reason(error)) from error
+        return [*problems, RouteRunProblem(kind="invalid_times", message=validation_reason(error))]
+
+    last_day = len(trip_days)
+
+    def cause(day: int) -> str:
+        # 첫날은 입국 시각, 마지막 날은 출국 시각 때문에 활동 시간이 줄어든다(당일 여행은 둘 다라 적지 않는다)
+        if last_day == 1:
+            return ""
+        if day == 1:
+            return f"{ai_settings.entry_time:%H:%M}에 입국하면 "
+        if day == last_day:
+            return f"{ai_settings.departure_time:%H:%M}에 출국하면 "
+        return ""
 
     places_by_day = {day_places.day: day_places.places for day_places in places.days}
-    move_only_with_places = [
-        trip_day.day for trip_day in trip_days if trip_day.move_only and places_by_day[trip_day.day]
-    ]
-    if move_only_with_places:
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                "입출국 시각 때문에 이동만 하는 날에 장소가 있습니다: "
-                f"{', '.join(f'{day}일차' for day in move_only_with_places)}"
-            ),
-        )
+    for trip_day in trip_days:
+        day = trip_day.day
+        if trip_day.move_only and places_by_day[day]:
+            route = "공항에서 숙소로" if day == 1 else "숙소에서 공항으로"
+            problems.append(RouteRunProblem(
+                kind="move_only_places",
+                message=(
+                    f"{cause(day)}{day}일차는 {route} 이동만 해요. "
+                    f"{day}일차 장소 {len(places_by_day[day])}곳을 다른 날로 옮겨 주세요."
+                ),
+            ))
 
-    meal_minutes = MEAL_MINUTES[manual.ai_settings.pace]
-    meals_by_day = {
-        trip_day.day: required_meals(trip_day.start_at, trip_day.end_by, trip_day.day == len(trip_days), meal_minutes)
-        for trip_day in trip_days
-        if not trip_day.move_only
-    }
-    restaurants_by_day = {
-        day: [place for place in places_by_day[day] if place.kind == "restaurant"]
-        for day in meals_by_day
-    }
-    too_many_restaurants = [
-        f"{day}일차(끼니 {len(meals)}번, 식당 {len(restaurants_by_day[day])}곳)"
-        for day, meals in meals_by_day.items()
-        if len(restaurants_by_day[day]) > len(meals)
-    ]
-    if too_many_restaurants:
-        raise HTTPException(
-            status_code=422,
-            detail=f"그날 끼니 수보다 식당이 많습니다: {', '.join(too_many_restaurants)}",
-        )
+    meal_minutes = MEAL_MINUTES[ai_settings.pace]
+    meal_texts = {("lunch", "dinner"): "점심·저녁만", ("lunch",): "점심만", ("dinner",): "저녁만"}
+    meals_by_day: dict[int, list[MealType]] = {}
+    restaurants_by_day: dict[int, list[TripPlace]] = {}
+    for trip_day in trip_days:
+        if trip_day.move_only:
+            continue
+        day = trip_day.day
+        meals = required_meals(trip_day.start_at, trip_day.end_by, day == last_day, meal_minutes)
+        chosen = [place for place in places_by_day[day] if place.kind == "restaurant"]
+        if len(chosen) <= len(meals):
+            meals_by_day[day] = meals
+            restaurants_by_day[day] = chosen
+            continue
+        if meals:
+            fix = (
+                f"{day}일차는 {meal_texts[tuple(meals)]} 먹어요. "
+                f"{day}일차 식당 {len(chosen)}곳 중 {len(chosen) - len(meals)}곳을 빼 주세요."
+            )
+        else:
+            fix = f"{day}일차는 식사를 넣을 시간이 없어요. {day}일차 식당 {len(chosen)}곳을 다른 날로 옮겨 주세요."
+        problems.append(RouteRunProblem(
+            kind="too_many_restaurants",
+            message=f"{cause(day)}{fix} 카페·바는 세지 않아요.",
+        ))
 
-    unfit = unfit_restaurants(restaurants, trip_days, meals_by_day, restaurants_by_day, meal_minutes)
-    if unfit:
-        raise HTTPException(
-            status_code=422,
-            detail=f"고른 식당을 그날 끼니 시간에 넣을 수 없습니다: {', '.join(unfit)}",
-        )
+    return [*problems, *unfit_restaurants(restaurants, trip_days, meals_by_day, restaurants_by_day, meal_minutes)]
+
+
+def check_manual_route_run(trip: TripDocument, restaurants: RestaurantRepository) -> None:
+    """직접 일정으로 AI 동선을 만들 수 있는지 확인한다(단계 확정). 잠긴 여행은 409,
+    AI 설정이 없거나 만들 수 없는 이유(manual_route_problems)가 있으면 이유를 모두 이어 422."""
+    manual = ManualTripInput.model_validate(trip.input)
+    if manual.ai_locked:
+        raise HTTPException(status_code=409, detail=AI_LOCKED_ERROR)
+    if manual.ai_settings is None:
+        raise HTTPException(status_code=422, detail="AI로 동선을 만들려면 입출국 시각과 페이스를 정해 주세요.")
+
+    problems = manual_route_problems(trip, manual.ai_settings, restaurants)
+    if problems:
+        raise HTTPException(status_code=422, detail=" ".join(problem.message for problem in problems))
 
 
 def resolve_confirm_days(trip: TripDocument, stage: RunStage, days: list[int] | None) -> list[int] | None:
@@ -577,6 +623,26 @@ def get_trip(trip_id: UUID, request: Request) -> TripWithRun:
         raise HTTPException(status_code=404, detail="여행을 찾을 수 없습니다.")
 
     return TripWithRun(trip=trip, run=state.runner.fail_if_orphaned(state.trips.get_latest_run(trip_id)))
+
+
+class AiRouteCheck(BaseModel):
+    ai_settings: ManualAiSettings = Field(description="AI 창에 넣은 입출국 시각·하루 시작 시각·페이스(아직 저장하지 않은 값)")
+
+
+@router.post("/trips/{trip_id}/ai-route-check")
+def check_ai_route(trip_id: UUID, check: AiRouteCheck, request: Request) -> list[RouteRunProblem]:
+    """직접 일정의 AI 창: 저장한 장소와 창에 넣은 AI 설정으로 AI 동선을 만들 수 없는 이유를 미리 돌려준다(없으면 빈 목록).
+
+    아무것도 저장하지 않는다. 없는 여행은 404, AI 계획은 422, AI가 잠긴 여행은 409다.
+    """
+    trip = request.app.state.trips.get_trip(trip_id)
+    if trip is None:
+        raise HTTPException(status_code=404, detail="여행을 찾을 수 없습니다.")
+    if trip.mode == "ai":
+        raise HTTPException(status_code=422, detail="AI 설정은 직접 만든 일정에서만 확인할 수 있습니다.")
+    if ManualTripInput.model_validate(trip.input).ai_locked:
+        raise HTTPException(status_code=409, detail=AI_LOCKED_ERROR)
+    return manual_route_problems(trip, check.ai_settings, request.app.state.services.restaurants)
 
 
 @router.patch("/trips/{trip_id}")
