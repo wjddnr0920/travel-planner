@@ -1,3 +1,4 @@
+import { isFoodPlace } from "../../lib/placesDraft";
 import type { TripPlace } from "../../types";
 import MoveDayMenu from "./MoveDayMenu";
 
@@ -11,11 +12,12 @@ interface PlaceEditControlsProps {
   onActivityChange: (activity: string) => void;
   onMove: (day: number) => void;
   onRemove: () => void;
-  // 직접 일정의 관광지만: 주변 식당 보기
+  // 직접 일정의 관광지만: 주변 식당 보기, 주변 카페·바 보기
   onShowNearbyRestaurants?: () => void;
+  onShowNearbyCafes?: () => void;
 }
 
-// 장소 페이지에서 장소를 펼친 곳의 편집: 활동 입력(관광지만), 주변 식당 보기(직접 일정의 관광지), 다른 날로 옮기기, 삭제.
+// 장소 페이지에서 장소를 펼친 곳의 편집: 활동 입력(관광지만), 주변 식당·카페·바 보기(직접 일정의 관광지), 다른 날로 옮기기, 삭제.
 // 장소 페이지는 장소를 모으기만 해서 순서를 바꾸지 않는다(직접 일정은 동선 페이지에서 바꾼다)
 export default function PlaceEditControls({
   place,
@@ -25,11 +27,12 @@ export default function PlaceEditControls({
   onActivityChange,
   onMove,
   onRemove,
-  onShowNearbyRestaurants
+  onShowNearbyRestaurants,
+  onShowNearbyCafes
 }: PlaceEditControlsProps) {
   return (
     <>
-      {place.kind === "restaurant" ? null : (
+      {isFoodPlace(place) ? null : (
         <>
           <label className="trip-activity-field">
             <span>여기서 할 일</span>
@@ -48,6 +51,11 @@ export default function PlaceEditControls({
         {onShowNearbyRestaurants ? (
           <button type="button" className="trip-place-move" disabled={disabled} onClick={onShowNearbyRestaurants}>
             주변 식당 보기
+          </button>
+        ) : null}
+        {onShowNearbyCafes ? (
+          <button type="button" className="trip-place-move" disabled={disabled} onClick={onShowNearbyCafes}>
+            주변 카페·바 보기
           </button>
         ) : null}
         {moveTargets.length > 0 ? (
