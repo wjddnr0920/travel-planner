@@ -1039,17 +1039,33 @@ button.trip-stop-head:focus-visible {
   word-break: break-word;
 }
 
-/* 동선에서 뺀 관광지와 다시 넣기 */
-.trip-excluded-place {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+/* 동선에서 뺀 곳: 머리 아래 장소 카드(이름과 한 줄 이유)와 다시 넣기 */
+.trip-excluded {
+  margin-top: 14px;
+  display: grid;
   gap: 8px;
 }
 
-.trip-excluded-place .trip-place-move {
-  flex: none;
-  margin-top: 8px;
+.trip-excluded-head {
+  margin: 0;
+  color: #4a5a78;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.trip-excluded-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.trip-collected.has-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
 }
 
 /* 식사의 식당 고르기 창(숙소·공항 선택 창의 airport-drawer 스타일 위에 더한다) */
@@ -1240,6 +1256,283 @@ button.trip-stop-head:focus-visible {
 /* 직접 일정의 여행 날짜 입력: 날짜 칸과 한 달 달력(datetime.css) */
 .trip-dates-form {
   display: grid;
+  gap: 8px;
+}
+
+/* 날짜 창 위 안내: AI 동선이 있으면 날짜를 바꿀 때 지워진다 */
+.trip-dates-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #fed7aa;
+  border-radius: 10px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+/* 가운데 창(직접 일정 AI 창) */
+.trip-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.36);
+}
+
+.manual-ai-dialog {
+  width: min(520px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 22px 24px 20px;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  display: grid;
+  gap: 16px;
+  color: #172131;
+}
+
+.manual-ai-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.manual-ai-head h2 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+.manual-ai-head h2 svg {
+  width: 20px;
+  height: 20px;
+  color: #2b68eb;
+}
+
+.manual-ai-head p {
+  margin: 6px 0 0;
+  color: #4a5a78;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.manual-ai-close {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: #f3f5f9;
+  color: #4a5a78;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.manual-ai-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.manual-ai-section {
+  display: grid;
+  gap: 8px;
+}
+
+.manual-ai-section-title {
+  margin: 0;
+  color: #4a5a78;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.manual-ai-times {
+  list-style: none;
+  margin: 0;
+  padding: 2px 12px;
+  border: 1px solid #dce4f2;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.manual-ai-time {
+  min-height: 54px;
+  display: grid;
+  grid-template-columns: 28px 52px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.manual-ai-time + .manual-ai-time {
+  border-top: 1px solid #edf0f6;
+}
+
+/* 입국 보라, 출국 초록(입력 폼의 입국·출국 칸과 같은 색), 하루 시작 노랑 */
+.manual-ai-time-icon {
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: #172131;
+}
+
+.manual-ai-time-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.manual-ai-time-icon.is-entry {
+  border: 1px solid #ddc7ff;
+  background: #efe2ff;
+}
+
+.manual-ai-time-icon.is-departure {
+  border: 1px solid #b8e9cb;
+  background: #dff8ea;
+}
+
+.manual-ai-time-icon.is-start {
+  border: 1px solid #fde3a7;
+  background: #fff4d6;
+}
+
+.manual-ai-time-label {
+  color: #4a5a78;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.manual-ai-time-detail {
+  min-width: 0;
+  overflow: hidden;
+  color: #172131;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.manual-ai-checks {
+  padding: 12px 14px;
+  border: 1px solid #e3e9f3;
+  border-radius: 14px;
+  background: #f6f8fc;
+  display: grid;
+  gap: 8px;
+}
+
+.manual-ai-checks ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.manual-ai-check {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 8px;
+  color: #24324a;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.manual-ai-check b {
+  font-weight: 900;
+}
+
+.manual-ai-check-icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  stroke-width: 2.4;
+}
+
+.manual-ai-check.is-ok .manual-ai-check-icon {
+  color: #15803d;
+}
+
+.manual-ai-check.is-bad {
+  color: #9a3412;
+}
+
+.manual-ai-check.is-bad .manual-ai-check-icon {
+  color: #c2410c;
+}
+
+.manual-ai-check.is-info {
+  color: #5b6780;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.manual-ai-check.is-info .manual-ai-check-icon {
+  color: #6b7a94;
+  stroke-width: 2;
+}
+
+.manual-ai-check-sub {
+  display: block;
+  color: #5b6780;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.manual-ai-check-action {
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: #1e4bb0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.manual-ai-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.manual-ai-note {
+  margin: 0;
+  color: #5b6780;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.manual-ai-note.is-warning {
+  color: #b45309;
+}
+
+.manual-ai-note.is-error {
+  color: #b91c1c;
+}
+
+.manual-ai-actions {
+  flex: none;
+  display: flex;
   gap: 8px;
 }
 
