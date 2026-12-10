@@ -845,8 +845,10 @@ def test_create_manual_trip_starts_with_one_empty_day_and_no_run(client, trips):
         "departure_airport": None,
         "ai_notes": None,
     }
-    # 날짜도 정하지 않았고, 입출국 시각이 없어 일차 정보를 계산하지 않는다
-    assert trip["input"] == {"prefecture": "오사카", "entry_date": None, "departure_date": None}
+    # 날짜도 정하지 않았고, 입출국 시각(AI 설정)이 없어 일차 정보를 계산하지 않는다
+    assert trip["input"] == {
+        "prefecture": "오사카", "entry_date": None, "departure_date": None, "ai_settings": None, "ai_locked": False,
+    }
     assert (created["trip_days"], trips.runs) == (None, {})
 
     # 새로고침해도 실행 없이 복원한다
@@ -886,7 +888,8 @@ def test_manual_trip_without_dates_saves_days_and_places(client):
     saved = response.json()
     # 날짜를 정하지 않은 일정은 장소 문서의 일차 수대로 저장하고 여행 입력은 그대로다
     assert (saved["trip"]["revision"], saved["trip"]["input"], saved["trip_days"]) == (
-        2, {"prefecture": "오사카", "entry_date": None, "departure_date": None}, None,
+        2, {"prefecture": "오사카", "entry_date": None, "departure_date": None, "ai_settings": None, "ai_locked": False},
+        None,
     )
     assert [len(day["places"]) for day in saved["trip"]["places"]["days"]] == [1, 0, 0]
     assert saved["trip"]["places"]["days"][0]["places"][0]["planned_activity"] == "일반 관람"
@@ -932,7 +935,10 @@ def test_manual_trip_saves_dates_with_days_of_period(client):
 
     assert response.status_code == 200
     saved = response.json()
-    assert saved["trip"]["input"] == {"prefecture": "오사카", "entry_date": "2027-01-15", "departure_date": "2027-01-17"}
+    assert saved["trip"]["input"] == {
+        "prefecture": "오사카", "entry_date": "2027-01-15", "departure_date": "2027-01-17",
+        "ai_settings": None, "ai_locked": False,
+    }
     assert [day["day"] for day in saved["trip"]["places"]["days"]] == [1, 2, 3]
     # 날짜를 정해도 입출국 시각이 없어 일차 정보를 계산하지 않는다
     assert saved["trip_days"] is None
@@ -966,10 +972,230 @@ def test_manual_trip_rejects_invalid_dates_and_confirm(client):
     # 정한 기간과 장소 문서의 일차 수가 맞지 않는 경우
     assert rejected("2027-01-15", "2027-01-17", 1) == "모든 일차의 관광지를 일차 순서대로 한 번씩 넣어 주세요."
 
-    # 직접 일정은 아직 동선을 자동으로 만들 수 없다
+    # 날짜·숙소·공항을 정하지 않은 직접 일정은 AI로 동선을 만들 수 없다
     confirmed = confirm(client, trip, "places")
-    assert (confirmed.status_code, confirmed.json()["detail"]) == (409, "직접 만든 일정은 아직 동선을 자동으로 만들 수 없습니다.")
+    assert (confirmed.status_code, confirmed.json()["detail"]) == (
+        422, "AI로 동선을 만들려면 먼저 정해 주세요: 여행 날짜, 숙소, 입국 공항, 출국 공항",
+    )
     assert restore(client, trip_id)["trip"]["revision"] == 1
+
+
+def manual_ai_settings(**fields) -> dict:
+    # 직접 일정 AI 창의 값: 10:00 입국, 18:00 출국(16:00 공항 도착 마감), 09:00 시작, 빼곡
+    return {"entry_time": "10:00", "departure_time": "18:00", "daily_start_time": "09:00", "pace": "빼곡", **fields}
+
+
+def attraction(search_name: str) -> dict:
+    # 가짜 검색 결과를 장소 문서의 관광지로
+    return {**PLACES[search_name], "city": None, "planned_activity": "", "request_id": None}
+
+
+def manual_ai_days() -> list[list[dict]]:
+    # 1일차 도톤보리와 DB 식당 1, 2일차 구로몬 시장·신사이바시와 지도에서 고른 카페·식당, 3일차 에비스바시
+    return [
+        [attraction("Dotonbori, Osaka"), place_item("g-1", "식당 1", kind="restaurant", restaurant_id="1", category="라멘")],
+        [
+            attraction("Kuromon Market, Osaka"),
+            attraction("Shinsaibashi, Osaka"),
+            place_item("pid-cafe", "지도에서 고른 카페", kind="cafe"),
+            place_item("pid-map-r", "지도에서 고른 식당", kind="restaurant"),
+        ],
+        [attraction("Ebisubashi, Osaka")],
+    ]
+
+
+def ready_manual_trip(client, services, days: list[list[dict]], ai_settings: dict | None = None) -> dict:
+    # 날짜(2027-01-15~17)·난바 호텔·간사이 공항을 정한 오사카 직접 일정에 일차별 장소(와 AI 설정)를 넣고 복원한 결과
+    created = client.post(
+        "/api/v2/trips/manual",
+        json={"prefecture": "오사카", "entry_date": "2027-01-15", "departure_date": "2027-01-17"},
+    ).json()
+    trip_id, places = created["trip"]["id"], created["trip"]["places"]
+    places["hotel"] = PLACES["난바역 주변 호텔"]
+    places["arrival_airport"] = airport_info(services, "KIX")
+    places["departure_airport"] = airport_info(services, "KIX")
+    places["days"] = [{"day": day, "places": items} for day, items in enumerate(days, start=1)]
+    fields = {} if ai_settings is None else {"ai_settings": ai_settings}
+    response = save_places(client, trip_id, 1, places, **fields)
+    assert response.status_code == 200, response.json()
+    return restore(client, trip_id)
+
+
+def test_manual_trip_saves_ai_settings(client, services):
+    trip = ready_manual_trip(client, services, [[], [], []], manual_ai_settings())
+
+    assert trip["trip"]["input"]["ai_settings"] == {
+        "entry_time": "10:00:00", "departure_time": "18:00:00", "daily_start_time": "09:00:00", "pace": "빼곡",
+    }
+
+    # AI 설정은 날짜를 정한 직접 일정만 받는다
+    undated = create_manual_trip(client)
+    rejected = save_places(client, undated["trip"]["id"], 1, undated["trip"]["places"], ai_settings=manual_ai_settings())
+    assert (rejected.status_code, rejected.json()["detail"]) == (422, "AI 설정을 정하기 전에 여행 날짜를 정해 주세요.")
+
+    # 당일 여행에서 시각이 기간과 맞지 않으면 받지 않는다
+    day_trip = client.post(
+        "/api/v2/trips/manual", json={"prefecture": "오사카", "entry_date": "2027-01-15", "departure_date": "2027-01-15"},
+    ).json()
+    for settings, reason in (
+        (manual_ai_settings(entry_time="15:00", departure_time="09:00"), "출국 일시는 입국 일시보다 늦어야 합니다."),
+        (
+            manual_ai_settings(entry_time="15:00", departure_time="16:00"),
+            "입국 1시간 뒤부터 출국 2시간 전까지 활동할 수 있는 시간이 없어 일정을 만들 수 없습니다.",
+        ),
+    ):
+        rejected = save_places(client, day_trip["trip"]["id"], 1, day_trip["trip"]["places"], ai_settings=settings)
+        assert (rejected.status_code, rejected.json()["detail"]) == (422, reason)
+
+    # AI 계획은 AI 설정을 보낼 수 없다(입출국 시각·페이스는 여행 입력에 있다)
+    ai_trip = create_trip(client)
+    rejected = save_places(client, ai_trip["trip"]["id"], 2, ai_trip["trip"]["places"], ai_settings=manual_ai_settings())
+    assert (rejected.status_code, rejected.json()["detail"]) == (422, "AI 설정은 직접 만든 일정에서만 보낼 수 있습니다.")
+
+
+def test_manual_trip_confirm_blocks_until_ai_can_run(client, services, trips):
+    def blocked(trip: dict) -> tuple[int, str]:
+        response = confirm(client, trip, "places")
+        return response.status_code, response.json()["detail"]
+
+    # AI 설정이 없다
+    assert blocked(ready_manual_trip(client, services, manual_ai_days())) == (
+        422, "AI로 동선을 만들려면 입출국 시각과 페이스를 정해 주세요.",
+    )
+    # 23:30 입국은 1일차가 이동만 하는 날인데 장소가 있다
+    late_entry = ready_manual_trip(client, services, manual_ai_days(), manual_ai_settings(entry_time="23:30"))
+    assert blocked(late_entry) == (422, "입출국 시각 때문에 이동만 하는 날에 장소가 있습니다: 1일차")
+    # 16:00 출국은 3일차가 14:00 마감이라 점심만인데 식당이 2곳이다(카페·바는 세지 않는다)
+    days = manual_ai_days()
+    days[2] += [
+        place_item("g-2", "식당 2", kind="restaurant", restaurant_id="2"),
+        place_item("g-3", "식당 3", kind="restaurant", restaurant_id="3"),
+        place_item("pid-bar", "바", kind="bar"),
+    ]
+    lunch_only = ready_manual_trip(client, services, days, manual_ai_settings(departure_time="16:00"))
+    assert blocked(lunch_only) == (422, "그날 끼니 수보다 식당이 많습니다: 3일차(끼니 1번, 식당 2곳)")
+    # 13:00 출국은 3일차가 11:00 마감이라 가장 이른 11:00에 점심을 시작해도 마감을 넘겨 끼니가 없다
+    days = manual_ai_days()
+    days[2].append(place_item("g-2", "식당 2", kind="restaurant", restaurant_id="2"))
+    no_meal = ready_manual_trip(client, services, days, manual_ai_settings(departure_time="13:00"))
+    assert blocked(no_meal) == (422, "그날 끼니 수보다 식당이 많습니다: 3일차(끼니 0번, 식당 1곳)")
+    assert trips.runs == {}
+
+
+def test_manual_trip_confirm_blocks_restaurants_that_cannot_fit(client, services, trips):
+    def blocked(trip: dict) -> tuple[int, str]:
+        response = confirm(client, trip, "places")
+        return response.status_code, response.json()["detail"]
+
+    # 1일차(금요일)에 고른 DB 식당 1이 그날 쉰다
+    services.restaurants.closed_ids = frozenset({"1"})
+    assert blocked(ready_manual_trip(client, services, manual_ai_days(), manual_ai_settings())) == (
+        422, "고른 식당을 그날 끼니 시간에 넣을 수 없습니다: 1일차 식당 1(그날 쉬는 날)",
+    )
+
+    # 모든 DB 식당이 17:00에 연다. 2일차는 식당 2·3이 둘 다 저녁에만 맞아 점심·저녁에 나눠 넣을 수 없고,
+    # 16:00 출국인 3일차는 점심만인데 식당 1이 점심에 영업하지 않는다. 지도에서 고른 식당은 영업시간을 몰라 막지 않는다
+    services.restaurants.closed_ids = frozenset()
+    services.restaurants.open_time = "17:00:00"
+    days = [
+        [attraction("Dotonbori, Osaka"), place_item("pid-map-r", "지도에서 고른 식당", kind="restaurant")],
+        [
+            attraction("Kuromon Market, Osaka"),
+            place_item("g-2", "식당 2", kind="restaurant", restaurant_id="2"),
+            place_item("g-3", "식당 3", kind="restaurant", restaurant_id="3"),
+        ],
+        [attraction("Ebisubashi, Osaka"), place_item("g-1", "식당 1", kind="restaurant", restaurant_id="1")],
+    ]
+    assert blocked(ready_manual_trip(client, services, days, manual_ai_settings(departure_time="16:00"))) == (
+        422,
+        "고른 식당을 그날 끼니 시간에 넣을 수 없습니다: 2일차 식당 2·식당 3(둘 다 저녁에만 갈 수 있음), "
+        "3일차 식당 1(그날 끼니 시간에 영업하지 않음)",
+    )
+    assert trips.runs == {}
+
+
+def test_manual_trip_runs_ai_routes_and_schedule(client, services):
+    trip = ready_manual_trip(client, services, manual_ai_days(), manual_ai_settings())
+    trip_id = trip["trip"]["id"]
+
+    assert confirm(client, trip, "places").status_code == 202
+    trip = restore(client, trip_id)
+    assert (trip["trip"]["stage"], trip["status"]) == ("routes", "review")
+    plans = {plan["daily_input"]["day"]: plan for plan in trip["trip"]["routes"]["assigned_daily_plans"]}
+
+    # 방문할 곳은 관광지와 카페(식당 빼고)이고 모두 요청 장소로 다룬다. 하루 종료는 23:59, 출국일은 출국 2시간 전이다
+    day2 = plans[2]["daily_input"]
+    assert [stop["place_id"] for stop in day2["stops"]] == ["pid-kuromon", "pid-shinsaibashi", "pid-cafe"]
+    assert (day2["user_chosen_stops"], day2["end_by"], plans[3]["daily_input"]["end_by"]) == (
+        True, "2027-01-16T23:59:00", "2027-01-17T16:00:00",
+    )
+    # 식당은 고정 끼니로 넘기고, 동선에서는 식사 앞뒤 장소 중 식당에서 더 가까운 곳을 기준 장소로 둔다
+    assert [
+        meal["place"]["place_id"] for day in (1, 2) for meal in plans[day]["daily_input"]["fixed_meals"]
+    ] == ["g-1", "pid-map-r"]
+    assert [plans[day]["optimized_route"]["meal_plans"][0]["anchor_place_id"] for day in (1, 2)] == [
+        "pid-dotonbori", "pid-kuromon",
+    ]
+
+    # 고정 끼니는 고른 식당 그대로(고른 식당 표시)이고, 빈 끼니는 고정 끼니에 쓴 식당을 피해 자동으로 채운다
+    lunch1, dinner1 = plans[1]["selected_meals"]
+    assert (lunch1["meal_type"], lunch1["fixed_place_id"], lunch1["restaurant_id"], lunch1["pinned"]) == (
+        "lunch", "g-1", "1", True,
+    )
+    assert (dinner1["fixed_place_id"], dinner1["pinned"]) == (None, False)
+    assert dinner1["restaurant_id"] in ("2", "3")
+    lunch2 = plans[2]["selected_meals"][0]
+    assert (lunch2["fixed_place_id"], lunch2["restaurant_id"], lunch2["selected"]["restaurant"]["opening_intervals"]) == (
+        "pid-map-r", None, None,
+    )
+
+    # 동선 지시문: 고정 식당이 있는 날만 [고정 식사]를 붙인다(식당 좌표와 그날 영업시간)
+    prompts = {
+        day: next(prompt for prompt in services.llm.prompts["route_optimization"] if f"여행 날짜: 2027-01-1{4 + day}" in prompt)
+        for day in (1, 2, 3)
+    }
+    assert "사용자 요청 장소: 아니오" not in prompts[2]
+    assert "식당명: 식당 1\n좌표: 34.6687, 135.5013\n그날 영업시간: 11:00~22:00" in prompts[1]
+    assert "식당명: 지도에서 고른 식당\n좌표: 34.6687, 135.5013\n그날 영업시간: 미확인" in prompts[2]
+    assert "[고정 식사]" not in prompts[3]
+
+    # 시간표까지 만든다
+    assert confirm(client, trip, "routes").status_code == 202
+    trip = restore(client, trip_id)
+    assert trip["trip"]["stage"] == "schedule"
+    assert [route["day"] for route in trip["trip"]["schedule"]["daily_routes"]] == [1, 2, 3]
+
+
+def test_manual_trip_date_change_clears_ai_results_and_locks(client, services):
+    trip = ready_manual_trip(client, services, manual_ai_days(), manual_ai_settings())
+    trip_id = trip["trip"]["id"]
+    confirm(client, trip, "places")
+    confirm(client, restore(client, trip_id), "routes")
+    trip = restore(client, trip_id)
+    places = trip["trip"]["places"]
+
+    # 장소만 고치면 동선·시간표는 남고, 확정할 때 바뀐 날만 다시 만든다
+    places["days"][2]["places"].append(place_item("pid-cafe-2", "3일차 카페", kind="cafe"))
+    saved = save_places(client, trip_id, trip["trip"]["revision"], places)
+    assert saved.status_code == 200
+    assert (saved.json()["trip"]["routes"] is not None, saved.json()["changed_days"]) == (True, [3])
+
+    # 날짜를 바꾸면 동선·시간표를 지우고 AI를 잠근다. 모은 장소는 그대로다
+    moved = save_places(
+        client, trip_id, saved.json()["trip"]["revision"], places,
+        trip_dates={"entry_date": "2027-01-22", "departure_date": "2027-01-24"},
+    )
+    assert moved.status_code == 200
+    moved_trip = moved.json()["trip"]
+    assert (moved_trip["routes"], moved_trip["schedule"], moved_trip["stage"], moved_trip["input"]["ai_locked"]) == (
+        None, None, "places", True,
+    )
+    assert [len(day["places"]) for day in moved_trip["places"]["days"]] == [2, 4, 2]
+
+    blocked = confirm(client, restore(client, trip_id), "places")
+    assert (blocked.status_code, blocked.json()["detail"]) == (
+        409, "날짜나 일차 수를 바꾼 여행이라 AI로 동선을 다시 만들 수 없습니다.",
+    )
 
 
 def test_ai_trip_rejects_date_change(client):
