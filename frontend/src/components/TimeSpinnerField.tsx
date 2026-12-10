@@ -75,13 +75,16 @@ function SpinnerColumn({ label, values, index, onSelect }: SpinnerColumnProps) {
 }
 
 interface TimeSpinnerFieldProps {
-  icon: ReactNode;
+  // 칸 앞의 그림. 작은 칸에는 없다
+  icon?: ReactNode;
   // 칸 이름(입국·출국·시작·끝)
   label: string;
   // HH:MM. 아직 고르지 않았으면 빈 문자열
   value: string;
   // 비어 있을 때 창에 먼저 보여 줄 시각
   startValue?: string;
+  // 시각만 보이는 작은 칸(AI 창의 시각 줄). 칸 이름은 화면 읽기 프로그램에만 알리고, 창은 칸 오른쪽에 맞춰 연다
+  compact?: boolean;
   open: boolean;
   onToggle: () => void;
   onClose: () => void;
@@ -95,6 +98,7 @@ export default function TimeSpinnerField({
   label,
   value,
   startValue = "12:00",
+  compact = false,
   open,
   onToggle,
   onClose,
@@ -136,22 +140,35 @@ export default function TimeSpinnerField({
   }
 
   return (
-    <div ref={rootRef} className="time-spinner-field">
-      <button
-        type="button"
-        className={`time-spinner-button ${open ? "is-open" : ""}`.trim()}
-        aria-expanded={open}
-        onClick={onToggle}
-      >
-        <span className="time-spinner-button-icon" aria-hidden="true">
-          {icon}
-        </span>
-        <span>
-          <span className="time-spinner-button-label">{label}</span>
-          <span className={`time-spinner-button-value ${value ? "" : "is-empty"}`.trim()}>{value || "시각 고르기"}</span>
-        </span>
-        <ChevronDown className="time-spinner-button-chevron" aria-hidden="true" />
-      </button>
+    <div ref={rootRef} className={`time-spinner-field ${compact ? "is-compact" : ""}`.trim()}>
+      {compact ? (
+        <button
+          type="button"
+          className={`time-spinner-compact ${open ? "is-open" : ""} ${value ? "" : "is-empty"}`.trim()}
+          aria-label={`${label} ${value || "시각 고르기"}`}
+          aria-expanded={open}
+          onClick={onToggle}
+        >
+          {value || "시각 고르기"}
+          <ChevronDown aria-hidden="true" />
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={`time-spinner-button ${open ? "is-open" : ""}`.trim()}
+          aria-expanded={open}
+          onClick={onToggle}
+        >
+          <span className="time-spinner-button-icon" aria-hidden="true">
+            {icon}
+          </span>
+          <span>
+            <span className="time-spinner-button-label">{label}</span>
+            <span className={`time-spinner-button-value ${value ? "" : "is-empty"}`.trim()}>{value || "시각 고르기"}</span>
+          </span>
+          <ChevronDown className="time-spinner-button-chevron" aria-hidden="true" />
+        </button>
+      )}
       {open ? (
         <div className="time-spinner-panel">
           <div className="time-spinner">

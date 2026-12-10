@@ -426,3 +426,40 @@ button.date-range-field {
 .time-spinner-panel .time-spinner-done {
   justify-self: stretch;
 }
+
+/* 시각만 보이는 작은 칸(AI 창의 시각 줄). 창은 칸 오른쪽에 맞춰 연다 */
+.time-spinner-compact {
+  border: 1px solid #cfd5de;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #172131;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  padding: 7px 9px 7px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.time-spinner-compact.is-empty {
+  color: #6b7a94;
+  font-size: 13px;
+}
+
+.time-spinner-compact.is-open {
+  border-color: #2b68eb;
+  box-shadow: 0 0 0 3px rgba(43, 104, 235, 0.15);
+}
+
+.time-spinner-compact svg {
+  width: 16px;
+  height: 16px;
+  color: #6b7a94;
+}
+
+.time-spinner-field.is-compact .time-spinner-panel {
+  left: auto;
+  width: 220px;
+}
