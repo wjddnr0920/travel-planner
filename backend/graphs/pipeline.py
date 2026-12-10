@@ -2,6 +2,7 @@
 
 실행 한 번에 한 단계만 실행한다. 단계 입력은 저장된 여행 문서의 JSON을 단계 출력 형식으로 다시 읽어 만든다.
 A 결과는 편집용 장소 문서로 바꿔 저장하고, B 입력은 그 장소 문서에서 만든다.
+B·C는 AI 계획과 직접 일정을 같은 동선 계획 입력(기간·하루 활동 시간·페이스)으로 읽는다.
 B·C는 지정한 일차만 다시 계산하고, 문서의 기존 결과에서 그 일차의 항목만 새 결과로 바꾼다.
 날짜를 지정하지 않으면 모든 일차를 계산해 결과 전체를 바꾼다. 노드는 DB를 모른다.
 실행 설정(config)은 그래프에 그대로 넘겨, LangSmith trace에 실행 이름과 메타데이터가 붙게 한다.
@@ -28,7 +29,7 @@ from backend.graphs.state import (
 from backend.models.places import DayPlaces, PlaceAiNotes, PlacesDocument, TripPlace
 from backend.models.routes import AssignedDailyPlan, DailyRouteInput
 from backend.models.trip_document import RunStage, TripDocument
-from backend.models.trip_input import TravelPlanningInput
+from backend.models.trip_input import ManualTripInput, RoutePlanningInput, TravelPlanningInput
 from backend.services.container import Services
 
 # 단계 결과를 문서에 저장할 JSON으로 바꾸고, 저장된 JSON을 다음 단계 입력이나 합칠 기존 결과로 다시 읽는다
@@ -89,7 +90,17 @@ def replace_days(
     return sorted(kept + new, key=day_of)
 
 
-def resolve_days(trip_input: TravelPlanningInput, days: list[int] | None) -> list[int]:
+def route_planning_input(document: TripDocument) -> RoutePlanningInput:
+    """B·C가 쓰는 동선 계획 입력. AI 계획은 여행 입력을 그대로 읽고, 직접 일정은 정한 날짜와 AI 설정으로 만든다.
+
+    직접 일정은 날짜와 AI 설정을 정해 단계를 확정한 뒤에만 B·C를 실행하므로 둘 다 있다.
+    """
+    if document.mode == "ai":
+        return RoutePlanningInput.model_validate(document.input)
+    return ManualTripInput.model_validate(document.input).route_planning_input()
+
+
+def resolve_days(trip_input: RoutePlanningInput, days: list[int] | None) -> list[int]:
     """날짜를 지정하지 않은 실행은 모든 일차를 계산한다."""
     if days is None:
         return [trip_day.day for trip_day in trip_input.trip_days()]
@@ -127,19 +138,20 @@ def run_place_stage(
 
 
 def build_route_stage_input(
-    trip_input: TravelPlanningInput,
+    document: TripDocument,
     places: PlacesDocument,
     days: list[int],
     kept_assigned_plans: list[AssignedDailyPlan],
     replaced_assigned_plans: list[AssignedDailyPlan],
 ) -> RouteStageInput:
-    """B 입력: 여행 입력 일부 + 장소 문서의 일차별 관광지·숙소·공항 + 계획할 일차 + 기존 배정 결과.
+    """B 입력: 동선 계획 입력 + 장소 문서의 일차별 장소·숙소·공항 + 계획할 일차 + 기존 배정 결과.
 
-    B는 AI 계획에만 실행하고, AI 계획의 장소 문서는 숙소·공항을 비울 수 없다(장소 저장에서 확인).
+    AI 계획의 장소 문서는 숙소·공항을 비울 수 없고(장소 저장에서 확인), 직접 일정은 숙소·공항을 정해야 단계를 확정할 수 있다.
     기존 배정 결과는 다시 계산하지 않는 날(식당 사용 횟수)과 다시 계산하는 날(사용자가 고른 식당)로 나눠 넘긴다.
     """
     available = {
-        **trip_input.model_dump(),
+        "manual": document.mode == "manual",
+        **route_planning_input(document).model_dump(),
         "day_places": places.days,
         "hotel_info": places.hotel,
         "arrival_airport_info": places.arrival_airport,
@@ -169,12 +181,11 @@ def find_changed_route_days(document: TripDocument) -> list[int]:
     동선이 실패한 날은 장소가 그대로여도 넣는다(시간표가 실패한 날을 넣는 find_changed_schedule_days와 맞춘다).
     동선 결과가 있는 문서에만 쓴다. 동선을 처음 계산할 때 모든 일차를 계산하므로 동선 결과에는 모든 일차의 입력이 있다.
     """
-    trip_input = TravelPlanningInput.model_validate(document.input)
     places = STAGE_OUTPUT_ADAPTERS["places"].validate_python(document.places)
     routes = STAGE_OUTPUT_ADAPTERS["routes"].validate_python(document.routes)
 
     current = build_daily_route_inputs_node(
-        build_route_stage_input(trip_input, places, resolve_days(trip_input, None), [], []),
+        build_route_stage_input(document, places, resolve_days(route_planning_input(document), None), [], []),
     )["daily_route_inputs"]
     used = {daily_input.day: daily_input_key(daily_input) for daily_input in routes["daily_route_inputs"]}
     failed_days = {failure.day for failure in routes["failed_route_days"]}
@@ -194,7 +205,7 @@ def find_changed_schedule_days(document: TripDocument) -> list[int]:
     동선 계획이 없는 날(동선 실패)은 예전 시간표나 시간표 실패 기록이 남아 있으면 바뀐 날이고, C가 그 기록을 지운다.
     시간표 결과가 있는 문서에만 쓴다.
     """
-    trip_input = TravelPlanningInput.model_validate(document.input)
+    trip_input = route_planning_input(document)
     routes = STAGE_OUTPUT_ADAPTERS["routes"].validate_python(document.routes)
     schedule = STAGE_OUTPUT_ADAPTERS["schedule"].validate_python(document.schedule)
 
@@ -227,10 +238,9 @@ def run_route_stage(
     on_progress: ProgressCallback,
 ) -> RouteStageOutput:
     """확정된 장소 문서로 지정한 일차의 동선을 계획하고 문서의 기존 동선 결과와 합친다."""
-    trip_input = TravelPlanningInput.model_validate(document.input)
     places = STAGE_OUTPUT_ADAPTERS["places"].validate_python(document.places)
     previous = STAGE_OUTPUT_ADAPTERS["routes"].validate_python(document.routes or EMPTY_ROUTES)
-    run_days = resolve_days(trip_input, days)
+    run_days = resolve_days(route_planning_input(document), days)
 
     kept_assigned_plans = [
         plan for plan in previous["assigned_daily_plans"]
@@ -243,7 +253,7 @@ def run_route_stage(
     on_progress(0, len(run_days))
     result = stream_stage(
         route_stage_graph,
-        build_route_stage_input(trip_input, places, run_days, kept_assigned_plans, replaced_assigned_plans),
+        build_route_stage_input(document, places, run_days, kept_assigned_plans, replaced_assigned_plans),
         context,
         config,
         list(RouteStageOutput.__annotations__),
@@ -279,10 +289,9 @@ def run_schedule_stage(
     지정한 일차 중 B 계획이 없는 날(B에서 실패한 날)은 시간표를 만들 수 없어 예전 시간표만 지운다.
     예전 시간표는 바뀌기 전 동선으로 만든 것이고, 그날이 실패했다는 기록은 B 결과에 남아 있다.
     """
-    trip_input = TravelPlanningInput.model_validate(document.input)
     routes = STAGE_OUTPUT_ADAPTERS["routes"].validate_python(document.routes)
     previous = STAGE_OUTPUT_ADAPTERS["schedule"].validate_python(document.schedule or EMPTY_SCHEDULE)
-    run_days = resolve_days(trip_input, days)
+    run_days = resolve_days(route_planning_input(document), days)
 
     plans = [plan for plan in routes["assigned_daily_plans"] if plan.daily_input.day in run_days]
     on_progress(0, len(plans))
