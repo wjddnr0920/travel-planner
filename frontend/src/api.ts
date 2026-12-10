@@ -1,9 +1,11 @@
 import type {
   AirportDirectoryItem,
+  ManualAiSettings,
   RegionRestaurants,
   RestaurantDetail,
   RestaurantRegionCounts,
   RestaurantReviewSample,
+  RouteRunProblem,
   TripCreateRequest,
   TripDates,
   TripDay,
@@ -98,19 +100,21 @@ export function getTripRun(tripId: string, runId: string, signal?: AbortSignal):
 }
 
 // 고친 장소 문서를 저장한다. 문서 단계가 장소로 돌아가고, 동선이 있으면 다시 만들 날(changed_days)도 돌려준다
-// 직접 일정에서 날짜를 정하거나 바꿨으면(일차를 더하거나 빼 출국일이 바뀐 경우 포함) 그 날짜(tripDates)를 함께 보낸다
+// 직접 일정에서 날짜를 정하거나 바꿨으면(일차를 더하거나 빼 출국일이 바뀐 경우 포함) 그 날짜(tripDates)를,
+// AI 창에서 동선을 만들면 AI 설정(aiSettings)을 함께 보낸다
 export function saveTripPlaces(
   tripId: string,
   revision: number,
   places: TripPlacesDocument,
-  tripDates: TripDates | null = null
+  tripDates: TripDates | null = null,
+  aiSettings: ManualAiSettings | null = null
 ): Promise<TripWithRun> {
   return requestJson<TripWithRun>(
     `/api/v2/trips/${encodeURIComponent(tripId)}`,
     {
       method: "PATCH",
       headers: JSON_HEADERS,
-      body: JSON.stringify({ revision, stage: "places", result: places, trip_dates: tripDates })
+      body: JSON.stringify({ revision, stage: "places", result: places, trip_dates: tripDates, ai_settings: aiSettings })
     },
     "장소를 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
   );
@@ -177,6 +181,15 @@ export function confirmTripStage(
     `/api/v2/trips/${encodeURIComponent(tripId)}/stages/${stage}/confirm`,
     { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ revision, days }) },
     "다음 단계를 시작하지 못했어요. 잠시 후 다시 시도해 주세요."
+  );
+}
+
+// 직접 일정의 AI 창: 저장한 장소와 창에 넣은 AI 설정으로 AI 동선을 만들 수 없는 이유를 미리 받는다(없으면 빈 목록)
+export function checkAiRoute(tripId: string, aiSettings: ManualAiSettings, signal?: AbortSignal): Promise<RouteRunProblem[]> {
+  return requestJson<RouteRunProblem[]>(
+    `/api/v2/trips/${encodeURIComponent(tripId)}/ai-route-check`,
+    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ ai_settings: aiSettings }), signal },
+    "동선을 만들 수 있는지 확인하지 못했어요. 잠시 후 다시 시도해 주세요."
   );
 }
 
