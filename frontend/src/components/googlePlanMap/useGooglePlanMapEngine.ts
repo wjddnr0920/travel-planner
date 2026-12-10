@@ -1,6 +1,7 @@
 import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 
 import { getGoogleMapsLoader } from "../../lib/googleMapsLoader";
+import { fetchPlaceById } from "../../lib/selectedPlace";
 import type { PlanRoutePoint } from "../../types";
 import { createAirportDirectoryService } from "./airportDirectoryService";
 import { fitSinglePointWithPadding, getOverlayAwareViewportPadding } from "./geometry";
@@ -29,70 +30,6 @@ type FocusAirportDirectoryFn = (airport: AirportDirectoryFocusRequest) => void;
 type FocusSelectedHotelFn = (hotel: FocusedHotelRequest) => void;
 type FocusRestaurantFn = (request: RestaurantFocusRequest) => void;
 type AddPlaceToDayFromMapFn = (dayIndex: number, place: MapPlaceSelection) => void;
-
-function extractLatLng(location: google.maps.LatLng | google.maps.LatLngLiteral | null | undefined): {
-  lat?: number;
-  lng?: number;
-} {
-  if (!location) {
-    return {};
-  }
-
-  const lat =
-    typeof (location as google.maps.LatLng).lat === "function"
-      ? (location as google.maps.LatLng).lat()
-      : (location as google.maps.LatLngLiteral).lat;
-  const lng =
-    typeof (location as google.maps.LatLng).lng === "function"
-      ? (location as google.maps.LatLng).lng()
-      : (location as google.maps.LatLngLiteral).lng;
-
-  return {
-    lat: typeof lat === "number" ? lat : undefined,
-    lng: typeof lng === "number" ? lng : undefined
-  };
-}
-
-async function fetchMapPlaceSelection(
-  placeId: string,
-  fallbackPosition: google.maps.LatLng | null | undefined
-): Promise<MapPlaceSelection | null> {
-  try {
-    const normalizedPlaceId = placeId.trim();
-    if (!normalizedPlaceId) {
-      return null;
-    }
-
-    const { Place } = (await google.maps.importLibrary("places")) as google.maps.PlacesLibrary;
-    const place = new Place({
-      id: normalizedPlaceId,
-      requestedLanguage: "ko"
-    });
-    // 장소 종류(types)는 이름(Pro)보다 낮은 등급이라 같이 받아도 요금 등급은 그대로다
-    const { place: fetchedPlace } = await place.fetchFields({
-      fields: ["displayName", "formattedAddress", "location", "types"]
-    });
-
-    const placeName = (fetchedPlace.displayName ?? "").trim();
-    if (!placeName) {
-      return null;
-    }
-
-    const location = fetchedPlace.location ?? fallbackPosition;
-    const { lat, lng } = extractLatLng(location);
-
-    return {
-      placeName,
-      placeId: normalizedPlaceId,
-      lat,
-      lng,
-      address: (fetchedPlace.formattedAddress ?? "").trim() || undefined,
-      types: fetchedPlace.types ?? []
-    };
-  } catch {
-    return null;
-  }
-}
 
 interface UseGooglePlanMapEngineParams {
   mapRef: RefObject<HTMLDivElement | null>;
@@ -401,7 +338,7 @@ export function useGooglePlanMapEngine({
           ? itineraryDayOptionsRef.current.map((day) => ({
               label: day.label,
               onSelect: async () => {
-                const selection = await fetchMapPlaceSelection(placeId, iconEvent.latLng);
+                const selection = await fetchPlaceById(placeId);
                 if (!selection) {
                   return;
                 }
