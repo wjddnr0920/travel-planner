@@ -939,3 +939,16 @@
     padding: 0;
   }
 }
+
+/* 휴대폰 폭의 식당 목록 사진은 이름·게시글 수 자리를 남기도록 작게 둔다 */
+@media (max-width: 560px) {
+  .restaurants-card.has-photo {
+    grid-template-columns: minmax(0, 1fr) 96px;
+    column-gap: 12px;
+  }
+
+  .restaurants-card-photo {
+    width: 96px;
+    height: 72px;
+  }
+}
