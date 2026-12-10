@@ -300,16 +300,19 @@ export interface TripPlace {
   address: string;
   // A가 고른 관광지는 LLM이 정한 도시, 직접 추가한 관광지는 비어 있을 수 있다
   city: string | null;
-  // 관광지 또는 식당. 식당은 직접 일정에만 넣는다
-  kind: "attraction" | "restaurant";
+  // 관광지 또는 먹고 마시는 곳(식당·카페·바). 먹고 마시는 곳은 직접 일정에만 넣는다
+  kind: "attraction" | FoodKind;
   planned_activity: string;
   // 사용자가 요청한 장소이면 요청 번호
   request_id: string | null;
-  // 식당이면 DB 음식점 ID. 지도에서 직접 고른 식당과 관광지는 null
+  // 먹고 마시는 곳이면 DB 음식점 ID. 지도·검색으로 고른 곳(DB에 없음)과 관광지는 null
   restaurant_id: string | null;
-  // 식당이면 음식 종류(지도에 찍는 그림). 지도에서 직접 고른 식당과 관광지는 null
+  // 먹고 마시는 곳이면 음식 종류(지도에 찍는 그림). 지도·검색으로 고른 곳과 관광지는 null
   category: string | null;
 }
+
+// 먹고 마시는 곳의 종류: 식당(끼니), 카페(카페·디저트·빵·화과자), 바
+export type FoodKind = "restaurant" | "cafe" | "bar";
 
 export interface TripDayPlaces {
   day: number;
