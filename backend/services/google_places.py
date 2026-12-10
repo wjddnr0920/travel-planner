@@ -1,7 +1,8 @@
 """Google Places API(New) 호출.
 
 - 장소 검색(Text Search): 검색어로 장소 하나의 Place ID·이름·좌표·주소를 조회
-- 장소 상세(Place Details): 정규 영업시간(regularOpeningHours) 조회
+- 장소 상세(Place Details): 정규 영업시간(regularOpeningHours), 사진 목록(photos) 조회
+- 장소 사진(Place Photos): 사진 한 장 내려받기
 """
 
 import threading
@@ -10,6 +11,11 @@ import requests
 
 PLACES_TEXT_SEARCH_URL = "https://places.googleapis.com/v1/places:searchText"
 PLACE_DETAILS_URL = "https://places.googleapis.com/v1/places/{place_id}"
+PLACE_PHOTO_MEDIA_URL = "https://places.googleapis.com/v1/{photo_name}/media"
+
+
+class PhotoNotFound(Exception):
+    """사진 이름이 만료됐거나 사진 주소가 없어진 경우(404). 다음 사진으로 넘어간다."""
 
 
 class GooglePlacesClient:
@@ -89,3 +95,39 @@ class GooglePlacesClient:
         response.raise_for_status()
 
         return response.json().get("regularOpeningHours") or {}
+
+    def list_photos(self, place_id: str) -> list[dict]:
+        """장소의 사진 목록(사진 이름·작성자·Google 지도 링크). photos 항목만 받아 무료 등급이다."""
+        response = self._session().get(
+            PLACE_DETAILS_URL.format(place_id=place_id),
+            headers={
+                "X-Goog-Api-Key": self._api_key,
+                "X-Goog-FieldMask": "photos",
+            },
+            timeout=20,
+        )
+        response.raise_for_status()
+
+        return response.json().get("photos", [])
+
+    def download_photo(self, photo_name: str, max_px: int) -> bytes:
+        """사진 한 장을 긴 쪽이 max_px 안인 크기로 내려받는다(사진 요청 1건, 유료).
+
+        사진 이름이 만료됐거나 받은 사진 주소가 없어졌으면 PhotoNotFound를 올린다.
+        """
+        response = self._session().get(
+            PLACE_PHOTO_MEDIA_URL.format(photo_name=photo_name),
+            headers={"X-Goog-Api-Key": self._api_key},
+            params={"maxWidthPx": max_px, "maxHeightPx": max_px, "skipHttpRedirect": "true"},
+            timeout=20,
+        )
+        if response.status_code == 404:
+            raise PhotoNotFound(photo_name)
+        response.raise_for_status()
+
+        image = self._session().get(response.json()["photoUri"], timeout=30)
+        if image.status_code == 404:
+            raise PhotoNotFound(photo_name)
+        image.raise_for_status()
+
+        return image.content
