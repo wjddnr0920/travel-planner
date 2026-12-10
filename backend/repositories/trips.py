@@ -162,12 +162,15 @@ class TripRepository:
         result: dict[str, Any],
         revision: int,
         trip_input: dict[str, Any] | None = None,
+        clear_later_results: bool = False,
     ) -> TripDocument | None:
         """편집한 단계 결과를 저장하고 문서 단계를 그 단계로 바꾼다. 뒤 단계 결과는 남긴다.
 
-        trip_input을 주면 여행 입력도 함께 바꾼다(직접 일정에서 일차를 더하거나 빼 출국일이 바뀐 경우).
+        trip_input을 주면 여행 입력도 함께 바꾼다(직접 일정에서 날짜·AI 설정을 정하거나 바꾼 경우).
+        clear_later_results면 장소 저장과 함께 동선·시간표를 지운다(동선이 있는 직접 일정의 날짜를 바꾼 경우).
         문서 revision이 화면의 revision과 다르거나 대기·실행 중인 실행이 있으면 저장하지 않고 None을 돌려준다.
         """
+        clear_sql = "routes = null, schedule = null," if clear_later_results else ""
         with self._engine.begin() as conn:
             row = conn.execute(
                 text(
@@ -175,6 +178,7 @@ class TripRepository:
                     update public.trips
                     set {stage} = cast(:result as jsonb),
                         input = coalesce(cast(:input as jsonb), input),
+                        {clear_sql}
                         stage = :stage,
                         revision = revision + 1,
                         updated_at = now()

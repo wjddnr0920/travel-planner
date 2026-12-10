@@ -107,6 +107,7 @@ def run_daily_plan(
         restaurant_candidates=result["restaurant_candidates"],
         restaurant_details=result["restaurant_details"],
         optimized_route=result["optimized_route"],
+        fixed_restaurants=result["fixed_restaurants"],
     )
     return {"daily_plan_results": [plan]}
 

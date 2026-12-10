@@ -151,6 +151,27 @@ def test_manual_trip_has_no_run_and_saves_input_with_places(repository, created_
     assert (kept.revision, kept.input, kept.places) == (3, {"prefecture": "교토"}, {"days": [2]})
 
 
+def test_save_edit_can_clear_later_results(engine, repository, created_trip_ids):
+    trip = repository.create_manual_trip({"prefecture": "오사카"}, {"days": []})
+    created_trip_ids.append(str(trip.id))
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "update public.trips set routes = cast(:result as jsonb), schedule = cast(:result as jsonb), "
+                "stage = 'schedule' where id = :trip_id"
+            ),
+            {"result": '{"days": []}', "trip_id": str(trip.id)},
+        )
+
+    # 동선이 있는 직접 일정의 날짜를 바꾸면 장소·여행 입력을 저장하면서 동선·시간표를 지운다
+    cleared = repository.save_edit(
+        trip.id, "places", {"days": [1]}, 1, {"prefecture": "오사카", "ai_locked": True}, clear_later_results=True,
+    )
+    assert (cleared.stage, cleared.revision, cleared.places, cleared.routes, cleared.schedule, cleared.input) == (
+        "places", 2, {"days": [1]}, None, None, {"prefecture": "오사카", "ai_locked": True},
+    )
+
+
 def test_advance_stage_checks_revision_and_active_run(repository, created_trip_ids):
     trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
     created_trip_ids.append(str(trip.id))

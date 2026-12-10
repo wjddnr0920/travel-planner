@@ -5,9 +5,10 @@
 탐욕적 배정이라 전역 최적해를 보장하지 않는다.
 3,000m 안에도 식사 시간에 영업하는 후보가 없는 식사는 실패로 보지 않고 식당 없이 남긴다(추천 식당 없음).
 날짜를 지정한 실행이면 그 날짜의 식사만 배정하고, 다시 계산하지 않는 날의 식당도 사용 횟수에 넣는다.
-다시 계산하는 날에 사용자가 고른 식당이 있었으면 자동 배정보다 먼저 지킨다. 같은 식사가 있고 새 기준 장소에서
-3,000m 안이며, 식사 시간에 영업하지 않는다고 확인되지 않으면(영업시간 미확인 포함) 그대로 두고,
-아니면 새로 배정하고 유지하지 못한 이유를 그 식사에 남긴다.
+직접 일정의 고정 끼니(장소 페이지에서 고른 식당)는 동선 최적화가 넣은 식사에 그 식당을 그대로 두고 고른 식당으로 표시한다.
+다시 계산하는 날에 사용자가 동선 화면에서 고른 식당이 있었으면 자동 배정보다 먼저 지킨다(같은 식사가 고정 끼니면
+고정 끼니가 먼저다). 같은 식사가 있고 새 기준 장소에서 3,000m 안이며, 식사 시간에 영업하지 않는다고 확인되지 않으면
+(영업시간 미확인 포함) 그대로 두고, 아니면 새로 배정하고 유지하지 못한 이유를 그 식사에 남긴다.
 """
 
 import random
@@ -20,6 +21,7 @@ from backend.models.routes import (
     MealPlan,
     RestaurantCandidate,
     RestaurantOption,
+    RoutePlace,
     SelectedMeal,
 )
 from backend.rules import MEAL_RESTAURANT_RADII_M, RESTAURANT_ASSIGNMENT_SEED
@@ -61,6 +63,16 @@ def find_eligible(plan: DailyPlanResult, meal: MealPlan) -> dict[str, Restaurant
     return {}
 
 
+def meal_anchor(plan: DailyPlanResult, meal: MealPlan) -> RoutePlace:
+    """식사의 검색 기준 장소(출발지·관광지·도착지 중 하나)."""
+    daily_input = plan.daily_input
+    return next(
+        place
+        for place in [daily_input.start, *daily_input.stops, daily_input.end]
+        if place.place_id == meal.anchor_place_id
+    )
+
+
 def keep_pinned(plan: DailyPlanResult, meal: MealPlan, pinned: RestaurantOption) -> RestaurantOption | str:
     """사용자가 고른 식당을 새 식사에 그대로 둘 수 있으면 새 기준 장소 기준의 선택을, 없으면 그 이유를 돌려준다."""
     restaurant = pinned.restaurant
@@ -69,13 +81,7 @@ def keep_pinned(plan: DailyPlanResult, meal: MealPlan, pinned: RestaurantOption)
 
     # 지도에서 직접 지정한 식당은 DB 후보에 없고 영업시간도 모르므로 거리만 본다
     if restaurant.restaurant_id is None:
-        daily_input = plan.daily_input
-        anchor = next(
-            place
-            for place in [daily_input.start, *daily_input.stops, daily_input.end]
-            if place.place_id == meal.anchor_place_id
-        )
-        distance_m = restaurant_distance_m(anchor, restaurant)
+        distance_m = restaurant_distance_m(meal_anchor(plan, meal), restaurant)
         if distance_m > max_radius_m:
             return far_reason
         return RestaurantOption(restaurant=restaurant, distance_m=distance_m)
@@ -121,6 +127,21 @@ def assign_trip_restaurants_node(state: RouteStageState) -> dict:
 
     for plan_index, plan in enumerate(plans):
         for meal_index, meal in enumerate(plan.optimized_route.meal_plans):
+            # 고정 끼니(직접 일정)는 고른 식당 그대로 두고 사용 횟수에 넣는다
+            if meal.fixed_place_id is not None:
+                restaurant = plan.fixed_restaurants[meal.fixed_place_id]
+                selected_by_slot[(plan_index, meal_index)] = SelectedMeal(
+                    **meal.model_dump(),
+                    restaurant_id=restaurant.restaurant_id,
+                    selected=RestaurantOption(
+                        restaurant=restaurant,
+                        distance_m=restaurant_distance_m(meal_anchor(plan, meal), restaurant),
+                    ),
+                    pinned=True,
+                )
+                usage[restaurant.google_place_id] += 1
+                continue
+
             released_note = None
             pinned = pinned_by_slot.get((plan.daily_input.day, meal.meal_type))
 

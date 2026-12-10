@@ -145,7 +145,10 @@ class AirportPlanningUpdate(TypedDict):
 
 # B(동선 계획)
 class RouteStageInput(TypedDict):
-    # 여행 입력 중 일차별 입력 구성에 쓰는 값
+    # 직접 일정이면 True: 장소 문서의 장소는 모두 요청 장소로, 식당은 고정 끼니로 넘긴다
+    manual: bool
+
+    # 여행 입력 중 일차별 입력 구성에 쓰는 값(AI 계획과 직접 일정이 같은 형식, RoutePlanningInput)
     entry_date: date
     entry_time: time
     departure_date: date
@@ -219,6 +222,8 @@ class DailyPlanState(TypedDict, total=False):
     place_opening_hours: dict[str, PlaceOpeningHours]
     restaurant_candidates: dict[str, list[RestaurantCandidate]]
     restaurant_details: dict[str, RestaurantDetails]
+    # 고정 끼니 식당의 상세(Google Place ID별, 그날 영업 구간 포함). 음식점 후보 수집 노드가 함께 작성
+    fixed_restaurants: dict[str, RestaurantDetails]
 
     # 체류 시간과 영업시간을 합친 결과
     place_details: dict[str, PlaceVisitDetails]
