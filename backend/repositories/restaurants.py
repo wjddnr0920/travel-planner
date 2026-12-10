@@ -2,12 +2,15 @@
 
 반경·영업 조회의 반환 형식은 v5가 PostgREST로 받던 값과 같고, 반경 조회에는 음식 종류(category)를 더했다.
 음식점 ID와 영업 시각은 문자열이며, 영업 시각은 "HH:MM:SS" 형식이다. 요일 번호는 Google 기준(일요일=0)이다.
+식당 둘러보기 조회는 사진 표(place_photos)에 저장한 사진의 공개 주소를 함께 준다. 공개 주소는 사진 서비스가 만든다.
 """
 
 from collections import defaultdict
+from collections.abc import Callable
 
 from sqlalchemy import Engine, text
 
+from backend.models.place_photos import to_place_photo
 from backend.models.restaurants import (
     RegionRestaurant,
     RestaurantDetail,
@@ -43,6 +46,9 @@ BROWSE_TABLES = """
 """
 
 MINUTES_PER_DAY = 24 * 60
+
+# 식당 정보 조회에서 사진으로 묶어 보내는 사진 표의 칸
+PHOTO_COLUMNS = ("small_path", "large_path", "author_name", "author_uri", "google_maps_uri")
 
 
 class RestaurantRepository:
@@ -206,10 +212,11 @@ class RestaurantRepository:
             category_counts=category_counts,
         )
 
-    def list_region_restaurants(self, prefecture: str) -> list[RegionRestaurant]:
+    def list_region_restaurants(self, prefecture: str, photo_url: Callable[[str], str]) -> list[RegionRestaurant]:
         """식당 둘러보기 지역 화면의 식당 목록. 도도부현은 DB의 영어 이름이다.
 
         게시글 수에는 평가가 없는 글도 넣고, 후기 수와 평가별 수에는 평가가 있는 글만 넣는다.
+        사진은 작은 사진의 공개 주소(photo_url로 만든다)이고, 사진이 없는 식당은 None이다.
         """
         query = text(
             f"""
@@ -219,12 +226,14 @@ class RestaurantRepository:
                    count(*) filter (where vi.has_review) as review_count,
                    count(*) filter (where vi.has_review and vi.sentiment = '만족') as satisfied_count,
                    count(*) filter (where vi.has_review and vi.sentiment = '보통') as neutral_count,
-                   count(*) filter (where vi.has_review and vi.sentiment = '불만족') as dissatisfied_count
+                   count(*) filter (where vi.has_review and vi.sentiment = '불만족') as dissatisfied_count,
+                   pp.small_path
             from {BROWSE_TABLES}
+            left join public.place_photos pp on pp.place_id = r.google_place_id
             left join public.restaurant_visits vi on vi.restaurant_id = r.restaurant_id
             where r.business_status = 'OPERATIONAL'
               and r.prefecture = :prefecture
-            group by r.restaurant_id, c.scope, c.name
+            group by r.restaurant_id, c.scope, c.name, pp.small_path
             order by r.restaurant_id
             """
         )
@@ -246,19 +255,25 @@ class RestaurantRepository:
                     "보통": row["neutral_count"],
                     "불만족": row["dissatisfied_count"],
                 },
+                photo_url=photo_url(row["small_path"]) if row["small_path"] else None,
             )
             for row in rows
         ]
 
-    def get_restaurant_detail(self, restaurant_id: int) -> RestaurantDetail | None:
-        """식당 둘러보기의 식당 정보. 영업 중이 아니거나 종류가 정해지지 않은 식당이면 None이다."""
+    def get_restaurant_detail(self, restaurant_id: int, photo_url: Callable[[str], str]) -> RestaurantDetail | None:
+        """식당 둘러보기의 식당 정보. 영업 중이 아니거나 종류가 정해지지 않은 식당이면 None이다.
+
+        사진은 큰·작은 사진의 공개 주소(photo_url로 만든다)와 출처이고, 사진이 없는 식당은 None이다.
+        """
         params = {"restaurant_id": restaurant_id}
         restaurant_query = text(
             f"""
             select r.restaurant_id::text as restaurant_id, r.display_name as name, r.prefecture,
                    c.scope, c.name as category, r.address, r.google_map_url,
-                   ST_Y(r.location::geometry) as latitude, ST_X(r.location::geometry) as longitude
+                   ST_Y(r.location::geometry) as latitude, ST_X(r.location::geometry) as longitude,
+                   pp.small_path, pp.large_path, pp.author_name, pp.author_uri, pp.google_maps_uri
             from {BROWSE_TABLES}
+            left join public.place_photos pp on pp.place_id = r.google_place_id
             where r.business_status = 'OPERATIONAL'
               and r.restaurant_id = :restaurant_id
             """
@@ -305,7 +320,8 @@ class RestaurantRepository:
             intervals_by_day[row["day_of_week"]].append((start, end))
 
         return RestaurantDetail(
-            **restaurant,
+            **{key: value for key, value in restaurant.items() if key not in PHOTO_COLUMNS},
+            photo=to_place_photo(restaurant, photo_url),
             opening_hours=[
                 RestaurantOpeningDay(
                     day_of_week=row["day_of_week"],
