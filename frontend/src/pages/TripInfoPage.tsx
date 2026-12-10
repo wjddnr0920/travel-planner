@@ -553,7 +553,6 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
                     className="place-autocomplete-shell--trip"
                     locationBiasQuery={destination}
                     placeholder="가고 싶은 장소를 검색해서 고르세요"
-                    clearOnSelect
                     onSelectPlace={addVisitPlace}
                   />
                   {visitPlaceError ? <p className="trip-days-status is-error">{visitPlaceError}</p> : null}
