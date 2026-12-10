@@ -2,15 +2,17 @@
 
 관람 시간 · 영업시간 · 주변 음식점 후보를 병렬로 모은 뒤 관광지 정보로 합치고,
 LLM으로 관광 순서와 점심·저녁 위치(검색 기준 장소, 예상 시각)를 정한다. 실제 식당은 이후 여행 전체 배정에서 고른다.
+직접 일정의 고정 끼니(사용자가 고른 식당)는 LLM이 점심·저녁 중 하나에 넣고, 배정에서 그 식당으로 둔다.
 """
 
+from collections import Counter
 from datetime import date, time
 
 from langgraph.runtime import Runtime
 
 from backend.graphs.context import GraphContext
 from backend.graphs.state import DailyPlanState
-from backend.models.llm_outputs import RouteOrderResponse, StayTimeResult
+from backend.models.llm_outputs import FixedRouteOrderResponse, RouteOrderResponse, StayTimeResult
 from backend.models.routes import (
     DailyRouteInput,
     ExcludedPlace,
@@ -19,13 +21,22 @@ from backend.models.routes import (
     PlaceStayTime,
     PlaceVisitDetails,
     RestaurantCandidate,
+    RestaurantDetails,
     RouteOptimizationResult,
     RoutePlace,
     meal_neighbors,
 )
-from backend.prompts.route_optimization import build_route_optimization_prompt, build_stop_block
+from backend.models.trip_days import required_meals as trip_day_meals
+from backend.prompts.route_optimization import (
+    build_fixed_meal_block,
+    build_fixed_meals_section,
+    build_route_optimization_prompt,
+    build_stop_block,
+)
 from backend.prompts.stay_time import build_stay_time_prompt
+from backend.repositories.restaurants import RestaurantRepository
 from backend.rules import (
+    MEAL_MINUTES,
     MEAL_RESTAURANT_RADII_M,
     MEAL_SLOT_INTERVAL_MINUTES,
     MEAL_START_WINDOWS,
@@ -35,6 +46,7 @@ from backend.rules import (
 from backend.services.llm import invoke_validated
 from backend.services.opening_hours import google_opening_intervals
 from backend.services.restaurant_candidates import judge_meal_fit, load_restaurant_details
+from backend.services.transit import straight_distance_km
 
 
 # 관람 시간 조사: 관광지별 계획 활동과 여행 페이스를 기준으로 LLM·Google Search로 조사한다.
@@ -148,6 +160,7 @@ def collect_opening_hours_node(
 # 조회하고, 여행 날짜 요일과 전날 요일의 영업 구간을 한 번에 읽어 변환한다(후보 조회 API와 같은 함수).
 # 장소별 후보 관계는 restaurant_candidates, 음식점별 공통 정보는 restaurant_details에 저장한다.
 # LLM에 주는 음식점 수는 이 중 RESTAURANT_RADII_M(1,000m까지) 안에서만 센다.
+# 직접 일정의 고정 끼니 식당도 그날 영업 구간과 함께 읽어 fixed_restaurants(Google Place ID별)에 저장한다.
 def collect_restaurant_candidates_node(
     state: DailyPlanState,
     runtime: Runtime[GraphContext],
@@ -197,7 +210,38 @@ def collect_restaurant_candidates_node(
             for place_id, rows in rows_by_place.items()
         },
         "restaurant_details": details_by_id,
+        "fixed_restaurants": load_fixed_restaurants(restaurants, daily_input),
     }
+
+
+def load_fixed_restaurants(
+    restaurants: RestaurantRepository,
+    daily_input: DailyRouteInput,
+) -> dict[str, RestaurantDetails]:
+    """고정 끼니 식당의 상세(Google Place ID별). DB 음식점은 그날 영업 구간을 채우고,
+    지도·검색으로 고른 식당이나 DB에서 더는 찾을 수 없는 식당(폐업 등)은 영업시간을 모르는 상세로 둔다."""
+    fixed_meals = daily_input.fixed_meals
+    if not fixed_meals:
+        return {}
+
+    db_details = load_restaurant_details(
+        restaurants,
+        restaurants.fetch_restaurants([meal.restaurant_id for meal in fixed_meals if meal.restaurant_id]),
+        daily_input.travel_date,
+    )
+    fixed_restaurants: dict[str, RestaurantDetails] = {}
+    for meal in fixed_meals:
+        found = db_details.get(meal.restaurant_id) if meal.restaurant_id else None
+        fixed_restaurants[meal.place.place_id] = found or RestaurantDetails(
+            restaurant_id=meal.restaurant_id,
+            google_place_id=meal.place.place_id,
+            name=meal.place.place_name,
+            category=meal.category,
+            latitude=meal.place.latitude,
+            longitude=meal.place.longitude,
+            address=meal.place.address,
+        )
+    return fixed_restaurants
 
 
 # 관광지 정보 합치기: 병렬로 모은 관람 시간과 영업시간을 관광지별 PlaceVisitDetails로 합친다.
@@ -295,21 +339,15 @@ def build_restaurant_context(
     return "\n\n".join(blocks)
 
 
-# 식사 시작 허용 시간대와 하루 일정 시작·종료로 그날 넣을 식사를 정한다.
-# 점심은 일정 시작이 점심 시작 허용 시간대의 끝 시각 이하이면, 저녁은 일정이 저녁 시작 허용 시간대와 겹치면 넣는다.
+# 그날 넣을 식사(점심·저녁). 직접 일정의 실행 전 확인과 같은 규칙이다
+# (식사 시작 허용 시간대와 하루 일정 시작·종료, 출국일은 마감 전에 식사를 끝낼 수 있는지)
 def get_required_meals(daily_input: DailyRouteInput) -> list[str]:
-    _, lunch_end = MEAL_START_WINDOWS["lunch"]
-    dinner_start, dinner_end = MEAL_START_WINDOWS["dinner"]
-    start = daily_input.start_at.time()
-    end = daily_input.end_by.time()
-
-    required_meals = []
-    if start <= lunch_end:
-        required_meals.append("lunch")
-    if start <= dinner_end and end >= dinner_start:
-        required_meals.append("dinner")
-
-    return required_meals
+    return trip_day_meals(
+        daily_input.start_at,
+        daily_input.end_by,
+        daily_input.end_time_is_strict,
+        MEAL_MINUTES[daily_input.pace],
+    )
 
 
 # 동선 최적화 응답 검증: 관광지 방문·제외 누락과 중복, 식사 포함 정책, 식사 삽입 위치와 검색 기준 장소(위치의 바로 앞·뒤 장소),
@@ -409,9 +447,67 @@ def validate_route_response(
     return errors
 
 
+# 그날 영업 구간을 지시문·검증 오류에 쓰는 글로 바꾼다(예: "11:00~15:00, 17:00~다음 날 01:00")
+def format_opening_intervals(intervals: list[tuple[int, int]] | None) -> str:
+    if intervals is None:
+        return "미확인"
+    if not intervals:
+        return "그날 쉬는 날"
+
+    def end_text(minute: int) -> str:
+        return f"다음 날 {format_minutes(minute - 1440)}" if minute > 1440 else format_minutes(minute)
+
+    return ", ".join(f"{format_minutes(start)}~{end_text(end)}" for start, end in intervals)
+
+
+# 고정 끼니(직접 일정) 응답 검증: 고정 식당을 한 식사에 한 번씩 썼는지,
+# 영업시간을 아는 식당이면 그 식사 시간에 영업하는지 확인한다(식사가 기준 장소 바로 앞·뒤인지는 공통 검증이 본다)
+def validate_fixed_meals(
+    result: FixedRouteOrderResponse,
+    daily_input: DailyRouteInput,
+    fixed_restaurants: dict[str, RestaurantDetails],
+    meal_minutes: int,
+) -> list[str]:
+    meal_labels = {"lunch": "점심", "dinner": "저녁"}
+    fixed_meals = daily_input.fixed_meals
+    errors = []
+
+    used = Counter(meal.fixed_meal_number for meal in result.meal_plans if meal.fixed_meal_number is not None)
+    for number, fixed in enumerate(fixed_meals, start=1):
+        if used[number] != 1:
+            errors.append(
+                f"고정 식사 {number}({fixed.place.place_name})는 점심·저녁 중 한 식사에 정확히 한 번 넣어야 합니다"
+                f"(지금 {used[number]}번)."
+            )
+    unknown_numbers = sorted(number for number in used if not 1 <= number <= len(fixed_meals))
+    if unknown_numbers:
+        errors.append(
+            f"없는 고정 식사 번호를 썼습니다({', '.join(map(str, unknown_numbers))}). "
+            f"고정 식사 번호는 1~{len(fixed_meals)}입니다."
+        )
+
+    for meal in result.meal_plans:
+        number = meal.fixed_meal_number
+        if number is None or not 1 <= number <= len(fixed_meals):
+            continue
+        fixed = fixed_meals[number - 1]
+        label = meal_labels[meal.meal_type]
+
+        intervals = fixed_restaurants[fixed.place.place_id].opening_intervals
+        start = meal.estimated_start_time.hour * 60 + meal.estimated_start_time.minute
+        if judge_meal_fit(intervals, start, start + meal_minutes) == "closed":
+            errors.append(
+                f"{label}: 고정 식사 {number}({fixed.place.place_name})는 {format_minutes(start)}부터 "
+                f"{meal_minutes}분 동안 영업하지 않습니다(그날 영업시간: {format_opening_intervals(intervals)})."
+            )
+
+    return errors
+
+
 # 동선 최적화: 하루 입력, 관광지 정보, 장소별 주변 음식점 수로 관광 순서와 점심·저녁 삽입 위치,
 # 검색 기준 장소, 예상 시각을 정한다. 응답이 검증에 실패하면 오류를 붙여 다시 묻고,
 # 통과한 응답의 번호를 Place ID로 바꿔 optimized_route를 반환한다.
+# 직접 일정은 방문할 곳을 모두 요청 장소로 다루고, 고정 끼니가 있는 날만 [고정 식사] 안내와 응답 칸을 더한다.
 def optimize_daily_route_node(
     state: DailyPlanState,
     runtime: Runtime[GraphContext],
@@ -431,7 +527,7 @@ def optimize_daily_route_node(
     include_lunch = "lunch" in required_meals
     include_dinner = "dinner" in required_meals
 
-    meal_minutes = 60 if daily_input.pace == "빼곡" else 90
+    meal_minutes = MEAL_MINUTES[daily_input.pace]
 
     # 2. 입력 번호와 원본 장소 연결
     place_by_number = {
@@ -451,7 +547,7 @@ def optimize_daily_route_node(
 
     for number, place in enumerate(daily_input.stops, start=1):
         details = place_details[place.place_id]
-        requested_text = "예" if place.request_id else "아니오"
+        requested_text = "예" if place.request_id or daily_input.user_chosen_stops else "아니오"
 
         stop_blocks.append(
             build_stop_block(number, place, requested_text, details)
@@ -490,21 +586,61 @@ def optimize_daily_route_node(
         restaurant_context=restaurant_context,
     )
 
+    # 고정 끼니(직접 일정): 식당마다 좌표와 그날 영업시간을 알리고, 어느 장소 옆에서 먹을지는 LLM이 정한다
+    fixed_meals = daily_input.fixed_meals
+    if fixed_meals:
+        prompt += build_fixed_meals_section(
+            "\n\n".join(
+                build_fixed_meal_block(
+                    number,
+                    fixed.place,
+                    format_opening_intervals(state["fixed_restaurants"][fixed.place.place_id].opening_intervals),
+                )
+                for number, fixed in enumerate(fixed_meals, start=1)
+            )
+        )
+
     model = runtime.context.services.llm.create("route_optimization")
     structured_model = model.with_structured_output(
-        RouteOrderResponse,
+        FixedRouteOrderResponse if fixed_meals else RouteOrderResponse,
         method="json_schema",
     )
 
-    # 5. 관광지 방문·제외와 식사 위치·시각 검증, 실패하면 재질문
-    result = invoke_validated(
-        structured_model,
-        prompt,
-        lambda response: validate_route_response(response, daily_input, required_meals, meal_minutes),
-        "동선 최적화",
-    )
+    # 5. 관광지 방문·제외와 식사 위치·시각(고정 끼니가 있으면 고정 식당 사용) 검증, 실패하면 재질문
+    def validate(response: RouteOrderResponse) -> list[str]:
+        errors = validate_route_response(response, daily_input, required_meals, meal_minutes)
+        if fixed_meals:
+            errors += validate_fixed_meals(response, daily_input, state["fixed_restaurants"], meal_minutes)
+        return errors
 
-    # 6. State에는 번호 대신 실제 Place ID 저장
+    result = invoke_validated(structured_model, prompt, validate, "동선 최적화")
+
+    # 6. State에는 번호 대신 실제 Place ID 저장. 고정 끼니는 식사 바로 앞·뒤 장소 중 식당에서 더 가까운 곳을
+    # 기준 장소로 둔다(동선 화면의 "근처"와 시간표의 이동 생략에 쓴다)
+    meal_plans = []
+    for meal in result.meal_plans:
+        fixed = fixed_meals[meal.fixed_meal_number - 1] if fixed_meals and meal.fixed_meal_number is not None else None
+        anchor_number = meal.anchor_place_number
+        if fixed is not None:
+            anchor_number = min(
+                meal_neighbors(result.ordered_stop_numbers, meal.after_visit_count, 0, end_place_number),
+                key=lambda number: straight_distance_km(fixed.place, place_by_number[number]),
+            )
+        meal_plans.append(
+            MealPlan(
+                meal_type=meal.meal_type,
+                after_visit_count=meal.after_visit_count,
+                anchor_place_id=place_by_number[anchor_number].place_id,
+                # 초 단위는 버린 현지 시각
+                estimated_start_time=time(
+                    hour=meal.estimated_start_time.hour,
+                    minute=meal.estimated_start_time.minute,
+                ),
+                duration_minutes=meal_minutes,
+                fixed_place_id=fixed.place.place_id if fixed is not None else None,
+            )
+        )
+
     optimized_route = RouteOptimizationResult(
         ordered_place_ids=[
             place_by_number[number].place_id
@@ -517,20 +653,7 @@ def optimize_daily_route_node(
             )
             for item in result.excluded_places
         ],
-        meal_plans=[
-            MealPlan(
-                meal_type=meal.meal_type,
-                after_visit_count=meal.after_visit_count,
-                anchor_place_id=place_by_number[meal.anchor_place_number].place_id,
-                # 초 단위는 버린 현지 시각
-                estimated_start_time=time(
-                    hour=meal.estimated_start_time.hour,
-                    minute=meal.estimated_start_time.minute,
-                ),
-                duration_minutes=meal_minutes,
-            )
-            for meal in result.meal_plans
-        ],
+        meal_plans=meal_plans,
         unallocated_meals=result.unallocated_meals,
         reason=result.reason,
     )
