@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     google_api_key: str | None = None  # Gemini
     google_maps_api_key: str | None = None  # Places API
     database_url: str | None = None  # Supabase Session pooler 연결 문자열
+    supabase_url: str | None = None  # Supabase 프로젝트 주소(Storage 사진의 공개 주소·올리기)
+    supabase_secret_key: str | None = None  # Supabase secret key(Storage에 사진 올리기)
     browser_use_api_key: str | None = None  # Browser Use
 
 
