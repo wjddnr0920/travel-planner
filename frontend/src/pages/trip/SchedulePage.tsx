@@ -6,6 +6,7 @@ import PlannerLayout from "../../components/planner/PlannerLayout";
 import TripAnchorStrip from "../../components/trip/TripAnchorStrip";
 import TripDaySection from "../../components/trip/TripDaySection";
 import { AnchorStop, MealStop, PlaceStop, StopGap, dayAnchorKinds } from "../../components/trip/TripStops";
+import { isFoodPlace } from "../../lib/placesDraft";
 import { MEAL_LABELS, formatClock, formatDays, formatDistance } from "../../lib/tripFormat";
 import { mapFallbackQuery, toMapPoint } from "../../lib/tripMap";
 import type {
@@ -115,11 +116,14 @@ interface DayScheduleProps {
   dailyRoute: TripDailyRoute;
   lastDay: number;
   openStops: OpenStops;
+  // 장소 문서에서 먹고 마시는 곳(직접 일정의 카페·바)인 장소. 들르는 시간을 "관람" 없이 보여 준다
+  foodPlaceIds: Set<string>;
 }
 
 // 하루 시간표: 출발지 → 이동·여유 시간·관람·식사 → 도착지.
-// 관광지와 식사는 장소·동선과 같은 블록에 시각을 붙이고, 이동과 여유 시간은 블록 사이 한 줄로 보여 준다
-function DaySchedule({ dailyRoute, lastDay, openStops }: DayScheduleProps) {
+// 관광지와 식사는 장소·동선과 같은 블록에 시각을 붙이고, 이동과 여유 시간은 블록 사이 한 줄로 보여 준다.
+// 카페·바는 관광지처럼 들르지만, 식사처럼 시각과 머무는 시간만 보여 준다
+function DaySchedule({ dailyRoute, lastDay, openStops, foodPlaceIds }: DayScheduleProps) {
   const { day, travel_date: travelDate, daily_schedule: blocks } = dailyRoute;
   const anchors = dayAnchorKinds(day, lastDay);
   // 이 시간표를 만든 동선의 장소와 식사 계획
@@ -184,12 +188,13 @@ function DaySchedule({ dailyRoute, lastDay, openStops }: DayScheduleProps) {
 
         const stopKey = `${day}:${block.place_id}`;
         const activity = placesById.get(block.place_id)!.planned_activity;
+        const length = foodPlaceIds.has(block.place_id) ? `${block.minutes}분` : `${block.minutes}분 관람`;
         return (
           <PlaceStop
             key={stopKey}
             number={numbers[index]!}
             title={block.title}
-            time={{ range, length: `${block.minutes}분 관람` }}
+            time={{ range, length }}
             notes={noticeLines(block.notices)}
             open={openStops.isOpen(stopKey)}
             onToggle={() => openStops.toggle(stopKey)}
@@ -228,6 +233,14 @@ export default function SchedulePage({
   }, [routes, schedule, selectedDay]);
   const staleNotice = staleScheduleNotice(data);
   const lastDay = routes.daily_route_inputs.length;
+  // 시간표가 있으면 장소 문서도 있다
+  const foodPlaceIds = useMemo(
+    () =>
+      new Set(
+        data.trip.places!.days.flatMap((day) => day.places.filter(isFoodPlace).map((place) => place.place_id))
+      ),
+    [data]
+  );
 
   return (
     <PlannerLayout
@@ -277,7 +290,14 @@ export default function SchedulePage({
                       <span className="trip-day-notice-reason">{failure.reason}</span>
                     </p>
                   ) : null}
-                  {dailyRoute ? <DaySchedule dailyRoute={dailyRoute} lastDay={lastDay} openStops={openStops} /> : null}
+                  {dailyRoute ? (
+                    <DaySchedule
+                      dailyRoute={dailyRoute}
+                      lastDay={lastDay}
+                      openStops={openStops}
+                      foodPlaceIds={foodPlaceIds}
+                    />
+                  ) : null}
                 </TripDaySection>
               );
             })}
