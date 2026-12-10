@@ -8,7 +8,7 @@ import TripAnchorStrip from "../../components/trip/TripAnchorStrip";
 import TripDaySection from "../../components/trip/TripDaySection";
 import TripReviewBar from "../../components/trip/TripReviewBar";
 import { AnchorStop, MealStop, PlaceStop, dayAnchorKinds } from "../../components/trip/TripStops";
-import { isRestaurantPlace, moveWithinDay, nearestAttraction } from "../../lib/placesDraft";
+import { isFoodPlace, moveWithinDay, nearestAttraction } from "../../lib/placesDraft";
 import { addDays, formatDistance } from "../../lib/tripFormat";
 import { mapFallbackQuery } from "../../lib/tripMap";
 import type { TripPlace, TripPlacesDocument } from "../../types";
@@ -23,10 +23,10 @@ interface ManualRoutePageProps extends TripStagePageProps {
   onDirtyChange: (dirty: boolean) => void;
 }
 
-// 지도 마커처럼 관광지에만 붙이는 순서 번호. 식당은 번호 없이 둔다
+// 지도 마커처럼 관광지에만 붙이는 순서 번호. 식당·카페·바는 번호 없이 둔다
 function attractionNumbers(places: TripPlace[]): Array<number | null> {
   let count = 0;
-  return places.map((place) => (isRestaurantPlace(place) ? null : ++count));
+  return places.map((place) => (isFoodPlace(place) ? null : ++count));
 }
 
 // ② 동선(직접 일정, AI 없이): 장소 페이지에 모은 장소의 방문 순서를 앞으로·뒤로로 정하고 저장한다.
@@ -116,7 +116,6 @@ export default function ManualRoutePage({
                   <ol className="trip-stop-list">
                     <AnchorStop kind={anchors.start} placeName={anchorPlace(draft, anchors.start)?.place_name ?? null} />
                     {dayPlaces.places.map((place, index) => {
-                      const number = numbers[index];
                       const stopKey = `${day}:${place.place_id}`;
                       const order = canEdit ? (
                         <div className="trip-stop-actions">
@@ -131,12 +130,11 @@ export default function ManualRoutePage({
                         </div>
                       ) : null;
 
-                      // 식당은 가장 가까운 관광지와 거리, 관광지는 할 일을 펼친 곳에 보여 준다. 보여 줄 것이 없으면 펼치지 않는다
-                      const nearest = number === null ? nearestAttraction(dayPlaces.places, place) : null;
-                      const text =
-                        number === null
-                          ? nearest && `${nearest.place.place_name} 근처 · ${formatDistance(nearest.distanceM)}`
-                          : place.planned_activity;
+                      // 식당·카페·바는 가장 가까운 관광지와 거리, 관광지는 할 일을 펼친 곳에 보여 준다. 보여 줄 것이 없으면 펼치지 않는다
+                      const nearest = isFoodPlace(place) ? nearestAttraction(dayPlaces.places, place) : null;
+                      const text = isFoodPlace(place)
+                        ? nearest && `${nearest.place.place_name} 근처 · ${formatDistance(nearest.distanceM)}`
+                        : place.planned_activity;
                       const detail =
                         text || order ? (
                           <>
@@ -146,12 +144,18 @@ export default function ManualRoutePage({
                         ) : undefined;
                       const toggle = { open: openStops.isOpen(stopKey), onToggle: () => openStops.toggle(stopKey) };
 
-                      return number === null ? (
-                        <MealStop key={place.place_id} label={place.category ?? undefined} title={place.place_name} {...toggle}>
+                      return isFoodPlace(place) ? (
+                        <MealStop
+                          key={place.place_id}
+                          label={place.category ?? undefined}
+                          title={place.place_name}
+                          food={place.kind}
+                          {...toggle}
+                        >
                           {detail}
                         </MealStop>
                       ) : (
-                        <PlaceStop key={place.place_id} number={number} title={place.place_name} {...toggle}>
+                        <PlaceStop key={place.place_id} number={numbers[index]!} title={place.place_name} {...toggle}>
                           {detail}
                         </PlaceStop>
                       );

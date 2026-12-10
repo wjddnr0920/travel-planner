@@ -303,8 +303,17 @@ def test_restaurant_candidates_judge_meal_fit(client, services):
     assert [item["meal_fit"] for item in items] == ["open", "unknown", "open"]
     # 22:30에 끝나는 식사는 22:00에 닫는 식당에서 할 수 없다
     assert [item["meal_fit"] for item in late_dinner.json()] == ["closed", "unknown", "closed"]
-    # 요청한 반경으로 조회한다
-    assert services.restaurants.radius_queries[-1] == (34.6687, 135.5019, 2000)
+    # 요청한 반경으로 조회하고, 묶음을 주지 않으면 식사 후보다
+    assert services.restaurants.radius_queries[-1] == (34.6687, 135.5019, 2000, "meal")
+
+
+@pytest.mark.parametrize("group", ["restaurant", "cafe_bar"])
+def test_restaurant_candidates_query_group(client, services, group):
+    # 직접 일정의 주변 식당(바 제외)·주변 카페·바 창은 묶음을 정해 조회한다
+    response = client.get("/api/v2/restaurant-candidates", params={**CANDIDATE_QUERY, "group": group})
+
+    assert response.status_code == 200
+    assert services.restaurants.radius_queries[-1] == (34.6687, 135.5019, 2000, group)
 
 
 def test_restaurant_candidates_without_date_skip_hours(client, services):
@@ -328,6 +337,8 @@ def test_restaurant_candidates_without_date_skip_hours(client, services):
         {**CANDIDATE_QUERY, "travel_date": "2027-01-15", "meal_start": "12:00"},
         # 식사 판정에는 여행 날짜가 필요하다
         {**CANDIDATE_QUERY, "meal_start": "12:00", "meal_minutes": 90},
+        # 후보 묶음은 식사 후보·식당 칸·카페·바 칸만 있다
+        {**CANDIDATE_QUERY, "group": "dessert"},
     ],
 )
 def test_restaurant_candidates_reject_invalid_query(client, services, params):
@@ -1223,10 +1234,35 @@ def test_manual_trip_saves_custom_order_flag(client):
     assert resaved.json()["trip"]["places"]["days"][0]["custom_order"] is False
 
 
-def test_ai_trip_rejects_restaurant_in_places(client):
+def test_manual_trip_saves_cafe_and_bar(client):
+    trip = create_manual_trip(client)
+    days = [{
+        "day": 1,
+        "places": [
+            place_item("pid-a", "관광지 A"),
+            place_item("pid-c", "DB 카페", kind="cafe", restaurant_id="24", category="카페"),
+            place_item("pid-b", "검색으로 고른 바", kind="bar"),
+        ],
+    }]
+
+    response = save_places(client, trip["trip"]["id"], 1, {**trip["trip"]["places"], "days": days})
+
+    assert response.status_code == 200
+    saved = response.json()["trip"]["places"]["days"][0]["places"]
+    # 카페·바도 활동을 받지 않고, 비우면 종류별 활동으로 저장한다
+    assert [(place["kind"], place["category"], place["planned_activity"]) for place in saved] == [
+        ("attraction", None, "일반 관람"),
+        ("cafe", "카페", "카페·디저트"),
+        ("bar", None, "술 한잔"),
+    ]
+
+
+@pytest.mark.parametrize("kind", ["restaurant", "cafe", "bar"])
+def test_ai_trip_rejects_restaurant_in_places(client, kind):
+    # AI 일정의 장소는 관광지만이다(식당은 동선 단계에서 고르고, 카페·바는 관광지로 넣는다)
     trip = create_trip(client)
     places = trip["trip"]["places"]
-    places["days"][0]["places"].append(place_item("pid-r1", "DB 식당", kind="restaurant", restaurant_id="1"))
+    places["days"][0]["places"].append(place_item("pid-r1", "먹고 마시는 곳", kind=kind, restaurant_id="1"))
 
     response = save_places(client, trip["trip"]["id"], 2, places)
 

@@ -1,9 +1,10 @@
 import { useId, type ReactNode } from "react";
-import { ChevronDown, ExternalLink, Hourglass, MapPin, TrainFront, Utensils } from "lucide-react";
+import { ChevronDown, Coffee, ExternalLink, Hourglass, MapPin, TrainFront, Utensils, Wine, type LucideIcon } from "lucide-react";
 
 import hotelIcon from "../../assets/hotel.svg";
 import planeArrivalIcon from "../../assets/plane-arrival.svg";
 import planeDepartureIcon from "../../assets/plane-departure.svg";
+import type { FoodKind } from "../../types";
 
 // 하루 일정의 블록. 동선·시간표는 왼쪽 원(번호·아이콘)과 오른쪽 카드를 세로 줄로 잇고,
 // 순서가 없는 장소 페이지는 같은 카드에 종류 그림을 붙여 쌓는다.
@@ -34,6 +35,8 @@ export interface StopTime {
 
 interface StopItemProps {
   kind: "place" | "meal" | AnchorKind;
+  // 식사 블록의 먹고 마시는 곳 종류(원 색). 카페·바만 따로 칠한다
+  food?: FoodKind;
   dot: ReactNode;
   // 시각 줄이 있으면 머리가 높아져 원을 그만큼 내린다
   timed?: boolean;
@@ -42,8 +45,14 @@ interface StopItemProps {
   children: ReactNode;
 }
 
-function StopItem({ kind, dot, timed = false, unset = false, children }: StopItemProps) {
-  const classes = ["trip-stop", `trip-stop--${kind}`, timed ? "has-time" : "", unset ? "is-unset" : ""];
+function StopItem({ kind, food, dot, timed = false, unset = false, children }: StopItemProps) {
+  const classes = [
+    "trip-stop",
+    `trip-stop--${kind}`,
+    food && food !== "restaurant" ? `is-${food}` : "",
+    timed ? "has-time" : "",
+    unset ? "is-unset" : ""
+  ];
 
   return (
     <li className={classes.filter(Boolean).join(" ")}>
@@ -177,28 +186,39 @@ export function PlaceStop({ number, time, ...card }: PlaceStopProps) {
   );
 }
 
+// 먹고 마시는 곳의 그림: 식당은 식기, 카페는 커피잔, 바는 와인잔
+const FOOD_ICONS: Record<FoodKind, LucideIcon> = {
+  restaurant: Utensils,
+  cafe: Coffee,
+  bar: Wine
+};
+
 interface MealStopProps extends ExpandableStopProps {
-  // 식사 종류와 시각(예: "점심 · 11:15쯤"). 직접 일정에 넣은 식당은 없다
+  // 식사 종류와 시각(예: "점심 · 11:15쯤"). 직접 일정에 넣은 곳은 음식 종류다
   label?: string;
   // 식당을 정하지 않은 식사
   unset?: boolean;
+  // 직접 일정에 넣은 곳의 종류(식당·카페·바). 동선·시간표의 식사는 식당이다
+  food?: FoodKind;
 }
 
-// 관광지 사이의 식사(동선·시간표의 식사, 직접 일정에 넣은 식당)
-export function MealStop({ time, unset = false, ...card }: MealStopProps) {
+// 관광지 사이의 식사(동선·시간표의 식사, 직접 일정에 넣은 식당·카페·바)
+export function MealStop({ time, unset = false, food = "restaurant", ...card }: MealStopProps) {
+  const Icon = FOOD_ICONS[food];
+
   return (
-    <StopItem kind="meal" dot={<Utensils aria-hidden="true" />} timed={time !== undefined} unset={unset}>
+    <StopItem kind="meal" food={food} dot={<Icon aria-hidden="true" />} timed={time !== undefined} unset={unset}>
       <StopCard time={time} unset={unset} {...card} />
     </StopItem>
   );
 }
 
-// 장소 페이지의 칸: 관광지, 식당
-export type CollectedKind = "attraction" | "restaurant";
+// 장소 페이지의 칸에 모은 장소: 관광지, 먹고 마시는 곳(식당·카페·바)
+export type CollectedKind = "attraction" | FoodKind;
 
-const COLLECTED_ICONS: Record<CollectedKind, typeof MapPin> = {
+const COLLECTED_ICONS: Record<CollectedKind, LucideIcon> = {
   attraction: MapPin,
-  restaurant: Utensils
+  ...FOOD_ICONS
 };
 
 interface CollectedHeadProps {
@@ -224,16 +244,19 @@ export function CollectedHead({ kind, title, count }: CollectedHeadProps) {
 
 interface CollectedStopProps extends ExpandableStopProps {
   kind: CollectedKind;
-  // 이름 아래의 작은 글(식당 종류)
+  // 이름 아래의 작은 글(음식 종류)
   subtitle?: string;
+  // 방금 넣은 장소면 테두리로 눈에 띄게 한다(이름 옆 표시는 badge로 넘긴다)
+  fresh?: boolean;
 }
 
 // 장소 페이지에 모은 장소. 순서가 없어 번호·세로 줄 없이 왼쪽에 종류 그림을 둔다
-export function CollectedStop({ kind, ...card }: CollectedStopProps) {
+export function CollectedStop({ kind, fresh = false, ...card }: CollectedStopProps) {
   const Icon = COLLECTED_ICONS[kind];
+  const classes = ["trip-collected", `trip-collected--${kind}`, kind !== "attraction" ? "is-food" : "", fresh ? "is-new" : ""];
 
   return (
-    <li className={`trip-collected trip-collected--${kind}`}>
+    <li className={classes.filter(Boolean).join(" ")}>
       <StopCard
         icon={
           <span className="trip-collected-icon" aria-hidden="true">

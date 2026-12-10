@@ -110,6 +110,7 @@ function mealPickRequest(
   }
 
   return {
+    group: "meal",
     title: `${day}일차 ${mealLabel} 식당 고르기`,
     subtitle: (
       <>

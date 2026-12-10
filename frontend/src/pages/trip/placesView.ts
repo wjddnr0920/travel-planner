@@ -1,9 +1,9 @@
 // 장소 페이지와 직접 일정 동선 페이지가 함께 쓰는 장소 문서 보기: 그날 출발지·도착지, 지도 마커, 직접 일정의 날짜, 편집본 비교
 
 import { type AnchorKind, dayAnchorKinds } from "../../components/trip/TripStops";
-import { isRestaurantPlace } from "../../lib/placesDraft";
+import { isFoodPlace } from "../../lib/placesDraft";
 import { toMapPoint } from "../../lib/tripMap";
-import type { PlanRoutePoint, SelectedPlace, TripDates, TripPlacesDocument, TripWithRun } from "../../types";
+import type { PlanRoutePoint, SelectedPlace, TripDates, TripPlace, TripPlacesDocument, TripWithRun } from "../../types";
 
 // 출발지·도착지 종류에 맞는 숙소·공항. 직접 일정에서 아직 고르지 않았으면 null
 export function anchorPlace(places: TripPlacesDocument, kind: AnchorKind): SelectedPlace | null {
@@ -13,7 +13,18 @@ export function anchorPlace(places: TripPlacesDocument, kind: AnchorKind): Selec
   return kind === "arrival" ? places.arrival_airport : places.departure_airport;
 }
 
-// 고른 날의 지도 마커: 출발지 → 관광지·식당(장소 문서 순서) → 도착지. 아직 고르지 않은 숙소·공항은 빼고 그린다
+// 지도 그림을 고를 음식 종류. 지도·검색으로 고른 카페·바는 음식 종류를 몰라 카페·바 그림으로 찍는다(식당은 주황 핀)
+function mapCategory(place: TripPlace): string | null {
+  if (place.category) {
+    return place.category;
+  }
+  if (place.kind === "cafe") {
+    return "카페";
+  }
+  return place.kind === "bar" ? "바" : null;
+}
+
+// 고른 날의 지도 마커: 출발지 → 관광지·식당·카페·바(장소 문서 순서) → 도착지. 아직 고르지 않은 숙소·공항은 빼고 그린다
 export function placeMapPoints(places: TripPlacesDocument, day: number, lastDay: number): PlanRoutePoint[] {
   const anchors = dayAnchorKinds(day, lastDay);
   const anchorPoints = (kind: AnchorKind) => {
@@ -24,7 +35,7 @@ export function placeMapPoints(places: TripPlacesDocument, day: number, lastDay:
   return [
     ...anchorPoints(anchors.start),
     ...places.days[day - 1].places.map((place) =>
-      toMapPoint(place, isRestaurantPlace(place) ? "restaurant" : "attraction", place.category)
+      toMapPoint(place, isFoodPlace(place) ? "restaurant" : "attraction", mapCategory(place))
     ),
     ...anchorPoints(anchors.end)
   ];

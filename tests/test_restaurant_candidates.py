@@ -27,7 +27,7 @@ def test_judge_meal_fit(intervals, start, end, expected):
 
 def test_load_restaurant_details_without_date_leaves_hours_unknown():
     restaurants = FakeRestaurants()
-    rows = restaurants.find_meal_restaurants_within_radius(34.7, 135.5, 1000, [])
+    rows = restaurants.find_restaurants_within_radius(34.7, 135.5, 1000, "meal")
 
     details = load_restaurant_details(restaurants, rows, None)
 
@@ -39,7 +39,7 @@ def test_load_restaurant_details_without_date_leaves_hours_unknown():
 def test_load_restaurant_details_keeps_category():
     # 음식 종류는 지도에 찍는 그림을 고르는 데 쓴다
     restaurants = FakeRestaurants()
-    rows = restaurants.find_meal_restaurants_within_radius(34.7, 135.5, 1000, [])
+    rows = restaurants.find_restaurants_within_radius(34.7, 135.5, 1000, "meal")
 
     details = load_restaurant_details(restaurants, rows, None)
 

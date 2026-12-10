@@ -410,6 +410,15 @@ a.plan-sidebar-rail-item {
   background: #e08a2c;
 }
 
+/* 직접 일정에 넣은 카페(갈색)·바(보라) */
+.trip-stop--meal.is-cafe .trip-stop-dot {
+  background: #9a6b3f;
+}
+
+.trip-stop--meal.is-bar .trip-stop-dot {
+  background: #7c5cc4;
+}
+
 .trip-stop--arrival .trip-stop-dot {
   background: #2d82d8;
 }
@@ -685,7 +694,7 @@ button.trip-stop-head:focus-visible {
   gap: 10px;
 }
 
-/* 관광지는 연한 빨강 바탕에 빨간 핀(지도 관광지 핀과 같은 빨강), 식당은 연한 주황 바탕에 식기 */
+/* 관광지는 연한 빨강 바탕에 빨간 핀(지도 관광지 핀과 같은 빨강), 식당은 연한 주황에 식기, 카페는 연한 갈색에 커피잔, 바는 연한 보라에 와인잔 */
 .trip-collected-icon {
   flex: none;
   width: 28px;
@@ -707,14 +716,68 @@ button.trip-stop-head:focus-visible {
   color: #e08a2c;
 }
 
-.trip-collected--restaurant .trip-stop-card {
+.trip-collected--cafe .trip-collected-icon {
+  background: #f6eee6;
+  color: #9a6b3f;
+}
+
+.trip-collected--bar .trip-collected-icon {
+  background: #f1ecfb;
+  color: #7c5cc4;
+}
+
+.trip-collected.is-food .trip-stop-card {
   border-color: #f1dfc0;
   background: #fffaf2;
   box-shadow: 0 6px 18px rgba(20, 29, 43, 0.04);
 }
 
-.trip-collected--restaurant .trip-stop-detail {
+.trip-collected.is-food .trip-stop-detail {
   border-top-color: #f1e6d0;
+}
+
+/* 관광지 추가로 방금 넣은 먹고 마시는 곳 */
+.trip-collected.is-new .trip-stop-card {
+  border: 2px solid #2b68eb;
+  box-shadow: 0 0 0 4px rgba(43, 104, 235, 0.14);
+}
+
+.trip-collected.is-new .trip-badge {
+  background: #e7efff;
+  color: #1e4bb0;
+}
+
+/* 관광지 추가로 먹고 마시는 곳을 넣었을 때 사이드바 아래에 잠깐 뜨는 알림 */
+.trip-place-notice {
+  position: sticky;
+  bottom: 14px;
+  z-index: 3;
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: start;
+  border-radius: 12px;
+  background: #1f2937;
+  color: #ffffff;
+  padding: 12px 16px;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.28);
+}
+
+.trip-place-notice svg {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: #4ade80;
+  stroke-width: 2.6;
+}
+
+.trip-place-notice p {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  word-break: break-word;
 }
 
 /* 관광지 칸 아래의 식당 칸(직접 일정) */

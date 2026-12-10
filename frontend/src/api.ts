@@ -125,18 +125,22 @@ export function saveTripRoutes(tripId: string, revision: number, days: TripRoute
   );
 }
 
+// 음식점 후보 묶음: 식사 후보(동선의 식당 바꾸기), 직접 일정의 식당 칸(바 제외), 카페·바 칸
+export type RestaurantCandidateGroup = "meal" | "restaurant" | "cafe_bar";
+
 export interface RestaurantCandidateQuery {
   // 찾는 중심(식사 기준 장소나 관광지) 좌표
   latitude: number;
   longitude: number;
   radiusM: number;
+  group: RestaurantCandidateGroup;
   // 그날 영업 구간을 볼 날짜. 날짜를 정하지 않은 직접 일정이면 null
   travelDate: string | null;
   // 식사 시작 시각(HH:MM 또는 HH:MM:SS)과 소요 시간(분). 주면 식당마다 식사 판정이 붙는다
   meal: { start: string; minutes: number } | null;
 }
 
-// 중심 반경 안의 DB 음식점을 거리순으로 받는다(DB만 조회). 날짜를 주면 그날 영업 구간이 붙는다
+// 중심 반경 안에서 후보 묶음에 드는 DB 음식점을 거리순으로 받는다(DB만 조회). 날짜를 주면 그날 영업 구간이 붙는다
 export function listRestaurantCandidates(
   query: RestaurantCandidateQuery,
   signal?: AbortSignal
@@ -144,7 +148,8 @@ export function listRestaurantCandidates(
   const params = new URLSearchParams({
     latitude: String(query.latitude),
     longitude: String(query.longitude),
-    radius_m: String(query.radiusM)
+    radius_m: String(query.radiusM),
+    group: query.group
   });
   if (query.travelDate !== null) {
     params.set("travel_date", query.travelDate);

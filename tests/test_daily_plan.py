@@ -58,8 +58,8 @@ def test_collect_restaurant_candidates_dedupes_places_and_builds_intervals(runti
     assert set(result["restaurant_candidates"]) == {"pid-hotel", "pid-stop"}
     assert [c.restaurant_id for c in result["restaurant_candidates"]["pid-stop"]] == ["1", "2", "3"]
     assert result["restaurant_details"]["1"].opening_intervals == [(660, 1320)]
-    # 자동 배정이 넓혀 찾는 가장 큰 반경(3,000m)으로 조회한다
-    assert [query[2] for query in services.restaurants.radius_queries] == [3000, 3000]
+    # 자동 배정이 넓혀 찾는 가장 큰 반경(3,000m)으로 식사 후보를 조회한다
+    assert [query[2:] for query in services.restaurants.radius_queries] == [(3000, "meal"), (3000, "meal")]
     # 여행 날짜와 전날의 영업 구간을 함께 조회
     assert services.restaurants.hour_queries[-1][1] == [4, 5]
 

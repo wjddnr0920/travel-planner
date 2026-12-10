@@ -12,7 +12,7 @@ from backend.config import get_settings
 from backend.repositories.airports import AirportRepository
 from backend.repositories.db import create_db_engine
 from backend.repositories.restaurants import RestaurantRepository
-from backend.rules import EXCLUDED_RESTAURANT_LABELS
+from backend.rules import EXCLUDED_MEAL_BAR_LABELS
 
 pytestmark = pytest.mark.integration
 
@@ -52,13 +52,13 @@ def test_airport_directory_has_every_airport_with_airlines(engine):
 def test_restaurants_within_radius_and_opening_hours(engine):
     repository = RestaurantRepository(engine)
 
-    rows = repository.find_meal_restaurants_within_radius(*DOTONBORI, 500, EXCLUDED_RESTAURANT_LABELS)
+    rows = repository.find_restaurants_within_radius(*DOTONBORI, 500, "meal")
 
     assert rows
     distances = [row["distance_m"] for row in rows]
     assert distances == sorted(distances)
     assert max(distances) <= 500
-    assert all(row["label"] not in EXCLUDED_RESTAURANT_LABELS for row in rows)
+    assert all(row["label"] not in EXCLUDED_MEAL_BAR_LABELS for row in rows)
     # 지도 그림을 고르는 음식 종류가 모든 후보에 있다
     assert all(row["category"] for row in rows)
 
@@ -139,9 +139,29 @@ def test_restaurant_detail_skips_closed_restaurant(engine):
     assert RestaurantRepository(engine).get_restaurant_detail(closed_id) is None
 
 
+def test_restaurant_candidate_groups_split_by_category(engine):
+    repository = RestaurantRepository(engine)
+    cafe_categories = {"카페", "디저트", "빵", "화과자"}
+
+    meal = repository.find_restaurants_within_radius(*DOTONBORI, 1000, "meal")
+    restaurant = repository.find_restaurants_within_radius(*DOTONBORI, 1000, "restaurant")
+    cafe_bar = repository.find_restaurants_within_radius(*DOTONBORI, 1000, "cafe_bar")
+
+    # 식사 후보에는 카페·디저트가 없고, 바는 술 위주의 label만 빠진다
+    assert meal and not any(row["category"] in cafe_categories for row in meal)
+    assert any(row["category"] == "바" for row in meal)
+    # 직접 일정의 식당 칸은 식사 후보에서 바 종류를 뺀 것이다
+    assert [row["restaurant_id"] for row in restaurant] == [
+        row["restaurant_id"] for row in meal if row["category"] != "바"
+    ]
+    # 카페·바 칸은 카페·디저트와 바 종류만 있고, 술 위주의 바도 들어 있다
+    assert cafe_bar and {row["category"] for row in cafe_bar} <= cafe_categories | {"바"}
+    assert {row["category"] for row in cafe_bar} & cafe_categories
+
+
 def test_fetch_restaurants_by_id_matches_radius_rows(engine):
     repository = RestaurantRepository(engine)
-    rows = repository.find_meal_restaurants_within_radius(*DOTONBORI, 300, EXCLUDED_RESTAURANT_LABELS)[:3]
+    rows = repository.find_restaurants_within_radius(*DOTONBORI, 300, "meal")[:3]
 
     # 없는 ID는 결과에서 빠진다
     fetched = repository.fetch_restaurants([row["restaurant_id"] for row in rows] + ["999999999"])

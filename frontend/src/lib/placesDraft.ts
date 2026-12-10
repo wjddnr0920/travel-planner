@@ -1,30 +1,30 @@
 // 장소 문서 편집본을 바꾸는 함수. 받은 문서는 그대로 두고 바뀐 새 문서를 돌려준다.
 // 장소 문서는 여행의 모든 일차를 일차순으로 담는다(서버가 저장할 때 확인한다).
 // 그날 장소의 순서는 동선 페이지의 순서다. 순서를 바꾸지 않은 날은 장소를 더하거나 뺄 때마다 규칙대로 다시 놓고
-// (관광지는 넣은 순서, 식당은 가장 가까운 관광지 바로 뒤), 앞으로·뒤로로 순서를 바꾼 날은 그 순서를 지키며 새 장소만 규칙대로 끼워 넣는다
+// (관광지는 넣은 순서, 식당·카페·바는 가장 가까운 관광지 바로 뒤), 앞으로·뒤로로 순서를 바꾼 날은 그 순서를 지키며 새 장소만 규칙대로 끼워 넣는다
 
 import { haversineDistanceMeters } from "./plannerHelpers";
-import type { SelectedPlace, TripDayPlaces, TripMealRestaurant, TripPlace, TripPlacesDocument } from "../types";
+import type { FoodKind, SelectedPlace, TripDayPlaces, TripMealRestaurant, TripPlace, TripPlacesDocument } from "../types";
 
 // 여행 최대 일수(7박 8일). 백엔드 backend/rules.py의 MAX_TRIP_DAYS와 같다
 export const MAX_TRIP_DAYS = 8;
 
-// 식당인지. 종류가 생기기 전에 저장한 문서는 장소에 kind가 없어, 식당이 아니면 관광지로 본다
-export function isRestaurantPlace(place: TripPlace): boolean {
-  return place.kind === "restaurant";
+// 먹고 마시는 곳(식당·카페·바)인지. 종류가 생기기 전에 저장한 문서는 장소에 kind가 없어, 식당이 아니면 관광지로 본다
+export function isFoodPlace(place: TripPlace): place is TripPlace & { kind: FoodKind } {
+  return place.kind === "restaurant" || place.kind === "cafe" || place.kind === "bar";
 }
 
-// 그날 관광지 중 식당에서 가장 가까운 곳과 그 직선거리(m). 그날 관광지가 없으면 null
+// 그날 관광지 중 먹고 마시는 곳에서 가장 가까운 곳과 그 직선거리(m). 그날 관광지가 없으면 null
 export function nearestAttraction(
   places: TripPlace[],
-  restaurant: TripPlace
+  food: TripPlace
 ): { place: TripPlace; distanceM: number } | null {
   let nearest: { place: TripPlace; distanceM: number } | null = null;
   for (const place of places) {
-    if (isRestaurantPlace(place)) {
+    if (isFoodPlace(place)) {
       continue;
     }
-    const distanceM = haversineDistanceMeters(place.latitude, place.longitude, restaurant.latitude, restaurant.longitude);
+    const distanceM = haversineDistanceMeters(place.latitude, place.longitude, food.latitude, food.longitude);
     if (nearest === null || distanceM < nearest.distanceM) {
       nearest = { place, distanceM };
     }
@@ -32,31 +32,31 @@ export function nearestAttraction(
   return nearest;
 }
 
-// 규칙대로 놓은 순서: 관광지는 지금 순서 그대로 두고, 식당은 가장 가까운 관광지 바로 뒤에 지금 순서대로 붙인다.
-// 관광지가 없는 날은 식당만 지금 순서대로 둔다
+// 규칙대로 놓은 순서: 관광지는 지금 순서 그대로 두고, 식당·카페·바는 가장 가까운 관광지 바로 뒤에 지금 순서대로 붙인다.
+// 관광지가 없는 날은 식당·카페·바만 지금 순서대로 둔다
 function arrangeByRule(places: TripPlace[]): TripPlace[] {
-  const attractions = places.filter((place) => !isRestaurantPlace(place));
+  const attractions = places.filter((place) => !isFoodPlace(place));
   if (attractions.length === 0) {
     return places;
   }
   const followers = new Map(attractions.map((place) => [place.place_id, [] as TripPlace[]]));
   for (const place of places) {
-    if (isRestaurantPlace(place)) {
+    if (isFoodPlace(place)) {
       followers.get(nearestAttraction(attractions, place)!.place.place_id)!.push(place);
     }
   }
   return attractions.flatMap((place) => [place, ...followers.get(place.place_id)!]);
 }
 
-// 순서를 바꾼 날에 장소를 끼워 넣는다. 관광지는 맨 뒤에 넣고, 식당은 가장 가까운 관광지와 그 뒤에 이어진 식당들 다음에 넣는다.
-// 관광지가 없는 날의 식당은 맨 뒤에 넣는다
+// 순서를 바꾼 날에 장소를 끼워 넣는다. 관광지는 맨 뒤에 넣고, 식당·카페·바는 가장 가까운 관광지와 그 뒤에 이어진
+// 식당·카페·바들 다음에 넣는다. 관광지가 없는 날의 식당·카페·바는 맨 뒤에 넣는다
 function insertByRule(places: TripPlace[], place: TripPlace): TripPlace[] {
-  const nearest = isRestaurantPlace(place) ? nearestAttraction(places, place) : null;
+  const nearest = isFoodPlace(place) ? nearestAttraction(places, place) : null;
   if (nearest === null) {
     return [...places, place];
   }
   let index = places.indexOf(nearest.place) + 1;
-  while (index < places.length && isRestaurantPlace(places[index])) {
+  while (index < places.length && isFoodPlace(places[index])) {
     index += 1;
   }
   return [...places.slice(0, index), place, ...places.slice(index)];
@@ -73,13 +73,13 @@ function updateDay(
   };
 }
 
-// 검색하거나 지도에서 고른 장소로 관광지를 만든다.
-// 도시는 비워 두고(직접 추가한 관광지의 도시는 나중에 정한다), 활동은 비워 두면 저장할 때 "일반 관람"이 된다
-export function toTripPlace(place: SelectedPlace, requestId: string | null): TripPlace {
+// 검색하거나 지도에서 고른 장소를 만든다. 관광지가 아니면 먹고 마시는 곳(DB에 없어 음식 종류는 모른다)이다.
+// 도시는 비워 두고(직접 추가한 관광지의 도시는 나중에 정한다), 활동은 비워 두면 저장할 때 종류별 활동(관광지는 "일반 관람")이 된다
+export function toTripPlace(place: SelectedPlace, requestId: string | null, kind: TripPlace["kind"] = "attraction"): TripPlace {
   return {
     ...place,
     city: null,
-    kind: "attraction",
+    kind,
     planned_activity: "",
     request_id: requestId,
     restaurant_id: null,
@@ -87,8 +87,8 @@ export function toTripPlace(place: SelectedPlace, requestId: string | null): Tri
   };
 }
 
-// 직접 일정에 넣을 식당. 활동은 받지 않아 저장할 때 "식사"가 된다
-export function toRestaurantPlace(restaurant: TripMealRestaurant): TripPlace {
+// 직접 일정에 넣을 식당·카페·바(주변 식당·카페·바 창에서 고른 곳). 활동은 받지 않아 저장할 때 종류별 활동이 된다
+export function toFoodPlace(restaurant: TripMealRestaurant, kind: FoodKind): TripPlace {
   return {
     place_id: restaurant.google_place_id,
     place_name: restaurant.name,
@@ -96,7 +96,7 @@ export function toRestaurantPlace(restaurant: TripMealRestaurant): TripPlace {
     longitude: restaurant.longitude,
     address: restaurant.address,
     city: null,
-    kind: "restaurant",
+    kind,
     planned_activity: "",
     request_id: null,
     restaurant_id: restaurant.restaurant_id,
@@ -104,12 +104,12 @@ export function toRestaurantPlace(restaurant: TripMealRestaurant): TripPlace {
   };
 }
 
-// 장소(관광지·식당)가 들어 있는 일차. 없으면 null
+// 장소(관광지·식당·카페·바)가 들어 있는 일차. 없으면 null
 export function findPlaceDay(document: TripPlacesDocument, placeId: string): number | null {
   return document.days.find((dayPlaces) => dayPlaces.places.some((place) => place.place_id === placeId))?.day ?? null;
 }
 
-// 장소를 그날에 규칙대로 넣는다(관광지는 맨 뒤, 식당은 가장 가까운 관광지 바로 뒤). AI 계획은 방문 순서를 B가 다시 정한다
+// 장소를 그날에 규칙대로 넣는다(관광지는 맨 뒤, 식당·카페·바는 가장 가까운 관광지 바로 뒤). AI 계획은 방문 순서를 B가 다시 정한다
 export function addPlace(document: TripPlacesDocument, day: number, place: TripPlace): TripPlacesDocument {
   return updateDay(document, day, (dayPlaces) => ({
     ...dayPlaces,
@@ -128,7 +128,7 @@ export function moveWithinDay(document: TripPlacesDocument, day: number, index: 
   });
 }
 
-// 장소를 뺀다. 순서를 바꾸지 않은 날은 남은 장소를 규칙대로 다시 놓는다(뺀 관광지 뒤의 식당은 다른 가까운 관광지로 간다)
+// 장소를 뺀다. 순서를 바꾸지 않은 날은 남은 장소를 규칙대로 다시 놓는다(뺀 관광지 뒤의 식당·카페·바는 다른 가까운 관광지로 간다)
 export function removePlace(document: TripPlacesDocument, day: number, placeId: string): TripPlacesDocument {
   return updateDay(document, day, (dayPlaces) => {
     const places = dayPlaces.places.filter((place) => place.place_id !== placeId);
