@@ -17,9 +17,22 @@ from backend.models.restaurants import (
     RestaurantReviewSample,
     ReviewSource,
 )
+from backend.models.routes import RestaurantCandidateGroup
+from backend.rules import EXCLUDED_MEAL_BAR_LABELS
 
-# 반경 내 식사 후보(영업 중, 제외 업종 필터)를 거리순으로 반환하는 DB 함수
+# 반경 내 영업 중인 음식점(제외 업종 필터)을 거리순으로 반환하는 DB 함수
 RESTAURANT_RPC_NAME = "find_meal_restaurants_within_radius"
+
+# 후보 묶음별 종류 조건(restaurant_categories의 큰 범위와 종류)과 DB 함수에 넘길 제외 업종 label.
+# 종류가 없는 음식점(식당이 아닌 업종 등)은 종류 테이블과 이어지지 않아 어느 묶음에도 들지 않는다
+CANDIDATE_GROUP_FILTERS: dict[RestaurantCandidateGroup, tuple[str, list[str]]] = {
+    # 식사 후보: 식당·이자카야·바 범위에서 술 위주의 바 label을 뺀다
+    "meal": ("c.scope in ('식당', '이자카야·바')", EXCLUDED_MEAL_BAR_LABELS),
+    # 직접 일정의 주변 식당: 식당·이자카야·바 범위에서 바 종류를 뺀다(바는 카페·바로 넣는다)
+    "restaurant": ("c.scope in ('식당', '이자카야·바') and c.name <> '바'", []),
+    # 직접 일정의 주변 카페·바: 카페·디저트 범위와 바 종류
+    "cafe_bar": ("(c.scope = '카페·디저트' or c.name = '바')", []),
+}
 
 # 식당 둘러보기 대상(영업 중이고 종류가 정해진 식당)의 테이블. 조회마다 영업 중 조건(business_status)을 붙인다.
 # 종류가 정해지지 않은 식당(식당이 아닌 곳 등)은 종류 테이블과 이어지지 않아 빠진다
@@ -36,15 +49,16 @@ class RestaurantRepository:
     def __init__(self, engine: Engine):
         self._engine = engine
 
-    def find_meal_restaurants_within_radius(
+    def find_restaurants_within_radius(
         self,
         latitude: float,
         longitude: float,
         radius_m: float,
-        excluded_labels: list[str],
+        group: RestaurantCandidateGroup,
     ) -> list[dict]:
-        """기준 좌표 반경 안의 식사 후보 음식점을 거리순으로 반환한다."""
-        # DB 함수와 같은 정렬(거리, 숫자 ID)을 명시. 음식 종류는 지도 그림을 고르는 데 쓰며, 모든 음식점에 종류가 있다
+        """기준 좌표 반경 안에서 후보 묶음(식사 후보·식당 칸·카페·바 칸)에 드는 음식점을 거리순으로 반환한다."""
+        condition, excluded_labels = CANDIDATE_GROUP_FILTERS[group]
+        # DB 함수와 같은 정렬(거리, 숫자 ID)을 명시. 음식 종류는 지도 그림을 고르는 데 쓰며, 모든 후보에 종류가 있다
         query = text(
             f"""
             select f.restaurant_id, f.google_place_id, f.display_name, f.address, f.label, c.name as category,
@@ -54,6 +68,7 @@ class RestaurantRepository:
             ) f
             join public.restaurant_category_view v on v.restaurant_id = f.restaurant_id::bigint
             join public.restaurant_categories c on c.category_id = v.category_id
+            where {condition}
             order by f.distance_m, f.restaurant_id::bigint
             """
         )
