@@ -3,6 +3,7 @@ import { ArrowRight, Check, Link2, PencilLine, Sparkles, X } from "lucide-react"
 import { Link } from "react-router-dom";
 
 import { getTrip } from "../../api";
+import { isFoodPlace } from "../../lib/placesDraft";
 import { PREFECTURE_BY_VALUE, toPrefectureImageSrc } from "../../lib/prefectures";
 import { removeRecentTrip, useRecentTripIds } from "../../lib/recentTrips";
 import { countTripDays, formatTripDate, formatTripLength } from "../../lib/tripFormat";
@@ -44,11 +45,13 @@ function formatTripPeriod(trip: TripDocument): string {
 function describeTripStatus({ trip, run, status }: TripWithRun): TripStatusView {
   if (trip.mode === "manual") {
     const places = trip.places!.days.flatMap((day) => day.places);
-    const attractionCount = places.filter((place) => place.kind === "attraction").length;
-    const restaurantCount = places.length - attractionCount;
+    const attractionCount = places.filter((place) => !isFoodPlace(place)).length;
+    const restaurantCount = places.filter((place) => place.kind === "restaurant").length;
+    const cafeBarCount = places.length - attractionCount - restaurantCount;
     const counts = [
       attractionCount > 0 ? `관광지 ${attractionCount}곳` : null,
-      restaurantCount > 0 ? `식당 ${restaurantCount}곳` : null
+      restaurantCount > 0 ? `식당 ${restaurantCount}곳` : null,
+      cafeBarCount > 0 ? `카페·바 ${cafeBarCount}곳` : null
     ].filter((count) => count !== null);
     return {
       tone: "manual",
