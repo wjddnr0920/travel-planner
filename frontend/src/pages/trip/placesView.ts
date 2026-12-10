@@ -13,21 +13,22 @@ export function anchorPlace(places: TripPlacesDocument, kind: AnchorKind): Selec
   return kind === "arrival" ? places.arrival_airport : places.departure_airport;
 }
 
-// 고른 날의 지도 마커: 출발지 → 관광지·식당(장소 문서 순서) → 도착지. 아직 고르지 않은 숙소·공항은 빼고 그린다
-export function placeMapPoints(places: TripPlacesDocument, day: number, lastDay: number): PlanRoutePoint[] {
+// 고른 날 모은 장소(관광지·식당)의 지도 마커. 장소 페이지는 장소를 모으는 곳이라 숙소·공항은 찍지 않는다
+export function collectedMapPoints(places: TripPlacesDocument, day: number): PlanRoutePoint[] {
+  return places.days[day - 1].places.map((place) =>
+    toMapPoint(place, isRestaurantPlace(place) ? "restaurant" : "attraction", place.category)
+  );
+}
+
+// 직접 일정 동선 페이지의 지도 마커: 출발지 → 장소(동선 순서) → 도착지. 아직 고르지 않은 숙소·공항은 빼고 그린다
+export function manualRouteMapPoints(places: TripPlacesDocument, day: number, lastDay: number): PlanRoutePoint[] {
   const anchors = dayAnchorKinds(day, lastDay);
   const anchorPoints = (kind: AnchorKind) => {
     const place = anchorPlace(places, kind);
     return place ? [toMapPoint(place, kind === "hotel" ? "hotel" : "airport")] : [];
   };
 
-  return [
-    ...anchorPoints(anchors.start),
-    ...places.days[day - 1].places.map((place) =>
-      toMapPoint(place, isRestaurantPlace(place) ? "restaurant" : "attraction", place.category)
-    ),
-    ...anchorPoints(anchors.end)
-  ];
+  return [...anchorPoints(anchors.start), ...collectedMapPoints(places, day), ...anchorPoints(anchors.end)];
 }
 
 // 직접 일정에 저장된 여행 날짜. 정하지 않았으면 null이고, AI 계획의 날짜는 일차 정보(trip_days)에 있어 쓰지 않는다
