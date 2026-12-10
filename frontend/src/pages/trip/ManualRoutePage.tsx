@@ -12,7 +12,7 @@ import { isRestaurantPlace, moveWithinDay, nearestAttraction } from "../../lib/p
 import { addDays, formatDistance } from "../../lib/tripFormat";
 import { mapFallbackQuery } from "../../lib/tripMap";
 import type { TripPlace, TripPlacesDocument } from "../../types";
-import { anchorPlace, isSameDocument, placeMapPoints, savedTripDates } from "./placesView";
+import { anchorPlace, isSameDocument, manualRouteMapPoints, savedTripDates } from "./placesView";
 import type { TripStagePageProps } from "./tripStagePage";
 import { useOpenStops } from "./useOpenStops";
 import { useUnsavedEdits } from "./useUnsavedEdits";
@@ -60,7 +60,7 @@ export default function ManualRoutePage({
   const tripDates = savedTripDates(data);
   // 다른 곳에서 일차를 줄였으면 고른 날이 여행보다 뒤일 수 있어 마지막 날로 보여 준다
   const mapDay = Math.min(selectedDay, lastDay);
-  const mapPoints = useMemo(() => placeMapPoints(draft, mapDay, lastDay), [draft, mapDay, lastDay]);
+  const mapPoints = useMemo(() => manualRouteMapPoints(draft, mapDay, lastDay), [draft, mapDay, lastDay]);
   const openStops = useOpenStops();
 
   useUnsavedEdits(dirty, onDirtyChange);
