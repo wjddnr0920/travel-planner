@@ -59,7 +59,7 @@ export default function TripPlannerPage() {
 
   // 실행이 끝날 때까지 진행 상태를 주기적으로 조회한다.
   // 끝나면 문서를 다시 불러오고, 성공했으면 문서의 지금 단계 페이지로 옮긴다(예: 장소 확정 → 동선 페이지)
-  // 직접 일정은 실행 기록이 없다
+  // 직접 일정은 AI로 동선을 만들기 전에는 실행 기록이 없다
   const runId = data?.run?.id;
   const runActive = data?.run ? isRunActive(data.run) : false;
   useEffect(() => {
