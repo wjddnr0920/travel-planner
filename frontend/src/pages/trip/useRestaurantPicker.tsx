@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
-import { listRestaurantCandidates, type RestaurantCandidateQuery } from "../../api";
+import { listRestaurantCandidates, type RestaurantCandidateGroup, type RestaurantCandidateQuery } from "../../api";
 import RestaurantPickerDrawer, { type RestaurantSearchStatus } from "../../components/RestaurantPickerDrawer";
 import type {
   GooglePlanMapProps,
@@ -16,8 +16,10 @@ import type { TripMealRestaurant, TripRestaurantCandidate } from "../../types";
 // 식당 고르기 창이 처음 여는 반경과 넓힐 수 있는 반경(m). 서버 자동 배정의 반경 단계와 같다
 const RADIUS_OPTIONS_M = [1000, 2000, 3000] as const;
 
-// 식당 고르기 창을 여는 쪽이 정하는 내용(동선의 식사 식당 바꾸기, 직접 일정의 관광지 주변 식당 넣기)
+// 식당 고르기 창을 여는 쪽이 정하는 내용(동선의 식사 식당 바꾸기, 직접 일정의 관광지 주변 식당·카페·바 넣기)
 export interface RestaurantPickRequest {
+  // 후보 묶음: 식사 후보(동선의 식당 바꾸기), 직접 일정의 식당 칸(바 제외), 카페·바 칸
+  group: RestaurantCandidateGroup;
   title: string;
   subtitle: ReactNode;
   confirmLabel: string;
@@ -34,8 +36,9 @@ export interface RestaurantPickRequest {
   usedBy: Map<string, string>;
 }
 
-// 고른 식당을 반영한다. 넣을 수 없으면 그 이유를 돌려주고 창을 닫지 않는다
-export type RestaurantPickHandler = (restaurant: TripMealRestaurant) => string | null;
+// 고른 곳을 반영한다. 지도에서 고른 곳이면 Google 장소 종류(mapTypes)를, 목록에서 고른 DB 음식점이면 null을 받는다.
+// 넣을 수 없으면 그 이유를 돌려주고 창을 닫지 않는다
+export type RestaurantPickHandler = (restaurant: TripMealRestaurant, mapTypes: string[] | null) => string | null;
 
 // 식당 고르기 창과 지도 연동. 창을 연 동안 지도에 찾는 반경과 후보 식당을 찍고,
 // 지도 장소 정보창의 메뉴로 목록에 없는 식당(DB에 없는 곳)을 직접 고르게 한다
@@ -61,6 +64,7 @@ export function useRestaurantPicker() {
             latitude: request.center.latitude,
             longitude: request.center.longitude,
             radiusM,
+            group: request.group,
             travelDate: request.travelDate,
             meal: request.meal
           }
@@ -124,8 +128,8 @@ export function useRestaurantPicker() {
     setIsOpen(false);
   }
 
-  function pick(restaurant: TripMealRestaurant) {
-    const reason = session!.onPick(restaurant);
+  function pick(restaurant: TripMealRestaurant, mapTypes: string[] | null) {
+    const reason = session!.onPick(restaurant, mapTypes);
     if (reason !== null) {
       setPickError(reason);
       return;
@@ -149,10 +153,10 @@ export function useRestaurantPicker() {
       longitude: restaurant.longitude,
       address: restaurant.address,
       category: restaurant.category
-    });
+    }, null);
   }
 
-  // 지도에서 누른 장소를 식당으로 고른다. DB에 없는 식당이라 영업시간과 음식 종류는 모른다
+  // 지도에서 누른 장소를 고른다. DB에 없는 곳이라 영업시간과 음식 종류는 모르고, Google 장소 종류를 함께 넘긴다
   function pickFromMap(_: number, place: MapPlaceSelection) {
     const selected = toSelectedPlace(place);
     if (!selected) {
@@ -167,7 +171,7 @@ export function useRestaurantPicker() {
       longitude: selected.longitude,
       address: selected.address,
       category: null
-    });
+    }, place.types ?? []);
   }
 
   const mapProps: Partial<GooglePlanMapProps> = isOpen
@@ -184,6 +188,7 @@ export function useRestaurantPicker() {
   const drawer = request ? (
     <RestaurantPickerDrawer
       open={isOpen}
+      target={request.group === "cafe_bar" ? "cafe_bar" : "restaurant"}
       title={request.title}
       subtitle={request.subtitle}
       confirmLabel={request.confirmLabel}
