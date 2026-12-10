@@ -37,6 +37,8 @@ export interface MapPlaceSelection {
   lat?: number;
   lng?: number;
   address?: string;
+  // Google 장소 종류(먹고 마시는 곳을 나눈다). 이미 찍힌 마커를 다시 고르면 없다
+  types?: string[];
 }
 
 // 식당 고르기 창을 연 동안 지도에 찍는 후보 식당. 영업시간 미확인·그 시간에 영업 안 함은 흐리게 찍는다

@@ -68,8 +68,9 @@ async function fetchMapPlaceSelection(
       id: normalizedPlaceId,
       requestedLanguage: "ko"
     });
+    // 장소 종류(types)는 이름(Pro)보다 낮은 등급이라 같이 받아도 요금 등급은 그대로다
     const { place: fetchedPlace } = await place.fetchFields({
-      fields: ["displayName", "formattedAddress", "location"]
+      fields: ["displayName", "formattedAddress", "location", "types"]
     });
 
     const placeName = (fetchedPlace.displayName ?? "").trim();
@@ -85,7 +86,8 @@ async function fetchMapPlaceSelection(
       placeId: normalizedPlaceId,
       lat,
       lng,
-      address: (fetchedPlace.formattedAddress ?? "").trim() || undefined
+      address: (fetchedPlace.formattedAddress ?? "").trim() || undefined,
+      types: fetchedPlace.types ?? []
     };
   } catch {
     return null;

@@ -10,7 +10,15 @@ interface PlaceAutocompleteInputProps {
   locationBiasQuery?: string;
   // 장소를 고른 뒤 검색어를 지운다. 여러 곳을 연달아 고르는 칸에서 쓴다
   clearOnSelect?: boolean;
-  onSelectPlace: (place: { placeName: string; placeId: string; lat?: number; lng?: number; address?: string }) => void;
+  // types는 Google 장소 종류다(관광지 추가에서 먹고 마시는 곳을 나눈다). 받지 못했으면 빈 목록이다
+  onSelectPlace: (place: {
+    placeName: string;
+    placeId: string;
+    lat?: number;
+    lng?: number;
+    address?: string;
+    types: string[];
+  }) => void;
 }
 
 type PlaceLike = {
@@ -18,6 +26,7 @@ type PlaceLike = {
   displayName?: string | null;
   formattedAddress?: string | null;
   location?: google.maps.LatLng | google.maps.LatLngLiteral | null;
+  types?: string[] | null;
   fetchFields?: (request: { fields: string[] }) => Promise<unknown>;
 };
 
@@ -152,8 +161,9 @@ export default function PlaceAutocompleteInput({
 
     if ((!place.displayName && !place.formattedAddress) || !place.location) {
       try {
+        // 장소 종류(types)는 이름(Pro)보다 낮은 등급이라 같이 받아도 요금 등급은 그대로다
         await place.fetchFields?.({
-          fields: ["displayName", "formattedAddress", "location"]
+          fields: ["displayName", "formattedAddress", "location", "types"]
         });
       } catch {
         // Keep going with available fields.
@@ -180,7 +190,8 @@ export default function PlaceAutocompleteInput({
       placeId,
       lat,
       lng,
-      address: String(place.formattedAddress ?? "").trim() || undefined
+      address: String(place.formattedAddress ?? "").trim() || undefined,
+      types: place.types ?? []
     });
     if (clearOnSelect) {
       widget.value = "";
