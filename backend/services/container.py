@@ -1,6 +1,6 @@
 """외부 서비스 묶음.
 
-노드는 그래프 실행 컨텍스트로 이 묶음을 받는다. 테스트에서는 같은 이름의 속성을 가진 가짜 서비스를 넣는다.
+노드는 그래프 실행 컨텍스트로, API는 앱 상태로 이 묶음을 받는다. 테스트에서는 같은 이름의 속성을 가진 가짜 서비스를 넣는다.
 """
 
 from dataclasses import dataclass
@@ -9,11 +9,14 @@ from sqlalchemy import Engine
 
 from backend.config import Settings
 from backend.repositories.airports import AirportRepository
+from backend.repositories.place_photos import PlacePhotoRepository
 from backend.repositories.restaurants import RestaurantRepository
 from backend.repositories.transit_cache import TransitCacheRepository
 from backend.services.cached_transit import CachedTransitProvider
 from backend.services.google_places import GooglePlacesClient
 from backend.services.llm import LlmFactory
+from backend.services.photo_storage import PhotoStorage
+from backend.services.place_photos import PlacePhotoService
 from backend.services.transit import BrowserUseTransitProvider
 
 
@@ -24,6 +27,7 @@ class Services:
     transit: CachedTransitProvider
     airports: AirportRepository
     restaurants: RestaurantRepository
+    place_photos: PlacePhotoService
 
 
 def build_services(settings: Settings, engine: Engine) -> Services:
@@ -32,9 +36,10 @@ def build_services(settings: Settings, engine: Engine) -> Services:
     DB 연결은 여행 저장소와 같은 연결 풀을 쓰도록 밖에서 받는다.
     """
     llm = LlmFactory(settings.google_api_key)
+    places = GooglePlacesClient(settings.google_maps_api_key)
 
     return Services(
-        places=GooglePlacesClient(settings.google_maps_api_key),
+        places=places,
         llm=llm,
         # 같은 구간·출발 일시의 실제 조회 결과는 교통 구간 캐시에서 다시 쓴다
         transit=CachedTransitProvider(
@@ -43,4 +48,9 @@ def build_services(settings: Settings, engine: Engine) -> Services:
         ),
         airports=AirportRepository(engine),
         restaurants=RestaurantRepository(engine),
+        place_photos=PlacePhotoService(
+            places,
+            PhotoStorage(settings.supabase_url, settings.supabase_secret_key),
+            PlacePhotoRepository(engine),
+        ),
     )
