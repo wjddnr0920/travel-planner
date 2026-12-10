@@ -1,4 +1,4 @@
-"""음식점 API: 음식점 후보 조회(동선 페이지의 식당 바꾸기, 직접 일정의 주변 식당 보기), 식당 둘러보기, 메인 화면 후기."""
+"""음식점 API: 음식점 후보 조회(동선 페이지의 식당 바꾸기, 직접 일정의 주변 식당·카페·바 보기), 식당 둘러보기, 메인 화면 후기."""
 
 from datetime import date, time
 from typing import Annotated
@@ -11,7 +11,7 @@ from backend.models.restaurants import (
     RestaurantRegionCounts,
     RestaurantReviewSample,
 )
-from backend.models.routes import RestaurantCandidateItem
+from backend.models.routes import RestaurantCandidateGroup, RestaurantCandidateItem
 from backend.rules import MAX_RESTAURANT_RADIUS_M
 from backend.services.restaurant_candidates import find_restaurant_candidates
 
@@ -27,11 +27,15 @@ def list_restaurant_candidates(
     latitude: Annotated[float, Query(ge=-90, le=90, description="기준 장소 위도")],
     longitude: Annotated[float, Query(ge=-180, le=180, description="기준 장소 경도")],
     radius_m: Annotated[int, Query(ge=1, le=MAX_RESTAURANT_RADIUS_M, description="검색 반경(m)")],
+    group: Annotated[
+        RestaurantCandidateGroup,
+        Query(description="후보 묶음: 식사 후보(meal), 직접 일정의 식당 칸(restaurant), 카페·바 칸(cafe_bar)"),
+    ] = "meal",
     travel_date: Annotated[date | None, Query(description="그날 영업 구간을 계산할 여행 날짜")] = None,
     meal_start: Annotated[time | None, Query(description="식사 시작 시각")] = None,
     meal_minutes: Annotated[int | None, Query(gt=0, description="식사 소요 시간(분)")] = None,
 ) -> list[RestaurantCandidateItem]:
-    """기준 장소 반경 안의 식사 후보를 거리순으로 돌려준다.
+    """기준 장소 반경 안에서 후보 묶음에 드는 음식점을 거리순으로 돌려준다.
 
     여행 날짜를 주면 그날의 영업 구간을 채우고, 식사 시작 시각과 소요 시간까지 주면 음식점마다
     식사 시간 내내 영업(open)·영업시간 미확인(unknown)·식사 시간에 영업 안 함(closed)을 판정한다.
@@ -51,6 +55,7 @@ def list_restaurant_candidates(
         latitude,
         longitude,
         radius_m,
+        group,
         travel_date,
         meal,
     )
