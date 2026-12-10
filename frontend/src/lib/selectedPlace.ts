@@ -1,4 +1,4 @@
-// 자동완성이나 지도에서 고른 장소를 여행 문서의 장소(장소 ID·이름·좌표·주소)로 바꾼다
+// 검색 칸이나 지도에서 고른 장소의 정보를 받아 여행 문서의 장소(장소 ID·이름·좌표·주소)로 바꾼다
 
 import type { SelectedPlace } from "../types";
 
@@ -13,6 +13,33 @@ export type AutocompletePlace = {
   address?: string;
   types?: string[];
 };
+
+// 고른 장소의 ID로 이름·주소·좌표·종류를 받는다. 검색 칸과 지도에서 고르기가 함께 쓴다.
+// 자동완성 세션과 상관없는 새 장소로 요청하므로, 세션을 끝내는 요청(Enterprise + Atmosphere)이 아니라
+// 받는 항목 중 가장 높은 등급인 이름(Pro)으로 매겨진다. 종류(types)는 Essentials라 같이 받아도 등급은 그대로다.
+// 요청이 실패하거나 이름을 받지 못하면 null
+export async function fetchPlaceById(placeId: string): Promise<AutocompletePlace | null> {
+  try {
+    const { Place } = (await google.maps.importLibrary("places")) as google.maps.PlacesLibrary;
+    const { place } = await new Place({ id: placeId, requestedLanguage: "ko" }).fetchFields({
+      fields: ["displayName", "formattedAddress", "location", "types"]
+    });
+    const placeName = (place.displayName ?? "").trim();
+    if (!placeName) {
+      return null;
+    }
+    return {
+      placeName,
+      placeId,
+      lat: place.location?.lat(),
+      lng: place.location?.lng(),
+      address: (place.formattedAddress ?? "").trim() || undefined,
+      types: place.types ?? []
+    };
+  } catch {
+    return null;
+  }
+}
 
 // 장소 ID·좌표·주소를 받지 못했으면 null
 export function toSelectedPlace(place: AutocompletePlace): SelectedPlace | null {
