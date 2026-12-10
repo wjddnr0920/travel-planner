@@ -1,5 +1,5 @@
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { Utensils } from "lucide-react";
+import { Coffee, Utensils } from "lucide-react";
 
 import rightArrowIcon from "../assets/right-arrow.svg";
 import { formatDistance, formatOpeningIntervals } from "../lib/tripFormat";
@@ -14,6 +14,26 @@ const FIT_SECTIONS: Array<{ fit: TripMealFit; title: string; warning: string | n
   { fit: "closed", title: "그 시간에 영업 안 함", warning: "예상 식사 시간에 영업하지 않아요." }
 ];
 
+// 고르는 대상별 글과 그림: 식당(식사 후보, 직접 일정의 식당 칸), 카페·바(직접 일정의 카페·바 칸)
+const TARGET_TEXT = {
+  restaurant: {
+    Icon: Utensils,
+    list: "주변 식당",
+    loading: "주변 식당을 찾고 있어요...",
+    empty: "식당이 없어요",
+    mapHint: "목록에 없는 식당은",
+    picked: "고른 식당"
+  },
+  cafe_bar: {
+    Icon: Coffee,
+    list: "주변 카페·바",
+    loading: "주변 카페·바를 찾고 있어요...",
+    empty: "카페·바가 없어요",
+    mapHint: "목록에 없는 카페·바는",
+    picked: "고른 곳"
+  }
+};
+
 // Google 지도에서 식당 보기(사진·리뷰 등). 장소 ID로 연다
 function googleMapsUrl(restaurant: TripMealRestaurant): string {
   const params = new URLSearchParams({ api: "1", query: restaurant.name, query_place_id: restaurant.google_place_id });
@@ -24,6 +44,8 @@ export type RestaurantSearchStatus = "loading" | "error" | "done";
 
 interface RestaurantPickerDrawerProps {
   open: boolean;
+  // 고르는 대상: 식당, 카페·바
+  target: keyof typeof TARGET_TEXT;
   // 예: "2일차 점심 식당 고르기"
   title: string;
   // 제목 아래 안내(예: "기온 근처 · 지금 식당 OO")
@@ -53,9 +75,10 @@ interface RestaurantPickerDrawerProps {
   onClose: () => void;
 }
 
-// 식당 고르기 창: 중심 반경 안 DB 식당을 보여 주고 고른다. 지도에서 직접 고르는 방법도 안내한다
+// 식당 고르기 창: 중심 반경 안 DB 식당(또는 카페·바)을 보여 주고 고른다. 지도에서 직접 고르는 방법도 안내한다
 export default function RestaurantPickerDrawer({
   open,
+  target,
   title,
   subtitle,
   confirmLabel,
@@ -108,6 +131,7 @@ export default function RestaurantPickerDrawer({
     return null;
   }
 
+  const text = TARGET_TEXT[target];
   const selected = candidates.find((candidate) => candidate.restaurant.restaurant_id === selectedId) ?? null;
   const widest = radiusOptions[radiusOptions.length - 1];
   const sections = groupByMealFit
@@ -115,7 +139,7 @@ export default function RestaurantPickerDrawer({
         ...section,
         items: candidates.filter((candidate) => candidate.meal_fit === section.fit)
       }))
-    : [{ fit: "all", title: "주변 식당", warning: null, items: candidates }];
+    : [{ fit: "all", title: text.list, warning: null, items: candidates }];
 
   function handleCardKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, restaurantId: string) {
     if (event.key !== "Enter" && event.key !== " ") {
@@ -139,7 +163,7 @@ export default function RestaurantPickerDrawer({
         </header>
 
         <div className="airport-drawer-current-airport" aria-live="polite">
-          <Utensils className="airport-drawer-current-airport-icon" aria-hidden="true" />
+          <text.Icon className="airport-drawer-current-airport-icon" aria-hidden="true" />
           <p className="airport-drawer-current-airport-text">{subtitle}</p>
         </div>
 
@@ -160,7 +184,7 @@ export default function RestaurantPickerDrawer({
         <div className="airport-drawer-content">
           {status === "loading" ? (
             <section className="airport-drawer-empty">
-              <p>주변 식당을 찾고 있어요...</p>
+              <p>{text.loading}</p>
             </section>
           ) : null}
           {status === "error" ? (
@@ -171,7 +195,7 @@ export default function RestaurantPickerDrawer({
           {status === "done" && candidates.length === 0 ? (
             <section className="airport-drawer-empty">
               <p>
-                {radiusM / 1000}km 안에 식당이 없어요.{radiusM < widest ? " 반경을 넓혀 보세요." : ""}
+                {radiusM / 1000}km 안에 {text.empty}.{radiusM < widest ? " 반경을 넓혀 보세요." : ""}
               </p>
             </section>
           ) : null}
@@ -231,7 +255,7 @@ export default function RestaurantPickerDrawer({
               )
             : null}
           <p className="restaurant-map-hint">
-            목록에 없는 식당은 지도에서 장소를 누른 뒤 "일정에 담기"의 "{mapPickLabel}"로 고를 수 있어요. 영업시간은 미확인으로
+            {text.mapHint} 지도에서 장소를 누른 뒤 "일정에 담기"의 "{mapPickLabel}"로 고를 수 있어요. 영업시간은 미확인으로
             들어가요.
           </p>
           {pickError ? <p className="trip-action-error">{pickError}</p> : null}
@@ -241,7 +265,7 @@ export default function RestaurantPickerDrawer({
           <footer className="airport-drawer-footer">
             <div className="airport-drawer-selection-card">
               <div className="airport-drawer-selection-body">
-                <p className="airport-drawer-selection-label">고른 식당</p>
+                <p className="airport-drawer-selection-label">{text.picked}</p>
                 <p className="airport-drawer-selection-value">{selected.restaurant.name}</p>
               </div>
             </div>
