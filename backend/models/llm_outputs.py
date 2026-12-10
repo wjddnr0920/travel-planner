@@ -4,7 +4,8 @@
 
 - 도시·관광지·공항 선정: `CityPlanningResult`, `PlacePlanningResult`, `AirportSelectionResult`
 - 관람 시간 조사: `StayTimeResult`
-- 동선 최적화(번호 기반): `RouteOrderResponse`, `MealPlanResponse`, `ExcludedPlaceResponse`
+- 동선 최적화(번호 기반): `RouteOrderResponse`, `MealPlanResponse`, `ExcludedPlaceResponse`,
+  고정 끼니가 있는 날의 `FixedRouteOrderResponse`, `FixedMealPlanResponse`
 - 교통 조회 해석: `TransitCandidate`, `TransitCandidates`, `TransitDurationResult`
 - 식당 후기 다듬기: `PolishedReview`, `PolishedReviewsResult`
 """
@@ -116,6 +117,17 @@ class RouteOrderResponse(BaseModel):
             "권장 순서를 그대로 따른 경우에도 작성"
         ),
     )
+
+
+# 직접 일정의 고정 끼니가 있는 날의 동선 응답. 식사마다 어느 고정 식당인지 적는다(AI 계획의 응답 형식은 그대로)
+class FixedMealPlanResponse(MealPlanResponse):
+    fixed_meal_number: int | None = Field(
+        description="[고정 식사]의 고정 식사 번호. 고정 식당이 아닌 식사는 null",
+    )
+
+
+class FixedRouteOrderResponse(RouteOrderResponse):
+    meal_plans: list[FixedMealPlanResponse]
 
 
 # 교통 조회 해석
