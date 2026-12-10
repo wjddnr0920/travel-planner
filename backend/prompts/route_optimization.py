@@ -23,6 +23,30 @@ def build_stop_block(
 해당 요일 정규 영업시간: {details.opening_hours or "미확인"}"""
 
 
+def build_fixed_meal_block(number: int, restaurant: RoutePlace, opening_text: str) -> str:
+    # 직접 일정에서 사용자가 고른 끼니 식당 하나의 번호·이름·좌표·그날 영업시간
+    return f"""고정 식사 번호: {number}
+식당명: {restaurant.place_name}
+좌표: {restaurant.latitude}, {restaurant.longitude}
+그날 영업시간: {opening_text}"""
+
+
+def build_fixed_meals_section(fixed_meals_text: str) -> str:
+    # 고정 끼니가 있는 날(직접 일정)만 동선 최적화 프롬프트 끝에 붙이는 안내
+    return f"""
+
+[고정 식사]
+- 사용자가 직접 고른 식당이다. 각 식당을 점심·저녁 중 한 식사에 정확히 한 번 넣는다.
+- 그 식사의 fixed_meal_number에 고정 식사 번호를 적는다. 고정 식당이 아닌 식사는 fixed_meal_number를 null로 둔다.
+- 점심과 저녁 중 언제 먹을지는 영업시간과 동선을 보고 정한다.
+- 고정 식사는 식당 좌표를 보고 식당과 가까운 장소의 바로 앞이나 바로 뒤에 넣고, anchor_place_number는 그 장소 번호로 둔다.
+- 영업시간을 아는 고정 식당은 식사 시작부터 식사 소요 시간이 끝날 때까지 영업하는 시각에 넣는다.
+- [음식점 수를 반영하는 규칙]은 고정 식당이 아닌 식사에만 적용한다.
+
+{fixed_meals_text}
+"""
+
+
 def build_route_optimization_prompt(
     daily_input: DailyRouteInput,
     end_rule: str,
@@ -80,7 +104,7 @@ def build_route_optimization_prompt(
 - 식사 전후 이동시간을 별도로 고려한다.
 - 포함 대상 식사는 우선 배치를 시도한다.
 - 관광지를 조정하거나 제외해도 배치가 불가능하면
-  unallocated_meals에 해당 식사와 구체적인 이유를 작성한다.
+  unallocated_meals에 해당 식사와 이유를 작성한다.
 
 [관광지와 시간 제약]
 - 일정 시작 시각보다 먼저 출발하지 않는다.
@@ -101,8 +125,8 @@ def build_route_optimization_prompt(
 - 먼저 방문 순서와 식사 위치를 조정해 가능한 많은 관광지를 유지한다.
 - 그래도 일정이 성립하지 않으면 관광지를 일부 제외할 수 있다.
 - 사용자 요청 장소는 우선 유지한다. 관광지를 제외해야 하면 요청 장소가 아닌 관광지를 먼저 제외한다.
-- 사용자 요청 장소를 제외하면 요청 장소임을 밝히고 제외할 수밖에 없는 이유를 구체적으로 작성한다.
-- 제외한 관광지는 excluded_places에 번호와 구체적인 이유를 작성한다.
+- 사용자 요청 장소를 제외하면 제외할 수밖에 없는 이유를 작성한다.
+- 제외한 관광지는 excluded_places에 번호와 이유를 작성한다.
 - 새로운 관광지를 추가하지 않는다.
 - 모든 입력 관광지는 방문 목록 또는 제외 목록 중 정확히 한 곳에 포함한다.
 
@@ -163,6 +187,7 @@ def build_route_optimization_prompt(
 - reason에는 방문 순서와 식사 위치를 정한 이유를 항상 작성한다.
   권장 순서를 그대로 따른 경우에도 비워 두지 않는다.
 - reason과 제외·배치 불가 사유는 한국어로 작성한다.
+- 제외·배치 불가 사유는 화면에 그대로 보여 주므로 해요체 한 줄로 짧게 쓴다(예: 공항 가는 시간이 부족해요, 그날 쉬는 날이에요).
 - 실제 음식점과 이동시간이 미확정이므로 실행 가능성을 확정하지 않는다.
 
 [방문할 관광지]
