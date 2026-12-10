@@ -26,7 +26,6 @@ from backend.models.routes import (
 from backend.prompts.route_optimization import build_route_optimization_prompt, build_stop_block
 from backend.prompts.stay_time import build_stay_time_prompt
 from backend.rules import (
-    EXCLUDED_RESTAURANT_LABELS,
     MEAL_RESTAURANT_RADII_M,
     MEAL_SLOT_INTERVAL_MINUTES,
     MEAL_START_WINDOWS,
@@ -170,11 +169,11 @@ def collect_restaurant_candidates_node(
 
     # 1. 장소별 반경 내 음식점 전체 조회
     rows_by_place = {
-        place_id: restaurants.find_meal_restaurants_within_radius(
+        place_id: restaurants.find_restaurants_within_radius(
             place.latitude,
             place.longitude,
             search_radius_m,
-            EXCLUDED_RESTAURANT_LABELS,
+            "meal",
         )
         for place_id, place in places_by_id.items()
     }
