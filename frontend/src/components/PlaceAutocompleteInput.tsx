@@ -69,7 +69,7 @@ async function resolveLocationBiasCenter(query: string): Promise<google.maps.Lat
 
 // 장소 검색 칸. 후보를 고르면 장소 ID로 이름·주소·좌표·종류를 따로 받아 넘긴다.
 // 타이핑 요청은 따로 세지 않고 세션 단위로 매겨진다(Places UI Kit - Autocomplete per Session).
-// 후보는 마우스나 화살표+Enter로 고른다. 후보를 고르지 않고 Enter만 누르면 아무것도 고르지 않는다.
+// 후보는 마우스나 화살표+Enter로 고른다. 후보를 고르지 않고 Enter만 누르면 아무것도 고르지 않고 목록도 그대로 둔다.
 // 고르면 칸이 스스로 비워진다
 export default function PlaceAutocompleteInput({
   className,
@@ -104,6 +104,10 @@ export default function PlaceAutocompleteInput({
     let widgetElement: HTMLElement | null = null;
     let selectHandler: ((event: Event) => void) | null = null;
     let errorHandler: (() => void) | null = null;
+    let keydownHandler: ((event: KeyboardEvent) => void) | null = null;
+    let inputHandler: (() => void) | null = null;
+    // ↑·↓로 후보를 고른 상태인지. 칸 안쪽은 닫혀 있어 볼 수 없으므로 누른 키로 짐작한다
+    let candidateHighlighted = false;
 
     async function mountWidgetAutocomplete() {
       if (!widgetHostRef.current) {
@@ -147,6 +151,7 @@ export default function PlaceAutocompleteInput({
       widgetElement = widget;
 
       selectHandler = (event: Event) => {
+        candidateHighlighted = false;
         void selectPlace((event as PlaceSelectEvent).place.id);
       };
 
@@ -154,8 +159,27 @@ export default function PlaceAutocompleteInput({
         setError("Google place widget request failed.");
       };
 
+      // 후보를 고르지 않고 누른 Enter는 칸 안쪽에 닿기 전에 막는다. 닿으면 아무것도 고르지 않고 목록만 닫고,
+      // 닫힌 목록은 글자를 고치기 전까지 다시 열리지 않는다. 안쪽보다 먼저 받도록 캡처 단계에서 듣는다
+      keydownHandler = (event: KeyboardEvent) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          candidateHighlighted = true;
+        } else if (event.key === "Escape") {
+          candidateHighlighted = false;
+        } else if (event.key === "Enter" && !candidateHighlighted) {
+          event.stopPropagation();
+        }
+      };
+
+      // 글자를 고치면 후보 목록이 바뀌므로 고른 상태를 푼다
+      inputHandler = () => {
+        candidateHighlighted = false;
+      };
+
       widget.addEventListener("gmp-select", selectHandler);
       widget.addEventListener("gmp-error", errorHandler);
+      widget.addEventListener("keydown", keydownHandler, true);
+      widget.addEventListener("input", inputHandler);
     }
 
     void mountWidgetAutocomplete().catch(() => {
@@ -172,6 +196,12 @@ export default function PlaceAutocompleteInput({
       }
       if (widgetElement && errorHandler) {
         widgetElement.removeEventListener("gmp-error", errorHandler);
+      }
+      if (widgetElement && keydownHandler) {
+        widgetElement.removeEventListener("keydown", keydownHandler, true);
+      }
+      if (widgetElement && inputHandler) {
+        widgetElement.removeEventListener("input", inputHandler);
       }
       if (widgetElement?.parentNode) {
         widgetElement.parentNode.removeChild(widgetElement);
