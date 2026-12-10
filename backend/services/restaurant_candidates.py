@@ -3,16 +3,21 @@
 - `load_restaurant_details`: 반경 조회 행을 음식점별 상세로 바꾸고 여행 날짜의 영업 구간을 채운다
 - `judge_meal_fit`: 식사 시간 내내 영업하는지 판정한다. B의 자동 배정은 open인 식당만 쓴다
 - `restaurant_distance_m`: 식사 기준 장소에서 음식점까지의 직선거리(동선 편집, 고른 식당 지키기)
-- `find_restaurant_candidates`: 기준 좌표 반경 안의 식사 후보를 거리순으로 찾는다(후보 조회 API)
+- `find_restaurant_candidates`: 기준 좌표 반경 안의 후보 묶음(식사 후보·식당 칸·카페·바 칸)을 거리순으로 찾는다(후보 조회 API)
 
 영업 구간 변환은 `backend.services.opening_hours`에 있다(관광지와 같은 형식).
 """
 
 from datetime import date
 
-from backend.models.routes import MealFit, RestaurantCandidateItem, RestaurantDetails, RoutePlace
+from backend.models.routes import (
+    MealFit,
+    RestaurantCandidateGroup,
+    RestaurantCandidateItem,
+    RestaurantDetails,
+    RoutePlace,
+)
 from backend.repositories.restaurants import RestaurantRepository
-from backend.rules import EXCLUDED_RESTAURANT_LABELS
 from backend.services.opening_hours import build_opening_intervals
 from backend.services.transit import straight_distance_km
 
@@ -113,19 +118,15 @@ def find_restaurant_candidates(
     latitude: float,
     longitude: float,
     radius_m: float,
+    group: RestaurantCandidateGroup,
     travel_date: date | None,
     meal_minutes: tuple[float, float] | None,
 ) -> list[RestaurantCandidateItem]:
-    """기준 좌표 반경 안의 식사 후보를 거리순으로 돌려준다. 제외 업종은 B와 같이 뺀다.
+    """기준 좌표 반경 안에서 후보 묶음에 드는 음식점을 거리순으로 돌려준다. 식사 후보는 B와 같은 묶음이다.
 
     meal_minutes는 식사 시작·종료(여행 날짜 0시 기준 분)이며, 주면 음식점마다 식사 판정을 붙인다.
     """
-    rows = restaurants.find_meal_restaurants_within_radius(
-        latitude,
-        longitude,
-        radius_m,
-        EXCLUDED_RESTAURANT_LABELS,
-    )
+    rows = restaurants.find_restaurants_within_radius(latitude, longitude, radius_m, group)
     details_by_id = load_restaurant_details(restaurants, rows, travel_date)
 
     items = []
