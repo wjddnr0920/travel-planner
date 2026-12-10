@@ -972,10 +972,11 @@ def test_manual_trip_rejects_invalid_dates_and_confirm(client):
     # 정한 기간과 장소 문서의 일차 수가 맞지 않는 경우
     assert rejected("2027-01-15", "2027-01-17", 1) == "모든 일차의 관광지를 일차 순서대로 한 번씩 넣어 주세요."
 
-    # 날짜·숙소·공항을 정하지 않은 직접 일정은 AI로 동선을 만들 수 없다
+    # AI 설정(날짜를 정한 뒤에 받는다)을 정하지 않은 직접 일정은 AI로 동선을 만들 수 없다.
+    # 날짜·숙소·공항처럼 빠진 것은 AI 창이 미리 확인해 알려 준다
     confirmed = confirm(client, trip, "places")
     assert (confirmed.status_code, confirmed.json()["detail"]) == (
-        422, "AI로 동선을 만들려면 먼저 정해 주세요: 여행 날짜, 숙소, 입국 공항, 출국 공항",
+        422, "AI로 동선을 만들려면 입출국 시각과 페이스를 정해 주세요.",
     )
     assert restore(client, trip_id)["trip"]["revision"] == 1
 
@@ -1064,7 +1065,9 @@ def test_manual_trip_confirm_blocks_until_ai_can_run(client, services, trips):
     )
     # 23:30 입국은 1일차가 이동만 하는 날인데 장소가 있다
     late_entry = ready_manual_trip(client, services, manual_ai_days(), manual_ai_settings(entry_time="23:30"))
-    assert blocked(late_entry) == (422, "입출국 시각 때문에 이동만 하는 날에 장소가 있습니다: 1일차")
+    assert blocked(late_entry) == (
+        422, "23:30에 입국하면 1일차는 공항에서 숙소로 이동만 해요. 1일차 장소 2곳을 다른 날로 옮겨 주세요.",
+    )
     # 16:00 출국은 3일차가 14:00 마감이라 점심만인데 식당이 2곳이다(카페·바는 세지 않는다)
     days = manual_ai_days()
     days[2] += [
@@ -1073,12 +1076,17 @@ def test_manual_trip_confirm_blocks_until_ai_can_run(client, services, trips):
         place_item("pid-bar", "바", kind="bar"),
     ]
     lunch_only = ready_manual_trip(client, services, days, manual_ai_settings(departure_time="16:00"))
-    assert blocked(lunch_only) == (422, "그날 끼니 수보다 식당이 많습니다: 3일차(끼니 1번, 식당 2곳)")
+    assert blocked(lunch_only) == (
+        422, "16:00에 출국하면 3일차는 점심만 먹어요. 3일차 식당 2곳 중 1곳을 빼 주세요. 카페·바는 세지 않아요.",
+    )
     # 13:00 출국은 3일차가 11:00 마감이라 가장 이른 11:00에 점심을 시작해도 마감을 넘겨 끼니가 없다
     days = manual_ai_days()
     days[2].append(place_item("g-2", "식당 2", kind="restaurant", restaurant_id="2"))
     no_meal = ready_manual_trip(client, services, days, manual_ai_settings(departure_time="13:00"))
-    assert blocked(no_meal) == (422, "그날 끼니 수보다 식당이 많습니다: 3일차(끼니 0번, 식당 1곳)")
+    assert blocked(no_meal) == (
+        422,
+        "13:00에 출국하면 3일차는 식사를 넣을 시간이 없어요. 3일차 식당 1곳을 다른 날로 옮겨 주세요. 카페·바는 세지 않아요.",
+    )
     assert trips.runs == {}
 
 
@@ -1090,7 +1098,7 @@ def test_manual_trip_confirm_blocks_restaurants_that_cannot_fit(client, services
     # 1일차(금요일)에 고른 DB 식당 1이 그날 쉰다
     services.restaurants.closed_ids = frozenset({"1"})
     assert blocked(ready_manual_trip(client, services, manual_ai_days(), manual_ai_settings())) == (
-        422, "고른 식당을 그날 끼니 시간에 넣을 수 없습니다: 1일차 식당 1(그날 쉬는 날)",
+        422, "그날 쉬는 식당이 있어요: 1일차 식당 1. 다른 날로 옮겨 주세요.",
     )
 
     # 모든 DB 식당이 17:00에 연다. 2일차는 식당 2·3이 둘 다 저녁에만 맞아 점심·저녁에 나눠 넣을 수 없고,
@@ -1108,10 +1116,62 @@ def test_manual_trip_confirm_blocks_restaurants_that_cannot_fit(client, services
     ]
     assert blocked(ready_manual_trip(client, services, days, manual_ai_settings(departure_time="16:00"))) == (
         422,
-        "고른 식당을 그날 끼니 시간에 넣을 수 없습니다: 2일차 식당 2·식당 3(둘 다 저녁에만 갈 수 있음), "
-        "3일차 식당 1(그날 끼니 시간에 영업하지 않음)",
+        "둘 다 저녁에만 갈 수 있는 식당이 있어요: 2일차 식당 2·식당 3. 한 곳을 다른 날로 옮겨 주세요. "
+        "그날 끼니 시간에 영업하지 않는 식당이 있어요: 3일차 식당 1. 다른 날로 옮겨 주세요.",
     )
     assert trips.runs == {}
+
+
+def test_manual_trip_ai_route_check_lists_every_problem_without_saving(client, services):
+    def check(trip: dict, **settings) -> list[dict]:
+        response = client.post(f"/api/v2/trips/{trip['trip']['id']}/ai-route-check", json={"ai_settings": manual_ai_settings(**settings)})
+        assert response.status_code == 200, response.json()
+        return response.json()
+
+    # 숙소·공항을 정하지 않았고, 23:30 입국이라 1일차는 이동만 하는데 장소가 있으며, 16:00 출국인 3일차는 점심만인데 식당이 2곳이다.
+    # 저장하지 않은 AI 설정으로 이유를 모두 함께 돌려준다
+    days = manual_ai_days()
+    days[2] += [
+        place_item("g-2", "식당 2", kind="restaurant", restaurant_id="2"),
+        place_item("g-3", "식당 3", kind="restaurant", restaurant_id="3"),
+    ]
+    trip = ready_manual_trip(client, services, days)
+    places = trip["trip"]["places"]
+    places["hotel"] = places["arrival_airport"] = None
+    assert save_places(client, trip["trip"]["id"], trip["trip"]["revision"], places).status_code == 200
+    trip = restore(client, trip["trip"]["id"])
+    assert check(trip, entry_time="23:30", departure_time="16:00") == [
+        {"kind": "missing_hotel", "message": "숙소를 아직 정하지 않았어요."},
+        {"kind": "missing_arrival_airport", "message": "입국 공항을 아직 정하지 않았어요."},
+        {
+            "kind": "move_only_places",
+            "message": "23:30에 입국하면 1일차는 공항에서 숙소로 이동만 해요. 1일차 장소 2곳을 다른 날로 옮겨 주세요.",
+        },
+        {
+            "kind": "too_many_restaurants",
+            "message": "16:00에 출국하면 3일차는 점심만 먹어요. 3일차 식당 2곳 중 1곳을 빼 주세요. 카페·바는 세지 않아요.",
+        },
+    ]
+    # 시각이 기간과 맞지 않으면 일차를 정할 수 없어 그 뒤 조건은 보지 않는다
+    day_trip = client.post(
+        "/api/v2/trips/manual", json={"prefecture": "오사카", "entry_date": "2027-01-15", "departure_date": "2027-01-15"},
+    ).json()
+    assert check(day_trip, entry_time="15:00", departure_time="16:00")[-1] == {
+        "kind": "invalid_times",
+        "message": "입국 1시간 뒤부터 출국 2시간 전까지 활동할 수 있는 시간이 없어 일정을 만들 수 없습니다.",
+    }
+    # 날짜를 정하지 않았으면 날짜부터 정하게 한다
+    assert check(create_manual_trip(client))[0] == {"kind": "missing_dates", "message": "여행 날짜를 아직 정하지 않았어요."}
+
+    # 고칠 것이 없으면 빈 목록이고, 확인은 아무것도 저장하지 않는다
+    ready = ready_manual_trip(client, services, manual_ai_days())
+    assert check(ready) == []
+    assert restore(client, ready["trip"]["id"])["trip"]["input"]["ai_settings"] is None
+
+    # AI 계획은 확인할 수 없다
+    ai_trip = create_trip(client)
+    rejected = client.post(f"/api/v2/trips/{ai_trip['trip']['id']}/ai-route-check", json={"ai_settings": manual_ai_settings()})
+    assert (rejected.status_code, rejected.json()["detail"]) == (422, "AI 설정은 직접 만든 일정에서만 확인할 수 있습니다.")
 
 
 def test_manual_trip_runs_ai_routes_and_schedule(client, services):
