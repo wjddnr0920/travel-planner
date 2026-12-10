@@ -5,7 +5,7 @@
 - `MealPlan`, `ExcludedPlace`, `UnallocatedMeal`, `RouteOptimizationResult`: ID 기반 동선·식사 슬롯과 제외·배치 불가 사유
 - `meal_neighbors`: 식사 위치의 바로 앞·뒤 장소(식사 검색 기준 장소가 될 수 있는 곳)
 - `RestaurantCandidate`, `RestaurantDetails`, `RestaurantOption`, `SelectedMeal`: 음식점 후보·상세·선택
-- `MealFit`, `RestaurantCandidateItem`: 음식점 후보 조회 API의 식사 판정과 항목
+- `MealFit`, `RestaurantCandidateGroup`, `RestaurantCandidateItem`: 음식점 후보 조회 API의 식사 판정·후보 묶음·항목
 - `DailyPlanResult`, `AssignedDailyPlan`: 날짜별 계획 결과와 여행 전체 음식점 배정 결과
 - `FailedDay`: 날짜별 처리에 실패한 일차와 이유(B·C 공통)
 """
@@ -231,6 +231,10 @@ class RestaurantOption(BaseModel):
 
 # 식사 시간 내내 영업(open), 영업시간 미확인(unknown), 식사 시간에 영업하지 않음(closed)
 MealFit = Literal["open", "unknown", "closed"]
+
+# 음식점 후보 묶음. meal: 식사 후보(동선 단계 자동 배정, 동선 화면의 식당 바꾸기),
+# restaurant: 직접 일정의 주변 식당(식사 후보에서 바 종류를 뺀다), cafe_bar: 직접 일정의 주변 카페·바(카페·디저트 범위와 바 종류)
+RestaurantCandidateGroup = Literal["meal", "restaurant", "cafe_bar"]
 
 
 # 음식점 후보 조회 API의 항목. 식사에 고른 식당(RestaurantOption)과 같은 형태에 식사 판정을 더한다
