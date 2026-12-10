@@ -30,7 +30,7 @@ import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../..
 import { addDays, countTripDays, formatDays, formatTripDate, formatTripLength } from "../../lib/tripFormat";
 import { mapFallbackQuery } from "../../lib/tripMap";
 import type { TripDates, TripDayPlaces, TripPlace, TripPlacesDocument, TripWithRun } from "../../types";
-import { isSameDocument, placeMapPoints, savedTripDates } from "./placesView";
+import { collectedMapPoints, isSameDocument, savedTripDates } from "./placesView";
 import type { TripStagePageProps } from "./tripStagePage";
 import { useOpenStops } from "./useOpenStops";
 import { useUnsavedEdits } from "./useUnsavedEdits";
@@ -159,7 +159,7 @@ function PlaceEditor({
       }));
   // 다른 곳에서 일차를 줄였으면 고른 날이 여행보다 뒤일 수 있어 마지막 날로 보여 준다
   const mapDay = Math.min(selectedDay, lastDay);
-  const mapPoints = useMemo(() => placeMapPoints(draft, mapDay, lastDay), [draft, mapDay, lastDay]);
+  const mapPoints = useMemo(() => collectedMapPoints(draft, mapDay), [draft, mapDay]);
   // 관광지를 넣을 수 있는 날(이동만 하는 날 제외)
   const placeDays = dayInfos.flatMap((info, index) => (info.moveOnly ? [] : [index + 1]));
   const requestIdByPlaceId = new Map(
