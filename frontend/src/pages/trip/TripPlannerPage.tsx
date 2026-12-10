@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
-import { confirmTripStage, getTrip, getTripRun, retryTripRun } from "../../api";
+import { confirmTripStage, getTrip, getTripPhotos, getTripRun, retryTripRun } from "../../api";
+import { PhotoViewerProvider } from "../../components/PhotoViewer";
 import { RunFailure, RunProgress } from "../../components/trip/TripRunStatus";
 import TripStageRail from "../../components/trip/TripStageRail";
+import { stopPhotoLookup, type TripPhotosLoad } from "../../lib/placePhotos";
 import { recordRecentTrip } from "../../lib/recentTrips";
 import { countTripDays, formatDays, formatTime, formatTripDate, formatTripLength } from "../../lib/tripFormat";
 import { STAGES, canOpenStage, currentStagePage } from "../../lib/tripStages";
@@ -38,6 +40,7 @@ export default function TripPlannerPage() {
   const [mapFitRequestId, setMapFitRequestId] = useState(0);
   // 장소·동선 페이지에 저장하지 않은 편집이 있는지. 레일·홈·새 여행 만들기로 떠날 때 확인한다
   const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
+  const [photos, setPhotos] = useState<TripPhotosLoad>({ status: "loading" });
 
   // 링크의 여행 ID로 문서·최근 실행·화면 상태를 불러온다
   useEffect(() => {
@@ -56,6 +59,25 @@ export default function TripPlannerPage() {
       });
     return () => controller.abort();
   }, [tripId]);
+
+  // 카드 사진은 문서를 불러오거나 저장해 문서가 바뀔 때마다 다시 불러온다(새로 넣은 장소는 저장한 뒤 사진을 받는다).
+  // 다시 불러오는 동안은 앞의 사진을 그대로 두고, 불러오지 못하면 사진 없이 보여 준다
+  const revision = data?.trip.revision;
+  useEffect(() => {
+    if (revision === undefined) {
+      return;
+    }
+    const controller = new AbortController();
+    getTripPhotos(tripId, controller.signal).then(
+      (loaded) => setPhotos({ status: "loaded", photos: loaded.photos }),
+      () => {
+        if (!controller.signal.aborted) {
+          setPhotos({ status: "failed" });
+        }
+      }
+    );
+    return () => controller.abort();
+  }, [tripId, revision]);
 
   // 실행이 끝날 때까지 진행 상태를 주기적으로 조회한다.
   // 끝나면 문서를 다시 불러오고, 성공했으면 문서의 지금 단계 페이지로 옮긴다(예: 장소 확정 → 동선 페이지)
@@ -292,20 +314,25 @@ export default function TripPlannerPage() {
     rail: <TripStageRail trip={trip} viewStage={viewStage} confirmLeave={confirmLeave} />,
     head,
     actionPending,
-    runAction
+    runAction,
+    photoFor: stopPhotoLookup(photos)
   };
 
   // 위의 주소 확인을 거치면 동선·시간표 페이지는 그 단계 결과가 있다(지금 단계여도 결과를 저장한 뒤에 그 단계가 된다).
   // 직접 일정만 동선 결과 없이 동선 페이지를 열어, 장소 문서의 순서를 직접 정한다(직접 일정은 장소 문서가 늘 있다)
+  let page: ReactNode;
   if (viewStage === "places") {
-    return <PlaceReviewPage {...pageProps} places={trip.places} onDirtyChange={setHasUnsavedEdits} />;
-  }
-  if (viewStage === "routes") {
-    return trip.routes ? (
+    page = <PlaceReviewPage {...pageProps} places={trip.places} onDirtyChange={setHasUnsavedEdits} />;
+  } else if (viewStage === "routes") {
+    page = trip.routes ? (
       <RouteReviewPage {...pageProps} routes={trip.routes} onDirtyChange={setHasUnsavedEdits} />
     ) : (
       <ManualRoutePage {...pageProps} places={trip.places!} onDirtyChange={setHasUnsavedEdits} />
     );
+  } else {
+    page = <SchedulePage {...pageProps} routes={trip.routes!} schedule={trip.schedule!} />;
   }
-  return <SchedulePage {...pageProps} routes={trip.routes!} schedule={trip.schedule!} />;
+
+  // 카드 사진을 누르면 크게 보기 창을 연다
+  return <PhotoViewerProvider>{page}</PhotoViewerProvider>;
 }

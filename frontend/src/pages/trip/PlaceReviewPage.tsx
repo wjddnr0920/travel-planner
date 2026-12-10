@@ -28,6 +28,7 @@ import {
   toTripPlace
 } from "../../lib/placesDraft";
 import { drinkKindFromTypes, foodKindFromTypes } from "../../lib/placeKinds";
+import { hasShownPhoto } from "../../lib/placePhotos";
 import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../../lib/selectedPlace";
 import { addDays, countTripDays, formatDays, formatTripDate, formatTripLength } from "../../lib/tripFormat";
 import { mapFallbackQuery } from "../../lib/tripMap";
@@ -155,6 +156,7 @@ function PlaceEditor({
   head,
   actionPending,
   runAction,
+  photoFor,
   onDirtyChange
 }: PlaceEditorProps) {
   const { trip } = data;
@@ -568,6 +570,7 @@ function PlaceEditor({
                     subtitle={food ? (place.category ?? undefined) : undefined}
                     badge={fresh ? "방금 넣음" : place.request_id ? "요청한 장소" : undefined}
                     fresh={fresh}
+                    photo={photoFor(place.place_id)}
                     open={openStops.isOpen(stopKey)}
                     onToggle={() => openStops.toggle(stopKey)}
                   >
@@ -622,6 +625,7 @@ function PlaceEditor({
                   }
                   detail={cities.length > 0 ? cities.join(" → ") : undefined}
                   moveOnly={moveOnly}
+                  photoCredit={hasShownPhoto(photoFor, dayPlaces.places.map((place) => place.place_id))}
                   selected={day === selectedDay}
                   onSelect={onSelectDay}
                 >

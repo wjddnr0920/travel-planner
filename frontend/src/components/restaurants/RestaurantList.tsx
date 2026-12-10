@@ -19,7 +19,8 @@ interface RestaurantListProps {
   hidden: boolean;
 }
 
-// 지역 화면의 식당 목록: 정렬 버튼과 식당 카드. 카드를 누르면 식당 정보를 연다
+// 지역 화면의 식당 목록: 정렬 버튼과 식당 카드. 카드를 누르면 식당 정보를 연다.
+// 사진이 있는 식당은 카드 오른쪽에 사진을 두고(화면에 보이는 카드만 불러온다), 목록 위에 사진 출처를 붙인다
 export default function RestaurantList({
   title,
   restaurants,
@@ -48,13 +49,21 @@ export default function RestaurantList({
         </div>
       </div>
 
+      {restaurants.some((restaurant) => restaurant.photo_url) ? (
+        <p className="photo-credit photo-credit--list">사진: Google Maps</p>
+      ) : null}
+
       {restaurants.length === 0 ? (
         <p className="restaurants-status">맞는 식당이 없어요.</p>
       ) : (
         <ul className="restaurants-cards">
           {restaurants.map((restaurant) => (
             <li key={restaurant.restaurant_id}>
-              <Link className="restaurants-card" to={detailPath(restaurant.restaurant_id)} onClick={onOpenDetail}>
+              <Link
+                className={`restaurants-card ${restaurant.photo_url ? "has-photo" : ""}`.trim()}
+                to={detailPath(restaurant.restaurant_id)}
+                onClick={onOpenDetail}
+              >
                 <span className="restaurants-card-name">{restaurant.name}</span>
                 <span className="restaurants-card-category">{restaurant.category}</span>
                 <RestaurantStats
@@ -62,6 +71,11 @@ export default function RestaurantList({
                   reviewCount={restaurant.review_count}
                   sentimentCounts={restaurant.sentiment_counts}
                 />
+                {restaurant.photo_url ? (
+                  <span className="restaurants-card-photo">
+                    <img src={restaurant.photo_url} alt="" loading="lazy" />
+                  </span>
+                ) : null}
               </Link>
             </li>
           ))}

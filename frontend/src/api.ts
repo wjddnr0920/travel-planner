@@ -10,6 +10,7 @@ import type {
   TripDates,
   TripDay,
   TripPeriodRequest,
+  TripPhotos,
   TripPlacesDocument,
   TripRestaurantCandidate,
   TripRouteEditDay,
@@ -88,6 +89,15 @@ export function getTrip(tripId: string, signal?: AbortSignal): Promise<TripWithR
     `/api/v2/trips/${encodeURIComponent(tripId)}`,
     { method: "GET", signal },
     "여행 정보를 불러오지 못했어요."
+  );
+}
+
+// 여행 화면 카드의 장소 사진. 사진을 저장해 두지 않은 장소는 서버가 이때 Google에서 받아 저장한다
+export function getTripPhotos(tripId: string, signal?: AbortSignal): Promise<TripPhotos> {
+  return requestJson<TripPhotos>(
+    `/api/v2/trips/${encodeURIComponent(tripId)}/photos`,
+    { method: "GET", signal },
+    "사진을 불러오지 못했어요."
   );
 }
 

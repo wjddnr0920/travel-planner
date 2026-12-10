@@ -27,6 +27,7 @@ import {
   shiftMeal,
   toRouteEditDays
 } from "../../lib/routesDraft";
+import { hasShownPhoto, mealPlaceIds, type StopPhoto } from "../../lib/placePhotos";
 import { MEAL_LABELS, formatDays, formatDistance, formatTime } from "../../lib/tripFormat";
 import { mapFallbackQuery, toMapPoint } from "../../lib/tripMap";
 import type {
@@ -151,10 +152,11 @@ interface DailyRouteProps {
   openStops: OpenStops;
   // 장소 문서의 장소 종류(동선에서 뺀 곳의 그림). 장소 문서에서 뺀 장소는 없다
   placeKinds: Map<string, CollectedKind>;
+  photoFor: (placeId: string) => StopPhoto;
 }
 
 // 하루 동선: 출발지 → 방문 순서(사이에 점심·저녁) → 도착지, 동선에서 뺀 곳과 넣지 못한 식사
-function DailyRoute({ plan, lastDay, edits, openStops, placeKinds }: DailyRouteProps) {
+function DailyRoute({ plan, lastDay, edits, openStops, placeKinds, photoFor }: DailyRouteProps) {
   const { daily_input: dayInput, optimized_route: route } = plan;
   const anchors = dayAnchorKinds(dayInput.day, lastDay);
   const places = new Map([dayInput.start, ...dayInput.stops, dayInput.end].map((place) => [place.place_id, place]));
@@ -181,6 +183,7 @@ function DailyRoute({ plan, lastDay, edits, openStops, placeKinds }: DailyRouteP
           title={meal.selected?.restaurant.name ?? "추천 식당 없음"}
           unset={meal.selected === null}
           badge={meal.pinned ? "고른 식당" : undefined}
+          photo={meal.selected ? photoFor(meal.selected.restaurant.google_place_id) : undefined}
           notes={
             notes.length > 0
               ? notes.map((note) => (
@@ -224,6 +227,7 @@ function DailyRoute({ plan, lastDay, edits, openStops, placeKinds }: DailyRouteP
         key={placeId}
         number={index + 1}
         title={stop.place_name}
+        photo={photoFor(placeId)}
         open={openStops.isOpen(stopKey)}
         onToggle={() => openStops.toggle(stopKey)}
       >
@@ -266,6 +270,7 @@ function DailyRoute({ plan, lastDay, edits, openStops, placeKinds }: DailyRouteP
                 kind={placeKinds.get(excluded.place_id) ?? "attraction"}
                 title={stopsById.get(excluded.place_id)!.place_name}
                 subtitle={excluded.reason}
+                photo={photoFor(excluded.place_id)}
                 action={
                   edits ? (
                     <button
@@ -303,6 +308,7 @@ export default function RouteReviewPage({
   head,
   actionPending,
   runAction,
+  photoFor,
   onDirtyChange
 }: RouteReviewPageProps) {
   const { trip } = data;
@@ -455,6 +461,13 @@ export default function RouteReviewPage({
                     ) : undefined
                   }
                   moveOnly={dayInput.move_only}
+                  photoCredit={
+                    plan !== undefined &&
+                    hasShownPhoto(photoFor, [
+                      ...plan.daily_input.stops.map((stop) => stop.place_id),
+                      ...mealPlaceIds(plan.selected_meals)
+                    ])
+                  }
                   selected={day === selectedDay}
                   onSelect={onSelectDay}
                 >
@@ -470,6 +483,7 @@ export default function RouteReviewPage({
                       lastDay={lastDay}
                       openStops={openStops}
                       placeKinds={placeKinds}
+                      photoFor={photoFor}
                       edits={
                         editable
                           ? {

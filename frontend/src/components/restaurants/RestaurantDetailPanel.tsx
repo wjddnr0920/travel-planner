@@ -4,7 +4,8 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { getRestaurantDetail } from "../../api";
 import { OPENING_WEEKDAYS, SENTIMENTS, describeOpeningDay } from "../../lib/restaurantBrowse";
-import type { RestaurantDetail, RestaurantSentiment } from "../../types";
+import type { PlacePhoto, RestaurantDetail, RestaurantSentiment } from "../../types";
+import { PhotoCredit, PhotoViewerProvider, usePhotoViewer } from "../PhotoViewer";
 import RestaurantStats from "./RestaurantStats";
 import SentimentBadge from "./SentimentBadge";
 
@@ -13,7 +14,28 @@ type DetailLoad =
   | { status: "loaded"; data: RestaurantDetail }
   | { status: "failed"; message: string };
 
-// 식당 정보 본문: 종류·이름·게시글 수, 주소, 요일별 영업시간, Google 지도 링크, 후기
+// 식당 정보 맨 위 사진: 카드 폭을 채운 사진과 왼쪽 아래 출처. 사진을 누르면 크게 보기 창을 연다
+function RestaurantPhoto({ name, photo }: { name: string; photo: PlacePhoto }) {
+  const openPhoto = usePhotoViewer();
+
+  return (
+    <figure className="restaurants-detail-photo">
+      <button
+        type="button"
+        className="restaurants-detail-photo-open"
+        aria-label={`${name} 사진 크게 보기`}
+        onClick={() => openPhoto(name, photo)}
+      >
+        <img src={photo.large_url} alt="" />
+      </button>
+      <figcaption className="restaurants-detail-photo-credit">
+        <PhotoCredit photo={photo} />
+      </figcaption>
+    </figure>
+  );
+}
+
+// 식당 정보 본문: 사진, 종류·이름·게시글 수, 주소, 요일별 영업시간, Google 지도 링크, 후기
 function RestaurantDetailView({ detail }: { detail: RestaurantDetail }) {
   const reviews = detail.posts.filter((post) => post.sentiment !== null);
   const sentimentCounts = Object.fromEntries(
@@ -26,6 +48,7 @@ function RestaurantDetailView({ detail }: { detail: RestaurantDetail }) {
   return (
     <>
       <article className="restaurants-detail" aria-labelledby="restaurants-detail-title">
+        {detail.photo ? <RestaurantPhoto name={detail.name} photo={detail.photo} /> : null}
         <div className="restaurants-detail-head">
           <span className="restaurants-detail-category">{detail.category}</span>
           <h2 id="restaurants-detail-title">{detail.name}</h2>
@@ -171,7 +194,11 @@ export default function RestaurantDetailPanel({ restaurantId, prefectureSlug, pr
           {load.message}
         </p>
       ) : null}
-      {load.status === "loaded" ? <RestaurantDetailView detail={load.data} /> : null}
+      {load.status === "loaded" ? (
+        <PhotoViewerProvider>
+          <RestaurantDetailView detail={load.data} />
+        </PhotoViewerProvider>
+      ) : null}
     </section>
   );
 }

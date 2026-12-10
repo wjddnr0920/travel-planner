@@ -6,6 +6,7 @@ import PlannerLayout from "../../components/planner/PlannerLayout";
 import TripAnchorStrip from "../../components/trip/TripAnchorStrip";
 import TripDaySection from "../../components/trip/TripDaySection";
 import { AnchorStop, MealStop, PlaceStop, StopGap, dayAnchorKinds } from "../../components/trip/TripStops";
+import { hasShownPhoto, mealPlaceIds, type StopPhoto } from "../../lib/placePhotos";
 import { isFoodPlace } from "../../lib/placesDraft";
 import { MEAL_LABELS, formatClock, formatDays, formatDistance } from "../../lib/tripFormat";
 import { mapFallbackQuery, toMapPoint } from "../../lib/tripMap";
@@ -118,12 +119,21 @@ interface DayScheduleProps {
   openStops: OpenStops;
   // 장소 문서에서 먹고 마시는 곳(직접 일정의 카페·바)인 장소. 들르는 시간을 "관람" 없이 보여 준다
   foodPlaceIds: Set<string>;
+  photoFor: (placeId: string) => StopPhoto;
+}
+
+// 하루 시간표에서 사진을 보여 주는 장소: 관람 블록의 장소와 식사 식당
+function scheduleDayPhotoIds(dailyRoute: TripDailyRoute): string[] {
+  return [
+    ...dailyRoute.daily_schedule.flatMap((block) => (block.type === "visit" ? [block.place_id] : [])),
+    ...mealPlaceIds(dailyRoute.selected_meals)
+  ];
 }
 
 // 하루 시간표: 출발지 → 이동·여유 시간·관람·식사 → 도착지.
 // 관광지와 식사는 장소·동선과 같은 블록에 시각을 붙이고, 이동과 여유 시간은 블록 사이 한 줄로 보여 준다.
 // 카페·바는 관광지처럼 들르지만, 식사처럼 시각과 머무는 시간만 보여 준다
-function DaySchedule({ dailyRoute, lastDay, openStops, foodPlaceIds }: DayScheduleProps) {
+function DaySchedule({ dailyRoute, lastDay, openStops, foodPlaceIds, photoFor }: DayScheduleProps) {
   const { day, travel_date: travelDate, daily_schedule: blocks } = dailyRoute;
   const anchors = dayAnchorKinds(day, lastDay);
   // 이 시간표를 만든 동선의 장소와 식사 계획
@@ -174,6 +184,7 @@ function DaySchedule({ dailyRoute, lastDay, openStops, foodPlaceIds }: DaySchedu
               unset={meal.selected === null}
               time={{ range, length: `${block.minutes}분` }}
               notes={noticeLines(block.notices)}
+              photo={meal.selected ? photoFor(meal.selected.restaurant.google_place_id) : undefined}
               open={openStops.isOpen(stopKey)}
               onToggle={() => openStops.toggle(stopKey)}
             >
@@ -196,6 +207,7 @@ function DaySchedule({ dailyRoute, lastDay, openStops, foodPlaceIds }: DaySchedu
             title={block.title}
             time={{ range, length }}
             notes={noticeLines(block.notices)}
+            photo={photoFor(block.place_id)}
             open={openStops.isOpen(stopKey)}
             onToggle={() => openStops.toggle(stopKey)}
           >
@@ -221,7 +233,8 @@ export default function SchedulePage({
   onSelectDay,
   mapFitRequestId,
   rail,
-  head
+  head,
+  photoFor
 }: SchedulePageProps) {
   const navigate = useNavigate();
   const openStops = useOpenStops();
@@ -281,6 +294,7 @@ export default function SchedulePage({
                     ) : undefined
                   }
                   moveOnly={dayInput.move_only}
+                  photoCredit={dailyRoute !== undefined && hasShownPhoto(photoFor, scheduleDayPhotoIds(dailyRoute))}
                   selected={dayInput.day === selectedDay}
                   onSelect={onSelectDay}
                 >
@@ -296,6 +310,7 @@ export default function SchedulePage({
                       lastDay={lastDay}
                       openStops={openStops}
                       foodPlaceIds={foodPlaceIds}
+                      photoFor={photoFor}
                     />
                   ) : null}
                 </TripDaySection>

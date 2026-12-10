@@ -1,0 +1,113 @@
+/* 장소 사진: 크게 보기 창과 사진 출처 줄. 카드의 사진 칸은 trip.css·restaurants.css에 있다 */
+
+/* 크게 보기 창. 사진은 원본 비율 그대로 화면 안에 맞추고, 창 폭은 사진 폭을 따른다 */
+.photo-viewer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.62);
+}
+
+.photo-viewer {
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+}
+
+.photo-viewer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 10px 20px;
+}
+
+.photo-viewer-head h2 {
+  margin: 0;
+  color: #172131;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.photo-viewer-close {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #f1f4f9;
+  color: #3a4558;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.photo-viewer-close svg {
+  width: 20px;
+  height: 20px;
+}
+
+.photo-viewer-image {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(620px, calc(100vh - 200px));
+}
+
+.photo-viewer-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 20px 14px;
+  color: #4b5568;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.photo-viewer-credit a {
+  color: #1d66c4;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.photo-viewer-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #1d66c4;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.photo-viewer-link svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* 사진을 보여 준 목록 아래·위의 출처 줄(지도 밖에 Google 사진을 보여 줄 때 붙인다) */
+.photo-credit {
+  margin: 12px 2px 0;
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* 식당 목록: 정렬 줄과 카드 사이에 붙인다 */
+.photo-credit--list {
+  margin: -4px 4px 0;
+}

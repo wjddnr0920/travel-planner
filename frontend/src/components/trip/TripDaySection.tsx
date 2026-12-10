@@ -14,6 +14,8 @@ interface TripDaySectionProps {
   detail?: string;
   // 활동 시간이 없어 공항↔숙소 이동만 하는 날
   moveOnly: boolean;
+  // 그날 카드에 장소 사진을 보여 주면 카드 맨 아래에 사진 출처를 붙인다
+  photoCredit?: boolean;
   selected: boolean;
   onSelect: (day: number) => void;
   children: ReactNode;
@@ -27,6 +29,7 @@ export default function TripDaySection({
   actions,
   detail,
   moveOnly,
+  photoCredit = false,
   selected,
   onSelect,
   children
@@ -48,6 +51,7 @@ export default function TripDaySection({
         </p>
       ) : null}
       {children}
+      {photoCredit ? <p className="photo-credit">사진: Google Maps</p> : null}
     </article>
   );
 }

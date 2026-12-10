@@ -414,6 +414,24 @@ export interface RestaurantRegionCounts {
   category_counts: Record<string, number>;
 }
 
+// 장소 사진: 서버가 Supabase Storage에 저장한 사진의 공개 주소와 출처
+export interface PlacePhoto {
+  // 카드에 보여 줄 작은 사진(긴 쪽 480px)
+  small_url: string;
+  // 식당 정보·크게 보기 창에 보여 줄 큰 사진(긴 쪽 1000px)
+  large_url: string;
+  // 사진을 찍은 사람(Google 표시 이름)과 프로필 링크
+  author_name: string | null;
+  author_uri: string | null;
+  // 사진 원본을 보는 Google 지도 링크
+  google_maps_uri: string | null;
+}
+
+// 여행 화면 카드의 장소 사진. 장소 ID별 사진이고, 사진이 없거나 아직 받지 못한 장소는 null
+export interface TripPhotos {
+  photos: Record<string, PlacePhoto | null>;
+}
+
 // 후기 평가
 export type RestaurantSentiment = "만족" | "보통" | "불만족";
 
@@ -431,6 +449,8 @@ export interface RegionRestaurant {
   // 평가가 있는 게시글(후기) 수
   review_count: number;
   sentiment_counts: Record<RestaurantSentiment, number>;
+  // 카드에 보여 줄 작은 사진 주소. 사진이 없으면 null
+  photo_url: string | null;
 }
 
 // 식당 둘러보기 지역 화면의 식당 목록. 식당이 없는 지역이면 비어 있다
@@ -468,6 +488,8 @@ export interface RestaurantDetail {
   opening_hours: RestaurantOpeningDay[];
   // 최신 글이 먼저다
   posts: RestaurantPost[];
+  // 맨 위에 보여 줄 사진과 출처. 사진이 없으면 null
+  photo: PlacePhoto | null;
 }
 
 // 메인 화면 식당 섹션에 흘려 보여 주는 후기 하나. 서버가 부를 때마다 식당마다 하나씩 무작위로 고른다(불만족은 빠진다)

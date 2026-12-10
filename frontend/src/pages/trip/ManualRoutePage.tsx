@@ -8,6 +8,7 @@ import TripAnchorStrip from "../../components/trip/TripAnchorStrip";
 import TripDaySection from "../../components/trip/TripDaySection";
 import TripReviewBar from "../../components/trip/TripReviewBar";
 import { AnchorStop, MealStop, PlaceStop, dayAnchorKinds } from "../../components/trip/TripStops";
+import { hasShownPhoto } from "../../lib/placePhotos";
 import { isFoodPlace, moveWithinDay, nearestAttraction } from "../../lib/placesDraft";
 import { addDays, formatDistance } from "../../lib/tripFormat";
 import { mapFallbackQuery } from "../../lib/tripMap";
@@ -41,6 +42,7 @@ export default function ManualRoutePage({
   head,
   actionPending,
   runAction,
+  photoFor,
   onDirtyChange
 }: ManualRoutePageProps) {
   const { trip } = data;
@@ -107,6 +109,7 @@ export default function ManualRoutePage({
                   day={day}
                   travelDate={tripDates ? addDays(tripDates.entry_date, day - 1) : null}
                   moveOnly={false}
+                  photoCredit={hasShownPhoto(photoFor, dayPlaces.places.map((place) => place.place_id))}
                   selected={day === selectedDay}
                   onSelect={onSelectDay}
                 >
@@ -150,12 +153,19 @@ export default function ManualRoutePage({
                           label={place.category ?? undefined}
                           title={place.place_name}
                           food={place.kind}
+                          photo={photoFor(place.place_id)}
                           {...toggle}
                         >
                           {detail}
                         </MealStop>
                       ) : (
-                        <PlaceStop key={place.place_id} number={numbers[index]!} title={place.place_name} {...toggle}>
+                        <PlaceStop
+                          key={place.place_id}
+                          number={numbers[index]!}
+                          title={place.place_name}
+                          photo={photoFor(place.place_id)}
+                          {...toggle}
+                        >
                           {detail}
                         </PlaceStop>
                       );

@@ -4,11 +4,14 @@ import { ChevronDown, Coffee, ExternalLink, Hourglass, MapPin, TrainFront, Utens
 import hotelIcon from "../../assets/hotel.svg";
 import planeArrivalIcon from "../../assets/plane-arrival.svg";
 import planeDepartureIcon from "../../assets/plane-departure.svg";
-import type { FoodKind } from "../../types";
+import type { StopPhoto } from "../../lib/placePhotos";
+import type { FoodKind, PlacePhoto } from "../../types";
+import { usePhotoViewer } from "../PhotoViewer";
 
 // 하루 일정의 블록. 동선·시간표는 왼쪽 원(번호·아이콘)과 오른쪽 카드를 세로 줄로 잇고,
 // 순서가 없는 장소 페이지는 같은 카드에 종류 그림을 붙여 쌓는다.
-// 카드에 펼칠 내용이 있으면 머리를 눌러 펼치고, 여러 블록을 함께 펼쳐 둘 수 있다
+// 카드에 펼칠 내용이 있으면 머리를 눌러 펼치고, 여러 블록을 함께 펼쳐 둘 수 있다.
+// 관광지·식당·카페·바 카드는 머리 오른쪽에 장소 사진을 두고, 사진을 누르면 크게 보기 창을 연다
 
 // 하루 일정의 출발지·도착지 종류
 export type AnchorKind = "arrival" | "departure" | "hotel";
@@ -77,6 +80,8 @@ interface StopCardProps {
   time?: StopTime;
   // 접혀 있어도 늘 보이는 안내 줄
   notes?: ReactNode;
+  // 머리 오른쪽의 장소 사진. 사진을 두지 않는 카드(숙소·공항)는 넘기지 않는다
+  photo?: StopPhoto;
   open?: boolean;
   onToggle?: () => void;
   // 펼친 내용. 없으면 펼칠 수 없는 카드다
@@ -92,46 +97,50 @@ function StopCard({
   badge,
   time,
   notes,
+  photo,
   open = false,
   onToggle,
   children
 }: StopCardProps) {
   const detailId = useId();
-  const head = (
+  const text = (
     <>
-      {icon}
-      <span className="trip-stop-head-text">
-        {label ? <span className="trip-stop-label">{label}</span> : null}
-        <span className={`trip-stop-title ${unset ? "is-unset" : ""}`.trim()}>
-          {title}
-          {badge ? <span className="trip-badge">{badge}</span> : null}
-        </span>
-        {subtitle ? <span className="trip-stop-subtitle">{subtitle}</span> : null}
-        {time ? (
-          <span className="trip-stop-time">
-            <strong>{time.range}</strong> · {time.length}
-          </span>
-        ) : null}
+      {label ? <span className="trip-stop-label">{label}</span> : null}
+      <span className={`trip-stop-title ${unset ? "is-unset" : ""}`.trim()}>
+        {title}
+        {badge ? <span className="trip-badge">{badge}</span> : null}
       </span>
-      {children ? <ChevronDown className="trip-stop-chevron" aria-hidden="true" /> : null}
+      {subtitle ? <span className="trip-stop-subtitle">{subtitle}</span> : null}
+      {time ? (
+        <span className="trip-stop-time">
+          <strong>{time.range}</strong> · {time.length}
+        </span>
+      ) : null}
     </>
   );
 
   return (
     <div className="trip-stop-card">
-      {children ? (
-        <button
-          type="button"
-          className="trip-stop-head"
-          aria-expanded={open}
-          aria-controls={open ? detailId : undefined}
-          onClick={onToggle}
-        >
-          {head}
-        </button>
-      ) : (
-        <div className="trip-stop-head">{head}</div>
-      )}
+      {/* 펼칠 수 있는 카드는 글 부분 버튼이 머리 전체를 덮어 머리 어디를 눌러도 펼친다. 사진 버튼은 그 위에 둔다 */}
+      <div className="trip-stop-head">
+        {icon}
+        {children ? (
+          <button
+            type="button"
+            className="trip-stop-head-text trip-stop-toggle"
+            aria-expanded={open}
+            aria-controls={open ? detailId : undefined}
+            onClick={onToggle}
+          >
+            {text}
+          </button>
+        ) : (
+          <span className="trip-stop-head-text">{text}</span>
+        )}
+        {photo === "loading" ? <span className="trip-stop-photo is-loading" aria-hidden="true" /> : null}
+        {photo && photo !== "loading" ? <StopPhotoButton title={title} photo={photo} /> : null}
+        {children ? <ChevronDown className="trip-stop-chevron" aria-hidden="true" /> : null}
+      </div>
       {notes ? <div className="trip-stop-notes">{notes}</div> : null}
       {children && open ? (
         <div className="trip-stop-detail" id={detailId}>
@@ -139,6 +148,22 @@ function StopCard({
         </div>
       ) : null}
     </div>
+  );
+}
+
+// 머리 오른쪽의 장소 사진. 누르면 크게 보기 창을 연다
+function StopPhotoButton({ title, photo }: { title: string; photo: PlacePhoto }) {
+  const openPhoto = usePhotoViewer();
+
+  return (
+    <button
+      type="button"
+      className="trip-stop-photo"
+      aria-label={`${title} 사진 크게 보기`}
+      onClick={() => openPhoto(title, photo)}
+    >
+      <img src={photo.small_url} alt="" />
+    </button>
   );
 }
 
@@ -166,6 +191,7 @@ interface ExpandableStopProps {
   badge?: string;
   time?: StopTime;
   notes?: ReactNode;
+  photo?: StopPhoto;
   open: boolean;
   onToggle: () => void;
   // 펼친 내용(편집 컨트롤, 활동 설명). 없으면 펼칠 수 없다
