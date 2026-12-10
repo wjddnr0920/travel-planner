@@ -1,5 +1,5 @@
 """여행 API: 생성(AI 계획·직접 일정), 문서·실행 상태 조회, 편집 저장, 단계 확정, 다시 시도, 입력 화면의 일차 판정,
-직접 일정 AI 창의 미리 확인.
+직접 일정 AI 창의 미리 확인, 여행 화면 카드의 장소 사진.
 
 편집 저장·확정·다시 시도는 대기·실행 중인 실행이 없고 화면이 가진 revision이 문서와 같을 때만 받는다(409).
 확인한 뒤 쓰기 전에 다른 요청이 끼어들어도 저장소가 쓰는 순간에 revision과 실행 중 여부를 다시 확인한다.
@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, ValidationError, computed_field
 
 from backend.api.route_edit import DayRouteEdit, apply_route_edit
 from backend.graphs.pipeline import STAGE_OUTPUT_ADAPTERS, find_changed_days, route_planning_input
+from backend.models.place_photos import TripPhotos
 from backend.models.places import DayPlaces, PlacesDocument, TripPlace
 from backend.models.trip_days import MealType, TripDay, required_meals
 from backend.models.trip_document import (
@@ -623,6 +624,37 @@ def get_trip(trip_id: UUID, request: Request) -> TripWithRun:
         raise HTTPException(status_code=404, detail="여행을 찾을 수 없습니다.")
 
     return TripWithRun(trip=trip, run=state.runner.fail_if_orphaned(state.trips.get_latest_run(trip_id)))
+
+
+def trip_photo_place_ids(trip: TripDocument) -> list[str]:
+    """여행 화면 카드에 사진을 보여 줄 장소 ID: 장소 단계의 장소와 동선·시간표의 식사 식당. 숙소·공항은 뺀다.
+
+    아직 만들지 않은 단계는 건너뛰고, 같은 장소는 처음 나온 순서대로 한 번만 넣는다.
+    """
+    place_ids = [place["place_id"] for day in (trip.places["days"] if trip.places else []) for place in day["places"]]
+    meal_days = [
+        *(trip.routes["assigned_daily_plans"] if trip.routes else []),
+        *(trip.schedule["daily_routes"] if trip.schedule else []),
+    ]
+    place_ids += [
+        meal["selected"]["restaurant"]["google_place_id"]
+        for day in meal_days
+        for meal in day["selected_meals"]
+        if meal["selected"] is not None
+    ]
+    return list(dict.fromkeys(place_ids))
+
+
+@router.get("/trips/{trip_id}/photos")
+def get_trip_photos(trip_id: UUID, request: Request) -> TripPhotos:
+    """여행 화면 카드의 장소 사진. 사진 표에 없는 장소는 이때 Google에서 받아 저장한다(장소마다 처음 한 번)."""
+    state = request.app.state
+
+    trip = state.trips.get_trip(trip_id)
+    if trip is None:
+        raise HTTPException(status_code=404, detail="여행을 찾을 수 없습니다.")
+
+    return TripPhotos(photos=state.services.place_photos.photos_for(trip_photo_place_ids(trip)))
 
 
 class AiRouteCheck(BaseModel):
