@@ -313,8 +313,10 @@ export interface TripPlace {
 
 export interface TripDayPlaces {
   day: number;
-  // 이동만 하는 날은 비어 있다
+  // 동선 페이지의 순서. 이동만 하는 날은 비어 있다
   places: TripPlace[];
+  // 직접 일정에서 동선 페이지의 앞으로·뒤로로 순서를 바꾼 날. 이 표시가 생기기 전에 저장한 문서에는 없다(바꾸지 않은 날)
+  custom_order?: boolean;
 }
 
 // 문서의 단계 결과 중 화면에서 쓰는 부분
