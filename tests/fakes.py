@@ -261,8 +261,8 @@ class FakeRestaurants:
         self.hour_queries: list[tuple] = []
         self.review_sample_limits: list[int] = []
 
-    def find_meal_restaurants_within_radius(self, latitude, longitude, radius_m, excluded_labels) -> list[dict]:
-        self.radius_queries.append((latitude, longitude, radius_m))
+    def find_restaurants_within_radius(self, latitude, longitude, radius_m, group) -> list[dict]:
+        self.radius_queries.append((latitude, longitude, radius_m, group))
         return [
             {
                 "restaurant_id": restaurant_id,
