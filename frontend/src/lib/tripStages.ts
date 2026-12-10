@@ -15,3 +15,9 @@ export const STAGE_TEXT: Record<RunStage, { tab: string; step: string; running: 
 export function currentStagePage(trip: TripDocument): RunStage {
   return trip.stage === "input" ? "places" : trip.stage;
 }
+
+// 단계 페이지를 열 수 있는지. 결과가 있는 단계와 문서의 지금 단계를 열 수 있고,
+// 직접 일정은 동선 결과가 없어도 동선 페이지에서 직접 순서를 정한다
+export function canOpenStage(trip: TripDocument, stage: RunStage): boolean {
+  return stage === currentStagePage(trip) || trip[stage] !== null || (trip.mode === "manual" && stage === "routes");
+}

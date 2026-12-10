@@ -1,14 +1,5 @@
 import type { TripPlace } from "../../types";
 import MoveDayMenu from "./MoveDayMenu";
-import StopOrderButtons from "./StopOrderButtons";
-
-// 그날 안에서 한 칸씩 옮기기(직접 일정)
-interface PlaceOrderControls {
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
-}
 
 interface PlaceEditControlsProps {
   place: TripPlace;
@@ -20,13 +11,12 @@ interface PlaceEditControlsProps {
   onActivityChange: (activity: string) => void;
   onMove: (day: number) => void;
   onRemove: () => void;
-  // 직접 일정만: 그날 안 순서 바꾸기, 관광지 주변 식당 보기
-  order?: PlaceOrderControls;
+  // 직접 일정의 관광지만: 주변 식당 보기
   onShowNearbyRestaurants?: () => void;
 }
 
-// 장소 블록을 펼친 곳의 편집: 활동 입력(관광지만), 다른 날로 옮기기, 삭제.
-// AI 계획은 그날 안의 순서를 B가 다시 정해서 순서 바꾸기가 없고, 직접 일정은 순서 바꾸기와 주변 식당 보기가 있다
+// 장소 페이지에서 장소를 펼친 곳의 편집: 활동 입력(관광지만), 주변 식당 보기(직접 일정의 관광지), 다른 날로 옮기기, 삭제.
+// 장소 페이지는 장소를 모으기만 해서 순서를 바꾸지 않는다(직접 일정은 동선 페이지에서 바꾼다)
 export default function PlaceEditControls({
   place,
   moveTargets,
@@ -35,7 +25,6 @@ export default function PlaceEditControls({
   onActivityChange,
   onMove,
   onRemove,
-  order,
   onShowNearbyRestaurants
 }: PlaceEditControlsProps) {
   return (
@@ -56,7 +45,6 @@ export default function PlaceEditControls({
         </>
       )}
       <div className="trip-stop-actions">
-        {order ? <StopOrderButtons name={place.place_name} disabled={disabled} {...order} /> : null}
         {onShowNearbyRestaurants ? (
           <button type="button" className="trip-place-move" disabled={disabled} onClick={onShowNearbyRestaurants}>
             주변 식당 보기

@@ -6,8 +6,9 @@ import { RunFailure, RunProgress } from "../../components/trip/TripRunStatus";
 import TripStageRail from "../../components/trip/TripStageRail";
 import { recordRecentTrip } from "../../lib/recentTrips";
 import { countTripDays, formatDays, formatTime, formatTripDate, formatTripLength } from "../../lib/tripFormat";
-import { STAGES, currentStagePage } from "../../lib/tripStages";
-import type { TripRun, TripWithRun } from "../../types";
+import { STAGES, canOpenStage, currentStagePage } from "../../lib/tripStages";
+import type { RunStage, TripRun, TripWithRun } from "../../types";
+import ManualRoutePage from "./ManualRoutePage";
 import PlaceReviewPage from "./PlaceReviewPage";
 import RouteReviewPage from "./RouteReviewPage";
 import SchedulePage from "./SchedulePage";
@@ -113,9 +114,10 @@ export default function TripPlannerPage() {
     try {
       const result = await request();
       setData(result);
-      // 바뀐 날이 없어 실행 없이 단계만 넘어갔으면 다음 단계 페이지로 옮긴다. 실행을 시작했으면 끝날 때 옮긴다
+      // 바뀐 날이 없어 실행 없이 다음 단계로 넘어갔으면 그 단계 페이지로 옮긴다. 실행을 시작했으면 끝날 때 옮긴다.
+      // 문서 단계가 보고 있는 페이지보다 앞이면 옮기지 않는다(직접 일정은 동선 페이지에서 저장해도 문서 단계가 장소다)
       const stagePage = currentStagePage(result.trip);
-      if (result.status !== "running" && stagePage !== stage) {
+      if (result.status !== "running" && STAGES.indexOf(stagePage) > STAGES.indexOf(stage as RunStage)) {
         navigate(`/trips/${tripId}/${stagePage}`);
       }
       return result;
@@ -169,8 +171,8 @@ export default function TripPlannerPage() {
   const currentPage = currentStagePage(trip);
   const viewStage = STAGES.find((item) => item === stage);
 
-  // 단계가 없거나 아직 결과가 없는 단계 주소는 문서의 지금 단계 페이지로 옮긴다
-  if (!viewStage || (viewStage !== currentPage && trip[viewStage] === null)) {
+  // 단계가 없거나 아직 열 수 없는 단계 주소는 문서의 지금 단계 페이지로 옮긴다
+  if (!viewStage || !canOpenStage(trip, viewStage)) {
     return <Navigate to={`/trips/${tripId}/${currentPage}`} replace />;
   }
 
@@ -287,18 +289,23 @@ export default function TripPlannerPage() {
     selectedDay,
     onSelectDay: selectDay,
     mapFitRequestId,
-    rail: <TripStageRail trip={trip} currentPage={currentPage} viewStage={viewStage} confirmLeave={confirmLeave} />,
+    rail: <TripStageRail trip={trip} viewStage={viewStage} confirmLeave={confirmLeave} />,
     head,
     actionPending,
     runAction
   };
 
-  // 위의 주소 확인을 거치면 동선·시간표 페이지는 그 단계 결과가 있다(지금 단계여도 결과를 저장한 뒤에 그 단계가 된다)
+  // 위의 주소 확인을 거치면 동선·시간표 페이지는 그 단계 결과가 있다(지금 단계여도 결과를 저장한 뒤에 그 단계가 된다).
+  // 직접 일정만 동선 결과 없이 동선 페이지를 열어, 장소 문서의 순서를 직접 정한다(직접 일정은 장소 문서가 늘 있다)
   if (viewStage === "places") {
     return <PlaceReviewPage {...pageProps} places={trip.places} onDirtyChange={setHasUnsavedEdits} />;
   }
   if (viewStage === "routes") {
-    return <RouteReviewPage {...pageProps} routes={trip.routes!} onDirtyChange={setHasUnsavedEdits} />;
+    return trip.routes ? (
+      <RouteReviewPage {...pageProps} routes={trip.routes} onDirtyChange={setHasUnsavedEdits} />
+    ) : (
+      <ManualRoutePage {...pageProps} places={trip.places!} onDirtyChange={setHasUnsavedEdits} />
+    );
   }
   return <SchedulePage {...pageProps} routes={trip.routes!} schedule={trip.schedule!} />;
 }

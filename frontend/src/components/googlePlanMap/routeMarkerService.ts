@@ -26,6 +26,8 @@ interface CreateRouteMarkerServiceParams {
   infoWindow: google.maps.InfoWindow;
   getItineraryDayOptions: () => MapItineraryDayOption[];
   getOnAddPlaceToDayFromMap: () => ((dayIndex: number, place: MapPlaceSelection) => void) | undefined;
+  // 관광지 핀에 방문 순서 번호를 붙일지. 아니면 번호 대신 흰 점을 찍는다
+  isAttractionNumbered: () => boolean;
   isDisposed: () => boolean;
 }
 
@@ -40,6 +42,7 @@ export function createRouteMarkerService({
   infoWindow,
   getItineraryDayOptions,
   getOnAddPlaceToDayFromMap,
+  isAttractionNumbered,
   isDisposed
 }: CreateRouteMarkerServiceParams): RouteMarkerService {
   const routeMarkers: google.maps.Marker[] = [];
@@ -67,6 +70,7 @@ export function createRouteMarkerService({
     if (routePoints.length > 0) {
       const bounds = new google.maps.LatLngBounds();
       const locationKeys = new Set<string>();
+      const numbered = isAttractionNumbered();
       let markerCount = 0;
       let attractionCount = 0;
 
@@ -93,12 +97,9 @@ export function createRouteMarkerService({
           position: location,
           icon: defaultIcon,
           label: isAttraction
-            ? {
-                text: String(attractionCount),
-                color: "#ffffff",
-                fontSize: "16px",
-                fontWeight: "700"
-              }
+            ? numbered
+              ? { text: String(attractionCount), color: "#ffffff", fontSize: "16px", fontWeight: "700" }
+              : { text: "●", color: "#ffffff", fontSize: "11px", fontWeight: "700" }
             : undefined,
           title: point.placeName,
           zIndex: defaultZIndex

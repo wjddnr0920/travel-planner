@@ -828,7 +828,7 @@ def test_create_manual_trip_starts_with_one_empty_day_and_no_run(client, trips):
         "manual", "places", 1, None, "review",
     )
     assert trip["places"] == {
-        "days": [{"day": 1, "places": []}],
+        "days": [{"day": 1, "places": [], "custom_order": False}],
         "hotel": None,
         "arrival_airport": None,
         "departure_airport": None,
@@ -1200,6 +1200,27 @@ def test_manual_trip_saves_restaurants_in_user_order(client):
         ("pid-b", "attraction", None, "일반 관람"),
         ("pid-r2", "restaurant", None, "식사"),
     ]
+
+
+def test_manual_trip_saves_custom_order_flag(client):
+    trip = create_manual_trip(client)
+    trip_id, places = trip["trip"]["id"], trip["trip"]["places"]
+    places["days"] = [{
+        "day": 1,
+        "places": [place_item("pid-a", "관광지 A"), place_item("pid-b", "관광지 B")],
+        "custom_order": True,
+    }]
+
+    saved = save_places(client, trip_id, 1, places)
+
+    # 동선 페이지에서 순서를 바꾼 날 표시를 그대로 저장한다
+    assert saved.status_code == 200
+    assert saved.json()["trip"]["places"]["days"][0]["custom_order"] is True
+
+    # 표시가 없는 일차(표시가 생기기 전에 저장한 문서)는 순서를 바꾸지 않은 날이다
+    places["days"] = [{"day": 1, "places": [place_item("pid-a", "관광지 A")]}]
+    resaved = save_places(client, trip_id, 2, places)
+    assert resaved.json()["trip"]["places"]["days"][0]["custom_order"] is False
 
 
 def test_ai_trip_rejects_restaurant_in_places(client):

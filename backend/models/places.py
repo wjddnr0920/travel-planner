@@ -231,8 +231,16 @@ class DayPlaces(BaseModel):
     day: int = Field(ge=1, description="여행 일차")
     places: list[TripPlace] = Field(
         description=(
-            "그날 방문할 관광지(직접 일정은 식당 포함). AI 계획은 순서를 B가 정하고, 직접 일정은 사용자가 정한 순서다. "
+            "그날 방문할 관광지(직접 일정은 식당 포함). AI 계획은 순서를 B가 정하고, 직접 일정은 동선 페이지의 순서다. "
             "이동만 하는 날은 비어 있다"
+        ),
+    )
+    custom_order: bool = Field(
+        default=False,
+        description=(
+            "직접 일정에서 동선 페이지의 앞으로·뒤로로 순서를 바꾼 날이면 True. "
+            "바꾸지 않은 날은 화면이 장소를 더하거나 뺄 때마다 규칙대로(관광지는 넣은 순서, 식당은 가장 가까운 관광지 뒤) "
+            "다시 놓고, 바꾼 날은 그 순서를 지키며 새 장소만 규칙대로 끼워 넣는다. AI 계획은 쓰지 않는다"
         ),
     )
 
