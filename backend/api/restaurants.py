@@ -70,13 +70,17 @@ def get_restaurant_region_counts(request: Request) -> RestaurantRegionCounts:
 @router.get("/restaurant-regions/{prefecture}")
 def list_region_restaurants(request: Request, prefecture: str) -> RegionRestaurants:
     """식당 둘러보기 지역 화면: 그 도도부현(DB의 영어 이름)의 식당 목록. 식당이 없는 지역이면 비어 있다."""
-    return RegionRestaurants(restaurants=request.app.state.services.restaurants.list_region_restaurants(prefecture))
+    services = request.app.state.services
+    return RegionRestaurants(
+        restaurants=services.restaurants.list_region_restaurants(prefecture, services.place_photos.public_url)
+    )
 
 
 @router.get("/restaurants/{restaurant_id}")
 def get_restaurant_detail(request: Request, restaurant_id: int) -> RestaurantDetail:
     """식당 둘러보기의 식당 정보. 영업 중이 아니거나 종류가 정해지지 않은 식당은 찾을 수 없다고 응답한다."""
-    detail = request.app.state.services.restaurants.get_restaurant_detail(restaurant_id)
+    services = request.app.state.services
+    detail = services.restaurants.get_restaurant_detail(restaurant_id, services.place_photos.public_url)
     if detail is None:
         raise HTTPException(status_code=404, detail="식당을 찾을 수 없습니다.")
     return detail

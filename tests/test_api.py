@@ -248,6 +248,8 @@ def test_region_restaurants_lists_only_that_prefecture(client):
         ("1", 2, 1, {"만족": 1, "보통": 0, "불만족": 0}),
         ("2", 1, 0, {"만족": 0, "보통": 0, "불만족": 0}),
     ]
+    # 사진은 사진 서비스가 만든 공개 주소이고, 사진이 없는 식당은 null이다
+    assert [item["photo_url"] for item in osaka["restaurants"]] == ["https://photos.test/g-1/small.jpg", None]
     assert tochigi == {"restaurants": []}
 
 
@@ -263,6 +265,13 @@ def test_restaurant_detail_and_unknown_restaurant(client):
         ("만족", "국물이 진하고 면이 쫄깃하다는 후기예요."),
         (None, None),
     ]
+    assert body["photo"] == {
+        "small_url": "https://photos.test/g-1/small.jpg",
+        "large_url": "https://photos.test/g-1/large.jpg",
+        "author_name": "작성자 1",
+        "author_uri": "https://maps.google.com/contrib/1",
+        "google_maps_uri": "https://maps.google.com/photos/1",
+    }
     assert missing.status_code == 404
     assert missing.json()["detail"] == "식당을 찾을 수 없습니다."
     # 식당 ID는 숫자다
@@ -280,6 +289,39 @@ def test_restaurant_review_samples(client, services):
     ]
     # 메인 화면에는 후기 12개를 고른다
     assert services.restaurants.review_sample_limits == [12]
+
+
+def test_trip_photos_ask_places_then_meal_restaurants(client, services):
+    document = scheduled_trip(client)["trip"]
+
+    photos = client.get(f"/api/v2/trips/{document['id']}/photos").json()["photos"]
+
+    [requested] = services.place_photos.requests
+    places = list(dict.fromkeys(place["place_id"] for day in document["places"]["days"] for place in day["places"]))
+    meal_restaurants = {
+        meal["selected"]["restaurant"]["google_place_id"]
+        for plan in document["routes"]["assigned_daily_plans"]
+        for meal in plan["selected_meals"]
+        if meal["selected"] is not None
+    }
+    # 장소 단계의 장소를 먼저, 동선·시간표의 식사 식당을 뒤에 묻고, 같은 장소는 한 번만 묻는다
+    assert meal_restaurants
+    assert requested[: len(places)] == places
+    assert set(requested[len(places):]) == meal_restaurants - set(places)
+    assert len(requested) == len(set(requested))
+    # 숙소·공항은 묻지 않는다
+    assert {"pid-hotel", "pid-kix"}.isdisjoint(requested)
+    assert photos[places[0]]["small_url"] == f"https://photos.test/{places[0]}/small.jpg"
+
+
+def test_trip_photos_of_empty_manual_trip_and_unknown_trip(client, services):
+    trip_id = create_manual_trip(client)["trip"]["id"]
+
+    assert client.get(f"/api/v2/trips/{trip_id}/photos").json() == {"photos": {}}
+    assert services.place_photos.requests == [[]]
+    missing = client.get(f"/api/v2/trips/{uuid4()}/photos")
+    assert missing.status_code == 404
+    assert missing.json()["detail"] == "여행을 찾을 수 없습니다."
 
 
 # 음식점 후보 조회 기준 좌표와 반경

@@ -11,6 +11,7 @@ from concurrent.futures import Executor, Future
 from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID, uuid4
 
+from backend.models.place_photos import PlacePhoto
 from backend.models.places import AirportCandidate, AirportDirectoryItem
 from backend.models.restaurants import (
     RegionRestaurant,
@@ -257,6 +258,7 @@ class FakeRestaurants:
     closed(영업 구간 없음, 쉬는 날)로 응답한다.
     식당 둘러보기 곳 수는 오사카 3곳(식당: 라멘 2·돈카츠·튀김 1)·교토 1곳(카페·디저트: 카페)으로 응답한다.
     지역 식당 목록은 오사카에만 두 곳이 있고, 식당 정보는 1번 식당만 있다. 메인 화면 후기는 1번 식당의 후기 하나다.
+    사진은 1번 식당에만 있다(장소 ID g-1).
     """
 
     def __init__(self, open_time: str = "11:00:00", close_time: str = "22:00:00"):
@@ -338,24 +340,24 @@ class FakeRestaurants:
             category_counts={"라멘": 2, "돈카츠·튀김": 1, "카페": 1},
         )
 
-    def list_region_restaurants(self, prefecture) -> list[RegionRestaurant]:
+    def list_region_restaurants(self, prefecture, photo_url) -> list[RegionRestaurant]:
         if prefecture != "Osaka":
             return []
         return [
             RegionRestaurant(
                 restaurant_id="1", name="식당 1", scope="식당", category="라멘",
                 latitude=BASE_LAT + 0.001, longitude=BASE_LNG, post_count=2, review_count=1,
-                sentiment_counts={"만족": 1, "보통": 0, "불만족": 0},
+                sentiment_counts={"만족": 1, "보통": 0, "불만족": 0}, photo_url=photo_url("g-1/small.jpg"),
             ),
             RegionRestaurant(
                 restaurant_id="2", name="식당 2", scope="카페·디저트", category="카페",
                 latitude=BASE_LAT + 0.002, longitude=BASE_LNG, post_count=1, review_count=0,
-                sentiment_counts={"만족": 0, "보통": 0, "불만족": 0},
+                sentiment_counts={"만족": 0, "보통": 0, "불만족": 0}, photo_url=None,
             ),
         ]
 
-    def get_restaurant_detail(self, restaurant_id) -> RestaurantDetail | None:
-        # 1번 식당은 매일 11:00~22:00 영업하고, 후기 하나와 평가가 없는 글 하나가 있다
+    def get_restaurant_detail(self, restaurant_id, photo_url) -> RestaurantDetail | None:
+        # 1번 식당은 매일 11:00~22:00 영업하고, 후기 하나와 평가가 없는 글 하나, 사진이 있다
         if restaurant_id != 1:
             return None
         return RestaurantDetail(
@@ -369,6 +371,10 @@ class FakeRestaurants:
                 ),
                 RestaurantPost(post_url="https://example.com/posts/1", sentiment=None, text=None),
             ],
+            photo=PlacePhoto(
+                small_url=photo_url("g-1/small.jpg"), large_url=photo_url("g-1/large.jpg"), author_name="작성자 1",
+                author_uri="https://maps.google.com/contrib/1", google_maps_uri="https://maps.google.com/photos/1",
+            ),
         )
 
     def pick_review_samples(self, limit) -> list[RestaurantReviewSample]:
@@ -398,6 +404,26 @@ class FakeTransit:
         )
 
 
+class FakePlacePhotos:
+    """PlacePhotoService 대신 쓰는 가짜. 요청받은 장소 ID를 기록하고, 모든 장소에 사진이 있다고 응답한다."""
+
+    def __init__(self):
+        self.requests: list[list[str]] = []
+
+    def public_url(self, path: str) -> str:
+        return f"https://photos.test/{path}"
+
+    def photos_for(self, place_ids: list[str]) -> dict[str, PlacePhoto | None]:
+        self.requests.append(list(place_ids))
+        return {
+            place_id: PlacePhoto(
+                small_url=self.public_url(f"{place_id}/small.jpg"), large_url=self.public_url(f"{place_id}/large.jpg"),
+                author_name="작성자", author_uri=None, google_maps_uri=None,
+            )
+            for place_id in place_ids
+        }
+
+
 def build_fake_services(**overrides) -> Services:
     services = {
         "places": FakePlaces(),
@@ -405,6 +431,7 @@ def build_fake_services(**overrides) -> Services:
         "transit": FakeTransit(),
         "airports": FakeAirports(),
         "restaurants": FakeRestaurants(),
+        "place_photos": FakePlacePhotos(),
     }
     services.update(overrides)
     return Services(**services)

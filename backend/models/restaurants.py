@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from backend.models.place_photos import PlacePhoto
+
 # 후기 평가
 Sentiment = Literal["만족", "보통", "불만족"]
 
@@ -30,6 +32,7 @@ class RegionRestaurant(BaseModel):
     post_count: int = Field(description="이 식당이 나온 게시글 수. 평가가 없는 글도 센다")
     review_count: int = Field(description="평가가 있는 게시글(후기) 수")
     sentiment_counts: dict[Sentiment, int] = Field(description="평가별 후기 수")
+    photo_url: str | None = Field(description="카드에 보여 줄 작은 사진(긴 쪽 480px) 주소. 사진이 없으면 null")
 
 
 class RegionRestaurants(BaseModel):
@@ -72,6 +75,7 @@ class RestaurantDetail(BaseModel):
         description="일요일부터 요일순. 영업시간을 모르는 요일은 상태가 unknown이고 영업 구간이 없다"
     )
     posts: list[RestaurantPost] = Field(description="이 식당이 나온 게시글. 최신 글이 먼저다")
+    photo: PlacePhoto | None = Field(description="맨 위에 보여 줄 사진과 출처. 사진이 없으면 null")
 
 
 class RestaurantReviewSample(BaseModel):
