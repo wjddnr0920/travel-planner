@@ -2,97 +2,30 @@ import { useEffect, useRef, useState } from "react";
 
 import { getGoogleMapsLoader } from "../lib/googleMapsLoader";
 import { toMapSearchDestination } from "../lib/plannerHelpers";
+import { fetchPlaceById, PLACE_LOAD_ERROR, type AutocompletePlace } from "../lib/selectedPlace";
 
 interface PlaceAutocompleteInputProps {
   className?: string;
   placeholder?: string;
   placeTypes?: string[];
   locationBiasQuery?: string;
-  // 장소를 고른 뒤 검색어를 지운다. 여러 곳을 연달아 고르는 칸에서 쓴다
-  clearOnSelect?: boolean;
-  // types는 Google 장소 종류다(관광지 추가에서 먹고 마시는 곳을 나눈다). 받지 못했으면 빈 목록이다
-  onSelectPlace: (place: {
-    placeName: string;
-    placeId: string;
-    lat?: number;
-    lng?: number;
-    address?: string;
-    types: string[];
-  }) => void;
+  onSelectPlace: (place: AutocompletePlace) => void;
 }
 
-type PlaceLike = {
-  id?: string | null;
-  displayName?: string | null;
-  formattedAddress?: string | null;
-  location?: google.maps.LatLng | google.maps.LatLngLiteral | null;
-  types?: string[] | null;
-  fetchFields?: (request: { fields: string[] }) => Promise<unknown>;
-};
-
-type PlaceAutocompleteWidgetElement = HTMLElement & {
-  value?: string | null;
-  includedPrimaryTypes?: string[] | null;
-  locationBias?: google.maps.places.LocationBias | null;
-  requestedLanguage?: string | null;
-  requestedRegion?: string | null;
-};
+// Places UI Kit의 Basic Place Autocomplete 검색 칸. 설치된 @types/google.maps에 없어서 쓰는 모양만 적는다
+type BasicPlaceAutocompleteElement = HTMLElement & { placeholder: string };
+type BasicPlaceAutocompleteConstructor = new (options: {
+  includedPrimaryTypes: string[];
+  locationBias?: google.maps.CircleLiteral;
+  requestedLanguage: string;
+}) => BasicPlaceAutocompleteElement;
+// 후보를 고르면 장소 ID만 든 장소가 온다
+type PlaceSelectEvent = Event & { place: google.maps.places.Place };
 
 const LOCATION_BIAS_RADIUS_METERS = 50_000;
 // 장소 종류를 받지 않으면 업체·시설 전체를 찾는다.
 // 렌더할 때마다 새 배열을 만들면 검색창을 다시 만들게 되므로 상수로 둔다
 const DEFAULT_PLACE_TYPES = ["establishment"];
-
-function extractLatLng(location: PlaceLike["location"]): { lat?: number; lng?: number } {
-  if (!location) {
-    return {};
-  }
-  const lat =
-    typeof (location as google.maps.LatLng).lat === "function"
-      ? (location as google.maps.LatLng).lat()
-      : (location as google.maps.LatLngLiteral).lat;
-  const lng =
-    typeof (location as google.maps.LatLng).lng === "function"
-      ? (location as google.maps.LatLng).lng()
-      : (location as google.maps.LatLngLiteral).lng;
-  return {
-    lat: typeof lat === "number" ? lat : undefined,
-    lng: typeof lng === "number" ? lng : undefined
-  };
-}
-
-function extractPlaceName(place: PlaceLike): string {
-  const displayName = String(place.displayName ?? "").trim();
-  if (displayName) {
-    return displayName;
-  }
-  return String(place.formattedAddress ?? place.id ?? "").trim();
-}
-
-function resolveAutocompleteInputValue(
-  widget: PlaceAutocompleteWidgetElement,
-  event?: KeyboardEvent
-): string {
-  const widgetValue = String(widget.value ?? "").trim();
-  if (widgetValue) {
-    return widgetValue;
-  }
-
-  if (event && typeof event.composedPath === "function") {
-    const path = event.composedPath();
-    for (const node of path) {
-      if (!(node instanceof HTMLInputElement)) {
-        continue;
-      }
-      const value = node.value.trim();
-      if (value) {
-        return value;
-      }
-    }
-  }
-
-  return "";
-}
 
 async function resolveLocationBiasCenter(query: string): Promise<google.maps.LatLngLiteral | undefined> {
   const normalizedQuery = toMapSearchDestination(query).trim();
@@ -134,17 +67,19 @@ async function resolveLocationBiasCenter(query: string): Promise<google.maps.Lat
   return center;
 }
 
+// 장소 검색 칸. 후보를 고르면 장소 ID로 이름·주소·좌표·종류를 따로 받아 넘긴다.
+// 타이핑 요청은 따로 세지 않고 세션 단위로 매겨진다(Places UI Kit - Autocomplete per Session).
+// 후보는 마우스나 화살표+Enter로 고른다. 후보를 고르지 않고 Enter만 누르면 아무것도 고르지 않는다.
+// 고르면 칸이 스스로 비워진다
 export default function PlaceAutocompleteInput({
   className,
   placeholder = "장소 검색 후 선택",
   placeTypes = DEFAULT_PLACE_TYPES,
   locationBiasQuery = "",
-  clearOnSelect,
   onSelectPlace
 }: PlaceAutocompleteInputProps) {
   const widgetHostRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const lastSelectionRef = useRef<{ name: string; timestamp: number } | null>(null);
   const onSelectPlaceRef = useRef(onSelectPlace);
 
   const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim();
@@ -153,49 +88,15 @@ export default function PlaceAutocompleteInput({
     onSelectPlaceRef.current = onSelectPlace;
   }, [onSelectPlace]);
 
-  async function emitSelectedPlace(place: PlaceLike, widget: PlaceAutocompleteWidgetElement) {
-    const placeId = String(place.id ?? "").trim();
-    if (!placeId) {
+  // 고른 장소의 정보를 받아 넘긴다. 받지 못하면 칸 아래에 알린다
+  async function selectPlace(placeId: string) {
+    setError(null);
+    const place = await fetchPlaceById(placeId);
+    if (!place) {
+      setError(PLACE_LOAD_ERROR);
       return;
     }
-
-    if ((!place.displayName && !place.formattedAddress) || !place.location) {
-      try {
-        // 장소 종류(types)는 이름(Pro)보다 낮은 등급이라 같이 받아도 요금 등급은 그대로다
-        await place.fetchFields?.({
-          fields: ["displayName", "formattedAddress", "location", "types"]
-        });
-      } catch {
-        // Keep going with available fields.
-      }
-    }
-
-    const placeName = extractPlaceName(place);
-    if (!placeName) {
-      return;
-    }
-
-    const now = Date.now();
-    if (
-      lastSelectionRef.current &&
-      lastSelectionRef.current.name === placeName &&
-      now - lastSelectionRef.current.timestamp < 400
-    ) {
-      return;
-    }
-    lastSelectionRef.current = { name: placeName, timestamp: now };
-    const { lat, lng } = extractLatLng(place.location);
-    onSelectPlaceRef.current({
-      placeName,
-      placeId,
-      lat,
-      lng,
-      address: String(place.formattedAddress ?? "").trim() || undefined,
-      types: place.types ?? []
-    });
-    if (clearOnSelect) {
-      widget.value = "";
-    }
+    onSelectPlaceRef.current(place);
   }
 
   useEffect(() => {
@@ -203,8 +104,6 @@ export default function PlaceAutocompleteInput({
     let widgetElement: HTMLElement | null = null;
     let selectHandler: ((event: Event) => void) | null = null;
     let errorHandler: (() => void) | null = null;
-    let keydownHandler: ((event: KeyboardEvent) => void) | null = null;
-    let enterSelectionInFlight = false;
 
     async function mountWidgetAutocomplete() {
       if (!widgetHostRef.current) {
@@ -234,115 +133,29 @@ export default function PlaceAutocompleteInput({
           } satisfies google.maps.CircleLiteral)
         : undefined;
 
-      const PlaceAutocompleteCtor = (
-        placesLibrary as unknown as {
-          PlaceAutocompleteElement?: new (options?: {
-            placeholder?: string;
-            includedPrimaryTypes?: string[];
-            locationBias?: google.maps.CircleLiteral;
-            requestedLanguage?: string;
-          }) => HTMLElement;
-        }
-      ).PlaceAutocompleteElement;
-
-      if (!PlaceAutocompleteCtor) {
-        setError("Google place widget is unavailable in this browser.");
-        return;
-      }
-
-      const widget = new PlaceAutocompleteCtor({
-        placeholder,
+      const { BasicPlaceAutocompleteElement } = placesLibrary as unknown as {
+        BasicPlaceAutocompleteElement: BasicPlaceAutocompleteConstructor;
+      };
+      const widget = new BasicPlaceAutocompleteElement({
         includedPrimaryTypes: placeTypes,
         locationBias,
         requestedLanguage: "ko"
       });
+      widget.placeholder = placeholder;
       widget.classList.add("place-autocomplete-widget");
       widgetHostRef.current.appendChild(widget);
       widgetElement = widget;
-      const widgetWithApi = widget as PlaceAutocompleteWidgetElement;
-      const AutocompleteSuggestion = (
-        placesLibrary as unknown as {
-          AutocompleteSuggestion?: {
-            fetchAutocompleteSuggestions: (
-              autocompleteRequest: google.maps.places.AutocompleteRequest
-            ) => Promise<{ suggestions: google.maps.places.AutocompleteSuggestion[] }>;
-          };
-        }
-      ).AutocompleteSuggestion;
 
       selectHandler = (event: Event) => {
-        const placePrediction = (event as Event & { placePrediction?: { toPlace?: () => PlaceLike } }).placePrediction;
-        if (!placePrediction?.toPlace) {
-          return;
-        }
-        const place = placePrediction.toPlace();
-        void emitSelectedPlace(place, widgetWithApi);
+        void selectPlace((event as PlaceSelectEvent).place.id);
       };
 
       errorHandler = () => {
         setError("Google place widget request failed.");
       };
 
-      const selectFirstSuggestionByEnter = async (event: KeyboardEvent) => {
-        const inputValue = resolveAutocompleteInputValue(widgetWithApi, event);
-        if (!inputValue || enterSelectionInFlight) {
-          return;
-        }
-        if (!AutocompleteSuggestion?.fetchAutocompleteSuggestions) {
-          return;
-        }
-
-        enterSelectionInFlight = true;
-        try {
-          const request: google.maps.places.AutocompleteRequest = {
-            input: inputValue,
-            language: widgetWithApi.requestedLanguage ?? "ko"
-          };
-          const includedPrimaryTypes = (widgetWithApi.includedPrimaryTypes ?? []).filter(
-            (type) => type.trim().length > 0
-          );
-          if (includedPrimaryTypes.length > 0) {
-            request.includedPrimaryTypes = includedPrimaryTypes;
-          }
-          if (widgetWithApi.locationBias) {
-            request.locationBias = widgetWithApi.locationBias;
-          }
-          const requestedRegion = (widgetWithApi.requestedRegion ?? "").trim();
-          if (requestedRegion) {
-            request.region = requestedRegion;
-          }
-
-          const response = await AutocompleteSuggestion.fetchAutocompleteSuggestions(request);
-          const firstPrediction = response.suggestions[0]?.placePrediction;
-          if (!firstPrediction) {
-            return;
-          }
-          const place = firstPrediction.toPlace();
-          await emitSelectedPlace(place, widgetWithApi);
-        } catch {
-          // Keep native behavior if fetching first suggestion fails.
-        } finally {
-          enterSelectionInFlight = false;
-        }
-      };
-
-      keydownHandler = (event: KeyboardEvent) => {
-        if (event.key !== "Enter") {
-          return;
-        }
-        if (event.defaultPrevented || event.isComposing) {
-          return;
-        }
-        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-          return;
-        }
-        event.preventDefault();
-        void selectFirstSuggestionByEnter(event);
-      };
-
       widget.addEventListener("gmp-select", selectHandler);
       widget.addEventListener("gmp-error", errorHandler);
-      widget.addEventListener("keydown", keydownHandler);
     }
 
     void mountWidgetAutocomplete().catch(() => {
@@ -359,9 +172,6 @@ export default function PlaceAutocompleteInput({
       }
       if (widgetElement && errorHandler) {
         widgetElement.removeEventListener("gmp-error", errorHandler);
-      }
-      if (widgetElement && keydownHandler) {
-        widgetElement.removeEventListener("keydown", keydownHandler);
       }
       if (widgetElement?.parentNode) {
         widgetElement.parentNode.removeChild(widgetElement);
