@@ -87,11 +87,8 @@ function nearbyPickRequest(
   return {
     group,
     title: `${day}일차 주변 ${cafe ? "카페" : "식당"} 넣기`,
-    subtitle: (
-      <>
-        <strong>{place.place_name}</strong> 근처 · 고른 {cafe ? "카페는" : "식당은"} 식당·카페 칸에 들어가요
-      </>
-    ),
+    near: place.place_name,
+    note: `고른 ${cafe ? "카페는" : "식당은"} 식당·카페 칸에 들어가요`,
     confirmLabel: cafe ? "이 카페 넣기" : "이 식당 넣기",
     mapPickLabel: cafe ? "카페로 넣기" : "식당으로 넣기",
     center: { latitude: place.latitude, longitude: place.longitude },
