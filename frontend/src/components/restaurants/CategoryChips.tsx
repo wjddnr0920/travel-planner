@@ -7,13 +7,14 @@ interface CategoryChipsProps {
   categories: Array<{ category: string; count: number }>;
   // 고른 범위의 전체 곳 수
   total: number;
-  // 고른 종류. null이면 전체
-  selected: string | null;
-  onChange: (category: string | null) => void;
+  // 고른 종류들. 비어 있으면 전체
+  selected: string[];
+  onChange: (selected: string[]) => void;
 }
 
-// 지역 화면의 음식 종류 칩. 넓은 화면의 패널에서는 한 줄로 두고, 넘치면 옆으로 밀어 보거나 "더 보기"로 펼친다.
-// 좁은 화면에서는 "더 보기" 없이 지금처럼 보여 준다(배치는 CSS가 가린다)
+// 음식 종류 칩(식당 둘러보기 지역 화면, 식당 고르기 창). 여러 종류를 고를 수 있다: 칩을 누르면 켜고 끄고,
+// [전체]를 누르거나 다 끄면 전체다. 넓은 화면의 패널에서는 한 줄로 두고, 넘치면 옆으로 밀어 보거나 "더 보기"로 펼친다.
+// 펼친 줄은 칩을 골라도 그대로 두고 "접기"를 누를 때 접는다. 좁은 화면에서는 "더 보기" 없이 보여 준다(배치는 CSS가 가린다)
 export default function CategoryChips({ categories, total, selected, onChange }: CategoryChipsProps) {
   const chipsId = useId();
   const chipsRef = useRef<HTMLDivElement>(null);
@@ -35,7 +36,7 @@ export default function CategoryChips({ categories, total, selected, onChange }:
     return () => observer.disconnect();
   }, [open, categories]);
 
-  // 접으면 고른 칩이 보이게 줄을 옮긴다
+  // 접으면 고른 칩(여럿이면 줄에서 맨 앞의 것)이 보이게 줄을 옮긴다
   useLayoutEffect(() => {
     if (wasOpenRef.current && !open) {
       chipsRef.current!.querySelector('[aria-pressed="true"]')!.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -43,10 +44,9 @@ export default function CategoryChips({ categories, total, selected, onChange }:
     wasOpenRef.current = open;
   }, [open]);
 
-  // 펼친 칩은 패널 머리를 크게 차지한다. 칩을 고르면 줄을 접어 목록 자리를 돌려준다
-  function choose(category: string | null) {
-    onChange(category);
-    setOpen(false);
+  // 종류 칩은 켜고 끈다
+  function toggle(category: string) {
+    onChange(selected.includes(category) ? selected.filter((item) => item !== category) : [...selected, category]);
   }
 
   return (
@@ -61,8 +61,8 @@ export default function CategoryChips({ categories, total, selected, onChange }:
         <button
           type="button"
           className="restaurants-category-chip"
-          aria-pressed={selected === null}
-          onClick={() => choose(null)}
+          aria-pressed={selected.length === 0}
+          onClick={() => onChange([])}
         >
           전체
           <span className="restaurants-category-count">{total}</span>
@@ -72,8 +72,8 @@ export default function CategoryChips({ categories, total, selected, onChange }:
             key={item.category}
             type="button"
             className="restaurants-category-chip has-icon"
-            aria-pressed={selected === item.category}
-            onClick={() => choose(item.category)}
+            aria-pressed={selected.includes(item.category)}
+            onClick={() => toggle(item.category)}
           >
             {/* 지도에 찍는 것과 같은 음식 그림. 칩 글자가 종류를 알려 주니 그림은 읽지 않게 둔다 */}
             <img className="restaurants-category-icon" src={CATEGORY_ICON_URLS[item.category]} alt="" />
