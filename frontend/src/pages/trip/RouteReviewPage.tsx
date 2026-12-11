@@ -120,9 +120,10 @@ function mealPickRequest(
   return {
     group: "meal",
     title: `${day}일차 ${mealLabel} 식당 고르기`,
-    subtitle: (
+    near: anchor.place_name,
+    note: (
       <>
-        {anchor.place_name} 근처 · 지금 식당 <strong>{meal.selected?.restaurant.name ?? "없음"}</strong>
+        지금 식당 <strong>{meal.selected?.restaurant.name ?? "없음"}</strong>
       </>
     ),
     confirmLabel: `${mealLabel} 식당으로 고르기`,

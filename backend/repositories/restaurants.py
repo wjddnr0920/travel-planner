@@ -2,7 +2,8 @@
 
 반경·영업 조회의 반환 형식은 v5가 PostgREST로 받던 값과 같고, 반경 조회에는 음식 종류(category)를 더했다.
 음식점 ID와 영업 시각은 문자열이며, 영업 시각은 "HH:MM:SS" 형식이다. 요일 번호는 Google 기준(일요일=0)이다.
-식당 둘러보기 조회는 사진 표(place_photos)에 저장한 사진의 공개 주소를 함께 준다. 공개 주소는 사진 서비스가 만든다.
+식당 둘러보기 조회와 음식점 후보의 게시글·후기 수 조회는 사진 표(place_photos)에 저장한 사진의 공개 주소를 함께 준다.
+공개 주소는 사진 서비스가 만든다.
 """
 
 from collections import defaultdict
@@ -49,6 +50,26 @@ MINUTES_PER_DAY = 24 * 60
 
 # 식당 정보 조회에서 사진으로 묶어 보내는 사진 표의 칸
 PHOTO_COLUMNS = ("small_path", "large_path", "author_name", "author_uri", "google_maps_uri")
+
+# 식당별 게시글·후기 수, 평가별 후기 수와 카드 사진 경로. 음식점 표(r)에 아래 두 표를 이어 붙이고 식당과 사진 경로로 묶어 센다.
+# 게시글 수에는 평가가 없는 글도 넣고, 후기 수와 평가별 수에는 평가가 있는 글만 넣는다. 식당 둘러보기 목록과 음식점 후보가 함께 쓴다
+VISIT_STAT_COLUMNS = """
+    count(vi.post_id) as post_count,
+    count(*) filter (where vi.has_review) as review_count,
+    count(*) filter (where vi.has_review and vi.sentiment = '만족') as satisfied_count,
+    count(*) filter (where vi.has_review and vi.sentiment = '보통') as neutral_count,
+    count(*) filter (where vi.has_review and vi.sentiment = '불만족') as dissatisfied_count,
+    pp.small_path
+"""
+VISIT_STAT_JOINS = """
+    left join public.place_photos pp on pp.place_id = r.google_place_id
+    left join public.restaurant_visits vi on vi.restaurant_id = r.restaurant_id
+"""
+
+
+def sentiment_counts(row) -> dict[str, int]:
+    """게시글 집계 행(VISIT_STAT_COLUMNS)의 평가별 후기 수."""
+    return {"만족": row["satisfied_count"], "보통": row["neutral_count"], "불만족": row["dissatisfied_count"]}
 
 
 class RestaurantRepository:
@@ -222,15 +243,9 @@ class RestaurantRepository:
             f"""
             select r.restaurant_id::text as restaurant_id, r.display_name as name, c.scope, c.name as category,
                    ST_Y(r.location::geometry) as latitude, ST_X(r.location::geometry) as longitude,
-                   count(vi.post_id) as post_count,
-                   count(*) filter (where vi.has_review) as review_count,
-                   count(*) filter (where vi.has_review and vi.sentiment = '만족') as satisfied_count,
-                   count(*) filter (where vi.has_review and vi.sentiment = '보통') as neutral_count,
-                   count(*) filter (where vi.has_review and vi.sentiment = '불만족') as dissatisfied_count,
-                   pp.small_path
+                   {VISIT_STAT_COLUMNS}
             from {BROWSE_TABLES}
-            left join public.place_photos pp on pp.place_id = r.google_place_id
-            left join public.restaurant_visits vi on vi.restaurant_id = r.restaurant_id
+            {VISIT_STAT_JOINS}
             where r.business_status = 'OPERATIONAL'
               and r.prefecture = :prefecture
             group by r.restaurant_id, c.scope, c.name, pp.small_path
@@ -250,15 +265,42 @@ class RestaurantRepository:
                 longitude=row["longitude"],
                 post_count=row["post_count"],
                 review_count=row["review_count"],
-                sentiment_counts={
-                    "만족": row["satisfied_count"],
-                    "보통": row["neutral_count"],
-                    "불만족": row["dissatisfied_count"],
-                },
+                sentiment_counts=sentiment_counts(row),
                 photo_url=photo_url(row["small_path"]) if row["small_path"] else None,
             )
             for row in rows
         ]
+
+    def fetch_visit_stats(self, restaurant_ids: list[str], photo_url: Callable[[str], str]) -> dict[str, dict]:
+        """음식점 ID별 게시글·후기 수, 평가별 후기 수, 카드 사진 주소. 식당 둘러보기 목록과 같은 값이고 음식점 후보 조회가 쓴다.
+
+        사진은 작은 사진의 공개 주소(photo_url로 만든다)이고, 사진이 없는 식당은 None이다. 없는 ID는 결과에서 빠진다.
+        """
+        if not restaurant_ids:
+            return {}
+
+        query = text(
+            f"""
+            select r.restaurant_id::text as restaurant_id, {VISIT_STAT_COLUMNS}
+            from public.restaurants r
+            {VISIT_STAT_JOINS}
+            where r.restaurant_id = any(:restaurant_ids)
+            group by r.restaurant_id, pp.small_path
+            """
+        )
+        params = {"restaurant_ids": [int(item) for item in restaurant_ids]}
+        with self._engine.connect() as conn:
+            rows = conn.execute(query, params).mappings().all()
+
+        return {
+            row["restaurant_id"]: {
+                "post_count": row["post_count"],
+                "review_count": row["review_count"],
+                "sentiment_counts": sentiment_counts(row),
+                "photo_url": photo_url(row["small_path"]) if row["small_path"] else None,
+            }
+            for row in rows
+        }
 
     def get_restaurant_detail(self, restaurant_id: int, photo_url: Callable[[str], str]) -> RestaurantDetail | None:
         """식당 둘러보기의 식당 정보. 영업 중이 아니거나 종류가 정해지지 않은 식당이면 None이다.

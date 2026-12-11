@@ -349,6 +349,16 @@ def test_restaurant_candidates_judge_meal_fit(client, services):
     assert services.restaurants.radius_queries[-1] == (34.6687, 135.5019, 2000, "meal")
 
 
+def test_restaurant_candidates_include_visit_stats(client):
+    # 식당 고르기 창 카드에 보여 줄 게시글·후기 수와 사진 주소(식당 둘러보기 목록과 같은 값)를 붙인다
+    items = client.get("/api/v2/restaurant-candidates", params=CANDIDATE_QUERY).json()
+
+    assert [(item["post_count"], item["review_count"], item["photo_url"]) for item in items] == [
+        (2, 1, "https://photos.test/g-1/small.jpg"), (1, 0, None), (1, 0, None),
+    ]
+    assert items[0]["sentiment_counts"] == {"만족": 1, "보통": 0, "불만족": 0}
+
+
 @pytest.mark.parametrize("group", ["restaurant", "cafe"])
 def test_restaurant_candidates_query_group(client, services, group):
     # 직접 일정의 주변 식당(바 포함)·주변 카페 창은 묶음을 정해 조회한다

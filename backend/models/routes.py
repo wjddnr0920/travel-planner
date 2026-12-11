@@ -15,6 +15,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from backend.models.restaurants import Sentiment
 from backend.rules import DEPARTURE_AIRPORT_ARRIVAL_HOURS, ENTRY_AIRPORT_EXIT_HOURS
 
 
@@ -257,11 +258,16 @@ MealFit = Literal["open", "unknown", "closed"]
 RestaurantCandidateGroup = Literal["meal", "restaurant", "cafe"]
 
 
-# 음식점 후보 조회 API의 항목. 식사에 고른 식당(RestaurantOption)과 같은 형태에 식사 판정을 더한다
+# 음식점 후보 조회 API의 항목. 식사에 고른 식당(RestaurantOption)과 같은 형태에 식사 판정과,
+# 식당 고르기 창 카드에 보여 줄 게시글·후기 수와 사진(식당 둘러보기 목록과 같은 값)을 더한다
 class RestaurantCandidateItem(RestaurantOption):
     meal_fit: MealFit | None = Field(
         description="식사 시간을 주었을 때의 식사 판정. 식사 시간을 주지 않았으면 None",
     )
+    post_count: int = Field(description="이 식당이 나온 게시글 수. 평가가 없는 글도 센다")
+    review_count: int = Field(description="평가가 있는 게시글(후기) 수")
+    sentiment_counts: dict[Sentiment, int] = Field(description="평가별 후기 수")
+    photo_url: str | None = Field(description="카드에 보여 줄 작은 사진(긴 쪽 480px) 주소. 사진이 없으면 null")
 
 
 # 식사 시간에 영업하는 후보가 없으면 식당 없이 식사 슬롯만 남긴다(추천 식당 없음)

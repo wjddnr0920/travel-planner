@@ -39,6 +39,7 @@ def list_restaurant_candidates(
 
     여행 날짜를 주면 그날의 영업 구간을 채우고, 식사 시작 시각과 소요 시간까지 주면 음식점마다
     식사 시간 내내 영업(open)·영업시간 미확인(unknown)·식사 시간에 영업 안 함(closed)을 판정한다.
+    음식점마다 게시글·후기 수와 카드 사진 주소(식당 둘러보기 목록과 같은 값)를 붙인다.
     """
     if (meal_start is None) != (meal_minutes is None):
         raise HTTPException(status_code=422, detail="식사 시작 시각과 소요 시간은 함께 보내야 합니다.")
@@ -50,14 +51,16 @@ def list_restaurant_candidates(
         start = meal_start.hour * 60 + meal_start.minute
         meal = (start, start + meal_minutes)
 
+    services = request.app.state.services
     return find_restaurant_candidates(
-        request.app.state.services.restaurants,
+        services.restaurants,
         latitude,
         longitude,
         radius_m,
         group,
         travel_date,
         meal,
+        services.place_photos.public_url,
     )
 
 
