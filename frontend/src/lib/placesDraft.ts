@@ -87,7 +87,7 @@ export function toTripPlace(place: SelectedPlace, requestId: string | null, kind
   };
 }
 
-// 직접 일정에 넣을 식당·카페·바(주변 식당·카페·바 창에서 고른 곳). 활동은 받지 않아 저장할 때 종류별 활동이 된다
+// 직접 일정에 넣을 식당·카페·바(주변 식당·카페 창에서 고른 곳). 활동은 받지 않아 저장할 때 종류별 활동이 된다
 export function toFoodPlace(restaurant: TripMealRestaurant, kind: FoodKind): TripPlace {
   return {
     place_id: restaurant.google_place_id,
