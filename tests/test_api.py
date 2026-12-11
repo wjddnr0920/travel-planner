@@ -349,9 +349,9 @@ def test_restaurant_candidates_judge_meal_fit(client, services):
     assert services.restaurants.radius_queries[-1] == (34.6687, 135.5019, 2000, "meal")
 
 
-@pytest.mark.parametrize("group", ["restaurant", "cafe_bar"])
+@pytest.mark.parametrize("group", ["restaurant", "cafe"])
 def test_restaurant_candidates_query_group(client, services, group):
-    # 직접 일정의 주변 식당(바 제외)·주변 카페·바 창은 묶음을 정해 조회한다
+    # 직접 일정의 주변 식당(바 포함)·주변 카페 창은 묶음을 정해 조회한다
     response = client.get("/api/v2/restaurant-candidates", params={**CANDIDATE_QUERY, "group": group})
 
     assert response.status_code == 200
@@ -379,8 +379,9 @@ def test_restaurant_candidates_without_date_skip_hours(client, services):
         {**CANDIDATE_QUERY, "travel_date": "2027-01-15", "meal_start": "12:00"},
         # 식사 판정에는 여행 날짜가 필요하다
         {**CANDIDATE_QUERY, "meal_start": "12:00", "meal_minutes": 90},
-        # 후보 묶음은 식사 후보·식당 칸·카페·바 칸만 있다
+        # 후보 묶음은 식사 후보·주변 식당·주변 카페만 있다(예전 카페·바 묶음도 없다)
         {**CANDIDATE_QUERY, "group": "dessert"},
+        {**CANDIDATE_QUERY, "group": "cafe_bar"},
     ],
 )
 def test_restaurant_candidates_reject_invalid_query(client, services, params):
