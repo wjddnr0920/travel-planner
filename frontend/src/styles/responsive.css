@@ -951,4 +951,15 @@
     width: 96px;
     height: 72px;
   }
+
+  /* 식당 고르기 창의 후보 카드 사진도 같은 크기로 줄인다 */
+  .restaurant-candidate.has-photo {
+    grid-template-columns: minmax(0, 1fr) 96px;
+    column-gap: 12px;
+  }
+
+  .restaurant-candidate-photo {
+    width: 96px;
+    height: 72px;
+  }
 }

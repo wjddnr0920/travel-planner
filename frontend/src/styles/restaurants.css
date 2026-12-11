@@ -925,6 +925,25 @@ a.restaurants-prefecture-chip:hover {
   border-top: 1px solid #e9edf3;
 }
 
+/* 식당 고르기 창 안의 식당 정보: 후기를 바로 보도록 여백과 사진을 줄인다. 주소·영업시간 카드는 맨 위 구분선이 없다 */
+.restaurants-detail.is-compact {
+  gap: 14px;
+  padding: 20px;
+}
+
+.restaurants-detail.is-compact .restaurants-detail-photo {
+  margin: -20px -20px 0;
+}
+
+.restaurants-detail.is-compact .restaurants-detail-photo-open img {
+  height: 170px;
+}
+
+.restaurants-detail.is-compact .restaurants-detail-info:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
 .restaurants-info-row {
   display: flex;
   gap: 12px;
