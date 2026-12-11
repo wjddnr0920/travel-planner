@@ -93,7 +93,7 @@ class MealPlanResponse(BaseModel):
 
     anchor_place_number: int = Field(
         ge=0,
-        description="음식점 검색 기준 장소 번호",
+        description="음식점 검색 기준 장소 번호. 식사 바로 앞 장소나 바로 뒤 장소의 번호만 가능하다",
     )
 
     estimated_start_time: time = Field(
