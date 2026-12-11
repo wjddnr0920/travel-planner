@@ -258,30 +258,37 @@ class TripRepository:
                 {"run_id": str(run_id), "done_days": done_days, "total_days": total_days},
             )
 
-    def save_run_result(self, run: TripRun, result: dict[str, Any]) -> bool:
+    def save_run_result(self, run: TripRun, result: dict[str, Any], places: dict[str, Any] | None = None) -> bool:
         """단계 결과를 같은 이름의 칼럼에 저장하고 실행을 완료로 끝낸다(한 트랜잭션).
 
-        문서 단계를 실행한 단계로 바꾸고 revision을 올린다. 실행을 만든 뒤 문서 revision이 바뀌었으면
-        아무것도 바꾸지 않고 False를 돌려준다.
+        문서 단계를 실행한 단계로 바꾸고 revision을 올린다. 동선 단계가 빈 활동을 채웠으면 장소 문서도 함께 바꾼다.
+        실행을 만든 뒤 문서 revision이 바뀌었으면 아무것도 바꾸지 않고 False를 돌려준다.
         """
+        params = {
+            "trip_id": str(run.trip_id),
+            "stage": run.stage,
+            "base_revision": run.base_revision,
+            "result": json.dumps(result, ensure_ascii=False),
+        }
+        places_update = ""
+        if places is not None:
+            places_update = "places = cast(:places as jsonb),"
+            params["places"] = json.dumps(places, ensure_ascii=False)
+
         with self._engine.begin() as conn:
             saved = conn.execute(
                 text(
                     f"""
                     update public.trips
                     set {run.stage} = cast(:result as jsonb),
+                        {places_update}
                         stage = :stage,
                         revision = revision + 1,
                         updated_at = now()
                     where id = :trip_id and revision = :base_revision
                     """
                 ),
-                {
-                    "trip_id": str(run.trip_id),
-                    "stage": run.stage,
-                    "base_revision": run.base_revision,
-                    "result": json.dumps(result, ensure_ascii=False),
-                },
+                params,
             ).rowcount == 1
 
             if not saved:
