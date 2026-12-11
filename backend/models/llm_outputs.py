@@ -68,6 +68,22 @@ class AirportSelectionResult(BaseModel):
     )
 
 
+# 빈 활동 채우기
+class PlaceActivityResponse(BaseModel):
+    place_number: int = Field(ge=1, description="관광지 번호")
+    planned_activity: str = Field(
+        min_length=1,
+        description=(
+            "관광지에서 할 활동과 관람 범위. 사용자 화면에 그대로 보이므로 해요체로 작성한다. "
+            "관광지까지 가는 이동과 로프웨이·케이블카·등산로 이동은 쓰지 않는다."
+        ),
+    )
+
+
+class ActivityFillingResult(BaseModel):
+    activities: list[PlaceActivityResponse] = Field(description="관광지 번호마다 하나씩 작성한 활동")
+
+
 # 관람 시간 조사
 class StayTimeResult(BaseModel):
     minutes: int = Field(
