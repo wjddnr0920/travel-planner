@@ -263,6 +263,11 @@ export interface TripRestaurantCandidate {
   distance_m: number;
   // 식사 시각을 보내지 않았으면(직접 일정의 주변 식당 보기) null
   meal_fit: TripMealFit | null;
+  // 카드에 보여 줄 게시글·후기 수와 평가별 후기 수, 작은 사진 주소(사진이 없으면 null). 식당 둘러보기 목록과 같은 값이다
+  post_count: number;
+  review_count: number;
+  sentiment_counts: Record<RestaurantSentiment, number>;
+  photo_url: string | null;
 }
 
 // 시각은 일본 현지 시각(HH:MM:SS)
