@@ -48,11 +48,13 @@ function describeTripStatus({ trip, run, status }: TripWithRun): TripStatusView 
     const places = trip.places!.days.flatMap((day) => day.places);
     const attractionCount = places.filter((place) => !isFoodPlace(place)).length;
     const restaurantCount = places.filter((place) => place.kind === "restaurant").length;
-    const cafeBarCount = places.length - attractionCount - restaurantCount;
+    const cafeCount = places.filter((place) => place.kind === "cafe").length;
+    const barCount = places.filter((place) => place.kind === "bar").length;
     const counts = [
       attractionCount > 0 ? `관광지 ${attractionCount}곳` : null,
       restaurantCount > 0 ? `식당 ${restaurantCount}곳` : null,
-      cafeBarCount > 0 ? `카페·바 ${cafeBarCount}곳` : null
+      cafeCount > 0 ? `카페 ${cafeCount}곳` : null,
+      barCount > 0 ? `바 ${barCount}곳` : null
     ].filter((count) => count !== null);
     return {
       tone: "manual",
