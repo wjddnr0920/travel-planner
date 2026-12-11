@@ -51,8 +51,8 @@ export function useRestaurantPicker() {
   const [isOpen, setIsOpen] = useState(false);
   const [radiusM, setRadiusM] = useState<number>(RADIUS_OPTIONS_M[0]);
   const [candidates, setCandidates] = useState<TripRestaurantCandidate[]>([]);
-  // 종류 칩으로 고른 음식 종류. null이면 전체
-  const [category, setCategory] = useState<string | null>(null);
+  // 종류 칩으로 고른 음식 종류들. 비어 있으면 전체
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [status, setStatus] = useState<RestaurantSearchStatus>("loading");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -88,8 +88,10 @@ export function useRestaurantPicker() {
     listRestaurantCandidates(query, controller.signal)
       .then((items) => {
         setCandidates(items);
-        // 반경을 바꿔도 고른 종류는 그대로 두고, 새 반경에 그 종류가 없으면 전체로 돌아간다
-        setCategory((previous) => (items.some((item) => item.restaurant.category === previous) ? previous : null));
+        // 반경을 바꿔도 고른 종류는 그대로 두고, 새 반경에 없는 종류만 뺀다(다 빠지면 전체)
+        setSelectedCategories((previous) =>
+          previous.filter((category) => items.some((item) => item.restaurant.category === category))
+        );
         setStatus("done");
       })
       .catch((error: unknown) => {
@@ -102,10 +104,13 @@ export function useRestaurantPicker() {
     return () => controller.abort();
   }, [query]);
 
-  // 고른 종류의 후보. 목록과 지도에 이 후보만 보여 준다
+  // 고른 종류들의 후보. 목록과 지도에 이 후보만 보여 준다
   const shownCandidates = useMemo(
-    () => (category === null ? candidates : candidates.filter((candidate) => candidate.restaurant.category === category)),
-    [candidates, category]
+    () =>
+      selectedCategories.length === 0
+        ? candidates
+        : candidates.filter((candidate) => selectedCategories.includes(candidate.restaurant.category)),
+    [candidates, selectedCategories]
   );
   const candidatePoints = useMemo<RestaurantCandidateMapPoint[]>(
     () =>
@@ -131,17 +136,17 @@ export function useRestaurantPicker() {
     setSession({ request: nextRequest, onPick });
     setIsOpen(true);
     setRadiusM(RADIUS_OPTIONS_M[0]);
-    setCategory(null);
+    setSelectedCategories([]);
     setSelectedId(null);
     setFocusRequest(null);
     setPickError(null);
   }
 
-  // 종류를 고르면, 고른 식당이 그 종류가 아니면 목록과 지도에서 사라지니 고르기를 푼다
-  function changeCategory(nextCategory: string | null) {
-    setCategory(nextCategory);
+  // 종류를 고르면, 고른 식당이 고른 종류들에 없으면 목록과 지도에서 사라지니 고르기를 푼다
+  function changeCategories(nextCategories: string[]) {
+    setSelectedCategories(nextCategories);
     const selected = candidates.find((candidate) => candidate.restaurant.restaurant_id === selectedId);
-    if (nextCategory !== null && selected && selected.restaurant.category !== nextCategory) {
+    if (nextCategories.length > 0 && selected && !nextCategories.includes(selected.restaurant.category)) {
       setSelectedId(null);
     }
   }
@@ -225,7 +230,7 @@ export function useRestaurantPicker() {
       errorMessage={errorMessage}
       candidates={candidates}
       shownCandidates={shownCandidates}
-      category={category}
+      selectedCategories={selectedCategories}
       usedBy={request.usedBy}
       selectedId={selectedId}
       pickError={pickError}
@@ -233,7 +238,7 @@ export function useRestaurantPicker() {
         setRadiusM(nextRadiusM);
         setSelectedId(null);
       }}
-      onCategoryChange={changeCategory}
+      onCategoriesChange={changeCategories}
       onSelect={selectFromList}
       onConfirm={confirm}
       onClose={close}
