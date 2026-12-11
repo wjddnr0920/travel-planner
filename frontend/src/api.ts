@@ -139,8 +139,8 @@ export function saveTripRoutes(tripId: string, revision: number, days: TripRoute
   );
 }
 
-// 음식점 후보 묶음: 식사 후보(동선의 식당 바꾸기), 직접 일정의 식당 칸(바 제외), 카페·바 칸
-export type RestaurantCandidateGroup = "meal" | "restaurant" | "cafe_bar";
+// 음식점 후보 묶음: 식사 후보(동선의 식당 바꾸기), 직접 일정의 주변 식당(바 포함), 주변 카페
+export type RestaurantCandidateGroup = "meal" | "restaurant" | "cafe";
 
 export interface RestaurantCandidateQuery {
   // 찾는 중심(식사 기준 장소나 관광지) 좌표

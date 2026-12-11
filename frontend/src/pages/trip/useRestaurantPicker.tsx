@@ -16,9 +16,9 @@ import type { TripMealRestaurant, TripRestaurantCandidate } from "../../types";
 // 식당 고르기 창이 처음 여는 반경과 넓힐 수 있는 반경(m). 서버 자동 배정의 반경 단계와 같다
 const RADIUS_OPTIONS_M = [1000, 2000, 3000] as const;
 
-// 식당 고르기 창을 여는 쪽이 정하는 내용(동선의 식사 식당 바꾸기, 직접 일정의 관광지 주변 식당·카페·바 넣기)
+// 식당 고르기 창을 여는 쪽이 정하는 내용(동선의 식사 식당 바꾸기, 직접 일정의 관광지 주변 식당·카페 넣기)
 export interface RestaurantPickRequest {
-  // 후보 묶음: 식사 후보(동선의 식당 바꾸기), 직접 일정의 식당 칸(바 제외), 카페·바 칸
+  // 후보 묶음: 식사 후보(동선의 식당 바꾸기), 직접 일정의 주변 식당(바 포함), 주변 카페
   group: RestaurantCandidateGroup;
   title: string;
   subtitle: ReactNode;
@@ -188,7 +188,7 @@ export function useRestaurantPicker() {
   const drawer = request ? (
     <RestaurantPickerDrawer
       open={isOpen}
-      target={request.group === "cafe_bar" ? "cafe_bar" : "restaurant"}
+      target={request.group === "cafe" ? "cafe" : "restaurant"}
       title={request.title}
       subtitle={request.subtitle}
       confirmLabel={request.confirmLabel}
