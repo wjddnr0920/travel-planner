@@ -52,8 +52,9 @@ LLM_SETTINGS = {
     },
 }
 
-# 관람 시간 조사 모델. 검색 도구와 JSON 응답 형식을 함께 보내야 해서 LangChain이 아닌 Gemini SDK로 부른다
-STAY_TIME_MODEL = "gemini-3.5-flash-lite"
+# 관람 시간 조사 모델과 생각 수준. 검색 도구와 JSON 응답 형식을 함께 보내야 해서 LangChain이 아닌 Gemini SDK로 부른다
+STAY_TIME_MODEL = "gemini-4-hydrogen"
+STAY_TIME_THINKING_LEVEL = "medium"
 
 # Browser Use 교통 조회 모델
 BROWSER_USE_MODEL = "bu-ultrafast"
