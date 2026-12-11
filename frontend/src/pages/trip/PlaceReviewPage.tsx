@@ -350,7 +350,7 @@ function PlaceEditor({
   async function save(): Promise<TripWithRun | null> {
     const result = await runAction(() => saveTripPlaces(trip.id, trip.revision, draft, dateChange));
     if (result) {
-      // 서버가 다듬은 값(비운 활동 → 일반 관람 등)으로 편집본을 맞춘다. 장소를 저장한 응답에는 장소 문서가 있다
+      // 서버가 다듬은 값(식당의 비운 활동 → 식사 등)으로 편집본을 맞춘다. 장소를 저장한 응답에는 장소 문서가 있다
       setDraft(result.trip.places!);
       setDateChange(null);
     }
