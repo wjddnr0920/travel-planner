@@ -8,6 +8,7 @@
 영업 구간 변환은 `backend.services.opening_hours`에 있다(관광지와 같은 형식).
 """
 
+from collections.abc import Callable
 from datetime import date
 
 from backend.models.routes import (
@@ -121,18 +122,22 @@ def find_restaurant_candidates(
     group: RestaurantCandidateGroup,
     travel_date: date | None,
     meal_minutes: tuple[float, float] | None,
+    photo_url: Callable[[str], str],
 ) -> list[RestaurantCandidateItem]:
     """기준 좌표 반경 안에서 후보 묶음에 드는 음식점을 거리순으로 돌려준다. 식사 후보는 B와 같은 묶음이다.
 
     meal_minutes는 식사 시작·종료(여행 날짜 0시 기준 분)이며, 주면 음식점마다 식사 판정을 붙인다.
+    음식점마다 식당 고르기 창 카드에 보여 줄 게시글·후기 수와 사진 주소(photo_url로 만든다)를 붙인다.
     """
     rows = restaurants.find_restaurants_within_radius(latitude, longitude, radius_m, group)
     details_by_id = load_restaurant_details(restaurants, rows, travel_date)
+    stats_by_id = restaurants.fetch_visit_stats(list(details_by_id), photo_url)
 
     items = []
 
     for row in rows:
-        details = details_by_id[str(row["restaurant_id"])]
+        restaurant_id = str(row["restaurant_id"])
+        details = details_by_id[restaurant_id]
         items.append(
             RestaurantCandidateItem(
                 restaurant=details,
@@ -142,6 +147,7 @@ def find_restaurant_candidates(
                     if meal_minutes is None
                     else judge_meal_fit(details.opening_intervals, *meal_minutes)
                 ),
+                **stats_by_id[restaurant_id],
             )
         )
 
