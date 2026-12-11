@@ -36,7 +36,7 @@ class RequestedPlaceExclusionResponse(BaseModel):
 class CityPlanningResult(BaseModel):
     day_city_plans: list[DayCityPlan] = Field(description="일차별 여행 도시 계획")
     hotel_area: str = Field(description="전체 여행 일정에서 권장하는 숙박 권역")
-    hotel_reason: str = Field(description="숙박 권역을 선정한 이유")
+    hotel_reason: str = Field(description="숙박 권역을 선정한 이유. 사용자 화면에 그대로 보이므로 해요체로 작성한다")
 
     # 모든 요청 장소는 두 목록 중 정확히 한 곳에 작성
     requested_place_cities: list[RequestedPlaceCity] = Field(

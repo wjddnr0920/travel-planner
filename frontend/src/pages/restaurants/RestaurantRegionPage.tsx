@@ -40,8 +40,8 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
   // 다시 시도할 때 늘려서 다시 불러온다
   const [attempt, setAttempt] = useState(0);
   const [scope, setScope] = useState(RESTAURANT_SCOPES[0]);
-  // 고른 종류. null이면 전체
-  const [category, setCategory] = useState<string | null>(null);
+  // 고른 종류들. 비어 있으면 전체
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [sort, setSort] = useState<RestaurantSort>("posts");
   const [query, setQuery] = useState("");
   const panelBodyRef = useRef<HTMLDivElement>(null);
@@ -74,7 +74,7 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
   // 탭·칩·검색·정렬을 바꾸면 새 목록을 처음부터 보여 준다(넓은 화면에서는 목록을 내린 채로도 바꿀 수 있다)
   useLayoutEffect(() => {
     panelBodyRef.current!.scrollTop = 0;
-  }, [scope, category, query, sort]);
+  }, [scope, selectedCategories, query, sort]);
 
   // 식당 정보를 열면 정보 맨 위가 보이게 올리고, 목록으로 돌아오면 목록을 보던 위치로 되돌린다
   useLayoutEffect(() => {
@@ -103,9 +103,11 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
   const visible = useMemo(
     () =>
       inScope.filter(
-        (restaurant) => (category === null || restaurant.category === category) && matchesName(restaurant, query)
+        (restaurant) =>
+          (selectedCategories.length === 0 || selectedCategories.includes(restaurant.category)) &&
+          matchesName(restaurant, query)
       ),
-    [inScope, category, query]
+    [inScope, selectedCategories, query]
   );
   const sorted = useMemo(() => sortRestaurants(visible, sort), [visible, sort]);
 
@@ -129,12 +131,12 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
 
   function changeScope(next: string) {
     setScope(next);
-    setCategory(null);
+    setSelectedCategories([]);
     closeDetail();
   }
 
-  function changeCategory(next: string | null) {
-    setCategory(next);
+  function changeCategories(next: string[]) {
+    setSelectedCategories(next);
     closeDetail();
   }
 
@@ -216,8 +218,8 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
                   key={scope}
                   categories={categories}
                   total={inScope.length}
-                  selected={category}
-                  onChange={changeCategory}
+                  selected={selectedCategories}
+                  onChange={changeCategories}
                 />
               </>
             ) : null}

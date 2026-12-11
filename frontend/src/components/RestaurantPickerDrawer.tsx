@@ -82,15 +82,15 @@ interface RestaurantPickerDrawerProps {
   // 반경 안의 후보 전부(종류 칩의 곳 수)와, 고른 종류만 남긴 목록의 후보
   candidates: TripRestaurantCandidate[];
   shownCandidates: TripRestaurantCandidate[];
-  // 고른 음식 종류. null이면 전체
-  category: string | null;
+  // 고른 음식 종류들. 비어 있으면 전체
+  selectedCategories: string[];
   // 같은 여행에 이미 쓴 식당(Google Place ID → "1일차 저녁", "2일차")
   usedBy: Map<string, string>;
   selectedId: string | null;
   // 고른 식당을 넣지 못한 이유(지도에서 고른 장소 정보를 못 받음, 이미 넣은 장소 등)
   pickError: string | null;
   onRadiusChange: (radiusM: number) => void;
-  onCategoryChange: (category: string | null) => void;
+  onCategoriesChange: (selected: string[]) => void;
   onSelect: (restaurantId: string) => void;
   onConfirm: (candidate: TripRestaurantCandidate) => void;
   onClose: () => void;
@@ -115,12 +115,12 @@ export default function RestaurantPickerDrawer({
   errorMessage,
   candidates,
   shownCandidates,
-  category,
+  selectedCategories,
   usedBy,
   selectedId,
   pickError,
   onRadiusChange,
-  onCategoryChange,
+  onCategoriesChange,
   onSelect,
   onConfirm,
   onClose
@@ -265,8 +265,8 @@ export default function RestaurantPickerDrawer({
                   <CategoryChips
                     categories={countCategories(candidates)}
                     total={candidates.length}
-                    selected={category}
-                    onChange={onCategoryChange}
+                    selected={selectedCategories}
+                    onChange={onCategoriesChange}
                   />
                 </div>
               ) : null}

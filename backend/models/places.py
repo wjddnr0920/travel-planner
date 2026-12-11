@@ -36,7 +36,8 @@ class DayPlace(BaseModel):
     reason: str = Field(description="해당 관광지를 해당 날짜와 도시에 배치한 이유")
     planned_activity: str = Field(
         description=(
-            "해당 관광지에서 실제로 수행할 활동과 관람 범위. 내부 관람, 외관 감상, 산책 등 체류 시간 추정에 필요한 내용을 구체적으로 작성한다."
+            "해당 관광지에서 실제로 수행할 활동과 관람 범위. 내부 관람, 외관 감상, 산책 등 체류 시간 추정에 필요한 내용을 구체적으로 작성한다. "
+            "사용자 화면에 그대로 보이므로 해요체로 작성한다."
         ),
     )
 
@@ -115,7 +116,7 @@ class RequestedPlaceVisit(BaseModel):
         min_length=1,
         description=(
             "요청 장소에서 실제로 수행할 활동과 관람 범위. "
-            "주변 장소를 함께 둘러보는 일정도 여기에 작성한다."
+            "주변 장소를 함께 둘러보는 일정도 여기에 작성한다. 사용자 화면에 그대로 보이므로 해요체로 작성한다."
         ),
     )
     reason: str = Field(description="요청 장소를 해당 일차에 배정한 이유")
