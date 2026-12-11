@@ -11,7 +11,8 @@ import { usePhotoViewer } from "../PhotoViewer";
 // 하루 일정의 블록. 동선·시간표는 왼쪽 원(번호·아이콘)과 오른쪽 카드를 세로 줄로 잇고,
 // 순서가 없는 장소 페이지는 같은 카드에 종류 그림을 붙여 쌓는다.
 // 카드에 펼칠 내용이 있으면 머리를 눌러 펼치고, 여러 블록을 함께 펼쳐 둘 수 있다.
-// 관광지·식당·카페·바 카드는 머리 오른쪽에 장소 사진을 두고, 사진을 누르면 크게 보기 창을 연다
+// 펼칠 수 있는 카드는 글 맨 아래에 "자세히"(펼치면 "접기")를 둔다.
+// 관광지·식당·카페·바 카드는 머리 오른쪽 끝에 장소 사진을 두고, 사진을 누르면 크게 보기 창을 연다
 
 // 하루 일정의 출발지·도착지 종류
 export type AnchorKind = "arrival" | "departure" | "hotel";
@@ -133,13 +134,17 @@ function StopCard({
             onClick={onToggle}
           >
             {text}
+            {/* 펼침·접힘은 aria-expanded로 읽으므로 이 글자는 읽지 않는다 */}
+            <span className="trip-stop-more" aria-hidden="true">
+              {open ? "접기" : "자세히"}
+              <ChevronDown strokeWidth={2.2} />
+            </span>
           </button>
         ) : (
           <span className="trip-stop-head-text">{text}</span>
         )}
         {photo === "loading" ? <span className="trip-stop-photo is-loading" aria-hidden="true" /> : null}
         {photo && photo !== "loading" ? <StopPhotoButton title={title} photo={photo} /> : null}
-        {children ? <ChevronDown className="trip-stop-chevron" aria-hidden="true" /> : null}
       </div>
       {notes ? <div className="trip-stop-notes">{notes}</div> : null}
       {children && open ? (
