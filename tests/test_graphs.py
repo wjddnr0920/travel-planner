@@ -28,15 +28,16 @@ def run_stages(
     progress: list | None = None,
     config: dict | None = None,
 ) -> TripDocument:
-    """단계를 차례로 실행하고 결과(JSON)를 문서에 넣는다. 저장소 없이 문서만 바꾼다."""
+    """단계를 차례로 실행하고 결과(JSON)를 문서에 넣는다(동선 단계가 채운 장소 문서 포함). 저장소 없이 문서만 바꾼다."""
     progress = [] if progress is None else progress
     for stage in stages:
-        result = run_stage(
+        outcome = run_stage(
             stage, document, days, services,
             lambda done_days, total_days: progress.append((stage, done_days, total_days)),
             config or {},
         )
-        document = document.model_copy(update={stage: result, "stage": stage})
+        places = {} if outcome.places is None else {"places": outcome.places}
+        document = document.model_copy(update={stage: outcome.result, "stage": stage, **places})
     return document
 
 
@@ -361,6 +362,29 @@ def test_changed_route_days_compare_places_with_route_inputs(trip_input, service
     routes["daily_route_inputs"][0].city_order = ["교토시", "오사카시"]
     old = document.model_copy(update={"routes": STAGE_OUTPUT_ADAPTERS["routes"].dump_python(routes, mode="json")})
     assert find_changed_days(old, "routes") == []
+
+
+def test_route_stage_fills_blank_activities_of_run_days(trip_input, services):
+    # 1일차와 3일차 관광지 하나씩의 활동을 비워 저장한 뒤 1일차 동선만 다시 만든다
+    document = run_stages(new_trip_document(trip_input.model_dump(mode="json")), services, "places", "routes")
+    places = load(document, "places")
+    places.days[0].places[0].planned_activity = ""
+    places.days[2].places[0].planned_activity = ""
+    document = document.model_copy(update={"places": STAGE_OUTPUT_ADAPTERS["places"].dump_python(places, mode="json")})
+
+    outcome = run_stage("routes", document, [1], services, lambda done_days, total_days: None, {})
+
+    # 계산하는 1일차의 빈 활동만 채워 장소 문서로 돌려주고, 그 활동으로 동선을 계산한다
+    filled = STAGE_OUTPUT_ADAPTERS["places"].validate_python(outcome.places)
+    assert (filled.days[0].places[0].planned_activity, filled.days[2].places[0].planned_activity) == ("테스트 활동 1", "")
+    first_day = next(item for item in load(document.model_copy(update={"routes": outcome.result}), "routes")["daily_route_inputs"] if item.day == 1)
+    assert next(stop for stop in first_day.stops if stop.place_id == filled.days[0].places[0].place_id).planned_activity == "테스트 활동 1"
+
+    # 동선 결과와 채운 장소를 함께 저장하면 1일차는 바뀐 날이 아니고, 아직 빈 3일차만 바뀐 날이다
+    saved = document.model_copy(update={"places": outcome.places, "routes": outcome.result})
+    assert find_changed_days(saved, "routes") == [3]
+    # 계산하는 날에 빈 활동이 없으면 장소 문서를 돌려주지 않는다
+    assert run_stage("routes", saved, [1], services, lambda done_days, total_days: None, {}).places is None
 
 
 def test_changed_schedule_days_compare_route_plans_with_schedule(trip_input, services, monkeypatch):

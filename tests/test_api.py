@@ -569,7 +569,7 @@ def test_edit_places_rejects_place_on_move_only_day(client, services):
     assert (response.status_code, response.json()["detail"]) == (422, "이동만 하는 날에는 관광지를 넣을 수 없습니다: 1일차")
 
 
-def test_edit_places_fills_blank_activity_and_keeps_ai_notes(client):
+def test_edit_places_keeps_blank_activity_and_ai_notes(client):
     trip = create_trip(client)
     places = copy.deepcopy(trip["trip"]["places"])
     # 활동을 지우고, 편집 대상이 아닌 A의 기록은 비워 보낸다
@@ -578,7 +578,8 @@ def test_edit_places_fills_blank_activity_and_keeps_ai_notes(client):
 
     saved = edit(client, trip["trip"]["id"], 2, "places", places).json()["trip"]["places"]
 
-    assert saved["days"][0]["places"][0]["planned_activity"] == "일반 관람"
+    # 비운 관광지 활동은 빈 칸 그대로 저장하고, 동선을 만들 때 AI가 채운다
+    assert saved["days"][0]["places"][0]["planned_activity"] == ""
     assert saved["ai_notes"] == trip["trip"]["places"]["ai_notes"]
 
 
@@ -945,7 +946,7 @@ def test_manual_trip_without_dates_saves_days_and_places(client):
         None,
     )
     assert [len(day["places"]) for day in saved["trip"]["places"]["days"]] == [1, 0, 0]
-    assert saved["trip"]["places"]["days"][0]["places"][0]["planned_activity"] == "일반 관람"
+    assert saved["trip"]["places"]["days"][0]["places"][0]["planned_activity"] == ""
 
     # 일차는 1일부터 최대 8일까지다
     for day_count in (0, 9):
@@ -1242,6 +1243,16 @@ def test_manual_trip_runs_ai_routes_and_schedule(client, services):
     assert (day2["user_chosen_stops"], day2["end_by"], plans[3]["daily_input"]["end_by"]) == (
         True, "2027-01-16T23:59:00", "2027-01-17T16:00:00",
     )
+    # 비워 둔 관광지 활동은 동선을 만들 때 AI가 채워 장소 문서에도 함께 저장한다(식당·카페는 종류별 활동 그대로)
+    assert [
+        (place["place_id"], place["planned_activity"]) for day in trip["trip"]["places"]["days"] for place in day["places"]
+    ] == [
+        ("pid-dotonbori", "테스트 활동 1"), ("g-1", "식사"),
+        ("pid-kuromon", "테스트 활동 2"), ("pid-shinsaibashi", "테스트 활동 3"),
+        ("pid-cafe", "카페·디저트"), ("pid-map-r", "식사"),
+        ("pid-ebisubashi", "테스트 활동 4"),
+    ]
+    assert [stop["planned_activity"] for stop in day2["stops"]] == ["테스트 활동 2", "테스트 활동 3", "카페·디저트"]
     # 식당은 고정 끼니로 넘기고, 동선에서는 식사 앞뒤 장소 중 식당에서 더 가까운 곳을 기준 장소로 둔다
     assert [
         meal["place"]["place_id"] for day in (1, 2) for meal in plans[day]["daily_input"]["fixed_meals"]
@@ -1543,11 +1554,11 @@ def test_manual_trip_saves_restaurants_in_user_order(client):
 
     assert response.status_code == 200
     saved = response.json()["trip"]["places"]["days"][0]["places"]
-    # 사용자가 정한 순서 그대로이고, 식당의 빈 활동은 "식사", 관광지는 "일반 관람"이다
+    # 사용자가 정한 순서 그대로이고, 식당의 빈 활동은 "식사", 관광지는 빈 칸 그대로다
     assert [(place["place_id"], place["kind"], place["restaurant_id"], place["planned_activity"]) for place in saved] == [
-        ("pid-a", "attraction", None, "일반 관람"),
+        ("pid-a", "attraction", None, ""),
         ("pid-r1", "restaurant", "1", "식사"),
-        ("pid-b", "attraction", None, "일반 관람"),
+        ("pid-b", "attraction", None, ""),
         ("pid-r2", "restaurant", None, "식사"),
     ]
 
@@ -1590,7 +1601,7 @@ def test_manual_trip_saves_cafe_and_bar(client):
     saved = response.json()["trip"]["places"]["days"][0]["places"]
     # 카페·바도 활동을 받지 않고, 비우면 종류별 활동으로 저장한다
     assert [(place["kind"], place["category"], place["planned_activity"]) for place in saved] == [
-        ("attraction", None, "일반 관람"),
+        ("attraction", None, ""),
         ("cafe", "카페", "카페·디저트"),
         ("bar", None, "술 한잔"),
     ]
