@@ -467,11 +467,12 @@ a.plan-sidebar-rail-item {
   box-shadow: none;
 }
 
+/* 오른쪽 안쪽 여백을 위·아래와 같게 두어 사진이 카드 끝에 고른 여백으로 붙는다 */
 .trip-stop-head {
   position: relative;
   width: 100%;
   min-height: 52px;
-  padding: 10px 12px 10px 14px;
+  padding: 10px 10px 10px 14px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -612,17 +613,26 @@ a.plan-sidebar-rail-item {
   font-weight: 800;
 }
 
-.trip-stop-chevron {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  color: #7c8698;
-  transition: transform 160ms ease;
-  /* 펼쳐 돌린 화살표가 머리를 덮은 펼치기 버튼 위에 그려져도 누르면 펼치기 버튼이 받게 한다 */
-  pointer-events: none;
+/* 펼칠 수 있는 카드의 글 맨 아래 표시: "자세히 ⌄", 펼치면 "접기 ⌃" */
+.trip-stop-more {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 2px;
+  color: #5f6876;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
 }
 
-.trip-stop-toggle[aria-expanded="true"] ~ .trip-stop-chevron {
+.trip-stop-more svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  transition: transform 160ms ease;
+}
+
+.trip-stop-toggle[aria-expanded="true"] .trip-stop-more svg {
   transform: rotate(180deg);
 }
 
