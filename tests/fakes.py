@@ -11,6 +11,7 @@ from concurrent.futures import Executor, Future
 from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID, uuid4
 
+from backend.models.llm_outputs import StayTimeResult
 from backend.models.place_photos import PlacePhoto
 from backend.models.places import AirportCandidate, AirportDirectoryItem
 from backend.models.restaurants import (
@@ -103,10 +104,6 @@ def airport_selection_response(prompt: str) -> dict:
     return {"arrival_airport_code": "KIX", "departure_airport_code": "KIX"}
 
 
-def stay_time_response(prompt: str) -> dict:
-    return {"minutes": 45, "reason": "테스트 관람 시간"}
-
-
 def route_optimization_response(prompt: str) -> dict:
     # 모든 관광지를 입력 순서대로 방문하고, 첫 관광지 뒤 점심·마지막 관광지 뒤 저녁을 둔다.
     # 고정 식사(직접 일정)가 있으면 번호 순서대로 점심·저녁 자리에 쓴다
@@ -163,7 +160,6 @@ DEFAULT_RESPONSES = {
     "city_planning": city_planning_response,
     "place_planning": place_planning_response,
     "airport_selection": airport_selection_response,
-    "stay_time": stay_time_response,
     "route_optimization": route_optimization_response,
     "transit_parsing": transit_parsing_response,
 }
@@ -203,6 +199,17 @@ class _FakeStructuredModel:
 
     def batch(self, prompts: list[str], **kwargs):
         return [self.invoke(prompt) for prompt in prompts]
+
+
+class FakeStayTime:
+    """StayTimeResearcher 대신 쓰는 가짜. 관광지마다 같은 관람 시간을 돌려주고 받은 프롬프트를 기록한다."""
+
+    def __init__(self):
+        self.prompts: list[str] = []
+
+    def research(self, prompts: list[str]) -> list[StayTimeResult]:
+        self.prompts.extend(prompts)
+        return [StayTimeResult(minutes=45, reason="테스트 관람 시간") for _ in prompts]
 
 
 class FakePlaces:
@@ -444,6 +451,7 @@ def build_fake_services(**overrides) -> Services:
     services = {
         "places": FakePlaces(),
         "llm": FakeLlm(),
+        "stay_time": FakeStayTime(),
         "transit": FakeTransit(),
         "airports": FakeAirports(),
         "restaurants": FakeRestaurants(),

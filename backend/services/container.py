@@ -17,6 +17,7 @@ from backend.services.google_places import GooglePlacesClient
 from backend.services.llm import LlmFactory
 from backend.services.photo_storage import PhotoStorage
 from backend.services.place_photos import PlacePhotoService
+from backend.services.stay_time import StayTimeResearcher
 from backend.services.transit import BrowserUseTransitProvider
 
 
@@ -24,6 +25,7 @@ from backend.services.transit import BrowserUseTransitProvider
 class Services:
     places: GooglePlacesClient
     llm: LlmFactory
+    stay_time: StayTimeResearcher
     transit: CachedTransitProvider
     airports: AirportRepository
     restaurants: RestaurantRepository
@@ -41,6 +43,7 @@ def build_services(settings: Settings, engine: Engine) -> Services:
     return Services(
         places=places,
         llm=llm,
+        stay_time=StayTimeResearcher(settings.google_api_key),
         # 같은 구간·출발 일시의 실제 조회 결과는 교통 구간 캐시에서 다시 쓴다
         transit=CachedTransitProvider(
             BrowserUseTransitProvider(settings.browser_use_api_key, llm),

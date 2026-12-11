@@ -12,7 +12,7 @@ from langgraph.runtime import Runtime
 
 from backend.graphs.context import GraphContext
 from backend.graphs.state import DailyPlanState
-from backend.models.llm_outputs import FixedRouteOrderResponse, RouteOrderResponse, StayTimeResult
+from backend.models.llm_outputs import FixedRouteOrderResponse, RouteOrderResponse
 from backend.models.routes import (
     DailyRouteInput,
     ExcludedPlace,
@@ -49,8 +49,8 @@ from backend.services.restaurant_candidates import judge_meal_fit, load_restaura
 from backend.services.transit import straight_distance_km
 
 
-# 관람 시간 조사: 관광지별 계획 활동과 여행 페이스를 기준으로 LLM·Google Search로 조사한다.
-# 관광지별 프롬프트를 batch로 한 번에 호출하고, 결과를 10분 단위로 올린다.
+# 관람 시간 조사: 관광지별 계획 활동과 여행 페이스를 기준으로 LLM·Google 검색으로 조사한다.
+# 관광지마다 한 번씩 동시에 묻고, 결과를 10분 단위로 올린다.
 def collect_stay_times_node(
     state: DailyPlanState,
     runtime: Runtime[GraphContext],
@@ -60,22 +60,13 @@ def collect_stay_times_node(
     if not daily_input.stops:
         return {"stay_times": {}}
 
-    model = runtime.context.services.llm.create("stay_time")
-    structured_model = model.with_structured_output(
-        StayTimeResult,
-        method="json_schema",
-    )
-
     prompts = [
         build_stay_time_prompt(place, daily_input.pace)
         for place in daily_input.stops
     ]
 
-    # 관광지별 조사를 한 번에 호출(입력 순서대로 결과 반환)
-    results = structured_model.batch(
-        prompts,
-        tools=[{"google_search": {}}],
-    )
+    # 입력 순서대로 결과 반환
+    results = runtime.context.services.stay_time.research(prompts)
 
     stay_times: dict[str, PlaceStayTime] = {}
 
