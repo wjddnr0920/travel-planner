@@ -187,7 +187,8 @@ export default function ManualAiDialog({
   const result = check !== null && check.key === checkKey ? check : null;
   const problems = result !== null && "problems" in result ? result.problems : [];
   const restaurants = dayPlaceNames(places, (place) => place.kind === "restaurant");
-  const drinks = dayPlaceNames(places, (place) => place.kind === "cafe" || place.kind === "bar");
+  const cafes = dayPlaceNames(places, (place) => place.kind === "cafe");
+  const bars = dayPlaceNames(places, (place) => place.kind === "bar");
   const canCreate = complete !== null && result !== null && problems.length === 0 && !pending;
 
   let note: { text: string; tone: string } | null = null;
@@ -322,9 +323,15 @@ export default function ManualAiDialog({
                     <span className="manual-ai-check-sub">그대로 두고, 언제 어디서 먹을지는 AI가 정해요.</span>
                   </CheckRow>
                 ) : null}
-                {drinks ? (
+                {cafes ? (
                   <CheckRow state="ok">
-                    <b>카페·바</b> · {drinks}
+                    <b>카페</b> · {cafes}
+                    <span className="manual-ai-check-sub">들를 곳으로 넣어요.</span>
+                  </CheckRow>
+                ) : null}
+                {bars ? (
+                  <CheckRow state="ok">
+                    <b>바</b> · {bars}
                     <span className="manual-ai-check-sub">들를 곳으로 넣어요.</span>
                   </CheckRow>
                 ) : null}

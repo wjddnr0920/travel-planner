@@ -27,7 +27,7 @@ import {
   toFoodPlace,
   toTripPlace
 } from "../../lib/placesDraft";
-import { drinkKindFromTypes, foodKindFromTypes } from "../../lib/placeKinds";
+import { drinkKindFromTypes, foodKindFromTypes, restaurantKindFromTypes } from "../../lib/placeKinds";
 import { hasShownPhoto } from "../../lib/placePhotos";
 import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../../lib/selectedPlace";
 import { addDays, countTripDays, formatDays, formatTripDate, formatTripLength } from "../../lib/tripFormat";
@@ -57,8 +57,8 @@ const PLACE_NOTICE_MS = 4000;
 const AI_RESET_NOTICE =
   "날짜나 일차 수를 바꾸면 AI가 만든 동선과 시간표가 지워져요. 이 여행에서는 AI를 다시 쓸 수 없고, 모아 둔 장소는 그대로 남아요.";
 
-// 관광지 주변에서 넣는 곳: 식당(바 제외), 카페·바
-type NearbyGroup = "restaurant" | "cafe_bar";
+// 관광지 주변에서 넣는 곳: 식당(바 포함), 카페
+type NearbyGroup = "restaurant" | "cafe";
 
 interface PlaceReviewPageProps extends TripStagePageProps {
   // A가 끝나기 전(실행 중·실패)에는 없다
@@ -72,7 +72,7 @@ function dayCities(dayPlaces: TripDayPlaces): string[] {
   return [...new Set(dayPlaces.places.flatMap((place) => (place.city ? [place.city] : [])))];
 }
 
-// 관광지 주변 식당·카페·바 넣기 창 내용: 관광지 중심, 정한 날짜가 있으면 그날 영업시간, 여행에 이미 넣은 장소
+// 관광지 주변 식당·카페 넣기 창 내용: 관광지 중심, 정한 날짜가 있으면 그날 영업시간, 여행에 이미 넣은 장소
 function nearbyPickRequest(
   places: TripPlacesDocument,
   day: number,
@@ -83,17 +83,17 @@ function nearbyPickRequest(
   const usedBy = new Map(
     places.days.flatMap((dayPlaces) => dayPlaces.places.map((item) => [item.place_id, `${dayPlaces.day}일차`] as const))
   );
-  const cafeBar = group === "cafe_bar";
+  const cafe = group === "cafe";
   return {
     group,
-    title: `${day}일차 주변 ${cafeBar ? "카페·바" : "식당"} 넣기`,
+    title: `${day}일차 주변 ${cafe ? "카페" : "식당"} 넣기`,
     subtitle: (
       <>
-        <strong>{place.place_name}</strong> 근처 · 고른 {cafeBar ? "곳은" : "식당은"} 식당·카페·바 칸에 들어가요
+        <strong>{place.place_name}</strong> 근처 · 고른 {cafe ? "카페는" : "식당은"} 식당·카페 칸에 들어가요
       </>
     ),
-    confirmLabel: cafeBar ? "이 곳 넣기" : "이 식당 넣기",
-    mapPickLabel: cafeBar ? "카페·바로 넣기" : "식당으로 넣기",
+    confirmLabel: cafe ? "이 카페 넣기" : "이 식당 넣기",
+    mapPickLabel: cafe ? "카페로 넣기" : "식당으로 넣기",
     center: { latitude: place.latitude, longitude: place.longitude },
     travelDate,
     meal: null,
@@ -102,16 +102,16 @@ function nearbyPickRequest(
   };
 }
 
-// 주변 창에서 고른 곳의 종류. 식당 창은 늘 식당이고, 카페·바 창은 DB 음식 종류(바, 그 밖은 카페)나
-// 지도에서 고른 곳의 Google 장소 종류로 정한다
+// 주변 창에서 고른 곳의 종류. 목록에서 고른 곳은 DB 음식 종류(바면 바)로, 지도에서 고른 곳은 Google 장소 종류로 정한다.
+// 식당 창에서는 식당이나 바, 카페 창에서는 카페나 바가 된다
 function pickedFoodKind(group: NearbyGroup, restaurant: TripMealRestaurant, mapTypes: string[] | null): FoodKind {
-  if (group === "restaurant") {
-    return "restaurant";
-  }
   if (mapTypes !== null) {
-    return drinkKindFromTypes(mapTypes);
+    return group === "restaurant" ? restaurantKindFromTypes(mapTypes) : drinkKindFromTypes(mapTypes);
   }
-  return restaurant.category === "바" ? "bar" : "cafe";
+  if (restaurant.category === "바") {
+    return "bar";
+  }
+  return group === "restaurant" ? "restaurant" : "cafe";
 }
 
 function isSameDates(left: TripDates | null, right: TripDates | null): boolean {
@@ -248,7 +248,7 @@ function PlaceEditor({
   const restaurantPicker = useRestaurantPicker();
   const openStops = useOpenStops();
 
-  // 관광지 주변 식당·카페·바 창을 연다(직접 일정). 고른 곳은 식당·카페·바 칸에 넣고(동선 순서는 가장 가까운 관광지 바로 뒤),
+  // 관광지 주변 식당·카페 창을 연다(직접 일정). 고른 곳은 식당·카페 칸에 넣고(동선 순서는 가장 가까운 관광지 바로 뒤),
   // 이미 여행에 있는 장소는 넣지 않는다
   function openNearbyPicker(day: number, place: TripPlace, travelDate: string | null, group: NearbyGroup) {
     // 다른 날에서 열면 날만 바꾸고 지도는 찾는 반경에 맞춘다
@@ -267,7 +267,7 @@ function PlaceEditor({
 
   // 검색하거나 지도에서 고른 장소를 넣는다. 이미 여행에 있는 장소는 넣지 않는다.
   // 관광지는 관광지 칸에 넣는다(동선 순서는 그날 맨 뒤). 먹고 마시는 곳(Google 장소 종류로 나눈다)은
-  // 직접 일정이면 식당·카페·바 칸에 넣고 알린다. AI 일정은 식당을 넣지 않고(동선 단계에서 고른다) 카페·바는 관광지로 넣는다
+  // 직접 일정이면 식당·카페 칸에 넣고 알린다. AI 일정은 식당을 넣지 않고(동선 단계에서 고른다) 카페·바는 관광지로 넣는다
   function addSelectedPlace(day: number, selection: AutocompletePlace) {
     const selected = toSelectedPlace(selection);
     if (!selected) {
@@ -286,7 +286,7 @@ function PlaceEditor({
     }
     if (manual && foodKind !== null) {
       updateDraft(addPlace(draft, day, toTripPlace(selected, null, foodKind)));
-      setNotice({ placeId: selected.place_id, text: `먹고 마시는 곳이라 식당·카페·바 칸에 넣었어요: ${selected.place_name}` });
+      setNotice({ placeId: selected.place_id, text: `먹고 마시는 곳이라 식당·카페 칸에 넣었어요: ${selected.place_name}` });
     } else {
       updateDraft(addPlace(draft, day, toTripPlace(selected, requestIdByPlaceId.get(selected.place_id) ?? null)));
     }
@@ -552,7 +552,7 @@ function PlaceEditor({
                       manual && !isFoodPlace(place) ? () => openNearbyPicker(day, place, travelDate, "restaurant") : undefined
                     }
                     onShowNearbyCafes={
-                      manual && !isFoodPlace(place) ? () => openNearbyPicker(day, place, travelDate, "cafe_bar") : undefined
+                      manual && !isFoodPlace(place) ? () => openNearbyPicker(day, place, travelDate, "cafe") : undefined
                     }
                   />
                 ) : !isFoodPlace(place) && place.planned_activity ? (
@@ -629,7 +629,7 @@ function PlaceEditor({
                   selected={day === selectedDay}
                   onSelect={onSelectDay}
                 >
-                  {/* 장소를 모으는 칸: 관광지, 식당·카페·바(직접 일정). 이동만 하는 날은 장소를 넣지 않는다 */}
+                  {/* 장소를 모으는 칸: 관광지, 식당·카페(직접 일정). 이동만 하는 날은 장소를 넣지 않는다 */}
                   {moveOnly ? null : (
                     <>
                       <CollectedHead kind="attraction" title="관광지" count={attractions.length} />
@@ -648,10 +648,10 @@ function PlaceEditor({
                         />
                       ) : null}
                       {foods.length > 0 ? (
-                        <section className="trip-collected-group" aria-label={`${day}일차 식당·카페·바`}>
-                          <CollectedHead kind="restaurant" title="식당·카페·바" count={foods.length} />
+                        <section className="trip-collected-group" aria-label={`${day}일차 식당·카페`}>
+                          <CollectedHead kind="restaurant" title="식당·카페" count={foods.length} />
                           <p className="trip-collected-help">
-                            관광지의 '주변 식당'·'주변 카페·바'로 넣은 곳이 모여요.
+                            관광지의 '주변 식당'·'주변 카페'로 넣은 곳이 모여요.
                             <br />
                             동선에서는 가장 가까운 관광지 옆에 놓여요.
                           </p>

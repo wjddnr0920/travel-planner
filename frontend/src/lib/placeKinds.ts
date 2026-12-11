@@ -1,4 +1,4 @@
-// Google 장소 종류(types)로 먹고 마시는 곳을 나눈다. 관광지 추가(검색·지도)와 주변 카페·바 창의 지도 고르기에 쓴다.
+// Google 장소 종류(types)로 먹고 마시는 곳을 나눈다. 관광지 추가(검색·지도)와 주변 식당·카페 창의 지도 고르기에 쓴다.
 // types의 순서는 요청마다 바뀔 수 있어(같은 장소도 일식당·화과자가 앞뒤로 바뀐다), 순서와 상관없이 들어 있는 종류로 정한다:
 // 카페·디저트 종류가 있으면 카페, 이자카야·야키토리면 식당, 바 종류가 있으면 바, 식당 종류가 있으면 식당이다.
 // DB 식당 55곳, DB에 없는 나카타니도(화과자), 관광지 10곳으로 맞춰 보면 모두 맞다
@@ -81,7 +81,13 @@ export function foodKindFromTypes(types: string[]): FoodKind | null {
   return null;
 }
 
-// 주변 카페·바 창의 지도에서 고른 곳: 카페·디저트 종류 없이 바 종류가 있으면 바, 아니면 카페다(식당 종류는 보지 않는다)
+// 주변 식당 창의 지도에서 고른 곳: 이자카야·야키토리가 아닌데 바 종류가 있으면 바, 아니면 식당이다(카페 종류는 보지 않는다).
+// 바를 가르는 기준은 관광지 추가 검색(foodKindFromTypes)과 같다
+export function restaurantKindFromTypes(types: string[]): "restaurant" | "bar" {
+  return !hasAny(types, DRINKING_MEAL_TYPES) && hasAny(types, BAR_TYPES) ? "bar" : "restaurant";
+}
+
+// 주변 카페 창의 지도에서 고른 곳: 카페·디저트 종류 없이 바 종류가 있으면 바, 아니면 카페다(식당 종류는 보지 않는다)
 export function drinkKindFromTypes(types: string[]): "cafe" | "bar" {
   return !hasAny(types, CAFE_TYPES) && hasAny(types, BAR_TYPES) ? "bar" : "cafe";
 }

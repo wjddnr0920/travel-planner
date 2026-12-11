@@ -3,7 +3,7 @@
 - `load_restaurant_details`: 반경 조회 행을 음식점별 상세로 바꾸고 여행 날짜의 영업 구간을 채운다
 - `judge_meal_fit`: 식사 시간 내내 영업하는지 판정한다. B의 자동 배정은 open인 식당만 쓴다
 - `restaurant_distance_m`: 식사 기준 장소에서 음식점까지의 직선거리(동선 편집, 고른 식당 지키기)
-- `find_restaurant_candidates`: 기준 좌표 반경 안의 후보 묶음(식사 후보·식당 칸·카페·바 칸)을 거리순으로 찾는다(후보 조회 API)
+- `find_restaurant_candidates`: 기준 좌표 반경 안의 후보 묶음(식사 후보·주변 식당·주변 카페)을 거리순으로 찾는다(후보 조회 API)
 
 영업 구간 변환은 `backend.services.opening_hours`에 있다(관광지와 같은 형식).
 """

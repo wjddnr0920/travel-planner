@@ -14,7 +14,7 @@ const FIT_SECTIONS: Array<{ fit: TripMealFit; title: string; warning: string | n
   { fit: "closed", title: "그 시간에 영업 안 함", warning: "예상 식사 시간에 영업하지 않아요." }
 ];
 
-// 고르는 대상별 글과 그림: 식당(식사 후보, 직접 일정의 식당 칸), 카페·바(직접 일정의 카페·바 칸)
+// 고르는 대상별 글과 그림: 식당(식사 후보, 직접 일정의 주변 식당), 카페(직접 일정의 주변 카페)
 const TARGET_TEXT = {
   restaurant: {
     Icon: Utensils,
@@ -24,13 +24,13 @@ const TARGET_TEXT = {
     mapHint: "목록에 없는 식당은",
     picked: "고른 식당"
   },
-  cafe_bar: {
+  cafe: {
     Icon: Coffee,
-    list: "주변 카페·바",
-    loading: "주변 카페·바를 찾고 있어요...",
-    empty: "카페·바가 없어요",
-    mapHint: "목록에 없는 카페·바는",
-    picked: "고른 곳"
+    list: "주변 카페",
+    loading: "주변 카페를 찾고 있어요...",
+    empty: "카페가 없어요",
+    mapHint: "목록에 없는 카페는",
+    picked: "고른 카페"
   }
 };
 
@@ -44,7 +44,7 @@ export type RestaurantSearchStatus = "loading" | "error" | "done";
 
 interface RestaurantPickerDrawerProps {
   open: boolean;
-  // 고르는 대상: 식당, 카페·바
+  // 고르는 대상: 식당, 카페
   target: keyof typeof TARGET_TEXT;
   // 예: "2일차 점심 식당 고르기"
   title: string;
@@ -75,7 +75,7 @@ interface RestaurantPickerDrawerProps {
   onClose: () => void;
 }
 
-// 식당 고르기 창: 중심 반경 안 DB 식당(또는 카페·바)을 보여 주고 고른다. 지도에서 직접 고르는 방법도 안내한다
+// 식당 고르기 창: 중심 반경 안 DB 식당(또는 카페)을 보여 주고 고른다. 지도에서 직접 고르는 방법도 안내한다
 export default function RestaurantPickerDrawer({
   open,
   target,

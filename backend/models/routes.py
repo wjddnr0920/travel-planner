@@ -253,8 +253,8 @@ class RestaurantOption(BaseModel):
 MealFit = Literal["open", "unknown", "closed"]
 
 # 음식점 후보 묶음. meal: 식사 후보(동선 단계 자동 배정, 동선 화면의 식당 바꾸기),
-# restaurant: 직접 일정의 주변 식당(식사 후보에서 바 종류를 뺀다), cafe_bar: 직접 일정의 주변 카페·바(카페·디저트 범위와 바 종류)
-RestaurantCandidateGroup = Literal["meal", "restaurant", "cafe_bar"]
+# restaurant: 직접 일정의 주변 식당(식당·이자카야·바 범위 전부), cafe: 직접 일정의 주변 카페(카페·디저트 범위)
+RestaurantCandidateGroup = Literal["meal", "restaurant", "cafe"]
 
 
 # 음식점 후보 조회 API의 항목. 식사에 고른 식당(RestaurantOption)과 같은 형태에 식사 판정을 더한다

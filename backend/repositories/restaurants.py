@@ -31,10 +31,10 @@ RESTAURANT_RPC_NAME = "find_meal_restaurants_within_radius"
 CANDIDATE_GROUP_FILTERS: dict[RestaurantCandidateGroup, tuple[str, list[str]]] = {
     # 식사 후보: 식당·이자카야·바 범위에서 술 위주의 바 label을 뺀다
     "meal": ("c.scope in ('식당', '이자카야·바')", EXCLUDED_MEAL_BAR_LABELS),
-    # 직접 일정의 주변 식당: 식당·이자카야·바 범위에서 바 종류를 뺀다(바는 카페·바로 넣는다)
-    "restaurant": ("c.scope in ('식당', '이자카야·바') and c.name <> '바'", []),
-    # 직접 일정의 주변 카페·바: 카페·디저트 범위와 바 종류
-    "cafe_bar": ("(c.scope = '카페·디저트' or c.name = '바')", []),
+    # 직접 일정의 주변 식당: 식당·이자카야·바 범위 전부(술 위주의 바도 넣는다)
+    "restaurant": ("c.scope in ('식당', '이자카야·바')", []),
+    # 직접 일정의 주변 카페: 카페·디저트 범위
+    "cafe": ("c.scope = '카페·디저트'", []),
 }
 
 # 식당 둘러보기 대상(영업 중이고 종류가 정해진 식당)의 테이블. 조회마다 영업 중 조건(business_status)을 붙인다.
@@ -62,7 +62,7 @@ class RestaurantRepository:
         radius_m: float,
         group: RestaurantCandidateGroup,
     ) -> list[dict]:
-        """기준 좌표 반경 안에서 후보 묶음(식사 후보·식당 칸·카페·바 칸)에 드는 음식점을 거리순으로 반환한다."""
+        """기준 좌표 반경 안에서 후보 묶음(식사 후보·주변 식당·주변 카페)에 드는 음식점을 거리순으로 반환한다."""
         condition, excluded_labels = CANDIDATE_GROUP_FILTERS[group]
         # DB 함수와 같은 정렬(거리, 숫자 ID)을 명시. 음식 종류는 지도 그림을 고르는 데 쓰며, 모든 후보에 종류가 있다
         query = text(

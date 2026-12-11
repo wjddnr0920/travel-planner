@@ -191,18 +191,17 @@ def test_restaurant_candidate_groups_split_by_category(engine):
 
     meal = repository.find_restaurants_within_radius(*DOTONBORI, 1000, "meal")
     restaurant = repository.find_restaurants_within_radius(*DOTONBORI, 1000, "restaurant")
-    cafe_bar = repository.find_restaurants_within_radius(*DOTONBORI, 1000, "cafe_bar")
+    cafe = repository.find_restaurants_within_radius(*DOTONBORI, 1000, "cafe")
 
     # 식사 후보에는 카페·디저트가 없고, 바는 술 위주의 label만 빠진다
     assert meal and not any(row["category"] in cafe_categories for row in meal)
     assert any(row["category"] == "바" for row in meal)
-    # 직접 일정의 식당 칸은 식사 후보에서 바 종류를 뺀 것이다
-    assert [row["restaurant_id"] for row in restaurant] == [
-        row["restaurant_id"] for row in meal if row["category"] != "바"
-    ]
-    # 카페·바 칸은 카페·디저트와 바 종류만 있고, 술 위주의 바도 들어 있다
-    assert cafe_bar and {row["category"] for row in cafe_bar} <= cafe_categories | {"바"}
-    assert {row["category"] for row in cafe_bar} & cafe_categories
+    # 직접 일정의 주변 식당은 식사 후보에 술 위주의 바까지 더한 것이다(카페·디저트는 없다)
+    meal_ids = {row["restaurant_id"] for row in meal}
+    assert meal_ids <= {row["restaurant_id"] for row in restaurant}
+    assert all(row["category"] == "바" for row in restaurant if row["restaurant_id"] not in meal_ids)
+    # 주변 카페는 카페·디저트 범위만 있다
+    assert cafe and {row["category"] for row in cafe} <= cafe_categories
 
 
 def test_fetch_restaurants_by_id_matches_radius_rows(engine):
