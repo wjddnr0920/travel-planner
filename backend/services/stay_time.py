@@ -9,7 +9,7 @@ from google.genai import interactions
 from langchain_core.runnables.config import ContextThreadPoolExecutor
 from langsmith import traceable
 
-from backend.config import STAY_TIME_MODEL
+from backend.config import STAY_TIME_MODEL, STAY_TIME_THINKING_LEVEL
 from backend.models.llm_outputs import StayTimeResult
 
 
@@ -40,4 +40,5 @@ class StayTimeResearcher:
                 "mime_type": "application/json",
                 "schema": StayTimeResult.model_json_schema(),
             },
+            generation_config={"thinking_level": STAY_TIME_THINKING_LEVEL},
         )
