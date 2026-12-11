@@ -21,7 +21,10 @@ export interface RestaurantPickRequest {
   // 후보 묶음: 식사 후보(동선의 식당 바꾸기), 직접 일정의 주변 식당(바 포함), 주변 카페
   group: RestaurantCandidateGroup;
   title: string;
-  subtitle: ReactNode;
+  // 안내 첫 줄의 찾는 중심 장소 이름("OO 근처")
+  near: string;
+  // 안내 둘째 줄(예: "고른 식당은 식당·카페 칸에 들어가요", "지금 식당 OO")
+  note: ReactNode;
   confirmLabel: string;
   // 지도 장소 정보창 메뉴 항목 문구(예: "점심 식당으로 고르기", "식당으로 넣기")
   mapPickLabel: string;
@@ -48,6 +51,8 @@ export function useRestaurantPicker() {
   const [isOpen, setIsOpen] = useState(false);
   const [radiusM, setRadiusM] = useState<number>(RADIUS_OPTIONS_M[0]);
   const [candidates, setCandidates] = useState<TripRestaurantCandidate[]>([]);
+  // 종류 칩으로 고른 음식 종류. null이면 전체
+  const [category, setCategory] = useState<string | null>(null);
   const [status, setStatus] = useState<RestaurantSearchStatus>("loading");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -83,6 +88,8 @@ export function useRestaurantPicker() {
     listRestaurantCandidates(query, controller.signal)
       .then((items) => {
         setCandidates(items);
+        // 반경을 바꿔도 고른 종류는 그대로 두고, 새 반경에 그 종류가 없으면 전체로 돌아간다
+        setCategory((previous) => (items.some((item) => item.restaurant.category === previous) ? previous : null));
         setStatus("done");
       })
       .catch((error: unknown) => {
@@ -95,9 +102,14 @@ export function useRestaurantPicker() {
     return () => controller.abort();
   }, [query]);
 
+  // 고른 종류의 후보. 목록과 지도에 이 후보만 보여 준다
+  const shownCandidates = useMemo(
+    () => (category === null ? candidates : candidates.filter((candidate) => candidate.restaurant.category === category)),
+    [candidates, category]
+  );
   const candidatePoints = useMemo<RestaurantCandidateMapPoint[]>(
     () =>
-      candidates.map((candidate) => ({
+      shownCandidates.map((candidate) => ({
         id: candidate.restaurant.restaurant_id,
         name: candidate.restaurant.name,
         lat: candidate.restaurant.latitude,
@@ -106,7 +118,7 @@ export function useRestaurantPicker() {
         // 식사 시각이 없으면 판정 없이 모두 또렷하게 찍는다
         fit: candidate.meal_fit ?? "open"
       })),
-    [candidates]
+    [shownCandidates]
   );
   const searchArea = useMemo<RestaurantSearchArea | null>(
     () => (query ? { lat: query.latitude, lng: query.longitude, radiusM: query.radiusM } : null),
@@ -119,9 +131,19 @@ export function useRestaurantPicker() {
     setSession({ request: nextRequest, onPick });
     setIsOpen(true);
     setRadiusM(RADIUS_OPTIONS_M[0]);
+    setCategory(null);
     setSelectedId(null);
     setFocusRequest(null);
     setPickError(null);
+  }
+
+  // 종류를 고르면, 고른 식당이 그 종류가 아니면 목록과 지도에서 사라지니 고르기를 푼다
+  function changeCategory(nextCategory: string | null) {
+    setCategory(nextCategory);
+    const selected = candidates.find((candidate) => candidate.restaurant.restaurant_id === selectedId);
+    if (nextCategory !== null && selected && selected.restaurant.category !== nextCategory) {
+      setSelectedId(null);
+    }
   }
 
   function close() {
@@ -190,7 +212,8 @@ export function useRestaurantPicker() {
       open={isOpen}
       target={request.group === "cafe" ? "cafe" : "restaurant"}
       title={request.title}
-      subtitle={request.subtitle}
+      near={request.near}
+      note={request.note}
       confirmLabel={request.confirmLabel}
       mapPickLabel={request.mapPickLabel}
       groupByMealFit={request.meal !== null}
@@ -201,6 +224,8 @@ export function useRestaurantPicker() {
       status={status}
       errorMessage={errorMessage}
       candidates={candidates}
+      shownCandidates={shownCandidates}
+      category={category}
       usedBy={request.usedBy}
       selectedId={selectedId}
       pickError={pickError}
@@ -208,6 +233,7 @@ export function useRestaurantPicker() {
         setRadiusM(nextRadiusM);
         setSelectedId(null);
       }}
+      onCategoryChange={changeCategory}
       onSelect={selectFromList}
       onConfirm={confirm}
       onClose={close}
