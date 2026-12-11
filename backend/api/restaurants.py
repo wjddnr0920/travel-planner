@@ -29,7 +29,7 @@ def list_restaurant_candidates(
     radius_m: Annotated[int, Query(ge=1, le=MAX_RESTAURANT_RADIUS_M, description="검색 반경(m)")],
     group: Annotated[
         RestaurantCandidateGroup,
-        Query(description="후보 묶음: 식사 후보(meal), 직접 일정의 식당 칸(restaurant), 카페·바 칸(cafe_bar)"),
+        Query(description="후보 묶음: 식사 후보(meal), 직접 일정의 주변 식당(restaurant), 주변 카페(cafe)"),
     ] = "meal",
     travel_date: Annotated[date | None, Query(description="그날 영업 구간을 계산할 여행 날짜")] = None,
     meal_start: Annotated[time | None, Query(description="식사 시작 시각")] = None,
