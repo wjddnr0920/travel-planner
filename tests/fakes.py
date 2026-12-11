@@ -104,6 +104,15 @@ def airport_selection_response(prompt: str) -> dict:
     return {"arrival_airport_code": "KIX", "departure_airport_code": "KIX"}
 
 
+def activity_filling_response(prompt: str) -> dict:
+    # 프롬프트의 관광지 번호마다 "테스트 활동 {번호}"를 채운다
+    count = len(re.findall(r"^관광지 번호: \d+$", prompt, flags=re.MULTILINE))
+    return {"activities": [
+        {"place_number": number, "planned_activity": f"테스트 활동 {number}"}
+        for number in range(1, count + 1)
+    ]}
+
+
 def route_optimization_response(prompt: str) -> dict:
     # 모든 관광지를 입력 순서대로 방문하고, 첫 관광지 뒤 점심·마지막 관광지 뒤 저녁을 둔다.
     # 고정 식사(직접 일정)가 있으면 번호 순서대로 점심·저녁 자리에 쓴다
@@ -160,6 +169,7 @@ DEFAULT_RESPONSES = {
     "city_planning": city_planning_response,
     "place_planning": place_planning_response,
     "airport_selection": airport_selection_response,
+    "activity_filling": activity_filling_response,
     "route_optimization": route_optimization_response,
     "transit_parsing": transit_parsing_response,
 }
@@ -549,7 +559,7 @@ class FakeTripRepository:
         self.progress.append((self.runs[run_id].stage, done_days, total_days))
         self._update_run(run_id, done_days=done_days, total_days=total_days)
 
-    def save_run_result(self, run, result) -> bool:
+    def save_run_result(self, run, result, places=None) -> bool:
         trip = self.trips[run.trip_id]
         if trip.revision != run.base_revision:
             return False
@@ -557,6 +567,7 @@ class FakeTripRepository:
         self.trips[run.trip_id] = trip.model_copy(update={
             run.stage: result, "stage": run.stage, "revision": trip.revision + 1,
             "updated_at": datetime.now(timezone.utc),
+            **({} if places is None else {"places": places}),
         })
         self._update_run(run.id, status="succeeded", finished_at=datetime.now(timezone.utc))
         return True
