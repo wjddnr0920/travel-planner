@@ -5,11 +5,12 @@ A 결과는 편집용 장소 문서로 바꿔 저장하고, B 입력은 그 장�
 B·C는 AI 계획과 직접 일정을 같은 동선 계획 입력(기간·하루 활동 시간·페이스)으로 읽는다.
 B·C는 지정한 일차만 다시 계산하고, 문서의 기존 결과에서 그 일차의 항목만 새 결과로 바꾼다.
 날짜를 지정하지 않으면 모든 일차를 계산해 결과 전체를 바꾼다. 노드는 DB를 모른다.
+B가 빈 활동을 채우면 채운 장소 문서도 함께 돌려줘, 실행기가 동선 결과와 같이 저장한다.
 실행 설정(config)은 그래프에 그대로 넘겨, LangSmith trace에 실행 이름과 메타데이터가 붙게 한다.
 """
 
 from collections.abc import Callable
-from typing import Any, Literal, TypeVar
+from typing import Any, Literal, NamedTuple, TypeVar
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
@@ -236,8 +237,11 @@ def run_route_stage(
     context: GraphContext,
     config: RunnableConfig,
     on_progress: ProgressCallback,
-) -> RouteStageOutput:
-    """확정된 장소 문서로 지정한 일차의 동선을 계획하고 문서의 기존 동선 결과와 합친다."""
+) -> tuple[RouteStageOutput, PlacesDocument | None]:
+    """확정된 장소 문서로 지정한 일차의 동선을 계획하고 문서의 기존 동선 결과와 합친다.
+
+    그래프가 빈 활동을 채웠으면 채운 장소 문서를 함께 돌려주고, 채우지 않았으면 None을 돌려준다.
+    """
     places = STAGE_OUTPUT_ADAPTERS["places"].validate_python(document.places)
     previous = STAGE_OUTPUT_ADAPTERS["routes"].validate_python(document.routes or EMPTY_ROUTES)
     run_days = resolve_days(route_planning_input(document), days)
@@ -256,9 +260,13 @@ def run_route_stage(
         build_route_stage_input(document, places, run_days, kept_assigned_plans, replaced_assigned_plans),
         context,
         config,
-        list(RouteStageOutput.__annotations__),
+        [*RouteStageOutput.__annotations__, "day_places"],
         "run_daily_plan",
         lambda done_days: on_progress(done_days, len(run_days)),
+    )
+    filled_places = (
+        None if result["day_places"] == places.days
+        else places.model_copy(update={"days": result["day_places"]})
     )
 
     return {
@@ -274,7 +282,7 @@ def run_route_stage(
             previous["failed_route_days"], result["failed_route_days"], run_days,
             lambda failure: failure.day,
         ),
-    }
+    }, filled_places
 
 
 def run_schedule_stage(
@@ -317,6 +325,13 @@ def run_schedule_stage(
     }
 
 
+class StageRunResult(NamedTuple):
+    # 실행한 단계의 칼럼에 저장할 결과(JSON)
+    result: dict[str, Any]
+    # 동선 단계가 빈 활동을 채웠을 때 함께 저장할 장소 문서(JSON). 채우지 않았으면 None
+    places: dict[str, Any] | None
+
+
 def run_stage(
     stage: RunStage,
     document: TripDocument,
@@ -324,20 +339,24 @@ def run_stage(
     services: Services,
     on_progress: ProgressCallback,
     config: RunnableConfig,
-) -> dict[str, Any]:
+) -> StageRunResult:
     """문서로 단계 하나를 실행하고, 문서에 저장할 단계 결과(JSON)를 돌려준다.
 
     days는 B·C에서 다시 계산할 일차이고 None이면 모든 일차다. A는 일차를 나누지 않아 진행을 알리지 않는다.
     config는 그래프 실행 설정(LangSmith trace 이름·메타데이터)이다.
     """
     context = GraphContext(services=services)
+    filled_places = None
 
     match stage:
         case "places":
             result = run_place_stage(document, context, config)
         case "routes":
-            result = run_route_stage(document, days, context, config, on_progress)
+            result, filled_places = run_route_stage(document, days, context, config, on_progress)
         case "schedule":
             result = run_schedule_stage(document, days, context, config, on_progress)
 
-    return STAGE_OUTPUT_ADAPTERS[stage].dump_python(result, mode="json")
+    return StageRunResult(
+        STAGE_OUTPUT_ADAPTERS[stage].dump_python(result, mode="json"),
+        None if filled_places is None else STAGE_OUTPUT_ADAPTERS["places"].dump_python(filled_places, mode="json"),
+    )
