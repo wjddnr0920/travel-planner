@@ -1,10 +1,11 @@
 """B(동선 계획) 그래프.
 
-일차별 입력 구성 → [날짜별 계획 병렬 실행] → 전체 계획 수집 → 여행 전체 음식점 배정
+빈 활동 채우기 → 일차별 입력 구성 → [날짜별 계획 병렬 실행] → 전체 계획 수집 → 여행 전체 음식점 배정
 날짜별 계획 서브그래프: (관람 시간 ∥ 영업시간 ∥ 음식점 후보) → 관광지 정보 합치기 → 동선 최적화
 이동만 하는 날과 관광지·식사가 모두 없는 날은 서브그래프를 실행하지 않는다.
 날짜별 계획이 실패하면 그날만 실패한 날로 남기고, 음식점 배정은 성공한 날끼리 한다.
 날짜를 지정하면 그 일차만 계획하고, 음식점도 그 일차의 식사만 배정한다(다시 계산하지 않는 날의 식당은 사용 횟수에 넣는다).
+활동을 비워 둔 관광지는 계획하는 날의 것만 맨 앞에서 채우고, 채운 장소는 실행을 마친 뒤 장소 문서에도 저장한다.
 결과는 ② 동선·음식점 확인 단계에서 사용자가 수정한다.
 """
 
@@ -16,6 +17,7 @@ from langgraph.runtime import Runtime
 from langgraph.types import Send
 
 from backend.graphs.context import GraphContext
+from backend.graphs.nodes.activity_filling import fill_blank_activities_node
 from backend.graphs.nodes.daily_inputs import build_daily_route_inputs_node
 from backend.graphs.nodes.daily_plan import (
     collect_opening_hours_node,
@@ -133,12 +135,14 @@ builder = StateGraph(
     context_schema=GraphContext,
 )
 
+builder.add_node("fill_blank_activities", fill_blank_activities_node)
 builder.add_node("build_daily_route_inputs_node", build_daily_route_inputs_node)
 builder.add_node("run_daily_plan", run_daily_plan, input_schema=DailyRouteWorkerInput)
 builder.add_node("collect_daily_plans", collect_daily_plans_node)
 builder.add_node("assign_trip_restaurants", assign_trip_restaurants_node)
 
-builder.add_edge(START, "build_daily_route_inputs_node")
+builder.add_edge(START, "fill_blank_activities")
+builder.add_edge("fill_blank_activities", "build_daily_route_inputs_node")
 builder.add_conditional_edges(
     "build_daily_route_inputs_node", dispatch_daily_plans, ["run_daily_plan"]
 )

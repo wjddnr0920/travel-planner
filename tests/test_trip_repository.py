@@ -102,6 +102,25 @@ def test_run_result_is_not_saved_after_document_changed(engine, repository, crea
     assert failed.finished_at is not None
 
 
+def test_route_run_saves_filled_places_with_result(repository, created_trip_ids):
+    trip, place_run = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
+    created_trip_ids.append(str(trip.id))
+    repository.save_run_result(place_run, {"days": [{"day": 1, "places": []}]})
+
+    # 동선 단계가 빈 활동을 채웠으면 장소 문서도 같은 저장에서 바꾼다
+    route_run = repository.create_run(trip.id, "routes", None, 2)
+    filled = {"days": [{"day": 1, "places": [{"planned_activity": "산책해요."}]}]}
+    assert repository.save_run_result(route_run, {"daily_route_inputs": []}, filled)
+
+    saved = repository.get_trip(trip.id)
+    assert (saved.stage, saved.revision, saved.places, saved.routes) == ("routes", 3, filled, {"daily_route_inputs": []})
+
+    # 채우지 않았으면(None) 장소 문서는 그대로다
+    schedule_run = repository.create_run(trip.id, "schedule", None, 3)
+    assert repository.save_run_result(schedule_run, {"daily_routes": []}, None)
+    assert repository.get_trip(trip.id).places == filled
+
+
 def test_create_run_checks_revision_and_one_active_run(repository, created_trip_ids):
     trip, first = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
     created_trip_ids.append(str(trip.id))

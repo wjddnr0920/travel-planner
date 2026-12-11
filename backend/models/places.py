@@ -14,8 +14,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
-# 활동을 비워 둔 관광지의 활동
-DEFAULT_PLANNED_ACTIVITY = "일반 관람"
 # 직접 일정에 넣은 식당·카페·바의 활동(활동을 받지 않는다)
 FOOD_ACTIVITIES = {"restaurant": "식사", "cafe": "카페·디저트", "bar": "술 한잔"}
 
@@ -214,7 +212,7 @@ class TripPlace(BaseModel):
     )
     planned_activity: str = Field(
         description=(
-            f"할 활동. 비우면 관광지는 '{DEFAULT_PLANNED_ACTIVITY}', "
+            "할 활동. 비우면 관광지는 빈 칸 그대로 저장하고 동선을 만들 때 AI가 채운다. "
             "식당·카페·바는 종류별 활동(식사, 카페·디저트, 술 한잔)으로 저장한다"
         ),
     )
@@ -231,9 +229,8 @@ class TripPlace(BaseModel):
     @field_validator("planned_activity")
     @classmethod
     def fill_blank_activity(cls, value: str, info: ValidationInfo) -> str:
-        # 활동은 선택 입력이다. 식당·카페·바는 활동을 받지 않는다
-        default = FOOD_ACTIVITIES.get(info.data.get("kind"), DEFAULT_PLANNED_ACTIVITY)
-        return value.strip() or default
+        # 활동은 선택 입력이다. 비워 둔 관광지는 빈 칸 그대로 두고, 식당·카페·바는 활동을 받지 않는다
+        return value.strip() or FOOD_ACTIVITIES.get(info.data.get("kind"), "")
 
 
 class DayPlaces(BaseModel):

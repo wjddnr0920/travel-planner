@@ -41,6 +41,10 @@ LLM_SETTINGS = {
         "thinking_level": "medium",
     },
     "airport_selection": {"model": "google_genai:gemini-3.8-flash"},
+    "activity_filling": {
+        "model": "google_genai:gemini-4-hydrogen",
+        "thinking_level": "medium",
+    },
     "route_optimization": {
         "model": "google_genai:gemini-4-neon",
         "thinking_level": "medium",

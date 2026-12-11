@@ -74,7 +74,8 @@ function updateDay(
 }
 
 // 검색하거나 지도에서 고른 장소를 만든다. 관광지가 아니면 먹고 마시는 곳(DB에 없어 음식 종류는 모른다)이다.
-// 도시는 비워 두고(직접 추가한 관광지의 도시는 나중에 정한다), 활동은 비워 두면 저장할 때 종류별 활동(관광지는 "일반 관람")이 된다
+// 도시는 비워 두고(직접 추가한 관광지의 도시는 나중에 정한다), 활동은 비워 두면 관광지는 빈 칸 그대로 저장해 동선을 만들 때 AI가 채우고,
+// 먹고 마시는 곳은 저장할 때 종류별 활동이 된다
 export function toTripPlace(place: SelectedPlace, requestId: string | null, kind: TripPlace["kind"] = "attraction"): TripPlace {
   return {
     ...place,

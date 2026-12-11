@@ -3,6 +3,7 @@
 import pytest
 
 from backend.api.runner import INTERRUPTED_RUN_ERROR, RUN_RECORD_ERROR, STALE_DOCUMENT_ERROR, TripRunner
+from backend.graphs.pipeline import StageRunResult
 from backend.models.trip_document import trip_status
 from tests.fakes import FakeTripRepository, ImmediateExecutor, route_optimization_response
 
@@ -128,7 +129,7 @@ def test_run_names_trace_and_attaches_trip_ids(trips, runner, trip_input, monkey
 
     def record_run_stage(stage, document, days, services, on_progress, config):
         configs.append(config)
-        return {"day_city_plans": []}
+        return StageRunResult({"day_city_plans": []}, None)
 
     monkeypatch.setattr("backend.api.runner.run_stage", record_run_stage)
     trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"))

@@ -39,7 +39,7 @@ export default function PlaceEditControls({
             <textarea
               rows={3}
               value={place.planned_activity}
-              placeholder="일반 관람"
+              placeholder="비워 두면 동선을 만들 때 AI가 채워요"
               disabled={disabled}
               onChange={(event) => onActivityChange(event.target.value)}
             />

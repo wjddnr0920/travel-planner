@@ -86,7 +86,7 @@ class TripRunner:
         }
 
         try:
-            result = run_stage(
+            outcome = run_stage(
                 run.stage,
                 document,
                 run.days,
@@ -102,6 +102,6 @@ class TripRunner:
             self._trips.fail_run(run.id, str(error))
             return
 
-        if not self._trips.save_run_result(run, result):
+        if not self._trips.save_run_result(run, outcome.result, outcome.places):
             logger.warning("[실행 결과 저장 안 함] 문서 revision이 바뀜 trip=%s run=%s", run.trip_id, run.id)
             self._trips.fail_run(run.id, STALE_DOCUMENT_ERROR)
