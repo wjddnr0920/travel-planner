@@ -258,7 +258,7 @@ class FakeRestaurants:
     closed(영업 구간 없음, 쉬는 날)로 응답한다.
     식당 둘러보기 곳 수는 오사카 3곳(식당: 라멘 2·돈카츠·튀김 1)·교토 1곳(카페·디저트: 카페)으로 응답한다.
     지역 식당 목록은 오사카에만 두 곳이 있고, 식당 정보는 1번 식당만 있다. 메인 화면 후기는 1번 식당의 후기 하나다.
-    사진은 1번 식당에만 있다(장소 ID g-1).
+    사진은 1번 식당에만 있다(장소 ID g-1). 음식점 후보의 게시글 수는 1번이 2개(후기 1개, 만족), 나머지는 1개(후기 없음)다.
     """
 
     def __init__(self, open_time: str = "11:00:00", close_time: str = "22:00:00"):
@@ -331,6 +331,22 @@ class FakeRestaurants:
             ]
             for restaurant_id in restaurant_ids
             if restaurant_id not in self.closed_ids
+        }
+
+    def fetch_visit_stats(self, restaurant_ids, photo_url) -> dict[str, dict]:
+        return {
+            restaurant_id: (
+                {
+                    "post_count": 2, "review_count": 1, "sentiment_counts": {"만족": 1, "보통": 0, "불만족": 0},
+                    "photo_url": photo_url("g-1/small.jpg"),
+                }
+                if restaurant_id == "1"
+                else {
+                    "post_count": 1, "review_count": 0, "sentiment_counts": {"만족": 0, "보통": 0, "불만족": 0},
+                    "photo_url": None,
+                }
+            )
+            for restaurant_id in restaurant_ids
         }
 
     def count_by_region(self) -> RestaurantRegionCounts:

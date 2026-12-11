@@ -204,6 +204,29 @@ def test_restaurant_candidate_groups_split_by_category(engine):
     assert cafe and {row["category"] for row in cafe} <= cafe_categories
 
 
+def test_candidate_visit_stats_match_region_list(engine):
+    repository = RestaurantRepository(engine)
+
+    def photo_url(path: str) -> str:
+        return f"https://photos.test/{path}"
+
+    restaurant_ids = [str(row["restaurant_id"]) for row in repository.find_restaurants_within_radius(*DOTONBORI, 300, "restaurant")]
+    stats = repository.fetch_visit_stats(restaurant_ids, photo_url)
+    region = {item.restaurant_id: item for item in repository.list_region_restaurants("Osaka", photo_url)}
+
+    # 음식점 후보의 게시글·후기 수와 사진은 식당 둘러보기 목록과 같은 값이다
+    assert restaurant_ids and set(stats) == set(restaurant_ids)
+    for restaurant_id in restaurant_ids:
+        item = region[restaurant_id]
+        assert stats[restaurant_id] == {
+            "post_count": item.post_count,
+            "review_count": item.review_count,
+            "sentiment_counts": item.sentiment_counts,
+            "photo_url": item.photo_url,
+        }
+    assert repository.fetch_visit_stats([], photo_url) == {}
+
+
 def test_fetch_restaurants_by_id_matches_radius_rows(engine):
     repository = RestaurantRepository(engine)
     rows = repository.find_restaurants_within_radius(*DOTONBORI, 300, "meal")[:3]
