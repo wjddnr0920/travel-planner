@@ -3,8 +3,10 @@ import { ArrowLeft, Coffee, Utensils } from "lucide-react";
 
 import { getRestaurantDetail } from "../api";
 import rightArrowIcon from "../assets/right-arrow.svg";
+import type { CandidateSort } from "../lib/restaurantBrowse";
 import type { RestaurantDetail, TripMealFit, TripMealRestaurant, TripRestaurantCandidate } from "../types";
 import RestaurantCandidateCard from "./RestaurantCandidateCard";
+import RestaurantSortDropdown from "./RestaurantSortDropdown";
 import CategoryChips from "./restaurants/CategoryChips";
 import { RestaurantDetailView } from "./restaurants/RestaurantDetailPanel";
 
@@ -79,11 +81,12 @@ interface RestaurantPickerDrawerProps {
   radiusOptions: readonly number[];
   status: RestaurantSearchStatus;
   errorMessage: string | null;
-  // 반경 안의 후보 전부(종류 칩의 곳 수)와, 고른 종류만 남긴 목록의 후보
+  // 반경 안의 후보 전부(종류 칩의 곳 수)와, 고른 종류만 남겨 고른 정렬로 놓은 목록의 후보
   candidates: TripRestaurantCandidate[];
   shownCandidates: TripRestaurantCandidate[];
   // 고른 음식 종류들. 비어 있으면 전체
   selectedCategories: string[];
+  sort: CandidateSort;
   // 같은 여행에 이미 쓴 식당(Google Place ID → "1일차 저녁", "2일차")
   usedBy: Map<string, string>;
   selectedId: string | null;
@@ -91,13 +94,15 @@ interface RestaurantPickerDrawerProps {
   pickError: string | null;
   onRadiusChange: (radiusM: number) => void;
   onCategoriesChange: (selected: string[]) => void;
+  onSortChange: (sort: CandidateSort) => void;
   onSelect: (restaurantId: string) => void;
   onConfirm: (candidate: TripRestaurantCandidate) => void;
   onClose: () => void;
 }
 
 // 식당 고르기 창: 중심 반경 안 DB 식당(또는 카페)을 사진·후기 수가 있는 카드로 보여 주고 고른다.
-// 음식 종류 칩으로 목록을 거르고, 카드의 "후기 보기"로 창 안에서 식당 정보를 연다. 지도에서 직접 고르는 방법도 안내한다
+// 음식 종류 칩으로 목록을 거르고 반경 줄 오른쪽의 정렬로 순서를 바꾼다(식사 판정 묶음 안에서).
+// 카드의 "후기 보기"로 창 안에서 식당 정보를 연다. 지도에서 직접 고르는 방법도 안내한다
 export default function RestaurantPickerDrawer({
   open,
   target,
@@ -116,11 +121,13 @@ export default function RestaurantPickerDrawer({
   candidates,
   shownCandidates,
   selectedCategories,
+  sort,
   usedBy,
   selectedId,
   pickError,
   onRadiusChange,
   onCategoriesChange,
+  onSortChange,
   onSelect,
   onConfirm,
   onClose
@@ -207,6 +214,12 @@ export default function RestaurantPickerDrawer({
     setDetailId(restaurantId);
   }
 
+  // 정렬을 바꾸면 새 순서의 맨 위부터 보여 준다
+  function changeSort(nextSort: CandidateSort) {
+    contentRef.current!.scrollTop = 0;
+    onSortChange(nextSort);
+  }
+
   function candidateBadges(restaurant: TripMealRestaurant): string[] {
     const usedLabel = usedBy.get(restaurant.google_place_id);
     return [
@@ -247,18 +260,21 @@ export default function RestaurantPickerDrawer({
             </div>
 
             <div className="restaurant-picker-filters">
-              <div className="restaurant-radius-row" role="group" aria-label="찾는 반경">
-                {radiusOptions.map((radius) => (
-                  <button
-                    key={radius}
-                    type="button"
-                    className={`restaurant-radius-chip ${radius === radiusM ? "is-selected" : ""}`.trim()}
-                    aria-pressed={radius === radiusM}
-                    onClick={() => onRadiusChange(radius)}
-                  >
-                    {radius / 1000}km
-                  </button>
-                ))}
+              <div className="restaurant-picker-toolbar">
+                <div className="restaurant-radius-row" role="group" aria-label="찾는 반경">
+                  {radiusOptions.map((radius) => (
+                    <button
+                      key={radius}
+                      type="button"
+                      className={`restaurant-radius-chip ${radius === radiusM ? "is-selected" : ""}`.trim()}
+                      aria-pressed={radius === radiusM}
+                      onClick={() => onRadiusChange(radius)}
+                    >
+                      {radius / 1000}km
+                    </button>
+                  ))}
+                </div>
+                <RestaurantSortDropdown value={sort} onChange={changeSort} />
               </div>
               {status === "done" && candidates.length > 0 ? (
                 <div className="restaurant-picker-chips">
