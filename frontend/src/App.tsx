@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, matchPath, useLocation, useNavigate } from "react-router-dom";
+import {
+  Navigate,
+  Route,
+  RouterProvider,
+  Routes,
+  createBrowserRouter,
+  matchPath,
+  useLocation,
+  useNavigate
+} from "react-router-dom";
 
 import MainPage from "./pages/MainPage";
 import RestaurantRegionPage from "./pages/restaurants/RestaurantRegionPage";
@@ -47,12 +56,12 @@ function AppShell() {
   );
 }
 
+// 저장하지 않은 편집이 있을 때 브라우저 뒤로 가기를 막으려면(useBlocker) 데이터 라우터가 필요하다.
+// 화면 경로는 지금처럼 AppShell 안의 Routes가 정한다
+const router = createBrowserRouter([{ path: "*", element: <AppShell /> }]);
+
 function App() {
-  return (
-    <BrowserRouter>
-      <AppShell />
-    </BrowserRouter>
-  );
+  return <RouterProvider router={router} />;
 }
 
 export default App;

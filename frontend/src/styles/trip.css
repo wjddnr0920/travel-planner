@@ -805,7 +805,7 @@ a.plan-sidebar-rail-item {
   color: #1e4bb0;
 }
 
-/* 관광지 추가로 먹고 마시는 곳을 넣었을 때 사이드바 아래에 잠깐 뜨는 알림 */
+/* 사이드바 아래에 잠깐 뜨는 알림(먹고 마시는 곳을 넣음, 장소를 지움) */
 .trip-place-notice {
   position: sticky;
   bottom: 14px;
@@ -836,6 +836,35 @@ a.plan-sidebar-rail-item {
   font-weight: 700;
   line-height: 1.5;
   word-break: break-word;
+}
+
+/* 장소를 지웠을 때: 휴지통 그림과 오른쪽 끝 되돌리기 버튼 */
+.trip-place-notice.has-action {
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.trip-place-notice.has-action svg {
+  margin-top: 0;
+  color: #cbd5e1;
+}
+
+.trip-place-notice-action {
+  margin: -4px -6px -4px 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  padding: 4px 6px;
+  color: #93c5fd;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.trip-place-notice-action:hover {
+  text-decoration: underline;
 }
 
 /* 관광지 칸 아래의 식당 칸(직접 일정) */

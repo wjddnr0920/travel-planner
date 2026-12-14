@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, NavigationType, useNavigate, useParams } from "react-router-dom";
 
 import { confirmTripStage, getTrip, getTripPhotos, getTripRun, retryTripRun } from "../../api";
 import { PhotoViewerProvider } from "../../components/PhotoViewer";
 import { RunFailure, RunProgress } from "../../components/trip/TripRunStatus";
 import TripStageRail from "../../components/trip/TripStageRail";
+import { useLeaveConfirm } from "../../lib/leaveGuards";
 import { stopPhotoLookup, type TripPhotosLoad } from "../../lib/placePhotos";
 import { recordRecentTrip } from "../../lib/recentTrips";
 import { countTripDays, formatDays, formatTime, formatTripDate, formatTripLength } from "../../lib/tripFormat";
@@ -38,9 +39,13 @@ export default function TripPlannerPage() {
   // 지도에 보여 줄 일차. 단계를 옮겨도 유지한다
   const [selectedDay, setSelectedDay] = useState(1);
   const [mapFitRequestId, setMapFitRequestId] = useState(0);
-  // 장소·동선 페이지에 저장하지 않은 편집이 있는지. 레일·홈·새 여행 만들기로 떠날 때 확인한다
+  // 장소·동선 페이지에 저장하지 않은 편집이 있는지. 레일·홈·새 여행 만들기로 떠날 때와 브라우저 뒤로·앞으로 가기에 확인한다
   const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
   const [photos, setPhotos] = useState<TripPhotosLoad>({ status: "loading" });
+
+  // 브라우저 뒤로·앞으로 가기는 레일·홈 버튼처럼 묻는다. 버튼·링크는 누를 때 confirmLeave로 묻고,
+  // 저장한 뒤 다음 단계 페이지로 옮기는 이동은 묻지 않아야 해서 여기서는 막지 않는다
+  useLeaveConfirm(({ historyAction }) => hasUnsavedEdits && historyAction === NavigationType.Pop, LEAVE_MESSAGE);
 
   // 링크의 여행 ID로 문서·최근 실행·화면 상태를 불러온다
   useEffect(() => {
