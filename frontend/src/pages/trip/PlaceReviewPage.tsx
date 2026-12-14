@@ -290,9 +290,6 @@ function PlaceEditor({
   });
   const restaurantPicker = useRestaurantPicker(savedIds);
   const openStops = useOpenStops(selectedDay, onSelectDay);
-  // 찜한 식당 칸: 찜한 식당 중 아직 일정에 없는 곳(일차에 넣으면 빠지고, 그날 칸에서 지우면 돌아온다)
-  const poolRestaurants =
-    savedRestaurants?.filter((restaurant) => findPlaceDay(draft, restaurant.google_place_id) === null) ?? null;
 
   // 찜한 식당을 그날 식당·카페 칸에 넣는다(주변 식당·카페로 넣을 때와 같은 자리와 종류 규칙)
   function addSavedRestaurant(restaurant: SavedRestaurant, day: number) {
@@ -579,7 +576,8 @@ function PlaceEditor({
           <div className="itinerary-stack">
             {onOpenBrowse ? (
               <SavedRestaurantPool
-                restaurants={poolRestaurants}
+                restaurants={savedRestaurants}
+                placedDay={(restaurant) => findPlaceDay(draft, restaurant.google_place_id)}
                 error={savedError}
                 addDays={canEdit ? placeDays : null}
                 disabled={actionPending}
