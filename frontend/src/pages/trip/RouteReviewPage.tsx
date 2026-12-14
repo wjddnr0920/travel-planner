@@ -316,6 +316,7 @@ export default function RouteReviewPage({
   actionPending,
   runAction,
   photoFor,
+  savedIds,
   onDirtyChange
 }: RouteReviewPageProps) {
   const { trip } = data;
@@ -331,7 +332,7 @@ export default function RouteReviewPage({
   // 동선 결과에는 모든 일차의 입력이 있다
   const lastDay = draft.daily_route_inputs.length;
   const dirty = !isSameRouteEdits(draft, routes);
-  // 동선이 있으면 장소 문서도 있다. AI 일정의 장소는 모두 관광지다
+  // 동선이 있으면 장소 문서도 있다. 동선에서 뺀 곳의 종류 그림에 쓴다(두 일정 모두 식당·카페·바가 있을 수 있다)
   const placeKinds = useMemo(
     () =>
       new Map(data.trip.places!.days.flatMap((day) => day.places.map((place) => [place.place_id, place.kind] as const))),
@@ -345,7 +346,7 @@ export default function RouteReviewPage({
 
   useUnsavedEdits(dirty, onDirtyChange);
 
-  const restaurantPicker = useRestaurantPicker();
+  const restaurantPicker = useRestaurantPicker(savedIds);
   const openStops = useOpenStops(selectedDay, onSelectDay);
 
   const mapPoints = useMemo(() => {
