@@ -21,6 +21,7 @@ from backend.models.restaurants import (
     RestaurantPost,
     RestaurantRegionCounts,
     RestaurantReviewSample,
+    SavedRestaurant,
 )
 from backend.models.routes import DailyRouteInput, RoutePlace
 from backend.models.schedule import TransitResult
@@ -387,6 +388,27 @@ class FakeRestaurants:
                 latitude=BASE_LAT + 0.002, longitude=BASE_LNG, post_count=1, review_count=0,
                 sentiment_counts={"만족": 0, "보통": 0, "불만족": 0}, photo_url=None,
             ),
+        ]
+
+    def fetch_saved_restaurants(self, restaurant_ids, photo_url) -> list[SavedRestaurant]:
+        # 반경 조회와 같은 음식점 1~3번만 있다(받은 순서대로). 1번 라멘 식당만 사진이 있고, 2번은 카페, 3번은 바다
+        kinds = {"1": ("식당", "라멘"), "2": ("카페·디저트", "카페"), "3": ("이자카야·바", "바")}
+        return [
+            SavedRestaurant(
+                restaurant_id=restaurant_id, google_place_id=f"g-{restaurant_id}", name=f"식당 {restaurant_id}",
+                address=f"주소 {restaurant_id}", scope=kinds[restaurant_id][0], category=kinds[restaurant_id][1],
+                latitude=BASE_LAT + 0.001 * int(restaurant_id), longitude=BASE_LNG,
+                photo=(
+                    PlacePhoto(
+                        small_url=photo_url("g-1/small.jpg"), large_url=photo_url("g-1/large.jpg"), author_name="작성자 1",
+                        author_uri="https://maps.google.com/contrib/1", google_maps_uri="https://maps.google.com/photos/1",
+                    )
+                    if restaurant_id == "1"
+                    else None
+                ),
+            )
+            for restaurant_id in restaurant_ids
+            if restaurant_id in kinds
         ]
 
     def get_restaurant_detail(self, restaurant_id, photo_url) -> RestaurantDetail | None:
