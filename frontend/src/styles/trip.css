@@ -1259,10 +1259,104 @@ a.plan-sidebar-rail-item {
   border-bottom: 1px solid #dfe2e7;
 }
 
-.restaurant-radius-row {
+/* 반경 칩(왼쪽)과 정렬 드롭다운(오른쪽) 줄 */
+.restaurant-picker-toolbar {
   padding: 14px 20px 12px;
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
+}
+
+.restaurant-radius-row {
+  display: flex;
+  gap: 8px;
+}
+
+.restaurant-sort {
+  position: relative;
+}
+
+/* 반경 칩과 같은 높이로 맞춘다. 칩("1km")은 단추 기본 글꼴이고, 정렬은 한글이라 앱 글꼴을 쓰고 줄 높이를 정한다 */
+.restaurant-sort-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #d0d4db;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #2f446c;
+  padding: 7px 10px 7px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.15;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.restaurant-sort-trigger svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.restaurant-sort-trigger[aria-expanded="true"] {
+  border-color: #314b89;
+}
+
+.restaurant-sort-trigger[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* 정렬 목록: 공항 칸 목록과 같은 흰 상자·선택 줄·체크 */
+.restaurant-sort-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  width: 200px;
+  box-sizing: border-box;
+  padding: 6px;
+  border: 1px solid #e3e8f0;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 18px 40px rgba(14, 25, 45, 0.18);
+  display: grid;
+  gap: 2px;
+}
+
+.restaurant-sort-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  padding: 9px 10px;
+  color: #1f2735;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.restaurant-sort-option:hover {
+  background: #f4f6fa;
+}
+
+.restaurant-sort-option.is-selected {
+  background: #eaf1ff;
+  font-weight: 800;
+}
+
+.restaurant-sort-option svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: #2f63da;
 }
 
 .restaurant-picker-chips {
