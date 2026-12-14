@@ -987,6 +987,63 @@ a.plan-sidebar-rail-item {
   gap: 8px;
 }
 
+/* 동선 식사의 어디서 먹을까요: 식사 자리 앞뒤 장소 단추를 늘 한 줄에 하나씩 둔다. 고른 쪽은 파란 테두리와 체크 */
+.trip-meal-place {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.trip-meal-place-label {
+  color: #6b7a94;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.trip-meal-place-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border: 1px solid #d0d4db;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #2f446c;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.trip-meal-place-option svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.trip-meal-place-option[aria-pressed="true"] {
+  border-color: #2b68eb;
+  background: #e9f0ff;
+  color: #183f98;
+  font-weight: 800;
+  cursor: default;
+}
+
+.trip-meal-place-option:disabled:not([aria-pressed="true"]) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.trip-meal-place-distance {
+  color: #6b7a94;
+  font-weight: 700;
+}
+
+.trip-meal-place-option[aria-pressed="true"] .trip-meal-place-distance {
+  color: #3d5fa8;
+}
+
 .trip-stop-actions > :last-child:not(:first-child) {
   margin-left: auto;
 }
