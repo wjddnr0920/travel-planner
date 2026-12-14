@@ -843,6 +843,28 @@ a.plan-sidebar-rail-item {
   outline-offset: 2px;
 }
 
+/* 사진 위에 단추를 얹는 카드(찜한 식당 칸): 사진을 감싸 단추를 사진 오른쪽 위에 둔다 */
+.trip-stop-photo-box {
+  position: relative;
+  z-index: 1;
+  flex: none;
+}
+
+.trip-stop-photo-box > .trip-stop-photo {
+  display: block;
+}
+
+/* 사진이 없는 카드는 단추를 머리 오른쪽 위에 두고, 글이 단추 밑으로 들어가지 않게 비운다 */
+.trip-stop-head.has-corner .trip-stop-head-text {
+  padding-right: 40px;
+}
+
+/* 이름·작은 글 아래 카드 안의 단추(찜한 식당 칸의 일차에 넣기). 단추 폭만큼만 차지한다 */
+.trip-stop-footer {
+  margin-top: 6px;
+  align-self: flex-start;
+}
+
 .trip-stop--meal .trip-stop-head {
   min-height: 68px;
 }
@@ -1561,6 +1583,36 @@ a.plan-sidebar-rail-item {
   width: 15px;
   height: 15px;
   color: #e08a2c;
+}
+
+/* 찜 풀기 하트: 식당 둘러보기 카드의 하트와 같은 모양으로 사진 오른쪽 위에 둔다(사진이 없으면 카드 머리 오른쪽 위) */
+.trip-saved-pool-unsave {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.22);
+  color: #e5484d;
+  cursor: pointer;
+}
+
+.trip-stop-head > .trip-saved-pool-unsave {
+  top: 10px;
+  right: 10px;
+}
+
+.trip-saved-pool-unsave svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
 }
 
 /* 식당 고르기 창(숙소·공항 선택 창의 airport-drawer 스타일 위에 더한다).
