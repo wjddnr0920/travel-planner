@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Building2,
   CalendarDays,
@@ -24,6 +24,7 @@ import DateRangeField from "../components/DateRangeField";
 import JapanDestinationPicker from "../components/JapanDestinationPicker";
 import PlaceAutocompleteInput from "../components/PlaceAutocompleteInput";
 import TimeSpinnerField from "../components/TimeSpinnerField";
+import { useBeforeUnloadWarning, useLeaveConfirm } from "../lib/leaveGuards";
 import {
   HOTEL_PLACE_TYPES,
   PACE_OPTIONS,
@@ -63,6 +64,8 @@ const AIRPORT_SYNC_LABELS: Record<AirportSelectionTarget, string> = {
 
 // 날짜·시각 입력이 멈춘 뒤 일차 판정을 요청하기까지 기다리는 시간(ms)
 const TRIP_DAYS_CHECK_DELAY_MS = 400;
+
+const LEAVE_MESSAGE = "입력한 여행 정보가 있어요. 이 페이지를 떠나면 입력한 내용이 사라져요. 떠날까요?";
 
 // 세부 정보 단계의 입력. 날짜는 YYYY-MM-DD, 시각은 HH:MM(일본 현지)
 interface TripDetails {
@@ -162,6 +165,15 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     return destination.trim() ? "prefecture" : "destination";
   });
   const [details, setDetails] = useState<TripDetails>(INITIAL_DETAILS);
+  // 입력한 게 있는지(날짜·시각, 장소, 숙소, 공항, 스타일, 일정 밀도 중 하나라도 바꿨는지). 있으면 폼을 떠날 때 묻는다
+  const formDirty = JSON.stringify(details) !== JSON.stringify(INITIAL_DETAILS);
+  // 만든 여행 화면으로 옮겨 갈 때는 묻지 않는다
+  const leavingToTripRef = useRef(false);
+  useLeaveConfirm(
+    ({ nextLocation }) => formDirty && !leavingToTripRef.current && nextLocation.pathname !== location.pathname,
+    LEAVE_MESSAGE
+  );
+  useBeforeUnloadWarning(formDirty);
   const [openPicker, setOpenPicker] = useState<PickerKey | null>(null);
   const [tripDaysCheck, setTripDaysCheck] = useState<TripDaysCheck>({ status: "idle" });
   const [visitPlaceError, setVisitPlaceError] = useState<string | null>(null);
@@ -279,6 +291,11 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     setOpenPicker(null);
   }
 
+  // 단계를 옮길 때마다 브라우저 기록을 남긴다. 뒤로 가기는 앞 단계로, 앞으로 가기는 다음 단계로 가고 입력은 그대로 남는다
+  function goToStage(next: TripInfoStage) {
+    navigate("/trip-info", { state: { stage: next } });
+  }
+
   function renderTimeField(field: TimeField, icon: ReactNode, label: string) {
     return (
       <TimeSpinnerField
@@ -379,6 +396,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     setSubmitError(null);
     try {
       const { trip } = await createTrip(buildTripRequest(destination, details));
+      leavingToTripRef.current = true;
       navigate(`/trips/${trip.id}`);
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "여행을 만들지 못했어요.");
@@ -393,6 +411,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     setManualPlanError(null);
     try {
       const { trip } = await createManualTrip(destination);
+      leavingToTripRef.current = true;
       navigate(`/trips/${trip.id}`);
     } catch (error) {
       setManualPlanError(error instanceof Error ? error.message : "일정을 만들지 못했어요.");
@@ -414,7 +433,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
                 <MapPin className="trip-info-head-pin" aria-hidden="true" />
                 <p className="trip-destination-pill-text">{destination}</p>
               </div>
-              <button type="button" className="trip-info-change-button" onClick={() => setStage("prefecture")}>
+              <button type="button" className="trip-info-change-button" onClick={() => goToStage("prefecture")}>
                 도도부현 다시 선택
               </button>
             </div>
@@ -461,7 +480,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
                 value={destination}
                 onChange={onChangeDestination}
                 mode="region"
-                onProceedToPrefectureStep={() => setStage("prefecture")}
+                onProceedToPrefectureStep={() => goToStage("prefecture")}
               />
             </div>
           ) : null}
@@ -472,8 +491,8 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
                 value={destination}
                 onChange={onChangeDestination}
                 mode="prefecture"
-                onBackToRegionStep={() => setStage("destination")}
-                onProceedToDetailsStep={() => setStage("details")}
+                onBackToRegionStep={() => goToStage("destination")}
+                onProceedToDetailsStep={() => goToStage("details")}
                 onStartManualPlan={startManualPlan}
                 manualPlanPending={isStartingManualPlan}
                 manualPlanError={manualPlanError}
