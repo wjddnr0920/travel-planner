@@ -29,6 +29,7 @@ type SyncRestaurantCandidatesFn = (candidates: RestaurantCandidateMapPoint[], ar
 type FocusAirportDirectoryFn = (airport: AirportDirectoryFocusRequest) => void;
 type FocusSelectedHotelFn = (hotel: FocusedHotelRequest) => void;
 type FocusRestaurantFn = (request: RestaurantFocusRequest) => void;
+type HoverRestaurantFn = (restaurantId: string | null) => void;
 type HighlightRouteMarkerFn = (placeId: string | null) => void;
 type AddPlaceToDayFromMapFn = (dayIndex: number, place: MapPlaceSelection) => void;
 
@@ -51,6 +52,7 @@ interface UseGooglePlanMapEngineParams {
   restaurantCandidatePoints: RestaurantCandidateMapPoint[];
   restaurantSearchArea: RestaurantSearchArea | null;
   focusedRestaurant: RestaurantFocusRequest | null;
+  hoveredRestaurantId: string | null;
   onSelectRestaurantFromMap?: (restaurantId: string) => void;
   setError: Dispatch<SetStateAction<string | null>>;
 }
@@ -74,6 +76,7 @@ export function useGooglePlanMapEngine({
   restaurantCandidatePoints,
   restaurantSearchArea,
   focusedRestaurant,
+  hoveredRestaurantId,
   onSelectRestaurantFromMap,
   setError
 }: UseGooglePlanMapEngineParams): void {
@@ -98,6 +101,7 @@ export function useGooglePlanMapEngine({
   const onSelectRestaurantFromMapRef = useRef<typeof onSelectRestaurantFromMap>(onSelectRestaurantFromMap);
   const syncRestaurantCandidatesRef = useRef<SyncRestaurantCandidatesFn | null>(null);
   const focusRestaurantRef = useRef<FocusRestaurantFn | null>(null);
+  const hoverRestaurantRef = useRef<HoverRestaurantFn | null>(null);
   const highlightRouteMarkerRef = useRef<HighlightRouteMarkerFn | null>(null);
 
   useEffect(() => {
@@ -190,6 +194,10 @@ export function useGooglePlanMapEngine({
   }, [focusedRestaurant]);
 
   useEffect(() => {
+    hoverRestaurantRef.current?.(hoveredRestaurantId);
+  }, [hoveredRestaurantId]);
+
+  useEffect(() => {
     let disposed = false;
     focusAirportDirectoryRef.current = null;
     focusSelectedHotelRef.current = null;
@@ -198,6 +206,7 @@ export function useGooglePlanMapEngine({
     syncSelectedHotelMarkersRef.current = null;
     syncRestaurantCandidatesRef.current = null;
     focusRestaurantRef.current = null;
+    hoverRestaurantRef.current = null;
     highlightRouteMarkerRef.current = null;
 
     async function drawMap(): Promise<(() => void) | undefined> {
@@ -389,6 +398,9 @@ export function useGooglePlanMapEngine({
       focusRestaurantRef.current = (request) => {
         restaurantCandidateService.focus(request);
       };
+      hoverRestaurantRef.current = (restaurantId) => {
+        restaurantCandidateService.hover(restaurantId);
+      };
       highlightRouteMarkerRef.current = (placeId) => {
         routeService.highlight(placeId);
       };
@@ -413,6 +425,7 @@ export function useGooglePlanMapEngine({
         syncSelectedHotelMarkersRef.current = null;
         syncRestaurantCandidatesRef.current = null;
         focusRestaurantRef.current = null;
+        hoverRestaurantRef.current = null;
         highlightRouteMarkerRef.current = null;
         routeService.dispose();
         airportDirectoryService.dispose();
@@ -450,6 +463,7 @@ export function useGooglePlanMapEngine({
       syncSelectedHotelMarkersRef.current = null;
       syncRestaurantCandidatesRef.current = null;
       focusRestaurantRef.current = null;
+      hoverRestaurantRef.current = null;
       highlightRouteMarkerRef.current = null;
       if (detachMapListeners) {
         detachMapListeners();

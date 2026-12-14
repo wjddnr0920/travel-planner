@@ -85,6 +85,8 @@ export interface GooglePlanMapProps {
   restaurantCandidatePoints?: RestaurantCandidateMapPoint[];
   restaurantSearchArea?: RestaurantSearchArea | null;
   focusedRestaurant?: RestaurantFocusRequest | null;
+  // 식당 고르기 창 목록에서 마우스를 올린 후보 식당. 그 마커를 맨 위로 올리고 이름표를 띄운다
+  hoveredRestaurantId?: string | null;
   onSelectRestaurantFromMap?: (restaurantId: string) => void;
 }
 
