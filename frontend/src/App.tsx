@@ -11,6 +11,7 @@ import {
 } from "react-router-dom";
 
 import MainPage from "./pages/MainPage";
+import MyTripsPage from "./pages/MyTripsPage";
 import RestaurantRegionPage from "./pages/restaurants/RestaurantRegionPage";
 import RestaurantRegionsPage from "./pages/restaurants/RestaurantRegionsPage";
 import TopNav from "./pages/TopNav";
@@ -45,6 +46,8 @@ function AppShell() {
           path="/trip-info"
           element={<TripInfoPage destination={destination} onChangeDestination={setDestination} />}
         />
+        {/* 내 여행: 로그인한 계정의 여행(쪽 번호는 ?page=) */}
+        <Route path="/my-trips" element={<MyTripsPage />} />
         {/* 식당 둘러보기: 지역 고르기, 지역 화면 */}
         <Route path="/restaurants" element={<RestaurantRegionsPage />} />
         <Route path={RESTAURANT_REGION_PATH} element={<RestaurantRegionPage />} />
