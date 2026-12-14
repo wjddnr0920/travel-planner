@@ -185,16 +185,17 @@ export default function ManualAiDialog({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [openTime, onClose]);
 
-  // 지금 값으로 받은 확인 결과. 다시 확인하는 동안 목록은 앞 결과(check)를 그대로 보여 준다
+  // 지금 값으로 받은 확인 결과. 다시 확인하는 동안 확인 줄(문제·제목·체크 색)은 앞 결과(check)를 그대로 보여 준다
   const result = check !== null && check.key === checkKey ? check : null;
   const problems = check !== null && "problems" in check ? check.problems : [];
-  // 시각·페이스를 다 고르고 서버 확인을 통과했다
-  const verified = complete !== null && result !== null && "problems" in result && result.problems.length === 0;
-  const placeState = verified ? "ok" : "pending";
+  // 시각·페이스를 다 고른 설정으로 확인해 통과했다("null"은 다 고르기 전의 확인)
+  const passed = check !== null && check.key !== "null" && "problems" in check && check.problems.length === 0;
+  const placeState = passed ? "ok" : "pending";
   const restaurants = dayPlaceNames(places, (place) => place.kind === "restaurant");
   const cafes = dayPlaceNames(places, (place) => place.kind === "cafe");
   const bars = dayPlaceNames(places, (place) => place.kind === "bar");
-  const canCreate = verified && !pending;
+  // 만들기는 지금 값의 확인이 통과했을 때만
+  const canCreate = passed && result !== null && !pending;
 
   let note: { text: string; tone: string } | null = null;
   if (complete === null) {
@@ -303,7 +304,7 @@ export default function ManualAiDialog({
         {check !== null ? (
           <div className="manual-ai-checks">
             <p className="manual-ai-section-title">
-              {problems.length > 0 ? "아래를 고쳐야 만들 수 있어요" : verified ? "만들기 전에 확인했어요" : "만들면 이렇게 해요"}
+              {problems.length > 0 ? "아래를 고쳐야 만들 수 있어요" : passed ? "만들기 전에 확인했어요" : "만들면 이렇게 해요"}
             </p>
             <ul>
               {problems.length > 0 ? (
