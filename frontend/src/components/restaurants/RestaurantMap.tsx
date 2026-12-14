@@ -2,15 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { MarkerClusterer, SuperClusterAlgorithm, type Cluster, type ClusterStats } from "@googlemaps/markerclusterer";
 
 import { getGoogleMapsLoader, MAP_KEY_MISSING_ERROR, MAP_LOAD_ERROR } from "../../lib/googleMapsLoader";
-import { attachHoverLabel, hideHoverLabel } from "../googlePlanMap/markerHoverLabel";
+import { attachHoverLabel, hideHoverLabel, showHoverLabel, showPointLabel } from "../googlePlanMap/markerHoverLabel";
 import { createCategoryMarkerIcon } from "./categoryMarkerIcons";
 import type { RegionRestaurant } from "../../types";
 
 // 고른 식당의 음식 그림 크기(px). 고르지 않은 식당은 markerSize로 확대 정도에 따라 정한다
 const MARKER_SELECTED_SIZE = 52;
 const MARKER_Z_INDEX = 6;
-// 숫자 원은 식당 마커 위에, 고른 식당은 숫자 원보다도 위에 둔다
+// 숫자 원은 식당 마커 위에, 목록에서 마우스를 올린 식당은 숫자 원 위에, 고른 식당은 그보다도 위에 둔다
 const CLUSTER_Z_INDEX = 100;
+const MARKER_HOVER_Z_INDEX = 5000;
 const MARKER_SELECTED_Z_INDEX = 10000;
 // 이 확대 정도까지만 가까운 식당을 숫자 원으로 묶는다. 식당 정보를 열면 이보다 크게 확대해 식당이 하나하나 보인다
 const CLUSTER_MAX_ZOOM = 14;
@@ -112,13 +113,15 @@ interface RestaurantMapProps {
   // 지금 고른 탭·칩·검색에 맞는 식당
   restaurants: RegionRestaurant[];
   selectedId: string | null;
+  // 목록에서 마우스를 올린 식당. 지도에 그 식당 이름을 띄운다
+  hoveredId: string | null;
   onSelect: (restaurantId: string) => void;
 }
 
 // 식당 둘러보기 지도: 가까운 식당은 숫자 원으로 묶고, 확대하거나 숫자 원을 누르면 식당 마커로 풀린다.
 // 식당 마커를 누르면 그 식당을 고른다. 보여 줄 식당이 바뀌거나 목록으로 돌아오면 식당 대부분이 보이게 맞추고,
-// 식당을 고르면 그 식당을 크게 찍어 가운데 두고 동네가 보이게 확대한다
-export default function RestaurantMap({ restaurants, selectedId, onSelect }: RestaurantMapProps) {
+// 식당을 고르면 그 식당을 크게 찍어 가운데 두고 동네가 보이게 확대한다. 목록에서 마우스를 올린 식당은 지도를 움직이지 않고 이름을 띄운다
+export default function RestaurantMap({ restaurants, selectedId, hoveredId, onSelect }: RestaurantMapProps) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<google.maps.Map | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -254,6 +257,26 @@ export default function RestaurantMap({ restaurants, selectedId, onSelect }: Res
       }
     };
   }, [map, restaurants, selectedId]);
+
+  // 목록에서 마우스를 올린 식당 이름을 띄운다. 핀이 따로 보이면 그 핀을 숫자 원 위로 올려 핀 위에 띄우고,
+  // 숫자 원으로 묶였으면 그림 없이 꼬리 달린 이름표로 식당 자리를 가리킨다
+  useEffect(() => {
+    const restaurant = restaurants.find((item) => item.restaurant_id === hoveredId);
+    const marker = restaurant && markersRef.current.get(restaurant.restaurant_id);
+    if (!map || !restaurant || !marker) {
+      return;
+    }
+    if (marker.getMap() === map) {
+      marker.setZIndex(MARKER_HOVER_Z_INDEX);
+      showHoverLabel(map, marker);
+      return () => {
+        marker.setZIndex(MARKER_Z_INDEX);
+        hideHoverLabel(map);
+      };
+    }
+    showPointLabel(map, { lat: restaurant.latitude, lng: restaurant.longitude }, restaurant.name);
+    return () => hideHoverLabel(map);
+  }, [map, restaurants, hoveredId]);
 
   // 목록으로 돌아오면 보여 줄 식당 대부분이 보이게 다시 맞춘다
   useEffect(() => {
