@@ -449,11 +449,9 @@ export default function JapanDestinationPicker({
                   <div className="jp-prefecture-start-copy">
                     <p className="jp-prefecture-start-title">{startPanelTitle}</p>
                     <p className="jp-prefecture-start-description">
-                      아직 어디로 갈지 고민된다면
+                      AI에게 일정을 맡기거나,
                       <br />
-                      인기 여행지와 AI 추천 코스를 먼저
-                      <br />
-                      확인해보세요.
+                      장소를 골라 직접 짤 수 있어요.
                     </p>
                   </div>
                   <div className="jp-prefecture-start-visual">
@@ -469,7 +467,7 @@ export default function JapanDestinationPicker({
                       disabled={manualPlanPending}
                       onClick={onProceedToDetailsStep}
                     >
-                      AI 추천 코스 보기
+                      AI 추천 일정 만들기
                     </button>
                     <p className="jp-prefecture-start-helper">
                       여행 스타일과 선호도를 입력하면
