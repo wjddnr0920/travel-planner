@@ -91,6 +91,31 @@
   pointer-events: none;
 }
 
+/* 핀이 숫자 원으로 묶여 지도에 없는 식당의 이름표: 꼬리 끝이 식당 자리를 가리킨다(위쪽 끝에 닿아 아래에 뜨면 꼬리가 위로).
+   꼬리는 이름표와 같은 바탕·테두리의 정사각형을 45도 돌린 것이고, 지도 끝에서 밀린 이름표에서도 제자리를 가리키게
+   --tail-offset만큼 옮긴다 */
+.map-hover-label.has-tail::after {
+  content: "";
+  position: absolute;
+  left: calc(50% + var(--tail-offset, 0px));
+  bottom: -6px;
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  border-right: 1px solid #d5dcea;
+  border-bottom: 1px solid #d5dcea;
+  background: #ffffff;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.map-hover-label.has-tail.is-below::after {
+  top: -6px;
+  bottom: auto;
+  border: 0;
+  border-top: 1px solid #d5dcea;
+  border-left: 1px solid #d5dcea;
+}
+
 .map-poi-ui-kit {
   display: block;
   width: 100%;

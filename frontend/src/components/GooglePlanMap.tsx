@@ -24,6 +24,7 @@ export default function GooglePlanMap({
   restaurantCandidatePoints = NO_RESTAURANT_CANDIDATES,
   restaurantSearchArea = null,
   focusedRestaurant = null,
+  hoveredRestaurantId = null,
   onSelectRestaurantFromMap
 }: GooglePlanMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
@@ -98,6 +99,7 @@ export default function GooglePlanMap({
     restaurantCandidatePoints,
     restaurantSearchArea,
     focusedRestaurant,
+    hoveredRestaurantId,
     onSelectRestaurantFromMap,
     setError
   });

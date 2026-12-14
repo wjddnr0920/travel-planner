@@ -44,7 +44,7 @@ export interface RestaurantPickRequest {
 // 넣을 수 없으면 그 이유를 돌려주고 창을 닫지 않는다
 export type RestaurantPickHandler = (restaurant: TripMealRestaurant, mapTypes: string[] | null) => string | null;
 
-// 식당 고르기 창과 지도 연동. 창을 연 동안 지도에 찾는 반경과 후보 식당을 찍고,
+// 식당 고르기 창과 지도 연동. 창을 연 동안 지도에 찾는 반경과 후보 식당을 찍고, 목록 카드에 마우스를 올리면 그 핀에 이름표를 띄운다.
 // 지도 장소 정보창의 메뉴로 목록에 없는 식당(DB에 없는 곳)을 직접 고르게 한다.
 // 이 여행에 찜한 식당(savedIds)은 창 맨 위 묶음에 먼저 보여 준다
 export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
@@ -60,6 +60,8 @@ export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusRequest, setFocusRequest] = useState<RestaurantFocusRequest | null>(null);
+  // 목록에서 마우스를 올린 후보. 지도에서 그 핀을 맨 위로 올리고 이름표를 띄운다
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [pickError, setPickError] = useState<string | null>(null);
 
   const request = session?.request ?? null;
@@ -145,6 +147,7 @@ export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
     setSort("distance");
     setSelectedId(null);
     setFocusRequest(null);
+    setHoveredId(null);
     setPickError(null);
   }
 
@@ -212,6 +215,7 @@ export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
         restaurantCandidatePoints: candidatePoints,
         restaurantSearchArea: searchArea,
         focusedRestaurant: focusRequest,
+        hoveredRestaurantId: hoveredId,
         onSelectRestaurantFromMap: setSelectedId,
         itineraryDayOptions: poiOptions,
         onAddPlaceToDayFromMap: pickFromMap
@@ -249,6 +253,7 @@ export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
       onCategoriesChange={changeCategories}
       onSortChange={setSort}
       onSelect={selectFromList}
+      onHover={setHoveredId}
       onConfirm={confirm}
       onClose={close}
     />

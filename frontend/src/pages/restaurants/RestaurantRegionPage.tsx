@@ -45,6 +45,8 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [sort, setSort] = useState<RestaurantSort>("posts");
   const [query, setQuery] = useState("");
+  // 목록에서 마우스를 올린 식당. 지도에 그 식당 이름을 띄운다
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const panelBodyRef = useRef<HTMLDivElement>(null);
   const mapPanelRef = useRef<HTMLElement>(null);
   // 식당 정보를 열기 전 목록을 보던 스크롤 위치. 넓은 화면은 패널 본문이, 좁은 화면은 문서가 스크롤된다
@@ -241,6 +243,7 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
                 onSortChange={setSort}
                 open={{ detailPath: (id) => `${listPath}/${id}`, onOpenDetail: rememberListScroll }}
                 hidden={restaurantId !== null}
+                onHover={setHoveredId}
               />
               {restaurantId !== null ? (
                 <RestaurantDetailPanel
@@ -257,7 +260,7 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
 
       {hasRestaurants ? (
         <section className="restaurants-map-panel" ref={mapPanelRef} aria-label={`${prefecture.label} 식당 지도`}>
-          <RestaurantMap restaurants={visible} selectedId={restaurantId} onSelect={openRestaurant} />
+          <RestaurantMap restaurants={visible} selectedId={restaurantId} hoveredId={hoveredId} onSelect={openRestaurant} />
         </section>
       ) : null}
     </main>

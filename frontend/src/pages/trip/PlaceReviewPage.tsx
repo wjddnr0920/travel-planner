@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Check, Trash2 } from "lucide-react";
+import { CalendarDays, Check, HeartOff, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import { confirmTripStage, saveTripPlaces } from "../../api";
@@ -55,13 +55,15 @@ import { type RestaurantPickRequest, useRestaurantPicker } from "./useRestaurant
 
 // 관광지 추가로 먹고 마시는 곳을 넣었을 때 알림을 보여 주는 시간(ms)
 const PLACE_NOTICE_MS = 4000;
-// 장소를 지웠을 때 되돌리기 알림을 보여 주는 시간(ms)
+// 장소를 지우거나 찜을 풀었을 때 되돌리기 알림을 보여 주는 시간(ms)
 const UNDO_NOTICE_MS = 6000;
 
-// 사이드바 아래 알림: 먹고 마시는 곳을 식당·카페 칸에 넣음(그 카드에 "방금 넣음"), 장소를 지움(지우기 전 편집본으로 되돌리기)
+// 사이드바 아래 알림: 먹고 마시는 곳을 식당·카페 칸에 넣음(그 카드에 "방금 넣음"), 장소를 지움(지우기 전 편집본으로 되돌리기),
+// 찜한 식당 칸에서 찜을 풂(다시 찜하기)
 type PlaceNotice =
   | { kind: "added"; placeId: string; text: string }
-  | { kind: "removed"; text: string; before: TripPlacesDocument };
+  | { kind: "removed"; text: string; before: TripPlacesDocument }
+  | { kind: "unsaved"; text: string; restaurantId: string };
 
 // AI 동선이 있는 직접 일정에서 날짜·일차 수를 바꾸면(저장할 때) 동선·시간표가 지워진다. 새 날짜로 AI 동선을 다시 만들 수 있다
 const AI_RESET_NOTICE =
@@ -165,8 +167,9 @@ function PlaceEditor({
   runAction,
   photoFor,
   savedRestaurants,
-  savedLoadError,
+  savedError,
   savedIds,
+  onToggleSaved,
   onOpenBrowse,
   onDirtyChange
 }: PlaceEditorProps) {
@@ -192,7 +195,7 @@ function PlaceEditor({
     if (!notice) {
       return;
     }
-    const timer = window.setTimeout(() => setNotice(null), notice.kind === "removed" ? UNDO_NOTICE_MS : PLACE_NOTICE_MS);
+    const timer = window.setTimeout(() => setNotice(null), notice.kind === "added" ? PLACE_NOTICE_MS : UNDO_NOTICE_MS);
     return () => window.clearTimeout(timer);
   }, [notice]);
 
@@ -254,6 +257,24 @@ function PlaceEditor({
   function undoDelete(before: TripPlacesDocument) {
     setDraft(before);
     setNotice(null);
+  }
+
+  // 찜한 식당 칸에서 하트를 누르면 찜을 풀고(칸에서 빠진다), 잠깐 되돌릴 수 있게 알린다.
+  // 찜을 풀지 못하면 카드가 돌아오고 칸에 이유가 나오므로 알림을 닫는다
+  function unsaveRestaurant(restaurant: SavedRestaurant) {
+    const { restaurant_id: restaurantId } = restaurant;
+    setNotice({ kind: "unsaved", text: `찜을 풀었어요: ${restaurant.name}`, restaurantId });
+    void onToggleSaved(restaurantId).then((ok) => {
+      if (!ok) {
+        setNotice((current) => (current?.kind === "unsaved" && current.restaurantId === restaurantId ? null : current));
+      }
+    });
+  }
+
+  // 되돌리면 다시 찜한다. 찜한 순서로 놓는 칸이라 맨 뒤로 돌아온다
+  function undoUnsave(restaurantId: string) {
+    setNotice(null);
+    void onToggleSaved(restaurantId);
   }
 
   const pickers = usePlaceAnchorPickers({
@@ -559,10 +580,11 @@ function PlaceEditor({
             {onOpenBrowse ? (
               <SavedRestaurantPool
                 restaurants={poolRestaurants}
-                loadError={savedLoadError}
+                error={savedError}
                 addDays={canEdit ? placeDays : null}
                 disabled={actionPending}
                 onAdd={addSavedRestaurant}
+                onUnsave={unsaveRestaurant}
                 onOpenBrowse={onOpenBrowse}
               />
             ) : null}
@@ -741,14 +763,24 @@ function PlaceEditor({
 
           {/* 사이드바 아래에 붙는 알림. 맨 끝에 두어야 스크롤해도 보이는 영역 아래에 붙는다 */}
           {notice ? (
-            <div className={`trip-place-notice ${notice.kind === "removed" ? "has-action" : ""}`.trim()} role="status">
-              {notice.kind === "removed" ? <Trash2 aria-hidden="true" /> : <Check aria-hidden="true" />}
+            <div className={`trip-place-notice ${notice.kind === "added" ? "" : "has-action"}`.trim()} role="status">
+              {notice.kind === "added" ? (
+                <Check aria-hidden="true" />
+              ) : notice.kind === "removed" ? (
+                <Trash2 aria-hidden="true" />
+              ) : (
+                <HeartOff aria-hidden="true" />
+              )}
               <p>{notice.text}</p>
-              {notice.kind === "removed" ? (
-                <button type="button" className="trip-place-notice-action" onClick={() => undoDelete(notice.before)}>
+              {notice.kind === "added" ? null : (
+                <button
+                  type="button"
+                  className="trip-place-notice-action"
+                  onClick={() => (notice.kind === "removed" ? undoDelete(notice.before) : undoUnsave(notice.restaurantId))}
+                >
                   되돌리기
                 </button>
-              ) : null}
+              )}
             </div>
           ) : null}
         </>
