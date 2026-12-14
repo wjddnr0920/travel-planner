@@ -84,6 +84,10 @@ interface StopCardProps {
   notes?: ReactNode;
   // 머리 오른쪽의 장소 사진. 사진을 두지 않는 카드(숙소·공항)는 넘기지 않는다
   photo?: StopPhoto;
+  // 사진 오른쪽 위에 얹는 단추(찜한 식당 칸의 찜 풀기 하트). 사진이 없으면 머리 오른쪽 위에 둔다
+  photoCorner?: ReactNode;
+  // 이름·작은 글 아래 카드 안의 단추(찜한 식당 칸의 일차에 넣기). 펼치거나 누를 수 없는 카드만 받는다(머리 글이 버튼이 아니다)
+  footer?: ReactNode;
   open?: boolean;
   onToggle?: () => void;
   // 펼칠 내용이 없는 카드는 누르면 지도에 그 장소 핀을 표시한다(눌린 상태가 표시 중)
@@ -103,6 +107,8 @@ function StopCard({
   time,
   notes,
   photo,
+  photoCorner,
+  footer,
   open = false,
   onToggle,
   selected = false,
@@ -126,11 +132,18 @@ function StopCard({
     </>
   );
 
+  const photoElement =
+    photo === "loading" ? (
+      <span className="trip-stop-photo is-loading" aria-hidden="true" />
+    ) : photo ? (
+      <StopPhotoButton title={title} photo={photo} />
+    ) : null;
+
   return (
     <div className="trip-stop-card">
       {/* 펼칠 수 있는 카드는 글 부분 버튼이 머리 전체를 덮어 머리 어디를 눌러도 펼친다. 사진 버튼은 그 위에 둔다.
           펼칠 내용이 없어도 지도에 핀을 표시할 수 있는 카드는 같은 버튼으로 누른다 */}
-      <div className="trip-stop-head">
+      <div className={`trip-stop-head ${photoCorner && !photoElement ? "has-corner" : ""}`.trim()}>
         {icon}
         {children ? (
           <button
@@ -152,10 +165,22 @@ function StopCard({
             {text}
           </button>
         ) : (
-          <span className="trip-stop-head-text">{text}</span>
+          <span className="trip-stop-head-text">
+            {text}
+            {footer ? <span className="trip-stop-footer">{footer}</span> : null}
+          </span>
         )}
-        {photo === "loading" ? <span className="trip-stop-photo is-loading" aria-hidden="true" /> : null}
-        {photo && photo !== "loading" ? <StopPhotoButton title={title} photo={photo} /> : null}
+        {photoCorner && photoElement ? (
+          <span className="trip-stop-photo-box">
+            {photoElement}
+            {photoCorner}
+          </span>
+        ) : (
+          <>
+            {photoElement}
+            {photoCorner}
+          </>
+        )}
       </div>
       {notes ? <div className="trip-stop-notes">{notes}</div> : null}
       {children && open ? (
@@ -310,6 +335,9 @@ interface CollectedStopProps extends Omit<ExpandableStopProps, "open" | "onToggl
   fresh?: boolean;
   // 카드 오른쪽의 버튼(동선 페이지의 뺀 곳: 다시 넣기)
   action?: ReactNode;
+  // 카드 안의 단추: 사진 오른쪽 위, 이름 아래(찜한 식당 칸의 찜 풀기 하트, 일차에 넣기)
+  photoCorner?: ReactNode;
+  footer?: ReactNode;
 }
 
 // 장소 페이지에 모은 장소와 동선에서 뺀 곳. 순서가 없어 번호·세로 줄 없이 왼쪽에 종류 그림을 둔다
