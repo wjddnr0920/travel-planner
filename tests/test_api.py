@@ -11,6 +11,8 @@ from backend.api.app import create_app
 from backend.api.runner import INTERRUPTED_RUN_ERROR, RUN_RECORD_ERROR, TripRunner
 from backend.api.trips import ACTIVE_RUN_ERROR, STALE_REVISION_ERROR
 from tests.fakes import (
+    BASE_LAT,
+    BASE_LNG,
     PLACES,
     FakeTripRepository,
     ImmediateExecutor,
@@ -1680,29 +1682,55 @@ def test_ai_trip_runs_routes_with_chosen_restaurant(client, services):
     assert (fixed["restaurant_id"], fixed["pinned"]) == ("1", True)
 
 
+def saved_ids(response) -> list[str]:
+    return [restaurant["restaurant_id"] for restaurant in response.json()["restaurants"]]
+
+
 def test_saved_restaurants_are_kept_per_trip_apart_from_the_document(client, trips):
     # 찜은 여행 문서와 따로 찜한 순서대로 남고, 같은 식당을 다시 찜하거나 찜하지 않은 식당을 해제해도 그대로다
     trip = create_trip(client)
     trip_id = trip["trip"]["id"]
     url = f"/api/v2/trips/{trip_id}/saved-restaurants"
-    assert client.get(url).json() == {"restaurant_ids": []}
-    assert client.put(f"{url}/2").json() == {"restaurant_ids": ["2"]}
-    assert client.put(f"{url}/1").json() == {"restaurant_ids": ["2", "1"]}
-    assert client.put(f"{url}/2").json() == {"restaurant_ids": ["2", "1"]}
-    assert client.delete(f"{url}/2").json() == {"restaurant_ids": ["1"]}
-    assert client.delete(f"{url}/3").json() == {"restaurant_ids": ["1"]}
-    assert client.get(url).json() == {"restaurant_ids": ["1"]}
+    assert saved_ids(client.get(url)) == []
+    assert saved_ids(client.put(f"{url}/2")) == ["2"]
+    assert saved_ids(client.put(f"{url}/1")) == ["2", "1"]
+    assert saved_ids(client.put(f"{url}/2")) == ["2", "1"]
+    assert saved_ids(client.delete(f"{url}/2")) == ["1"]
+    assert saved_ids(client.delete(f"{url}/3")) == ["1"]
+    # 목록은 찜한 식당 칸 카드와 일차에 넣을 장소에 쓰는 정보와 사진을 함께 준다
+    assert client.get(url).json() == {
+        "restaurants": [
+            {
+                "restaurant_id": "1", "google_place_id": "g-1", "name": "식당 1", "address": "주소 1",
+                "scope": "식당", "category": "라멘", "latitude": BASE_LAT + 0.001, "longitude": BASE_LNG,
+                "photo": {
+                    "small_url": "https://photos.test/g-1/small.jpg", "large_url": "https://photos.test/g-1/large.jpg",
+                    "author_name": "작성자 1", "author_uri": "https://maps.google.com/contrib/1",
+                    "google_maps_uri": "https://maps.google.com/photos/1",
+                },
+            }
+        ]
+    }
     # 여행 문서는 바꾸지 않는다(revision 그대로)
     assert restore(client, trip_id)["trip"]["revision"] == trip["trip"]["revision"]
 
     # AI가 만드는 중에도 찜할 수 있다
     run_id = UUID(trip["run"]["id"])
     trips.runs[run_id] = trips.runs[run_id].model_copy(update={"status": "running"})
-    assert client.put(f"{url}/3").json() == {"restaurant_ids": ["1", "3"]}
+    assert saved_ids(client.put(f"{url}/3")) == ["1", "3"]
 
     # 다른 여행의 찜은 따로다
     other = create_trip(client)
-    assert client.get(f"/api/v2/trips/{other['trip']['id']}/saved-restaurants").json() == {"restaurant_ids": []}
+    assert saved_ids(client.get(f"/api/v2/trips/{other['trip']['id']}/saved-restaurants")) == []
+
+
+def test_saved_restaurants_skip_restaurants_no_longer_browsable(client, trips):
+    # 찜한 뒤 식당 둘러보기에 나오지 않게 된 식당(영업 종료 등)은 목록에서 빠진다
+    trip_id = create_trip(client)["trip"]["id"]
+    url = f"/api/v2/trips/{trip_id}/saved-restaurants"
+    client.put(f"{url}/1")
+    trips.saved_restaurants[UUID(trip_id)].append("99")
+    assert saved_ids(client.get(url)) == ["1"]
 
 
 def test_saved_restaurants_reject_unknown_trip_and_restaurant(client):

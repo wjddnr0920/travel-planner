@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { StopPhoto } from "../../lib/placePhotos";
-import type { TripWithRun } from "../../types";
+import type { SavedRestaurant, TripWithRun } from "../../types";
 
 // 단계 페이지가 공통으로 받는 값. 레일과 사이드바 위쪽(여행 제목·진행 상태)은 TripPlannerPage가 만든다
 export interface TripStagePageProps {
@@ -19,4 +19,12 @@ export interface TripStagePageProps {
   runAction: (request: () => Promise<TripWithRun>) => Promise<TripWithRun | null>;
   // 장소 ID로 카드 오른쪽 사진을 찾는다
   photoFor: (placeId: string) => StopPhoto;
+  // 이 여행에 찜한 식당(찜한 순서, 장소 페이지의 찜한 식당 칸). 불러오기 전이거나 불러오지 못했으면 null
+  savedRestaurants: SavedRestaurant[] | null;
+  // 찜한 식당을 불러오지 못한 이유
+  savedLoadError: string | null;
+  // 찜한 식당 ID(하트를 누르면 바로 바뀐다). 식당 고르기 창 맨 위 찜한 식당 묶음에 쓴다
+  savedIds: ReadonlySet<string>;
+  // 여행 지역의 식당 둘러보기를 연다. 지역에 식당이 없으면 없다
+  onOpenBrowse?: () => void;
 }

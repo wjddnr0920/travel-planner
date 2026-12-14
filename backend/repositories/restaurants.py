@@ -1,8 +1,9 @@
-"""음식점 반경 조회, 요일별 영업 상태·영업 구간 조회, 식당 둘러보기 조회, 메인 화면 후기 고르기, 후기 다듬기 대상 조회·저장.
+"""음식점 반경 조회, 요일별 영업 상태·영업 구간 조회, 식당 둘러보기 조회, 찜한 식당 조회, 메인 화면 후기 고르기,
+후기 다듬기 대상 조회·저장.
 
 반경·영업 조회의 반환 형식은 v5가 PostgREST로 받던 값과 같고, 반경 조회에는 음식 종류(category)를 더했다.
 음식점 ID와 영업 시각은 문자열이며, 영업 시각은 "HH:MM:SS" 형식이다. 요일 번호는 Google 기준(일요일=0)이다.
-식당 둘러보기 조회와 음식점 후보의 게시글·후기 수 조회는 사진 표(place_photos)에 저장한 사진의 공개 주소를 함께 준다.
+식당 둘러보기 조회, 찜한 식당 조회와 음식점 후보의 게시글·후기 수 조회는 사진 표(place_photos)에 저장한 사진의 공개 주소를 함께 준다.
 공개 주소는 사진 서비스가 만든다.
 """
 
@@ -20,6 +21,7 @@ from backend.models.restaurants import (
     RestaurantRegionCounts,
     RestaurantReviewSample,
     ReviewSource,
+    SavedRestaurant,
 )
 from backend.models.routes import RestaurantCandidateGroup
 from backend.rules import EXCLUDED_MEAL_BAR_LABELS
@@ -301,6 +303,40 @@ class RestaurantRepository:
             }
             for row in rows
         }
+
+    def fetch_saved_restaurants(self, restaurant_ids: list[str], photo_url: Callable[[str], str]) -> list[SavedRestaurant]:
+        """찜한 식당을 받은 ID 순서대로 읽는다(장소 페이지의 찜한 식당 칸).
+
+        식당 둘러보기에 나오는 식당(영업 중이고 종류가 정해진 식당)만 돌려주고, 그 밖의 ID는 결과에서 빠진다.
+        사진은 큰·작은 사진의 공개 주소(photo_url로 만든다)와 출처이고, 사진이 없는 식당은 None이다.
+        """
+        if not restaurant_ids:
+            return []
+
+        query = text(
+            f"""
+            select r.restaurant_id::text as restaurant_id, r.google_place_id, r.display_name as name, r.address,
+                   c.scope, c.name as category,
+                   ST_Y(r.location::geometry) as latitude, ST_X(r.location::geometry) as longitude,
+                   pp.small_path, pp.large_path, pp.author_name, pp.author_uri, pp.google_maps_uri
+            from {BROWSE_TABLES}
+            left join public.place_photos pp on pp.place_id = r.google_place_id
+            where r.business_status = 'OPERATIONAL'
+              and r.restaurant_id = any(:restaurant_ids)
+            """
+        )
+        params = {"restaurant_ids": [int(item) for item in restaurant_ids]}
+        with self._engine.connect() as conn:
+            rows = {row["restaurant_id"]: row for row in conn.execute(query, params).mappings().all()}
+
+        return [
+            SavedRestaurant(
+                **{key: value for key, value in rows[restaurant_id].items() if key not in PHOTO_COLUMNS},
+                photo=to_place_photo(rows[restaurant_id], photo_url),
+            )
+            for restaurant_id in restaurant_ids
+            if restaurant_id in rows
+        ]
 
     def get_restaurant_detail(self, restaurant_id: int, photo_url: Callable[[str], str]) -> RestaurantDetail | None:
         """식당 둘러보기의 식당 정보. 영업 중이 아니거나 종류가 정해지지 않은 식당이면 None이다.

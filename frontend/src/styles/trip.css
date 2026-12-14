@@ -341,6 +341,17 @@ a.plan-sidebar-rail-item {
   height: 16px;
 }
 
+/* 식당 둘러보기를 여는 동안 단계 페이지는 숨겨만 둔다. 크기를 그대로 둬 지도가 제자리에 남는다 */
+.trip-stage-view.is-behind {
+  visibility: hidden;
+}
+
+/* 식당 둘러보기는 숨긴 단계 페이지 위에 화면 전체로 띄운다 */
+.trip-browse-view {
+  position: absolute;
+  inset: 0;
+}
+
 /* 여행의 식당 둘러보기(?browse=restaurants): 사이드바 머리 아래에 맨 위 줄·제목·목록을 둔다.
    탭·칩·목록·식당 정보는 식당 둘러보기 지역 화면과 같은 스타일과 강조 색을 쓴다 */
 .trip-browse {
@@ -1452,6 +1463,49 @@ a.plan-sidebar-rail-item {
   gap: 8px;
 }
 
+/* 장소 페이지 맨 위 찜한 식당 칸: 일차 카드와 같은 상자에 칸 머리(하트·곳 수·식당 둘러보기), 안내, 카드 */
+.trip-collected-head--saved {
+  margin-top: 0;
+}
+
+.trip-collected-head--saved h4 {
+  color: #c2343a;
+}
+
+.trip-collected-head--saved h4 svg {
+  color: #e5484d;
+  fill: currentColor;
+}
+
+/* 안내 글은 낱말 가운데서 줄을 바꾸지 않는다. 가운뎃점 뒤에서도 줄이 바뀌어 "카페·바는"은 한 덩어리로 묶는다 */
+.trip-saved-pool .trip-collected-help {
+  word-break: keep-all;
+}
+
+.trip-saved-pool-keep {
+  white-space: nowrap;
+}
+
+.trip-saved-pool-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.trip-saved-pool-browse {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.trip-collected-head .trip-saved-pool-browse svg {
+  width: 15px;
+  height: 15px;
+  color: #e08a2c;
+}
+
 /* 식당 고르기 창(숙소·공항 선택 창의 airport-drawer 스타일 위에 더한다).
    종류 칩은 메인·식당 둘러보기와 같은 강조 색을 쓴다 */
 .restaurant-picker {
@@ -1637,6 +1691,22 @@ a.plan-sidebar-rail-item {
   font-weight: 700;
 }
 
+/* 맨 위 찜한 식당 묶음 */
+.restaurant-saved-section h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #c2343a;
+}
+
+.restaurant-saved-section h4 svg {
+  flex: none;
+  width: 0.8em;
+  height: 0.8em;
+  color: #e5484d;
+  fill: currentColor;
+}
+
 .restaurant-map-hint {
   margin: 16px 0 8px;
   color: #6b7486;
@@ -1727,6 +1797,31 @@ a.plan-sidebar-rail-item {
 .restaurant-candidate-hours {
   color: #465367;
   font-size: 13px;
+}
+
+/* 찜한 식당 표시(거리 옆)와, 찜한 식당 묶음에서 식사 시간 내내 영업하지 않는 곳의 판정 */
+.restaurant-candidate-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fdecec;
+  color: #c2343a;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.restaurant-candidate-saved svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.restaurant-candidate-fit {
+  color: #8a5a12;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .restaurant-candidate-more {

@@ -465,9 +465,25 @@ export interface RegionRestaurants {
   restaurants: RegionRestaurant[];
 }
 
-// 여행에 찜한 DB 식당 ID(찜한 순서). 여행 문서와 따로 저장해 만드는 중에도 바꿀 수 있다
+// 여행에 찜한 식당 하나. 장소 페이지 찜한 식당 칸의 카드와, 일차에 넣을 때 만드는 장소에 쓴다
+export interface SavedRestaurant {
+  restaurant_id: string;
+  // Google 장소 ID(장소 문서의 장소 ID가 된다)
+  google_place_id: string;
+  name: string;
+  address: string;
+  // 큰 범위(식당, 이자카야·바, 카페·디저트)
+  scope: string;
+  category: string;
+  latitude: number;
+  longitude: number;
+  // 카드 사진과 출처. 사진이 없으면 null
+  photo: PlacePhoto | null;
+}
+
+// 여행에 찜한 식당(찜한 순서). 여행 문서와 따로 저장해 만드는 중에도 바꿀 수 있다
 export interface SavedRestaurants {
-  restaurant_ids: string[];
+  restaurants: SavedRestaurant[];
 }
 
 // 식당 정보의 요일 하나(일요일=0). 영업 구간은 그 요일 0시 기준 분이고, 자정을 넘기면 끝 분이 1,440보다 크다

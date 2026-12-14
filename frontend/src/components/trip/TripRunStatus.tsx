@@ -31,17 +31,6 @@ function runDoingText(run: TripRun): string {
   return `${STAGE_TEXT[run.stage].doing}${run.total_days ? ` (${run.done_days}/${run.total_days}일)` : ""}`;
 }
 
-// 다른 탭을 보는 동안에도 알 수 있게 실행 중에는 탭 제목 앞에 진행 상태를 붙인다
-function useRunTabTitle(run: TripRun) {
-  const text = runDoingText(run);
-  useEffect(() => {
-    document.title = `${text} · ${BASE_TITLE}`;
-    return () => {
-      document.title = BASE_TITLE;
-    };
-  }, [text]);
-}
-
 interface RunProgressProps {
   run: TripRun;
   pollError: string | null;
@@ -49,13 +38,21 @@ interface RunProgressProps {
   browse?: { prefecture: string; onOpen: () => void };
 }
 
-// 실행 중인 단계와 B·C의 진행 일차, 지난 시간. 기다리는 동안 그 지역 식당을 둘러보는 단추를 맨 아래에 둔다
+// 실행 중인 단계와 B·C의 진행 일차, 지난 시간. 기다리는 동안 그 지역 식당을 둘러보는 단추를 맨 아래에 둔다.
+// 다른 탭을 보는 동안에도 알 수 있게 탭 제목 앞에 진행 상태를 붙인다(식당을 둘러보는 동안에도 이 카드는 숨겨진 채 남는다)
 export function RunProgress({ run, pollError, browse }: RunProgressProps) {
   const activeIndex = STAGES.indexOf(run.stage);
   // 앞선 여행을 기다리다 시작해도 이어서 세도록 요청 시각부터 센다
   const elapsedSeconds = useElapsedSeconds(run.created_at);
   const days = run.total_days ? `${run.done_days}/${run.total_days}일` : null;
-  useRunTabTitle(run);
+  const tabTitle = runDoingText(run);
+
+  useEffect(() => {
+    document.title = `${tabTitle} · ${BASE_TITLE}`;
+    return () => {
+      document.title = BASE_TITLE;
+    };
+  }, [tabTitle]);
 
   return (
     <section className="trip-progress">
@@ -181,10 +178,9 @@ export function BrowseStrip({ state, onBack, onView }: BrowseStripProps) {
   );
 }
 
-// 실행 중인 위 줄. 둘러보는 동안에도 탭 제목에 진행 상태를 붙인다
+// 실행 중인 위 줄. 탭 제목은 숨겨 둔 단계 페이지의 진행 카드가 붙인다
 function BrowseRunningStrip({ run, onBack }: { run: TripRun; onBack: () => void }) {
   const elapsedSeconds = useElapsedSeconds(run.created_at);
-  useRunTabTitle(run);
 
   return (
     <div className="trip-browse-strip">

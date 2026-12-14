@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Heart, RotateCcw, Utensils } from "lucide-react";
 
-import { getRestaurantDetail, listRegionRestaurants, listSavedRestaurants, saveRestaurant, unsaveRestaurant } from "../../api";
+import { getRestaurantDetail, listRegionRestaurants } from "../../api";
 import PlannerLayout from "../../components/planner/PlannerLayout";
 import CategoryChips from "../../components/restaurants/CategoryChips";
 import { RestaurantDetailView } from "../../components/restaurants/RestaurantDetailPanel";
@@ -13,19 +13,7 @@ import type { RegionRestaurant, RestaurantDetail } from "../../types";
 
 type Load<T> = { status: "loading" } | { status: "loaded"; data: T } | { status: "failed"; message: string };
 
-// 찜한 식당 목록에서 restaurantId 하나를 넣거나 뺀 새 목록
-function withSaved(ids: ReadonlySet<string>, restaurantId: string, saved: boolean): Set<string> {
-  const next = new Set(ids);
-  if (saved) {
-    next.add(restaurantId);
-  } else {
-    next.delete(restaurantId);
-  }
-  return next;
-}
-
 interface RestaurantBrowsePageProps {
-  tripId: string;
   rail: ReactNode;
   // 사이드바 머리(서비스 이름·여행 제목·새 여행 만들기)
   headTop: ReactNode;
@@ -34,12 +22,27 @@ interface RestaurantBrowsePageProps {
   // 여행 지역 이름(예: 도쿄)과 식당 목록을 부르는 DB의 영어 이름(예: Tokyo)
   prefecture: string;
   region: string;
+  // 이 여행에 찜한 식당 ID. 불러오기 전이거나 불러오지 못했으면 null이고 하트를 숨긴다
+  savedIds: ReadonlySet<string> | null;
+  // 찜한 식당을 불러오지 못했거나 하트를 눌러 저장하지 못한 이유
+  savedError: string | null;
+  // 하트: 찜하거나 해제한다(여행 화면이 바로 바꿔 보여 주고 서버에 저장한다)
+  onToggleSaved: (restaurantId: string) => void;
 }
 
 // 여행의 식당 둘러보기(/trips/:tripId/:stage?browse=restaurants): 여행 지역 식당을 식당 둘러보기 지역 화면처럼
 // 범위 탭·종류 칩·정렬로 보고, 카드 사진 위 하트로 이 여행에 찜해 둔다. 카드나 지도 마커를 누르면 패널 안에서
 // 식당 정보(후기 먼저)를 연다. 지도는 사이드바 오른쪽의 보이는 곳에 그 지역 식당을 찍는다
-export default function RestaurantBrowsePage({ tripId, rail, headTop, strip, prefecture, region }: RestaurantBrowsePageProps) {
+export default function RestaurantBrowsePage({
+  rail,
+  headTop,
+  strip,
+  prefecture,
+  region,
+  savedIds,
+  savedError,
+  onToggleSaved
+}: RestaurantBrowsePageProps) {
   const [load, setLoad] = useState<Load<RegionRestaurant[]>>({ status: "loading" });
   // 다시 시도할 때 늘려서 다시 불러온다
   const [attempt, setAttempt] = useState(0);
@@ -50,9 +53,6 @@ export default function RestaurantBrowsePage({ tripId, rail, headTop, strip, pre
   // 패널 안에서 연 식당 정보의 음식점 ID. null이면 목록이다
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailLoad, setDetailLoad] = useState<Load<RestaurantDetail>>({ status: "loading" });
-  // 이 여행에 찜한 식당 ID. 불러오기 전이거나 불러오지 못했으면 null이고 하트를 숨긴다
-  const [savedIds, setSavedIds] = useState<ReadonlySet<string> | null>(null);
-  const [savedError, setSavedError] = useState<string | null>(null);
   const browseRef = useRef<HTMLDivElement>(null);
   // 식당 정보를 열기 전 목록을 보던 사이드바 스크롤 위치
   const listScrollRef = useRef(0);
@@ -75,19 +75,6 @@ export default function RestaurantBrowsePage({ tripId, rail, headTop, strip, pre
       });
     return () => controller.abort();
   }, [region, attempt]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    listSavedRestaurants(tripId, controller.signal)
-      .then(({ restaurant_ids }) => setSavedIds(new Set(restaurant_ids)))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) {
-          return;
-        }
-        setSavedError(error instanceof Error ? error.message : "찜한 식당을 불러오지 못했어요.");
-      });
-    return () => controller.abort();
-  }, [tripId]);
 
   useEffect(() => {
     if (detailId === null) {
@@ -138,17 +125,6 @@ export default function RestaurantBrowsePage({ tripId, rail, headTop, strip, pre
     setSelectedCategories([]);
   }
 
-  // 하트를 누르면 바로 바꿔 보여 주고 서버에 저장한다. 저장하지 못하면 되돌리고 이유를 보여 준다
-  function toggleSaved(restaurantId: string) {
-    const wasSaved = savedIds!.has(restaurantId);
-    setSavedError(null);
-    setSavedIds((current) => withSaved(current!, restaurantId, !wasSaved));
-    (wasSaved ? unsaveRestaurant : saveRestaurant)(tripId, restaurantId).catch((error: unknown) => {
-      setSavedIds((current) => withSaved(current!, restaurantId, wasSaved));
-      setSavedError(error instanceof Error ? error.message : "찜을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
-    });
-  }
-
   return (
     <PlannerLayout
       rail={rail}
@@ -166,7 +142,9 @@ export default function RestaurantBrowsePage({ tripId, rail, headTop, strip, pre
                 </span>
               ) : null}
             </div>
-            <p className="trip-browse-help">마음에 드는 식당은 하트로 찜해 두세요. 이 여행에만 저장돼요.</p>
+            <p className="trip-browse-help">
+              찜한 식당은 장소 페이지의 '찜한 식당' 칸에 모이고, 식당 고르기 창 맨 위에 먼저 보여요.
+            </p>
             {savedError ? <p className="trip-action-error">{savedError}</p> : null}
 
             {load.status === "loading" ? (
@@ -210,7 +188,7 @@ export default function RestaurantBrowsePage({ tripId, rail, headTop, strip, pre
                   onSortChange={setSort}
                   open={{ onOpen: openDetail }}
                   hidden={detailId !== null}
-                  saved={savedIds ? { ids: savedIds, onToggle: toggleSaved } : undefined}
+                  saved={savedIds ? { ids: savedIds, onToggle: onToggleSaved } : undefined}
                 />
                 {detailId !== null ? (
                   <section className="trip-browse-detail" aria-label="식당 정보">
@@ -224,7 +202,7 @@ export default function RestaurantBrowsePage({ tripId, rail, headTop, strip, pre
                           type="button"
                           className="trip-browse-detail-save"
                           aria-pressed={savedIds.has(detailId)}
-                          onClick={() => toggleSaved(detailId)}
+                          onClick={() => onToggleSaved(detailId)}
                         >
                           <Heart aria-hidden="true" />
                           {savedIds.has(detailId) ? "찜했어요" : "찜하기"}

@@ -78,6 +78,20 @@ class RestaurantDetail(BaseModel):
     photo: PlacePhoto | None = Field(description="맨 위에 보여 줄 사진과 출처. 사진이 없으면 null")
 
 
+class SavedRestaurant(BaseModel):
+    """여행에 찜한 식당 하나. 장소 페이지 찜한 식당 칸의 카드와, 일차에 넣을 때 만드는 장소에 쓴다."""
+
+    restaurant_id: str = Field(description="음식점 ID")
+    google_place_id: str = Field(description="Google 장소 ID(장소 문서의 장소 ID가 된다)")
+    name: str = Field(description="음식점 이름")
+    address: str = Field(description="Google 지도 주소")
+    scope: str = Field(description="큰 범위(식당, 이자카야·바, 카페·디저트)")
+    category: str = Field(description="음식 종류")
+    latitude: float = Field(ge=-90, le=90, description="위도")
+    longitude: float = Field(ge=-180, le=180, description="경도")
+    photo: PlacePhoto | None = Field(description="카드 사진과 출처. 사진이 없으면 null")
+
+
 class RestaurantReviewSample(BaseModel):
     """메인 화면 식당 섹션에 흘려 보여 주는 후기 하나. 식당마다 하나다."""
 
