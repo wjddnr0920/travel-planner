@@ -52,6 +52,8 @@ export default function RestaurantBrowsePage({
   const [sort, setSort] = useState<RestaurantSort>("posts");
   // 패널 안에서 연 식당 정보의 음식점 ID. null이면 목록이다
   const [detailId, setDetailId] = useState<string | null>(null);
+  // 목록에서 마우스를 올린 식당. 지도에 그 식당 이름을 띄운다
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [detailLoad, setDetailLoad] = useState<Load<RestaurantDetail>>({ status: "loading" });
   const browseRef = useRef<HTMLDivElement>(null);
   // 식당 정보를 열기 전 목록을 보던 사이드바 스크롤 위치
@@ -189,6 +191,7 @@ export default function RestaurantBrowsePage({
                   open={{ onOpen: openDetail }}
                   hidden={detailId !== null}
                   saved={savedIds ? { ids: savedIds, onToggle: onToggleSaved } : undefined}
+                  onHover={setHoveredId}
                 />
                 {detailId !== null ? (
                   <section className="trip-browse-detail" aria-label="식당 정보">
@@ -230,7 +233,7 @@ export default function RestaurantBrowsePage({
       map={
         hasRestaurants ? (
           <div className="trip-browse-map">
-            <RestaurantMap restaurants={visible} selectedId={detailId} onSelect={openDetail} />
+            <RestaurantMap restaurants={visible} selectedId={detailId} hoveredId={hoveredId} onSelect={openDetail} />
             <p className="trip-browse-map-chip">
               <Utensils aria-hidden="true" />
               식당 둘러보기 중
