@@ -178,15 +178,22 @@ interface AnchorStopProps {
   placeName: string | null;
   // 시간표의 출발·도착 시각(예: "11:00 출발")
   time?: string;
+  // 카드 아래의 가벼운 안내(예: 하루 끝 시각보다 늦은 숙소 도착)
+  note?: string;
 }
 
 // 하루 일정의 처음과 끝에 오는 숙소·공항
-export function AnchorStop({ kind, placeName, time }: AnchorStopProps) {
+export function AnchorStop({ kind, placeName, time, note }: AnchorStopProps) {
   const meta = ANCHOR_META[kind];
 
   return (
     <StopItem kind={kind} dot={<img src={meta.icon} alt="" />}>
-      <StopCard label={time ? `${meta.label} · ${time}` : meta.label} title={placeName ?? "미정"} unset={placeName === null} />
+      <StopCard
+        label={time ? `${meta.label} · ${time}` : meta.label}
+        title={placeName ?? "미정"}
+        unset={placeName === null}
+        notes={note ? <p className="trip-stop-notice is-check">{note}</p> : undefined}
+      />
     </StopItem>
   );
 }
