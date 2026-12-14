@@ -86,6 +86,7 @@ export interface RouteRunProblem {
     | "missing_hotel"
     | "missing_arrival_airport"
     | "missing_departure_airport"
+    | "no_places"
     | "invalid_times"
     | "move_only_places"
     | "too_many_restaurants"

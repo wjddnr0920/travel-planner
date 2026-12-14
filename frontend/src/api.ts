@@ -212,8 +212,9 @@ export function confirmTripStage(
   );
 }
 
-// 직접 일정의 AI 창: 저장한 장소와 창에 넣은 AI 설정으로 AI 동선을 만들 수 없는 이유를 미리 받는다(없으면 빈 목록)
-export function checkAiRoute(tripId: string, aiSettings: ManualAiSettings, signal?: AbortSignal): Promise<RouteRunProblem[]> {
+// 직접 일정의 AI 창: 저장한 장소와 창에 넣은 AI 설정으로 AI 동선을 만들 수 없는 이유를 미리 받는다(없으면 빈 목록).
+// 시각을 다 고르기 전(null)에는 시각과 상관없는 이유만 받는다
+export function checkAiRoute(tripId: string, aiSettings: ManualAiSettings | null, signal?: AbortSignal): Promise<RouteRunProblem[]> {
   return requestJson<RouteRunProblem[]>(
     `/api/v2/trips/${encodeURIComponent(tripId)}/ai-route-check`,
     { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ ai_settings: aiSettings }), signal },
