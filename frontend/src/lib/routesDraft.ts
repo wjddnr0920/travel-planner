@@ -12,6 +12,7 @@ import { haversineDistanceMeters } from "./plannerHelpers";
 
 // 동선 편집본을 바꾸는 함수. 받은 동선은 그대로 두고 바뀐 새 동선을 돌려준다.
 // 식사는 기준 장소에 붙어 있다: 출발지에서 출발한 직후, 방문하는 관광지를 보기 전·본 뒤, 도착지에 들어가기 전.
+// 기준 장소는 식사 자리 바로 앞이나 뒤 장소이고, 사용자가 둘 중에서 고를 수 있다(어디서 먹을까요).
 // 관광지를 옮기면 식사는 자리(앞에 본 관광지 수)를 지키고, 자리 앞뒤 장소가 바뀐 식사만 기준 장소를 다시 정한다.
 // 관광지를 빼거나 다시 넣으면 식사는 붙은 장소를 따라 움직인다. 서버는 저장할 때 기준 장소가 자리 바로 앞·뒤 장소인지 확인한다
 
@@ -25,6 +26,20 @@ type MealPosition =
   | { kind: "start" }
   | { kind: "end" }
   | { kind: "visit"; placeId: string; timing: "before" | "after" };
+
+// 식사 자리 바로 앞(before) 장소와 바로 뒤(after) 장소
+export type MealSide = "before" | "after";
+
+// 어디서 먹을까요의 선택지 하나: 자리 앞이나 뒤 장소와 거기서 식당까지의 거리
+export interface MealPlaceOption {
+  side: MealSide;
+  place: TripRoutePlace;
+  // 식당까지 직선거리(m). 지금 기준 장소는 저장된 거리다. 식당이 없으면 null
+  distanceM: number | null;
+  chosen: boolean;
+  // 고르면 같은 자리의 점심이 저녁보다 늦어진다
+  blocked: boolean;
+}
 
 // 그날의 출발지·관광지·도착지
 function dayPlaces(dayInput: TripDailyRouteInput): Map<string, TripRoutePlace> {
@@ -110,6 +125,56 @@ function slotNeighbors(order: string[], count: number): [MealPosition, MealPosit
     count === 0 ? { kind: "start" } : { kind: "visit", placeId: order[count - 1], timing: "after" },
     count === order.length ? { kind: "end" } : { kind: "visit", placeId: order[count], timing: "before" }
   ];
+}
+
+// 하루 안에서 식사 위치의 시간 순서. 출발 직후 0, i번째(0부터) 관광지를 보기 전 2i+1·본 뒤 2i+2, 도착 전 2n+1
+function timeOrder(order: string[], position: MealPosition): number {
+  switch (position.kind) {
+    case "start":
+      return 0;
+    case "end":
+      return order.length * 2 + 1;
+    case "visit": {
+      const index = order.indexOf(position.placeId);
+      return position.timing === "before" ? index * 2 + 1 : index * 2 + 2;
+    }
+  }
+}
+
+function samePosition(left: MealPosition, right: MealPosition): boolean {
+  if (left.kind !== "visit" || right.kind !== "visit") {
+    return left.kind === right.kind;
+  }
+  return left.placeId === right.placeId && left.timing === right.timing;
+}
+
+// 어디서 먹을까요: 식사 자리 앞뒤 장소와 각각에서 식당까지의 거리(시간 순서로 앞 장소가 먼저).
+// 같은 자리의 점심·저녁은 점심이 저녁보다 늦어지는 쪽을 고를 수 없다
+export function mealPlaceOptions(plan: TripAssignedDailyPlan, meal: TripSelectedMeal): MealPlaceOption[] {
+  const order = plan.optimized_route.ordered_place_ids;
+  const places = dayPlaces(plan.daily_input);
+  const current = mealPosition(plan, meal);
+  const index = plan.selected_meals.indexOf(meal);
+  const previous = plan.selected_meals[index - 1];
+  const next = plan.selected_meals[index + 1];
+  return slotNeighbors(order, meal.after_visit_count).map((position, sideIndex) => {
+    const place = places.get(positionAnchor(plan.daily_input, position))!;
+    const chosen = samePosition(position, current);
+    const time = timeOrder(order, position);
+    return {
+      side: sideIndex === 0 ? "before" : "after",
+      place,
+      distanceM: meal.selected
+        ? chosen
+          ? meal.selected.distance_m
+          : restaurantDistanceM(place, meal.selected.restaurant)
+        : null,
+      chosen,
+      blocked:
+        (previous !== undefined && time < timeOrder(order, mealPosition(plan, previous))) ||
+        (next !== undefined && time > timeOrder(order, mealPosition(plan, next)))
+    };
+  });
 }
 
 // 관광지를 옮긴 새 순서에서 식사가 자리를 지킬 때의 위치. 자리 앞뒤 장소가 그대로면 지금 위치를 두고,
@@ -222,6 +287,26 @@ export function shiftMeal(
       order,
       plan.optimized_route.excluded_places,
       new Map([...currentPositions(plan), [mealType, position]])
+    );
+  });
+}
+
+// 어디서 먹을까요: 식사를 자리 앞이나 뒤 장소 근처에서 먹게 한다. 자리는 그대로이고 기준 장소와 거리만 바뀐다
+export function setMealSide(
+  routes: TripRoutesResult,
+  day: number,
+  mealType: TripSelectedMeal["meal_type"],
+  side: MealSide
+): TripRoutesResult {
+  return updatePlan(routes, day, (plan) => {
+    const order = plan.optimized_route.ordered_place_ids;
+    const meal = plan.selected_meals.find((item) => item.meal_type === mealType)!;
+    const [before, after] = slotNeighbors(order, meal.after_visit_count);
+    return rebuildPlan(
+      plan,
+      order,
+      plan.optimized_route.excluded_places,
+      new Map([...currentPositions(plan), [mealType, side === "before" ? before : after]])
     );
   });
 }
