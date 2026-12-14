@@ -36,6 +36,12 @@ export function formatClock(dateTime: string): string {
   return dateTime.slice(11, 16);
 }
 
+// 두 일시 사이의 분(to가 늦으면 양수). 시간대가 붙어 있어도 떼고 일본 현지 시각끼리 뺀다
+export function minutesBetween(from: string, to: string): number {
+  const toTime = (dateTime: string) => Date.parse(`${dateTime.slice(0, 16)}:00Z`);
+  return (toTime(to) - toTime(from)) / 60_000;
+}
+
 // 일수 → "2박 3일". 하루면 "당일치기"
 export function formatTripLength(dayCount: number): string {
   return dayCount === 1 ? "당일치기" : `${dayCount - 1}박 ${dayCount}일`;
