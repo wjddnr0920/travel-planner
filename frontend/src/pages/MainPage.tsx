@@ -10,20 +10,19 @@ import RecentTrips from "../components/main/RecentTrips";
 import RestaurantShowcase from "../components/main/RestaurantShowcase";
 import SchedulePreview from "../components/main/SchedulePreview";
 
-const HERO_POINTS = ["로그인 없이 바로 시작", "만든 여행은 링크로 다시 열기", "단계마다 확인하고 고치기"];
+const HERO_POINTS = ["구글 계정으로 바로 시작", "만든 여행은 어느 기기에서든 다시 열기", "단계마다 확인하고 고치기"];
 
 interface MainPageProps {
   // 고른 도도부현(한국어 이름)으로 여행 정보 입력을 시작한다
   onSelectDestination: (prefecture: string) => void;
 }
 
-// 메인 화면(/): 서비스 소개와 지역 찾기, 이 브라우저에서 연 여행, 만드는 과정과 두 가지 방법, 식당 둘러보기
+// 메인 화면(/): 서비스 소개와 지역 찾기, 최근 여행(로그인했을 때), 만드는 과정과 두 가지 방법, 식당 둘러보기
 export default function MainPage({ onSelectDestination }: MainPageProps) {
   const location = useLocation();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // 상단 메뉴의 "내 여행"(/#my-trips)·"만드는 과정"(/#how)으로 오면 그 섹션으로 옮긴다.
-  // 주소를 직접 입력했거나 연 여행이 없으면 그 섹션이 없을 수 있다
+  // 상단 메뉴의 "만드는 과정"(/#how)으로 오면 그 섹션으로 옮긴다
   useEffect(() => {
     if (location.hash) {
       document.getElementById(location.hash.slice(1))?.scrollIntoView();
