@@ -1,9 +1,7 @@
 import {
   centerByAddress,
-  estimateZoomToFitBounds,
   fitSinglePointWithPadding,
   getOverlayAwareViewportPadding,
-  moveCameraSmoothly,
   revealPoint,
   waitForCameraIdle
 } from "./geometry";
@@ -34,8 +32,8 @@ interface CreateRouteMarkerServiceParams {
 }
 
 interface RouteMarkerService {
-  // animate이면 지도를 부드럽게 옮기고, 아니면(지도를 처음 열 때) 바로 맞춘다
-  sync: (routePoints: PlanRoutePoint[], fallbackQuery: string, shouldFit: boolean, animate: boolean) => Promise<void>;
+  // 핀을 다시 찍는다. shouldFit이면 지도를 그날 장소에 한 번에 맞추고, 다 맞춘 뒤 고른 핀이 화면 밖이면 들어올 만큼 옮긴다
+  sync: (routePoints: PlanRoutePoint[], fallbackQuery: string, shouldFit: boolean) => Promise<void>;
   // 목록에서 고른 장소 핀을 마우스를 올렸을 때처럼 키우고 이름표를 띄워 둔다. 핀이 화면 밖이면 들어올 만큼 옮기고, null이면 내린다
   highlight: (placeId: string | null) => void;
   dispose: () => void;
@@ -62,7 +60,7 @@ export function createRouteMarkerService({
   const routeMarkers: RouteMarkerEntry[] = [];
   let routeRenderSeq = 0;
   let highlightedPlaceId: string | null = null;
-  // 일차를 고르며 지도를 부드럽게 옮기는 중인지. 그동안은 고른 핀을 화면 안으로 옮기지 않고, 다 옮긴 뒤에 본다
+  // 지도를 그날 장소에 맞추는 중인지. 그동안은 고른 핀을 화면 안으로 옮기지 않고, 다 맞춘 뒤에 본다
   let fitting = false;
 
   const clearRouteMarkers = () => {
@@ -95,14 +93,9 @@ export function createRouteMarkerService({
     }
   };
 
-  const sync = async (
-    routePoints: PlanRoutePoint[],
-    fallbackQuery: string,
-    shouldFit: boolean,
-    animate: boolean
-  ): Promise<void> => {
+  const sync = async (routePoints: PlanRoutePoint[], fallbackQuery: string, shouldFit: boolean): Promise<void> => {
     const requestSeq = ++routeRenderSeq;
-    fitting = shouldFit && animate;
+    fitting = shouldFit;
     clearRouteMarkers();
     const viewportPadding = getOverlayAwareViewportPadding(map);
 
@@ -192,39 +185,20 @@ export function createRouteMarkerService({
       applyHighlight();
 
       if (shouldFit) {
+        // 한 번에 맞춘다. 확대 수준이 1단계 안에서 바뀌면 Google 지도가 부드럽게 옮기고, 더 바뀌면 바로 바꾼다.
         // 마커가 모두 한 곳이면(예: 관광지가 없는 날의 숙소→숙소) 범위가 점이라 한 점으로 맞춘다
-        const singleLocation = locationKeys.size === 1;
-        const center = bounds.getCenter();
-        const fit = () => {
-          if (singleLocation) {
-            fitSinglePointWithPadding(map, center, viewportPadding, SINGLE_LOCATION_ZOOM);
-          } else {
-            map.fitBounds(bounds, viewportPadding);
-          }
-        };
-
-        if (animate) {
-          const targetZoom = singleLocation
-            ? SINGLE_LOCATION_ZOOM
-            : estimateZoomToFitBounds(map, bounds, viewportPadding);
-          await moveCameraSmoothly(
-            map,
-            bounds,
-            targetZoom,
-            viewportPadding,
-            () => isDisposed() || requestSeq !== routeRenderSeq,
-            fit
-          );
-          // 다 옮긴 뒤 고른 핀이 화면 밖이면(다른 날의 공항 카드를 눌렀을 때) 들어올 만큼 옮긴다
-          await waitForCameraIdle(map);
-          if (isDisposed() || requestSeq !== routeRenderSeq) {
-            return;
-          }
-          fitting = false;
-          revealHighlight();
+        if (locationKeys.size === 1) {
+          fitSinglePointWithPadding(map, bounds.getCenter(), viewportPadding, SINGLE_LOCATION_ZOOM);
         } else {
-          fit();
+          map.fitBounds(bounds, viewportPadding);
         }
+        // 다 맞춘 뒤 고른 핀이 화면 밖이면(다른 날의 공항 카드를 눌렀을 때) 들어올 만큼 옮긴다
+        await waitForCameraIdle(map);
+        if (isDisposed() || requestSeq !== routeRenderSeq) {
+          return;
+        }
+        fitting = false;
+        revealHighlight();
       }
       return;
     }
