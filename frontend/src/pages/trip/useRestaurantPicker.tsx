@@ -10,6 +10,7 @@ import type {
   RestaurantFocusRequest,
   RestaurantSearchArea
 } from "../../components/googlePlanMap/types";
+import { sortCandidates, type CandidateSort } from "../../lib/restaurantBrowse";
 import { PLACE_LOAD_ERROR, toSelectedPlace } from "../../lib/selectedPlace";
 import type { TripMealRestaurant, TripRestaurantCandidate } from "../../types";
 
@@ -53,6 +54,7 @@ export function useRestaurantPicker() {
   const [candidates, setCandidates] = useState<TripRestaurantCandidate[]>([]);
   // 종류 칩으로 고른 음식 종류들. 비어 있으면 전체
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [sort, setSort] = useState<CandidateSort>("distance");
   const [status, setStatus] = useState<RestaurantSearchStatus>("loading");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -105,16 +107,18 @@ export function useRestaurantPicker() {
   }, [query]);
 
   // 고른 종류들의 후보. 목록과 지도에 이 후보만 보여 준다
-  const shownCandidates = useMemo(
+  const filteredCandidates = useMemo(
     () =>
       selectedCategories.length === 0
         ? candidates
         : candidates.filter((candidate) => selectedCategories.includes(candidate.restaurant.category)),
     [candidates, selectedCategories]
   );
+  // 목록은 고른 정렬로 놓는다. 지도 핀은 순서와 상관없어 정렬을 바꿔도 다시 그리지 않게 거른 후보로 찍는다
+  const shownCandidates = useMemo(() => sortCandidates(filteredCandidates, sort), [filteredCandidates, sort]);
   const candidatePoints = useMemo<RestaurantCandidateMapPoint[]>(
     () =>
-      shownCandidates.map((candidate) => ({
+      filteredCandidates.map((candidate) => ({
         id: candidate.restaurant.restaurant_id,
         name: candidate.restaurant.name,
         lat: candidate.restaurant.latitude,
@@ -123,7 +127,7 @@ export function useRestaurantPicker() {
         // 식사 시각이 없으면 판정 없이 모두 또렷하게 찍는다
         fit: candidate.meal_fit ?? "open"
       })),
-    [shownCandidates]
+    [filteredCandidates]
   );
   const searchArea = useMemo<RestaurantSearchArea | null>(
     () => (query ? { lat: query.latitude, lng: query.longitude, radiusM: query.radiusM } : null),
@@ -137,6 +141,7 @@ export function useRestaurantPicker() {
     setIsOpen(true);
     setRadiusM(RADIUS_OPTIONS_M[0]);
     setSelectedCategories([]);
+    setSort("distance");
     setSelectedId(null);
     setFocusRequest(null);
     setPickError(null);
@@ -231,6 +236,7 @@ export function useRestaurantPicker() {
       candidates={candidates}
       shownCandidates={shownCandidates}
       selectedCategories={selectedCategories}
+      sort={sort}
       usedBy={request.usedBy}
       selectedId={selectedId}
       pickError={pickError}
@@ -239,6 +245,7 @@ export function useRestaurantPicker() {
         setSelectedId(null);
       }}
       onCategoriesChange={changeCategories}
+      onSortChange={setSort}
       onSelect={selectFromList}
       onConfirm={confirm}
       onClose={close}
