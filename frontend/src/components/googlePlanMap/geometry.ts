@@ -235,7 +235,7 @@ export function fitSinglePointWithPadding(
 const CAMERA_STEP_TIMEOUT_MS = 800;
 
 // 지도 이동 애니메이션이 끝나기를 기다린다
-function waitForCameraIdle(map: google.maps.Map): Promise<void> {
+export function waitForCameraIdle(map: google.maps.Map): Promise<void> {
   return new Promise((resolve) => {
     const timer = window.setTimeout(() => {
       google.maps.event.removeListener(listener);
@@ -246,6 +246,28 @@ function waitForCameraIdle(map: google.maps.Map): Promise<void> {
       resolve();
     });
   });
+}
+
+// 위치가 패딩(사이드바 등)을 뺀 영역 밖이면, 그 영역 끝에 들어올 만큼만 지도를 부드럽게 옮긴다.
+// 지도를 처음 그리는 중이라 아직 위치를 잴 수 없으면 옮기지 않는다
+export function revealPoint(map: google.maps.Map, position: google.maps.LatLng, padding: RequiredPadding): void {
+  const projection = map.getProjection();
+  const center = map.getCenter();
+  const zoom = map.getZoom();
+  if (!projection || !center || zoom === undefined) {
+    return;
+  }
+  const scale = 2 ** zoom;
+  const point = projection.fromLatLngToPoint(position)!;
+  const middle = projection.fromLatLngToPoint(center)!;
+  const { clientWidth: width, clientHeight: height } = map.getDiv();
+  const x = (point.x - middle.x) * scale + width / 2;
+  const y = (point.y - middle.y) * scale + height / 2;
+  const dx = Math.min(0, x - padding.left) + Math.max(0, x - (width - padding.right));
+  const dy = Math.min(0, y - padding.top) + Math.max(0, y - (height - padding.bottom));
+  if (dx !== 0 || dy !== 0) {
+    map.panBy(dx, dy);
+  }
 }
 
 // 패딩(사이드바 등)을 뺀 영역에 지금 보이는 범위. 계산할 수 없으면 지도 전체 범위

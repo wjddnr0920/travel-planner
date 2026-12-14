@@ -12,6 +12,7 @@ import { usePhotoViewer } from "../PhotoViewer";
 // 순서가 없는 장소 페이지는 같은 카드에 종류 그림을 붙여 쌓는다.
 // 카드에 펼칠 내용이 있으면 머리를 눌러 펼치고, 여러 블록을 함께 펼쳐 둘 수 있다.
 // 펼칠 수 있는 카드는 글 맨 아래에 "자세히"(펼치면 "접기")를 둔다.
+// 카드를 펼치거나 누르면 지도에 그 장소 핀을 표시한다(useOpenStops). 펼칠 내용이 없는 카드도 머리를 누를 수 있다.
 // 관광지·식당·카페·바 카드는 머리 오른쪽 끝에 장소 사진을 두고, 사진을 누르면 크게 보기 창을 연다
 
 // 하루 일정의 출발지·도착지 종류
@@ -85,6 +86,9 @@ interface StopCardProps {
   photo?: StopPhoto;
   open?: boolean;
   onToggle?: () => void;
+  // 펼칠 내용이 없는 카드는 누르면 지도에 그 장소 핀을 표시한다(눌린 상태가 표시 중)
+  selected?: boolean;
+  onSelect?: () => void;
   // 펼친 내용. 없으면 펼칠 수 없는 카드다
   children?: ReactNode;
 }
@@ -101,6 +105,8 @@ function StopCard({
   photo,
   open = false,
   onToggle,
+  selected = false,
+  onSelect,
   children
 }: StopCardProps) {
   const detailId = useId();
@@ -122,7 +128,8 @@ function StopCard({
 
   return (
     <div className="trip-stop-card">
-      {/* 펼칠 수 있는 카드는 글 부분 버튼이 머리 전체를 덮어 머리 어디를 눌러도 펼친다. 사진 버튼은 그 위에 둔다 */}
+      {/* 펼칠 수 있는 카드는 글 부분 버튼이 머리 전체를 덮어 머리 어디를 눌러도 펼친다. 사진 버튼은 그 위에 둔다.
+          펼칠 내용이 없어도 지도에 핀을 표시할 수 있는 카드는 같은 버튼으로 누른다 */}
       <div className="trip-stop-head">
         {icon}
         {children ? (
@@ -139,6 +146,10 @@ function StopCard({
               {open ? "접기" : "자세히"}
               <ChevronDown strokeWidth={2.2} />
             </span>
+          </button>
+        ) : onSelect ? (
+          <button type="button" className="trip-stop-head-text trip-stop-toggle" aria-pressed={selected} onClick={onSelect}>
+            {text}
           </button>
         ) : (
           <span className="trip-stop-head-text">{text}</span>
@@ -180,10 +191,13 @@ interface AnchorStopProps {
   time?: string;
   // 카드 아래의 가벼운 안내(예: 하루 끝 시각보다 늦은 숙소 도착)
   note?: string;
+  // 누르면 지도에 그 핀을 표시한다. 정하지 않은 숙소·공항은 누를 수 없다
+  selected?: boolean;
+  onSelect?: () => void;
 }
 
 // 하루 일정의 처음과 끝에 오는 숙소·공항
-export function AnchorStop({ kind, placeName, time, note }: AnchorStopProps) {
+export function AnchorStop({ kind, placeName, time, note, selected, onSelect }: AnchorStopProps) {
   const meta = ANCHOR_META[kind];
 
   return (
@@ -193,6 +207,8 @@ export function AnchorStop({ kind, placeName, time, note }: AnchorStopProps) {
         title={placeName ?? "미정"}
         unset={placeName === null}
         notes={note ? <p className="trip-stop-notice is-check">{note}</p> : undefined}
+        selected={selected}
+        onSelect={onSelect}
       />
     </StopItem>
   );
@@ -206,6 +222,9 @@ interface ExpandableStopProps {
   photo?: StopPhoto;
   open: boolean;
   onToggle: () => void;
+  // 펼칠 내용이 없을 때 누르면 지도에 그 핀을 표시한다
+  selected?: boolean;
+  onSelect?: () => void;
   // 펼친 내용(편집 컨트롤, 활동 설명). 없으면 펼칠 수 없다
   children?: ReactNode;
 }

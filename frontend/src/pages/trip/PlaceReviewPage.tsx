@@ -263,7 +263,7 @@ function PlaceEditor({
     onError: setEditError
   });
   const restaurantPicker = useRestaurantPicker();
-  const openStops = useOpenStops();
+  const openStops = useOpenStops(selectedDay, onSelectDay);
 
   // 관광지 주변 식당·카페 창을 연다(직접 일정). 고른 곳은 식당·카페 칸에 넣고(동선 순서는 가장 가까운 관광지 바로 뒤),
   // 이미 여행에 있는 장소는 넣지 않는다
@@ -592,8 +592,7 @@ function PlaceEditor({
                     badge={fresh ? "방금 넣음" : place.request_id ? "요청한 장소" : undefined}
                     fresh={fresh}
                     photo={photoFor(place.place_id)}
-                    open={openStops.isOpen(stopKey)}
-                    onToggle={() => openStops.toggle(stopKey)}
+                    {...openStops.card(stopKey, day, place.place_id)}
                   >
                     {placeDetail(place)}
                   </CollectedStop>
@@ -756,6 +755,7 @@ function PlaceEditor({
           points={mapPoints}
           fallbackQuery={mapFallbackQuery(trip.input.prefecture)}
           routeFitRequestId={mapFitRequestId}
+          highlightedPlaceId={openStops.highlightedPlaceId}
           itineraryDayOptions={placeDays.map((placeDay) => ({ dayIndex: placeDay, label: `${placeDay}일차` }))}
           // 장소 페이지는 순서를 정하지 않아 관광지 핀에 번호 대신 흰 점을 찍는다
           numberedAttractions={false}

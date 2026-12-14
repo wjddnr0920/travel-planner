@@ -29,6 +29,7 @@ type SyncRestaurantCandidatesFn = (candidates: RestaurantCandidateMapPoint[], ar
 type FocusAirportDirectoryFn = (airport: AirportDirectoryFocusRequest) => void;
 type FocusSelectedHotelFn = (hotel: FocusedHotelRequest) => void;
 type FocusRestaurantFn = (request: RestaurantFocusRequest) => void;
+type HighlightRouteMarkerFn = (placeId: string | null) => void;
 type AddPlaceToDayFromMapFn = (dayIndex: number, place: MapPlaceSelection) => void;
 
 interface UseGooglePlanMapEngineParams {
@@ -37,6 +38,7 @@ interface UseGooglePlanMapEngineParams {
   points: PlanRoutePoint[];
   fallbackQuery: string;
   routeFitRequestId: number;
+  highlightedPlaceId: string | null;
   numberedAttractions: boolean;
   airportDirectoryPoints: AirportDirectoryMapPoint[];
   showAirportDirectory: boolean;
@@ -59,6 +61,7 @@ export function useGooglePlanMapEngine({
   points,
   fallbackQuery,
   routeFitRequestId,
+  highlightedPlaceId,
   numberedAttractions,
   airportDirectoryPoints,
   showAirportDirectory,
@@ -95,6 +98,7 @@ export function useGooglePlanMapEngine({
   const onSelectRestaurantFromMapRef = useRef<typeof onSelectRestaurantFromMap>(onSelectRestaurantFromMap);
   const syncRestaurantCandidatesRef = useRef<SyncRestaurantCandidatesFn | null>(null);
   const focusRestaurantRef = useRef<FocusRestaurantFn | null>(null);
+  const highlightRouteMarkerRef = useRef<HighlightRouteMarkerFn | null>(null);
 
   useEffect(() => {
     pointsRef.current = points;
@@ -158,6 +162,12 @@ export function useGooglePlanMapEngine({
     syncRouteMarkersRef.current?.(pointsRef.current, fallbackQueryRef.current, true, true);
   }, [routeFitRequestId]);
 
+  // 목록에서 고른 장소 핀 표시. 다른 날의 카드를 눌러 일차를 함께 바꿨으면 위의 맞추기가 먼저 시작해,
+  // 고른 핀이 화면 밖인지는 다 옮긴 뒤에 본다
+  useEffect(() => {
+    highlightRouteMarkerRef.current?.(highlightedPlaceId);
+  }, [highlightedPlaceId]);
+
   useEffect(() => {
     syncAirportDirectoryMarkersRef.current?.(airportDirectoryPoints, showAirportDirectory);
   }, [airportDirectoryPoints, showAirportDirectory]);
@@ -188,6 +198,7 @@ export function useGooglePlanMapEngine({
     syncSelectedHotelMarkersRef.current = null;
     syncRestaurantCandidatesRef.current = null;
     focusRestaurantRef.current = null;
+    highlightRouteMarkerRef.current = null;
 
     async function drawMap(): Promise<(() => void) | undefined> {
       if (!mapRef.current) {
@@ -378,6 +389,9 @@ export function useGooglePlanMapEngine({
       focusRestaurantRef.current = (request) => {
         restaurantCandidateService.focus(request);
       };
+      highlightRouteMarkerRef.current = (placeId) => {
+        routeService.highlight(placeId);
+      };
 
       // 지도를 처음 열 때는 기본 위치에서 날아오지 않도록 바로 맞춘다
       void routeService.sync(pointsRef.current, fallbackQueryRef.current, true, false);
@@ -399,6 +413,7 @@ export function useGooglePlanMapEngine({
         syncSelectedHotelMarkersRef.current = null;
         syncRestaurantCandidatesRef.current = null;
         focusRestaurantRef.current = null;
+        highlightRouteMarkerRef.current = null;
         routeService.dispose();
         airportDirectoryService.dispose();
         restaurantCandidateService.dispose();
@@ -435,6 +450,7 @@ export function useGooglePlanMapEngine({
       syncSelectedHotelMarkersRef.current = null;
       syncRestaurantCandidatesRef.current = null;
       focusRestaurantRef.current = null;
+      highlightRouteMarkerRef.current = null;
       if (detachMapListeners) {
         detachMapListeners();
       }
