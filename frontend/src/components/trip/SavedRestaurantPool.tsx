@@ -53,7 +53,10 @@ export default function SavedRestaurantPool({
         </span>
       </div>
       {error ? <p className="trip-action-error">{error}</p> : null}
-      {restaurants ? <p className="trip-collected-help">식당 둘러보기에서 찜한 곳이 모여요.</p> : null}
+      {/* 안내 글은 찜이 없을 때만 둔다. 찜이 있으면 카드만 보여 준다 */}
+      {restaurants && restaurants.length === 0 ? (
+        <p className="trip-collected-help">식당 둘러보기에서 찜한 곳이 모여요.</p>
+      ) : null}
       {restaurants && restaurants.length > 0 ? (
         <ul className="trip-collected-list">
           {restaurants.map((restaurant) => {
