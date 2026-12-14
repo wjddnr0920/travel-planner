@@ -1,6 +1,7 @@
 """여행 문서·실행 기록 저장소 통합 테스트(실제 DB에 쓰고 지운다).
 
 `supabase/migrations`의 마이그레이션을 모두 적용한 뒤 `uv run pytest -m integration`으로 실행한다.
+여행 주인은 DB에 있는 계정이어야 해서 처음 가입한 계정을 쓴다(계정이 없으면 건너뛴다).
 테스트가 만든 여행은 끝날 때 지우며, 실행 기록은 여행과 함께 지워진다.
 중단된 실행 처리 테스트는 DB의 대기·실행 중 실행을 모두 실패로 바꾸므로, 서버로 여행을 만드는 중에는 실행하지 않는다.
 """
@@ -30,6 +31,15 @@ def repository(engine):
     return TripRepository(engine)
 
 
+@pytest.fixture(scope="module")
+def owner_id(engine):
+    with engine.connect() as conn:
+        owner = conn.execute(text("select id from auth.users order by created_at limit 1")).scalar_one_or_none()
+    if owner is None:
+        pytest.skip("가입한 계정이 없어 DB 테스트를 건너뜁니다.")
+    return owner
+
+
 @pytest.fixture
 def created_trip_ids(engine):
     # 테스트가 만든 여행 ID를 모았다가 끝나면 지운다
@@ -43,8 +53,8 @@ def created_trip_ids(engine):
         )
 
 
-def test_trip_document_and_run_lifecycle(repository, created_trip_ids):
-    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
+def test_trip_document_and_run_lifecycle(repository, created_trip_ids, owner_id):
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
     created_trip_ids.append(str(trip.id))
 
     assert (trip.mode, trip.stage, trip.revision, trip.input, trip.places) == ("ai", "input", 1, {"prefecture": "오사카"}, None)
@@ -70,8 +80,8 @@ def test_trip_document_and_run_lifecycle(repository, created_trip_ids):
     assert repository.get_latest_run(trip.id).id == run.id
 
 
-def test_unknown_trip_and_other_trips_run_are_not_found(repository, created_trip_ids):
-    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
+def test_unknown_trip_and_other_trips_run_are_not_found(repository, created_trip_ids, owner_id):
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
     created_trip_ids.append(str(trip.id))
 
     assert repository.get_trip(uuid4()) is None
@@ -81,8 +91,8 @@ def test_unknown_trip_and_other_trips_run_are_not_found(repository, created_trip
     assert repository.get_run(trip.id, run.id) is not None
 
 
-def test_run_result_is_not_saved_after_document_changed(engine, repository, created_trip_ids):
-    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
+def test_run_result_is_not_saved_after_document_changed(engine, repository, created_trip_ids, owner_id):
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
     created_trip_ids.append(str(trip.id))
 
     # 실행을 만든 뒤 편집 저장 등으로 문서 revision이 바뀐 경우
@@ -102,8 +112,8 @@ def test_run_result_is_not_saved_after_document_changed(engine, repository, crea
     assert failed.finished_at is not None
 
 
-def test_route_run_saves_filled_places_with_result(repository, created_trip_ids):
-    trip, place_run = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
+def test_route_run_saves_filled_places_with_result(repository, created_trip_ids, owner_id):
+    trip, place_run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
     created_trip_ids.append(str(trip.id))
     repository.save_run_result(place_run, {"days": [{"day": 1, "places": []}]})
 
@@ -121,8 +131,8 @@ def test_route_run_saves_filled_places_with_result(repository, created_trip_ids)
     assert repository.get_trip(trip.id).places == filled
 
 
-def test_create_run_checks_revision_and_one_active_run(repository, created_trip_ids):
-    trip, first = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
+def test_create_run_checks_revision_and_one_active_run(repository, created_trip_ids, owner_id):
+    trip, first = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
     created_trip_ids.append(str(trip.id))
 
     # 첫 실행(A)이 대기 중이라 같은 여행에 실행을 하나 더 만들 수 없다(여행당 실행 하나 인덱스)
@@ -137,8 +147,8 @@ def test_create_run_checks_revision_and_one_active_run(repository, created_trip_
     assert repository.get_latest_run(trip.id).id == run.id
 
 
-def test_save_edit_checks_revision_and_active_run(repository, created_trip_ids):
-    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
+def test_save_edit_checks_revision_and_active_run(repository, created_trip_ids, owner_id):
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
     created_trip_ids.append(str(trip.id))
 
     # A가 대기 중이면 편집을 저장하지 않는다
@@ -153,8 +163,8 @@ def test_save_edit_checks_revision_and_active_run(repository, created_trip_ids):
     assert repository.get_trip(trip.id) == saved
 
 
-def test_manual_trip_has_no_run_and_saves_input_with_places(repository, created_trip_ids):
-    trip = repository.create_manual_trip({"prefecture": "오사카"}, {"days": []})
+def test_manual_trip_has_no_run_and_saves_input_with_places(repository, created_trip_ids, owner_id):
+    trip = repository.create_manual_trip({"prefecture": "오사카"}, {"days": []}, owner_id)
     created_trip_ids.append(str(trip.id))
 
     # 직접 일정은 실행 기록 없이 장소 단계로 시작한다
@@ -170,8 +180,8 @@ def test_manual_trip_has_no_run_and_saves_input_with_places(repository, created_
     assert (kept.revision, kept.input, kept.places) == (3, {"prefecture": "교토"}, {"days": [2]})
 
 
-def test_save_edit_can_clear_later_results(engine, repository, created_trip_ids):
-    trip = repository.create_manual_trip({"prefecture": "오사카"}, {"days": []})
+def test_save_edit_can_clear_later_results(engine, repository, created_trip_ids, owner_id):
+    trip = repository.create_manual_trip({"prefecture": "오사카"}, {"days": []}, owner_id)
     created_trip_ids.append(str(trip.id))
     with engine.begin() as conn:
         conn.execute(
@@ -192,8 +202,8 @@ def test_save_edit_can_clear_later_results(engine, repository, created_trip_ids)
     )
 
 
-def test_advance_stage_checks_revision_and_active_run(repository, created_trip_ids):
-    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
+def test_advance_stage_checks_revision_and_active_run(repository, created_trip_ids, owner_id):
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
     created_trip_ids.append(str(trip.id))
 
     # A가 대기 중이면 단계를 넘기지 않는다
@@ -209,8 +219,8 @@ def test_advance_stage_checks_revision_and_active_run(repository, created_trip_i
     assert repository.get_trip(trip.id) == advanced
 
 
-def test_fail_active_runs(repository, created_trip_ids):
-    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"})
+def test_fail_active_runs(repository, created_trip_ids, owner_id):
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
     created_trip_ids.append(str(trip.id))
     repository.start_run(run.id)
 
@@ -219,3 +229,46 @@ def test_fail_active_runs(repository, created_trip_ids):
     failed = repository.get_run(trip.id, run.id)
     assert (failed.status, failed.error) == ("failed", "서버가 다시 시작되어 중단되었습니다.")
     assert failed.finished_at is not None
+
+
+def test_owned_trip_is_found_only_by_owner(repository, created_trip_ids, owner_id):
+    trip = repository.create_manual_trip({"prefecture": "오사카"}, {"days": []}, owner_id)
+    created_trip_ids.append(str(trip.id))
+
+    assert repository.get_owned_trip(trip.id, owner_id) == trip
+    assert repository.owns_trip(trip.id, owner_id)
+    # 다른 계정에는 없는 여행과 똑같이 보인다
+    assert repository.get_owned_trip(trip.id, uuid4()) is None
+    assert not repository.owns_trip(trip.id, uuid4())
+    assert not repository.owns_trip(uuid4(), owner_id)
+
+
+def test_list_owned_trips_newest_first_with_latest_run(repository, created_trip_ids, owner_id):
+    manual = repository.create_manual_trip({"prefecture": "오사카"}, {"days": []}, owner_id)
+    created_trip_ids.append(str(manual.id))
+    planned, run = repository.create_trip_with_run("ai", {"prefecture": "교토"}, owner_id)
+    created_trip_ids.append(str(planned.id))
+    # 직접 일정을 고치면 가장 최근에 고친 여행이 된다
+    edited = repository.save_edit(manual.id, "places", {"days": [1]}, 1)
+
+    trips, total = repository.list_owned_trips(owner_id, 0, 2)
+    assert trips == [(edited, None), (planned, run)]
+    # 전체 수는 이 계정의 모든 여행이다
+    assert total >= 2
+    assert repository.list_owned_trips(owner_id, 1, 1)[0] == [(planned, run)]
+    assert repository.list_owned_trips(uuid4(), 0, 6) == ([], 0)
+
+
+def test_delete_trip_checks_owner_and_active_run(repository, created_trip_ids, owner_id):
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
+    created_trip_ids.append(str(trip.id))
+
+    # 실행이 대기 중이거나 남의 여행이면 지우지 않는다
+    assert not repository.delete_trip(trip.id, owner_id)
+    repository.fail_run(run.id, "실패")
+    assert not repository.delete_trip(trip.id, uuid4())
+
+    # 실행 기록은 여행과 함께 지워진다
+    assert repository.delete_trip(trip.id, owner_id)
+    assert repository.get_trip(trip.id) is None
+    assert repository.get_run(trip.id, run.id) is None
