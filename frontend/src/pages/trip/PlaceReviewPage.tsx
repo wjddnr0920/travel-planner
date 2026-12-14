@@ -263,7 +263,7 @@ function PlaceEditor({
   const restaurantPicker = useRestaurantPicker();
   const openStops = useOpenStops(selectedDay, onSelectDay);
 
-  // 관광지 주변 식당·카페 창을 연다(직접 일정). 고른 곳은 식당·카페 칸에 넣고(동선 순서는 가장 가까운 관광지 바로 뒤),
+  // 관광지 주변 식당·카페 창을 연다. 고른 곳은 식당·카페 칸에 넣고(동선 순서는 가장 가까운 관광지 바로 뒤),
   // 이미 여행에 있는 장소는 넣지 않는다
   function openNearbyPicker(day: number, place: TripPlace, travelDate: string | null, group: NearbyGroup) {
     // 다른 날에서 열면 날만 바꾸고 지도는 찾는 반경에 맞춘다
@@ -282,7 +282,7 @@ function PlaceEditor({
 
   // 검색하거나 지도에서 고른 장소를 넣는다. 이미 여행에 있는 장소는 넣지 않는다.
   // 관광지는 관광지 칸에 넣는다(동선 순서는 그날 맨 뒤). 먹고 마시는 곳(Google 장소 종류로 나눈다)은
-  // 직접 일정이면 식당·카페 칸에 넣고 알린다. AI 일정은 식당을 넣지 않고(동선 단계에서 고른다) 카페·바는 관광지로 넣는다
+  // 식당·카페 칸에 넣고 알린다
   function addSelectedPlace(day: number, selection: AutocompletePlace) {
     const selected = toSelectedPlace(selection);
     if (!selected) {
@@ -295,11 +295,7 @@ function PlaceEditor({
       return;
     }
     const foodKind = foodKindFromTypes(selection.types ?? []);
-    if (!manual && foodKind === "restaurant") {
-      setEditError(`식당은 동선 단계에서 골라요: ${selected.place_name}`);
-      return;
-    }
-    if (manual && foodKind !== null) {
+    if (foodKind !== null) {
       updateDraft(addPlace(draft, day, toTripPlace(selected, null, foodKind)));
       setNotice({
         kind: "added",
@@ -564,10 +560,10 @@ function PlaceEditor({
                     onMove={(targetDay) => updateDraft(movePlace(draft, day, place.place_id, targetDay))}
                     onRemove={() => deletePlace(day, place)}
                     onShowNearbyRestaurants={
-                      manual && !isFoodPlace(place) ? () => openNearbyPicker(day, place, travelDate, "restaurant") : undefined
+                      isFoodPlace(place) ? undefined : () => openNearbyPicker(day, place, travelDate, "restaurant")
                     }
                     onShowNearbyCafes={
-                      manual && !isFoodPlace(place) ? () => openNearbyPicker(day, place, travelDate, "cafe") : undefined
+                      isFoodPlace(place) ? undefined : () => openNearbyPicker(day, place, travelDate, "cafe")
                     }
                   />
                 ) : !isFoodPlace(place) && place.planned_activity ? (
@@ -643,7 +639,7 @@ function PlaceEditor({
                   selected={day === selectedDay}
                   onSelect={onSelectDay}
                 >
-                  {/* 장소를 모으는 칸: 관광지, 식당·카페(직접 일정). 이동만 하는 날은 장소를 넣지 않는다 */}
+                  {/* 장소를 모으는 칸: 관광지, 식당·카페. 이동만 하는 날은 장소를 넣지 않는다 */}
                   {moveOnly ? null : (
                     <>
                       <CollectedHead kind="attraction" title="관광지" count={attractions.length} />
@@ -667,7 +663,10 @@ function PlaceEditor({
                           <p className="trip-collected-help">
                             관광지의 '주변 식당'·'주변 카페'로 넣은 곳이 모여요.
                             <br />
-                            동선에서는 가장 가까운 관광지 옆에 놓여요.
+                            {/* AI 계획은 동선을 늘 AI가 짜므로 식당이 끼니로 들어가는 것을 알린다 */}
+                            {manual
+                              ? "동선에서는 가장 가까운 관광지 옆에 놓여요."
+                              : "식당은 AI가 그날 끼니로 넣고, 카페·바는 들를 곳으로 넣어요."}
                           </p>
                           <ul className="trip-collected-list">{foods.map(collectedStop)}</ul>
                         </section>

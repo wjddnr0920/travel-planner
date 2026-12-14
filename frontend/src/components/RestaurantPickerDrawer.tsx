@@ -19,7 +19,7 @@ const FIT_SECTIONS: Array<{ fit: TripMealFit; title: string; warning: string | n
   { fit: "closed", title: "그 시간에 영업 안 함", warning: "예상 식사 시간에 영업하지 않아요." }
 ];
 
-// 고르는 대상별 글과 그림: 식당(식사 후보, 직접 일정의 주변 식당), 카페(직접 일정의 주변 카페)
+// 고르는 대상별 글과 그림: 식당(식사 후보, 장소 페이지의 주변 식당), 카페(장소 페이지의 주변 카페)
 const TARGET_TEXT = {
   restaurant: {
     Icon: Utensils,

@@ -145,7 +145,7 @@ class AirportPlanningUpdate(TypedDict):
 
 # B(동선 계획)
 class RouteStageInput(TypedDict):
-    # 직접 일정이면 True: 장소 문서의 장소는 모두 요청 장소로, 식당은 고정 끼니로 넘긴다
+    # 직접 일정이면 True: 장소 문서의 방문할 곳을 모두 요청 장소로 넘긴다(장소의 식당은 두 일정 모두 고정 끼니)
     manual: bool
 
     # 여행 입력 중 일차별 입력 구성에 쓰는 값(AI 계획과 직접 일정이 같은 형식, RoutePlanningInput)

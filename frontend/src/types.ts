@@ -263,7 +263,7 @@ export interface TripRestaurantCandidate {
     opening_intervals: Array<[number, number]> | null;
   };
   distance_m: number;
-  // 식사 시각을 보내지 않았으면(직접 일정의 주변 식당 보기) null
+  // 식사 시각을 보내지 않았으면(장소 페이지의 주변 식당 보기) null
   meal_fit: TripMealFit | null;
   // 카드에 보여 줄 게시글·후기 수와 평가별 후기 수, 작은 사진 주소(사진이 없으면 null). 식당 둘러보기 목록과 같은 값이다
   post_count: number;
@@ -333,7 +333,7 @@ export interface TripPlace {
   address: string;
   // A가 고른 관광지는 LLM이 정한 도시, 직접 추가한 관광지는 비어 있을 수 있다
   city: string | null;
-  // 관광지 또는 먹고 마시는 곳(식당·카페·바). 먹고 마시는 곳은 직접 일정에만 넣는다
+  // 관광지 또는 먹고 마시는 곳(식당·카페·바). 식당은 동선을 만들 때 그날 끼니로 고정한다
   kind: "attraction" | FoodKind;
   planned_activity: string;
   // 사용자가 요청한 장소이면 요청 번호

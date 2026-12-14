@@ -134,7 +134,7 @@ interface DayScheduleProps {
   dailyRoute: TripDailyRoute;
   lastDay: number;
   openStops: OpenStops;
-  // 장소 문서에서 먹고 마시는 곳(직접 일정의 카페·바)인 장소. 들르는 시간을 "관람" 없이 보여 준다
+  // 장소 문서에서 먹고 마시는 곳(장소에 넣은 카페·바)인 장소. 들르는 시간을 "관람" 없이 보여 준다
   foodPlaceIds: Set<string>;
   photoFor: (placeId: string) => StopPhoto;
   // 도착 카드 아래에 붙이는 하루 끝 안내

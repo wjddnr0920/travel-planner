@@ -1,6 +1,6 @@
 """B(동선 계획) 단계의 일차 입력·관광지 정보·동선·음식점 모델.
 
-- `RoutePlace`, `FixedMeal`, `DailyRouteInput`: 관광지·호텔·공항·음식점 공통 장소, 직접 일정의 고정 끼니, 하루 입력
+- `RoutePlace`, `FixedMeal`, `DailyRouteInput`: 관광지·호텔·공항·음식점 공통 장소, 장소에 고른 고정 끼니, 하루 입력
 - `PlaceStayTime`, `PlaceOpeningHours`, `PlaceVisitDetails`: 관광지별 관람 시간·영업시간
 - `MealPlan`, `ExcludedPlace`, `UnallocatedMeal`, `RouteOptimizationResult`: ID 기반 동선·식사 슬롯과 제외·배치 불가 사유
 - `meal_neighbors`: 식사 위치의 바로 앞·뒤 장소(식사 검색 기준 장소가 될 수 있는 곳)
@@ -47,7 +47,7 @@ class RoutePlace(BaseModel):
 
 
 class FixedMeal(BaseModel):
-    # 직접 일정에서 사용자가 고른 끼니 식당. 점심·저녁 중 언제, 어느 장소 옆에서 먹을지는 동선 최적화가 식당 위치를 보고 정한다
+    # 사용자가 장소에 고른 끼니 식당. 점심·저녁 중 언제, 어느 장소 옆에서 먹을지는 동선 최적화가 식당 위치를 보고 정한다
     place: RoutePlace = Field(description="식당(장소 종류 restaurant)")
     restaurant_id: str | None = Field(description="DB 음식점 고유 ID. 지도·검색으로 고른 식당(DB에 없음)은 None")
     category: str | None = Field(description="음식 종류. 지도·검색으로 고른 식당은 None")
@@ -102,14 +102,14 @@ class DailyRouteInput(BaseModel):
         default=False,
         description="활동 가능 시간이 없어 관광·식사 없이 공항↔숙소 이동만 하는 날이면 True",
     )
-    # 아래 두 칸은 직접 일정에만 쓴다. AI 계획은 기본값이라 이 칸이 생기기 전 동선 입력과 비교해도 같다
+    # 아래 두 칸은 기본값이면 이 칸이 생기기 전 동선 입력과 비교해도 같다(요청 장소 표시는 직접 일정만, 고정 끼니는 식당을 넣은 날만)
     user_chosen_stops: bool = Field(
         default=False,
         description="직접 일정이면 True. 방문할 곳을 모두 사용자가 골라 요청 장소로 다룬다",
     )
     fixed_meals: list[FixedMeal] = Field(
         default_factory=list,
-        description="직접 일정에서 사용자가 고른 끼니 식당. 그날 끼니 수 이하다",
+        description="사용자가 장소에 고른 끼니 식당(두 일정 모두). 그날 끼니 수 이하다",
     )
 
 
@@ -173,7 +173,7 @@ class MealPlan(BaseModel):
     duration_minutes: int = Field(gt=0)
     fixed_place_id: str | None = Field(
         default=None,
-        description="직접 일정의 고정 끼니이면 그 식당의 Google Place ID. 아니면(빈 끼니) None",
+        description="고정 끼니이면 그 식당의 Google Place ID. 아니면(빈 끼니) None",
     )
 
 
@@ -254,7 +254,7 @@ class RestaurantOption(BaseModel):
 MealFit = Literal["open", "unknown", "closed"]
 
 # 음식점 후보 묶음. meal: 식사 후보(동선 단계 자동 배정, 동선 화면의 식당 바꾸기),
-# restaurant: 직접 일정의 주변 식당(식당·이자카야·바 범위 전부), cafe: 직접 일정의 주변 카페(카페·디저트 범위)
+# restaurant: 장소 페이지의 주변 식당(식당·이자카야·바 범위 전부), cafe: 장소 페이지의 주변 카페(카페·디저트 범위)
 RestaurantCandidateGroup = Literal["meal", "restaurant", "cafe"]
 
 
@@ -298,7 +298,7 @@ class DailyPlanResult(BaseModel):
     restaurant_candidates: dict[str, list[RestaurantCandidate]]
     restaurant_details: dict[str, RestaurantDetails]
     optimized_route: RouteOptimizationResult
-    # 고정 끼니 식당의 상세(Google Place ID별, 그날 영업 구간 포함). 직접 일정에만 있다
+    # 고정 끼니 식당의 상세(Google Place ID별, 그날 영업 구간 포함). 장소에 식당을 넣은 날에만 있다
     fixed_restaurants: dict[str, RestaurantDetails] = Field(default_factory=dict)
 
 
