@@ -26,7 +26,7 @@ const PLANNING_MODES: PlanningMode[] = [
     icon: PencilLine,
     description: "지역만 고르면 바로 시작해요. 지도에서 관광지와 주변 식당을 골라 일차별로 채워요.",
     points: ["날짜·숙소·공항은 나중에 정해도 돼요", "고른 장소 주변 식당을 지도에서 볼 수 있어요"],
-    limit: "동선·시간표는 아직 AI 추천 일정에서만 만들어요."
+    limit: "동선은 직접 정하거나 AI로 짤 수 있고, 시간표는 AI로 짠 동선에서 만들어요."
   }
 ];
 
