@@ -351,6 +351,7 @@ class RouteRunProblem(BaseModel):
         "missing_hotel",
         "missing_arrival_airport",
         "missing_departure_airport",
+        "no_places",
         "invalid_times",
         "move_only_places",
         "too_many_restaurants",
@@ -426,14 +427,16 @@ def unfit_restaurants(
 
 def manual_route_problems(
     trip: TripDocument,
-    ai_settings: ManualAiSettings,
+    ai_settings: ManualAiSettings | None,
     restaurants: RestaurantRepository,
 ) -> list[RouteRunProblem]:
     """직접 일정을 이 AI 설정으로 AI 동선을 만들 수 없는 이유를 모두 모은다(없으면 빈 목록).
 
-    날짜·숙소·공항을 정해야 하고, 입출국 시각이 기간과 맞아야 하며, 입출국 시각 때문에 이동만 하는 날에는 장소가 없어야 한다.
+    날짜·숙소·공항을 정하고 장소(관광지·식당·카페·바)를 한 곳 이상 모아야 한다. 입출국 시각이 기간과 맞아야 하며,
+    입출국 시각 때문에 이동만 하는 날에는 장소가 없어야 한다.
     그날 끼니 수보다 식당(끼니로 고정한다)이 많지 않아야 한다. 카페·바는 끼니로 세지 않고, 끼니 수는 동선 단계와 같은 규칙이다
     (출국일은 마감 전에 식사를 끝낼 수 있는 끼니만). 고른 식당은 그날 끼니 시간에 넣을 수 있어야 한다.
+    AI 설정이 없으면(AI 창에서 시각을 아직 고르지 않음) 시각과 상관없는 앞의 다섯 가지만 본다.
     날짜가 없거나 시각이 기간과 맞지 않으면 일차를 정할 수 없어 그 뒤 조건은 보지 않는다.
     """
     manual = ManualTripInput.model_validate(trip.input)
@@ -448,7 +451,9 @@ def manual_route_problems(
         )
         if value is None
     ]
-    if manual.entry_date is None:
+    if not any(day_places.places for day_places in places.days):
+        problems.append(RouteRunProblem(kind="no_places", message="모아 둔 장소가 없어요. 가고 싶은 관광지를 먼저 넣어 주세요."))
+    if manual.entry_date is None or ai_settings is None:
         return problems
     try:
         trip_days = manual.model_copy(update={"ai_settings": ai_settings}).route_planning_input().trip_days()
@@ -658,13 +663,16 @@ def get_trip_photos(trip_id: UUID, request: Request) -> TripPhotos:
 
 
 class AiRouteCheck(BaseModel):
-    ai_settings: ManualAiSettings = Field(description="AI 창에 넣은 입출국 시각·하루 시작 시각·페이스(아직 저장하지 않은 값)")
+    ai_settings: ManualAiSettings | None = Field(
+        description="AI 창에 넣은 입출국 시각·하루 시작 시각·페이스(아직 저장하지 않은 값). 다 고르기 전이면 null"
+    )
 
 
 @router.post("/trips/{trip_id}/ai-route-check")
 def check_ai_route(trip_id: UUID, check: AiRouteCheck, request: Request) -> list[RouteRunProblem]:
     """직접 일정의 AI 창: 저장한 장소와 창에 넣은 AI 설정으로 AI 동선을 만들 수 없는 이유를 미리 돌려준다(없으면 빈 목록).
 
+    AI 설정이 null이면(창을 막 열어 시각을 고르기 전) 시각과 상관없는 이유만 돌려준다.
     아무것도 저장하지 않는다. 없는 여행은 404, AI 계획은 422, AI가 잠긴 여행은 409다.
     """
     trip = request.app.state.trips.get_trip(trip_id)
