@@ -63,7 +63,7 @@ export default function ManualRoutePage({
   // 다른 곳에서 일차를 줄였으면 고른 날이 여행보다 뒤일 수 있어 마지막 날로 보여 준다
   const mapDay = Math.min(selectedDay, lastDay);
   const mapPoints = useMemo(() => placeMapPoints(draft, mapDay, lastDay), [draft, mapDay, lastDay]);
-  const openStops = useOpenStops();
+  const openStops = useOpenStops(selectedDay, onSelectDay);
 
   useUnsavedEdits(dirty, onDirtyChange);
 
@@ -117,7 +117,11 @@ export default function ManualRoutePage({
                     <p className="trip-day-note">아직 넣은 장소가 없어요. 장소 페이지에서 넣어 주세요.</p>
                   ) : null}
                   <ol className="trip-stop-list">
-                    <AnchorStop kind={anchors.start} placeName={anchorPlace(draft, anchors.start)?.place_name ?? null} />
+                    <AnchorStop
+                      kind={anchors.start}
+                      placeName={anchorPlace(draft, anchors.start)?.place_name ?? null}
+                      {...openStops.anchor(day, anchorPlace(draft, anchors.start)?.place_id ?? null)}
+                    />
                     {dayPlaces.places.map((place, index) => {
                       const stopKey = `${day}:${place.place_id}`;
                       const order = canEdit ? (
@@ -145,7 +149,7 @@ export default function ManualRoutePage({
                             {order}
                           </>
                         ) : undefined;
-                      const toggle = { open: openStops.isOpen(stopKey), onToggle: () => openStops.toggle(stopKey) };
+                      const toggle = openStops.card(stopKey, day, place.place_id);
 
                       return isFoodPlace(place) ? (
                         <MealStop
@@ -170,7 +174,11 @@ export default function ManualRoutePage({
                         </PlaceStop>
                       );
                     })}
-                    <AnchorStop kind={anchors.end} placeName={anchorPlace(draft, anchors.end)?.place_name ?? null} />
+                    <AnchorStop
+                      kind={anchors.end}
+                      placeName={anchorPlace(draft, anchors.end)?.place_name ?? null}
+                      {...openStops.anchor(day, anchorPlace(draft, anchors.end)?.place_id ?? null)}
+                    />
                   </ol>
                 </TripDaySection>
               );
@@ -183,6 +191,7 @@ export default function ManualRoutePage({
           points={mapPoints}
           fallbackQuery={mapFallbackQuery(trip.input.prefecture)}
           routeFitRequestId={mapFitRequestId}
+          highlightedPlaceId={openStops.highlightedPlaceId}
         />
       }
     />

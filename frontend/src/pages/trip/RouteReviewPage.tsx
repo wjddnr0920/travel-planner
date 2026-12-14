@@ -194,8 +194,7 @@ function DailyRoute({ plan, lastDay, edits, openStops, placeKinds, photoFor }: D
                 ))
               : undefined
           }
-          open={openStops.isOpen(stopKey)}
-          onToggle={() => openStops.toggle(stopKey)}
+          {...openStops.card(stopKey, dayInput.day, meal.selected?.restaurant.google_place_id ?? null)}
         >
           <p className="trip-stop-text">
             {meal.selected
@@ -229,8 +228,7 @@ function DailyRoute({ plan, lastDay, edits, openStops, placeKinds, photoFor }: D
         number={index + 1}
         title={stop.place_name}
         photo={photoFor(placeId)}
-        open={openStops.isOpen(stopKey)}
-        onToggle={() => openStops.toggle(stopKey)}
+        {...openStops.card(stopKey, dayInput.day, placeId)}
       >
         {stop.planned_activity || edits ? (
           <>
@@ -256,9 +254,17 @@ function DailyRoute({ plan, lastDay, edits, openStops, placeKinds, photoFor }: D
   return (
     <>
       <ol className="trip-stop-list">
-        <AnchorStop kind={anchors.start} placeName={dayInput.start.place_name} />
+        <AnchorStop
+          kind={anchors.start}
+          placeName={dayInput.start.place_name}
+          {...openStops.anchor(dayInput.day, dayInput.start.place_id)}
+        />
         {items}
-        <AnchorStop kind={anchors.end} placeName={dayInput.end.place_name} />
+        <AnchorStop
+          kind={anchors.end}
+          placeName={dayInput.end.place_name}
+          {...openStops.anchor(dayInput.day, dayInput.end.place_id)}
+        />
       </ol>
       {route.excluded_places.length > 0 ? (
         <section className="trip-excluded" aria-label="동선에서 뺀 곳">
@@ -340,7 +346,7 @@ export default function RouteReviewPage({
   useUnsavedEdits(dirty, onDirtyChange);
 
   const restaurantPicker = useRestaurantPicker();
-  const openStops = useOpenStops();
+  const openStops = useOpenStops(selectedDay, onSelectDay);
 
   const mapPoints = useMemo(() => {
     const dayInput = draft.daily_route_inputs.find((item) => item.day === selectedDay)!;
@@ -521,6 +527,7 @@ export default function RouteReviewPage({
           points={mapPoints}
           fallbackQuery={mapFallbackQuery(data.trip.input.prefecture)}
           routeFitRequestId={mapFitRequestId}
+          highlightedPlaceId={openStops.highlightedPlaceId}
           {...restaurantPicker.mapProps}
         />
       }

@@ -168,6 +168,7 @@ function DaySchedule({ dailyRoute, lastDay, openStops, foodPlaceIds, photoFor, e
         kind={anchors.start}
         placeName={places[0].place_name}
         time={blocks.length > 0 ? `${clock(blocks[0].start_at)} 출발` : undefined}
+        {...openStops.anchor(day, places[0].place_id)}
       />
       {blocks.map((block, index) => {
         if (block.type === "move") {
@@ -204,8 +205,7 @@ function DaySchedule({ dailyRoute, lastDay, openStops, foodPlaceIds, photoFor, e
               time={{ range, length: `${block.minutes}분` }}
               notes={noticeLines(block.notices)}
               photo={meal.selected ? photoFor(meal.selected.restaurant.google_place_id) : undefined}
-              open={openStops.isOpen(stopKey)}
-              onToggle={() => openStops.toggle(stopKey)}
+              {...openStops.card(stopKey, day, meal.selected?.restaurant.google_place_id ?? null)}
             >
               <p className="trip-stop-text">
                 {meal.selected
@@ -227,8 +227,7 @@ function DaySchedule({ dailyRoute, lastDay, openStops, foodPlaceIds, photoFor, e
             time={{ range, length }}
             notes={noticeLines(block.notices)}
             photo={photoFor(block.place_id)}
-            open={openStops.isOpen(stopKey)}
-            onToggle={() => openStops.toggle(stopKey)}
+            {...openStops.card(stopKey, day, block.place_id)}
           >
             {activity ? <p className="trip-stop-text">{activity}</p> : null}
           </PlaceStop>
@@ -239,6 +238,7 @@ function DaySchedule({ dailyRoute, lastDay, openStops, foodPlaceIds, photoFor, e
         placeName={places[places.length - 1].place_name}
         time={blocks.length > 0 ? `${clock(blocks[blocks.length - 1].end_at)} 도착` : undefined}
         note={endNote}
+        {...openStops.anchor(day, places[places.length - 1].place_id)}
       />
     </ol>
   );
@@ -257,7 +257,7 @@ export default function SchedulePage({
   photoFor
 }: SchedulePageProps) {
   const navigate = useNavigate();
-  const openStops = useOpenStops();
+  const openStops = useOpenStops(selectedDay, onSelectDay);
   const mapPoints = useMemo(() => {
     // 동선 결과에는 모든 일차의 입력이 있다
     const dayInput = routes.daily_route_inputs.find((item) => item.day === selectedDay)!;
@@ -360,6 +360,7 @@ export default function SchedulePage({
           points={mapPoints}
           fallbackQuery={mapFallbackQuery(data.trip.input.prefecture)}
           routeFitRequestId={mapFitRequestId}
+          highlightedPlaceId={openStops.highlightedPlaceId}
         />
       }
     />
