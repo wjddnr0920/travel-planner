@@ -14,7 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
-# 직접 일정에 넣은 식당·카페·바의 활동(활동을 받지 않는다)
+# 장소에 넣은 식당·카페·바의 활동(활동을 받지 않는다)
 FOOD_ACTIVITIES = {"restaurant": "식사", "cafe": "카페·디저트", "bar": "술 한잔"}
 
 
@@ -206,8 +206,8 @@ class TripPlace(BaseModel):
     kind: Literal["attraction", "restaurant", "cafe", "bar"] = Field(
         default="attraction",
         description=(
-            "관광지, 식당(끼니), 카페(카페·디저트·빵·화과자), 바. 식당·카페·바는 직접 일정에만 넣는다"
-            "(AI 계획의 식당은 동선 단계에서 고르고, 카페·바는 관광지로 넣는다)"
+            "관광지, 식당(끼니), 카페(카페·디저트·빵·화과자), 바. 식당은 동선을 만들 때 그날 끼니로 고정하고, "
+            "카페·바는 관광지처럼 들를 곳으로 넣는다"
         ),
     )
     planned_activity: str = Field(
@@ -237,7 +237,7 @@ class DayPlaces(BaseModel):
     day: int = Field(ge=1, description="여행 일차")
     places: list[TripPlace] = Field(
         description=(
-            "그날 방문할 관광지(직접 일정은 식당·카페·바 포함). AI 계획은 순서를 B가 정하고, 직접 일정은 동선 페이지의 순서다. "
+            "그날 방문할 관광지와 넣은 식당·카페·바. AI 계획은 순서를 B가 정하고, 직접 일정은 동선 페이지의 순서다. "
             "이동만 하는 날은 비어 있다"
         ),
     )

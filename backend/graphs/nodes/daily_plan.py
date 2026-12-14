@@ -2,7 +2,7 @@
 
 관람 시간 · 영업시간 · 주변 음식점 후보를 병렬로 모은 뒤 관광지 정보로 합치고,
 LLM으로 관광 순서와 점심·저녁 위치(검색 기준 장소, 예상 시각)를 정한다. 실제 식당은 이후 여행 전체 배정에서 고른다.
-직접 일정의 고정 끼니(사용자가 고른 식당)는 LLM이 점심·저녁 중 하나에 넣고, 배정에서 그 식당으로 둔다.
+고정 끼니(장소에 고른 식당)는 LLM이 점심·저녁 중 하나에 넣고, 배정에서 그 식당으로 둔다.
 """
 
 from collections import Counter
@@ -151,7 +151,7 @@ def collect_opening_hours_node(
 # 조회하고, 여행 날짜 요일과 전날 요일의 영업 구간을 한 번에 읽어 변환한다(후보 조회 API와 같은 함수).
 # 장소별 후보 관계는 restaurant_candidates, 음식점별 공통 정보는 restaurant_details에 저장한다.
 # LLM에 주는 음식점 수는 이 중 RESTAURANT_RADII_M(1,000m까지) 안에서만 센다.
-# 직접 일정의 고정 끼니 식당도 그날 영업 구간과 함께 읽어 fixed_restaurants(Google Place ID별)에 저장한다.
+# 고정 끼니 식당도 그날 영업 구간과 함께 읽어 fixed_restaurants(Google Place ID별)에 저장한다.
 def collect_restaurant_candidates_node(
     state: DailyPlanState,
     runtime: Runtime[GraphContext],
@@ -451,7 +451,7 @@ def format_opening_intervals(intervals: list[tuple[int, int]] | None) -> str:
     return ", ".join(f"{format_minutes(start)}~{end_text(end)}" for start, end in intervals)
 
 
-# 고정 끼니(직접 일정) 응답 검증: 고정 식당을 한 식사에 한 번씩 썼는지,
+# 고정 끼니 응답 검증: 고정 식당을 한 식사에 한 번씩 썼는지,
 # 영업시간을 아는 식당이면 그 식사 시간에 영업하는지 확인한다(식사가 기준 장소 바로 앞·뒤인지는 공통 검증이 본다)
 def validate_fixed_meals(
     result: FixedRouteOrderResponse,
@@ -577,7 +577,7 @@ def optimize_daily_route_node(
         restaurant_context=restaurant_context,
     )
 
-    # 고정 끼니(직접 일정): 식당마다 좌표와 그날 영업시간을 알리고, 어느 장소 옆에서 먹을지는 LLM이 정한다
+    # 고정 끼니(장소에 고른 식당): 식당마다 좌표와 그날 영업시간을 알리고, 어느 장소 옆에서 먹을지는 LLM이 정한다
     fixed_meals = daily_input.fixed_meals
     if fixed_meals:
         prompt += build_fixed_meals_section(

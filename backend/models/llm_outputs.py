@@ -135,7 +135,7 @@ class RouteOrderResponse(BaseModel):
     )
 
 
-# 직접 일정의 고정 끼니가 있는 날의 동선 응답. 식사마다 어느 고정 식당인지 적는다(AI 계획의 응답 형식은 그대로)
+# 고정 끼니가 있는 날의 동선 응답. 식사마다 어느 고정 식당인지 적는다(AI 계획의 응답 형식은 그대로)
 class FixedMealPlanResponse(MealPlanResponse):
     fixed_meal_number: int | None = Field(
         description="[고정 식사]의 고정 식사 번호. 고정 식당이 아닌 식사는 null",
