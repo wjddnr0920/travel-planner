@@ -28,7 +28,7 @@ import {
   toFoodPlace,
   toTripPlace
 } from "../../lib/placesDraft";
-import { drinkKindFromTypes, foodKindFromTypes, restaurantKindFromTypes } from "../../lib/placeKinds";
+import { drinkKindFromTypes, foodKindOfPlace, restaurantKindFromTypes } from "../../lib/placeKinds";
 import { hasShownPhoto } from "../../lib/placePhotos";
 import { savedFoodKind } from "../../lib/savedRestaurants";
 import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../../lib/selectedPlace";
@@ -323,7 +323,7 @@ function PlaceEditor({
   }
 
   // 검색하거나 지도에서 고른 장소를 넣는다. 이미 여행에 있는 장소는 넣지 않는다.
-  // 관광지는 관광지 칸에 넣는다(동선 순서는 그날 맨 뒤). 먹고 마시는 곳(Google 장소 종류로 나눈다)은
+  // 관광지는 관광지 칸에 넣는다(동선 순서는 그날 맨 뒤). 먹고 마시는 곳(Google 대표 종류로 나누고, 없으면 종류 목록으로 나눈다)은
   // 식당·카페 칸에 넣고 알린다
   function addSelectedPlace(day: number, selection: AutocompletePlace) {
     const selected = toSelectedPlace(selection);
@@ -336,7 +336,7 @@ function PlaceEditor({
       setEditError(`이미 ${existingDay}일차에 있는 장소예요: ${selected.place_name}`);
       return;
     }
-    const foodKind = foodKindFromTypes(selection.types ?? []);
+    const foodKind = foodKindOfPlace(selection.primaryType, selection.types ?? []);
     if (foodKind !== null) {
       updateDraft(addPlace(draft, day, toTripPlace(selected, null, foodKind)));
       setNotice({
