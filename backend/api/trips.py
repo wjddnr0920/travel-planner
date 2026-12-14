@@ -1,5 +1,8 @@
 """여행 API: 생성(AI 계획·직접 일정), 문서·실행 상태 조회, 편집 저장, 단계 확정, 다시 시도, 입력 화면의 일차 판정,
-직접 일정 AI 창의 미리 확인, 여행 화면 카드의 장소 사진.
+직접 일정 AI 창의 미리 확인, 여행 화면 카드의 장소 사진, 내 여행 목록과 여행 지우기.
+
+입력 화면의 일차 판정 말고는 로그인해야 쓸 수 있다(401). 여행은 만든 계정(주인)만 보고 고치며,
+남의 여행은 없는 여행과 똑같이 404로 답한다.
 
 편집 저장·확정·다시 시도는 대기·실행 중인 실행이 없고 화면이 가진 revision이 문서와 같을 때만 받는다(409).
 확인한 뒤 쓰기 전에 다른 요청이 끼어들어도 저장소가 쓰는 순간에 revision과 실행 중 여부를 다시 확인한다.
@@ -15,9 +18,10 @@ from itertools import permutations
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError, computed_field
 
+from backend.api.auth import CurrentUser
 from backend.api.route_edit import DayRouteEdit, apply_route_edit
 from backend.graphs.pipeline import STAGE_OUTPUT_ADAPTERS, find_changed_days, route_planning_input
 from backend.models.place_photos import TripPhotos
@@ -47,6 +51,8 @@ ACTIVE_RUN_ERROR = "실행 중인 작업이 끝난 뒤에 다시 시도해 주�
 STALE_REVISION_ERROR = "다른 곳에서 여행이 바뀌었습니다. 새로고침한 뒤 다시 시도해 주세요."
 # 확인한 뒤 쓰기 전에 다른 요청이 문서를 바꾸거나 실행을 시작한 경우
 OVERLAPPED_REQUEST_ERROR = "다른 요청과 겹쳐 처리하지 못했습니다. 새로고침한 뒤 다시 시도해 주세요."
+# 내 여행을 한 번에 받는 최대 수(내 여행 페이지 한 쪽)
+MY_TRIPS_MAX_LIMIT = 6
 
 
 class TripWithRun(BaseModel):
@@ -140,15 +146,20 @@ class StageConfirm(RevisionRequest):
     )
 
 
-def load_trip_for_change(request: Request, trip_id: UUID, revision: int) -> tuple[TripDocument, TripRun | None]:
+def load_trip_for_change(
+    request: Request,
+    trip_id: UUID,
+    owner_id: UUID,
+    revision: int,
+) -> tuple[TripDocument, TripRun | None]:
     """편집 저장·확정·다시 시도 전에 문서와 최근 실행(직접 일정은 없을 수 있다)을 읽는다.
 
-    없는 여행이면 404, 대기·실행 중인 실행이 있거나 화면의 revision이 문서와 다르면 409.
+    없는 여행이나 남의 여행이면 404, 대기·실행 중인 실행이 있거나 화면의 revision이 문서와 다르면 409.
     작업 스레드가 오류로 끝나 대기·실행 중으로 남은 실행은 실패로 바꾼 뒤 본다.
     """
     trips = request.app.state.trips
 
-    trip = trips.get_trip(trip_id)
+    trip = trips.get_owned_trip(trip_id, owner_id)
     if trip is None:
         raise HTTPException(status_code=404, detail="여행을 찾을 수 없습니다.")
 
@@ -590,7 +601,7 @@ def keep_next_stage(request: Request, trip: TripDocument, run: TripRun | None, n
 
 
 @router.post("/trips", status_code=201)
-def create_trip(trip_input: TravelPlanningInput, request: Request) -> TripWithRun:
+def create_trip(trip_input: TravelPlanningInput, user: CurrentUser, request: Request) -> TripWithRun:
     """입력을 검증하고 문서와 첫 실행(A 장소 계획)을 만든 뒤 백그라운드 실행을 시작한다. 실행 결과는 기다리지 않는다."""
     state = request.app.state
 
@@ -609,14 +620,14 @@ def create_trip(trip_input: TravelPlanningInput, request: Request) -> TripWithRu
                 detail=f"공항 목록에 없는 공항 코드입니다: {', '.join(unknown_codes)}",
             )
 
-    trip, run = state.trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"))
+    trip, run = state.trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), user.id)
     state.runner.submit(run)
 
     return TripWithRun(trip=trip, run=run)
 
 
 @router.post("/trips/manual", status_code=201)
-def create_manual_trip(manual: ManualTripInput, request: Request) -> TripWithRun:
+def create_manual_trip(manual: ManualTripInput, user: CurrentUser, request: Request) -> TripWithRun:
     """직접 일정 만들기: 지역(과 정했으면 날짜)으로 모든 날이 빈 장소 문서의 여행을 만든다. 실행은 만들지 않는다.
 
     날짜를 정하지 않았으면 1일차 하나로 시작하고, 숙소·공항은 비워 둔 채 장소 화면에서 고른다.
@@ -627,21 +638,59 @@ def create_manual_trip(manual: ManualTripInput, request: Request) -> TripWithRun
     trip = request.app.state.trips.create_manual_trip(
         manual.model_dump(mode="json"),
         STAGE_OUTPUT_ADAPTERS["places"].dump_python(places, mode="json"),
+        user.id,
     )
 
     return TripWithRun(trip=trip, run=None)
 
 
+class MyTrips(BaseModel):
+    trips: list[TripWithRun] = Field(description="최근에 고친 순으로 offset부터 limit개. 여행마다 가장 최근 실행과 화면 상태")
+    total: int = Field(description="내 여행 전체 수. 화면이 쪽 수를 계산한다")
+
+
+@router.get("/trips")
+def list_my_trips(
+    user: CurrentUser,
+    request: Request,
+    limit: Annotated[int, Query(ge=1, le=MY_TRIPS_MAX_LIMIT, description="받을 여행 수")],
+    offset: Annotated[int, Query(ge=0, description="앞에서 건너뛸 여행 수")] = 0,
+) -> MyTrips:
+    """내 여행: 로그인한 계정의 여행을 최근에 고친 순으로 돌려준다. 메인은 앞의 3개, 내 여행 페이지는 6개씩 받는다."""
+    state = request.app.state
+    trips, total = state.trips.list_owned_trips(user.id, offset, limit)
+    return MyTrips(
+        trips=[TripWithRun(trip=trip, run=state.runner.fail_if_orphaned(run)) for trip, run in trips],
+        total=total,
+    )
+
+
 @router.get("/trips/{trip_id}")
-def get_trip(trip_id: UUID, request: Request) -> TripWithRun:
+def get_trip(trip_id: UUID, user: CurrentUser, request: Request) -> TripWithRun:
     """새로고침 때 링크의 여행 ID로 문서와 최근 실행, 화면 상태를 복원한다."""
     state = request.app.state
 
-    trip = state.trips.get_trip(trip_id)
+    trip = state.trips.get_owned_trip(trip_id, user.id)
     if trip is None:
         raise HTTPException(status_code=404, detail="여행을 찾을 수 없습니다.")
 
     return TripWithRun(trip=trip, run=state.runner.fail_if_orphaned(state.trips.get_latest_run(trip_id)))
+
+
+@router.delete("/trips/{trip_id}", status_code=204)
+def delete_trip(trip_id: UUID, user: CurrentUser, request: Request) -> None:
+    """내 여행에서 여행을 지운다. 찜한 식당과 실행 기록도 함께 지운다. AI가 만드는 중인 여행은 지우지 않는다(409)."""
+    state = request.app.state
+
+    if not state.trips.owns_trip(trip_id, user.id):
+        raise HTTPException(status_code=404, detail="여행을 찾을 수 없습니다.")
+
+    run = state.runner.fail_if_orphaned(state.trips.get_latest_run(trip_id))
+    if run is not None and run.status in ("queued", "running"):
+        raise HTTPException(status_code=409, detail=ACTIVE_RUN_ERROR)
+
+    if not state.trips.delete_trip(trip_id, user.id):
+        raise HTTPException(status_code=409, detail=OVERLAPPED_REQUEST_ERROR)
 
 
 def trip_photo_place_ids(trip: TripDocument) -> list[str]:
@@ -664,11 +713,11 @@ def trip_photo_place_ids(trip: TripDocument) -> list[str]:
 
 
 @router.get("/trips/{trip_id}/photos")
-def get_trip_photos(trip_id: UUID, request: Request) -> TripPhotos:
+def get_trip_photos(trip_id: UUID, user: CurrentUser, request: Request) -> TripPhotos:
     """여행 화면 카드의 장소 사진. 사진 표에 없는 장소는 이때 Google에서 받아 저장한다(장소마다 처음 한 번)."""
     state = request.app.state
 
-    trip = state.trips.get_trip(trip_id)
+    trip = state.trips.get_owned_trip(trip_id, user.id)
     if trip is None:
         raise HTTPException(status_code=404, detail="여행을 찾을 수 없습니다.")
 
@@ -682,13 +731,13 @@ class AiRouteCheck(BaseModel):
 
 
 @router.post("/trips/{trip_id}/ai-route-check")
-def check_ai_route(trip_id: UUID, check: AiRouteCheck, request: Request) -> list[RouteRunProblem]:
+def check_ai_route(trip_id: UUID, check: AiRouteCheck, user: CurrentUser, request: Request) -> list[RouteRunProblem]:
     """직접 일정의 AI 창: 저장한 장소와 창에 넣은 AI 설정으로 AI 동선을 만들 수 없는 이유를 미리 돌려준다(없으면 빈 목록).
 
     AI 설정이 null이면(창을 막 열어 시각을 고르기 전) 시각과 상관없는 이유만 돌려준다.
     아무것도 저장하지 않는다. 없는 여행은 404, AI 계획은 422다.
     """
-    trip = request.app.state.trips.get_trip(trip_id)
+    trip = request.app.state.trips.get_owned_trip(trip_id, user.id)
     if trip is None:
         raise HTTPException(status_code=404, detail="여행을 찾을 수 없습니다.")
     if trip.mode == "ai":
@@ -697,7 +746,7 @@ def check_ai_route(trip_id: UUID, check: AiRouteCheck, request: Request) -> list
 
 
 @router.patch("/trips/{trip_id}")
-def edit_trip(trip_id: UUID, edit: TripEdit, request: Request) -> TripWithRun:
+def edit_trip(trip_id: UUID, edit: TripEdit, user: CurrentUser, request: Request) -> TripWithRun:
     """고친 단계 결과를 저장한다. 지금 단계나 그 앞 단계만 고칠 수 있다.
 
     고치면 문서 단계가 그 단계로 돌아가고 뒤 단계 결과는 남는다. 다시 계산하려면 고친 단계를 확정한다.
@@ -706,7 +755,7 @@ def edit_trip(trip_id: UUID, edit: TripEdit, request: Request) -> TripWithRun:
     동선이 있는 직접 일정의 날짜를 바꾸면 동선·시간표를 지운다.
     동선은 날짜별 방문 순서와 식사만 받아 확인한 뒤(422) 저장된 동선 결과에 합친다.
     """
-    trip, run = load_trip_for_change(request, trip_id, edit.revision)
+    trip, run = load_trip_for_change(request, trip_id, user.id, edit.revision)
 
     if STAGE_ORDER.index(edit.stage) > STAGE_ORDER.index(trip.stage):
         raise HTTPException(status_code=409, detail="아직 확인할 차례가 아닌 단계는 수정할 수 없습니다.")
@@ -744,6 +793,7 @@ def confirm_stage(
     trip_id: UUID,
     stage: Literal["places", "routes"],
     confirm: StageConfirm,
+    user: CurrentUser,
     request: Request,
     response: Response,
 ) -> TripWithRun:
@@ -756,7 +806,7 @@ def confirm_stage(
     (동선이 실패한 날은 places, 시간표가 실패한 날은 routes 확정) 문서 단계가 더 뒤에 있어도 받는다.
     날짜 없이 확정했는데 바뀐 날이 없으면 다음 단계 결과가 그대로 맞으므로 실행하지 않고 끝낸다(200).
     """
-    trip, run = load_trip_for_change(request, trip_id, confirm.revision)
+    trip, run = load_trip_for_change(request, trip_id, user.id, confirm.revision)
     next_stage = NEXT_STAGE[stage]
 
     # 장소로 AI 동선을 만들 수 있을 때만 동선을 만든다. 직접 일정은 날짜·숙소·공항·AI 설정까지, AI 계획은 고른 식당을 본다
@@ -791,9 +841,12 @@ def confirm_stage(
 
 
 @router.get("/trips/{trip_id}/runs/{run_id}")
-def get_run(trip_id: UUID, run_id: UUID, request: Request) -> TripRun:
+def get_run(trip_id: UUID, run_id: UUID, user: CurrentUser, request: Request) -> TripRun:
     """화면이 진행 상태를 주기적으로 조회한다. 다른 여행의 실행은 찾지 않는다."""
     state = request.app.state
+    if not state.trips.owns_trip(trip_id, user.id):
+        raise HTTPException(status_code=404, detail="여행을 찾을 수 없습니다.")
+
     run = state.runner.fail_if_orphaned(state.trips.get_run(trip_id, run_id))
     if run is None:
         raise HTTPException(status_code=404, detail="실행 기록을 찾을 수 없습니다.")
@@ -802,9 +855,9 @@ def get_run(trip_id: UUID, run_id: UUID, request: Request) -> TripRun:
 
 
 @router.post("/trips/{trip_id}/runs/{run_id}/retry", status_code=202)
-def retry_run(trip_id: UUID, run_id: UUID, retry: RevisionRequest, request: Request) -> TripWithRun:
+def retry_run(trip_id: UUID, run_id: UUID, retry: RevisionRequest, user: CurrentUser, request: Request) -> TripWithRun:
     """실패한 실행을 같은 단계·일차로 다시 실행한다. 화면 상태가 실패일 때 가장 최근 실행만 받는다."""
-    trip, latest = load_trip_for_change(request, trip_id, retry.revision)
+    trip, latest = load_trip_for_change(request, trip_id, user.id, retry.revision)
 
     if request.app.state.trips.get_run(trip_id, run_id) is None:
         raise HTTPException(status_code=404, detail="실행 기록을 찾을 수 없습니다.")
