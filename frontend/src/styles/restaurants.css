@@ -695,6 +695,11 @@ a.restaurants-prefecture-chip:hover {
   gap: 10px;
 }
 
+/* 찜 하트를 카드 위에 겹쳐 두려고 기준을 잡는다 */
+.restaurants-cards > li {
+  position: relative;
+}
+
 .restaurants-card {
   display: flex;
   flex-direction: column;
@@ -711,6 +716,54 @@ a.restaurants-prefecture-chip:hover {
 .restaurants-card:hover {
   border-color: var(--main-accent);
   color: var(--ink-strong);
+}
+
+/* 여행의 식당 둘러보기는 카드가 단추다(패널 안에서 식당 정보를 연다) */
+button.restaurants-card {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 하트가 있는 사진 없는 카드: 이름이 하트 밑으로 들어가지 않게 오른쪽을 비운다 */
+.restaurants-card.has-save {
+  padding-right: 64px;
+}
+
+/* 찜 하트: 사진 오른쪽 위 모서리(사진은 카드 세로 가운데에 놓인다). 사진이 없으면 카드 오른쪽 위 */
+.restaurants-card-save {
+  position: absolute;
+  top: calc(50% - 44px);
+  right: 27px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.22);
+  color: #5b6780;
+  cursor: pointer;
+}
+
+.restaurants-card-save.is-plain {
+  top: 18px;
+}
+
+.restaurants-card-save svg {
+  width: 18px;
+  height: 18px;
+}
+
+.restaurants-card-save[aria-pressed="true"] {
+  color: #e5484d;
+}
+
+.restaurants-card-save[aria-pressed="true"] svg {
+  fill: currentColor;
 }
 
 .restaurants-card-name {
