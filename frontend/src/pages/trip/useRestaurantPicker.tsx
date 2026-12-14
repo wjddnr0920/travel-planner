@@ -45,8 +45,9 @@ export interface RestaurantPickRequest {
 export type RestaurantPickHandler = (restaurant: TripMealRestaurant, mapTypes: string[] | null) => string | null;
 
 // 식당 고르기 창과 지도 연동. 창을 연 동안 지도에 찾는 반경과 후보 식당을 찍고,
-// 지도 장소 정보창의 메뉴로 목록에 없는 식당(DB에 없는 곳)을 직접 고르게 한다
-export function useRestaurantPicker() {
+// 지도 장소 정보창의 메뉴로 목록에 없는 식당(DB에 없는 곳)을 직접 고르게 한다.
+// 이 여행에 찜한 식당(savedIds)은 창 맨 위 묶음에 먼저 보여 준다
+export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
   // 창을 닫는 동안에도 내용을 보여 주도록 마지막으로 연 요청을 남긴다
   const [session, setSession] = useState<{ request: RestaurantPickRequest; onPick: RestaurantPickHandler } | null>(null);
   const [isOpen, setIsOpen] = useState(false);
@@ -238,6 +239,7 @@ export function useRestaurantPicker() {
       selectedCategories={selectedCategories}
       sort={sort}
       usedBy={request.usedBy}
+      savedIds={savedIds}
       selectedId={selectedId}
       pickError={pickError}
       onRadiusChange={(nextRadiusM) => {

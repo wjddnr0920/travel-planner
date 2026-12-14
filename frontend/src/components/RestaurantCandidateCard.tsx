@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Heart } from "lucide-react";
 
 import { formatDistance, formatOpeningIntervals } from "../lib/tripFormat";
 import type { TripRestaurantCandidate } from "../types";
@@ -8,6 +8,10 @@ interface RestaurantCandidateCardProps {
   candidate: TripRestaurantCandidate;
   // 거리 옆 표시(지금 식당, 1일차 저녁에 있음)
   badges: string[];
+  // 이 여행에 찜한 식당이면 거리 옆에 하트 표시를 단다
+  saved: boolean;
+  // 식사 판정을 묶음 제목으로 알리지 않는 카드(찜한 식당 묶음)의 경고(예: "예상 식사 시간에 영업하지 않아요.")
+  fitNote?: string;
   // 날짜를 정해 그날 영업시간을 받았는지
   travelDateKnown: boolean;
   selected: boolean;
@@ -21,6 +25,8 @@ interface RestaurantCandidateCardProps {
 export default function RestaurantCandidateCard({
   candidate,
   badges,
+  saved,
+  fitNote,
   travelDateKnown,
   selected,
   onSelect,
@@ -34,6 +40,12 @@ export default function RestaurantCandidateCard({
       <div className="restaurant-candidate-body">
         <div className="restaurant-candidate-top">
           <span className="airport-code-chip">{formatDistance(candidate.distance_m)}</span>
+          {saved ? (
+            <span className="restaurant-candidate-saved">
+              <Heart aria-hidden="true" />
+              찜
+            </span>
+          ) : null}
           {badges.map((badge) => (
             <span key={badge} className="trip-badge">
               {badge}
@@ -52,6 +64,7 @@ export default function RestaurantCandidateCard({
         {travelDateKnown ? (
           <span className="restaurant-candidate-hours">{formatOpeningIntervals(restaurant.opening_intervals)}</span>
         ) : null}
+        {fitNote ? <span className="restaurant-candidate-fit">{fitNote}</span> : null}
         <button
           type="button"
           className="restaurant-candidate-more"

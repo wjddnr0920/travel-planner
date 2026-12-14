@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, Coffee, Utensils } from "lucide-react";
+import { ArrowLeft, Coffee, Heart, Utensils } from "lucide-react";
 
 import { getRestaurantDetail } from "../api";
 import rightArrowIcon from "../assets/right-arrow.svg";
@@ -18,6 +18,12 @@ const FIT_SECTIONS: Array<{ fit: TripMealFit; title: string; warning: string | n
   { fit: "unknown", title: "영업시간 미확인", warning: "영업시간을 몰라요. 가기 전에 확인해 주세요." },
   { fit: "closed", title: "그 시간에 영업 안 함", warning: "예상 식사 시간에 영업하지 않아요." }
 ];
+
+// 찜한 식당 묶음은 식사 판정이 섞여 있어, 식사 시간 내내 영업하지 않는 곳은 원래 묶음의 경고를 카드에 적는다
+// (판정 이름은 그날 영업시간 줄과 겹쳐 경고 글을 쓴다)
+function fitNote(fit: TripMealFit | null): string | undefined {
+  return fit === null || fit === "open" ? undefined : FIT_SECTIONS.find((section) => section.fit === fit)!.warning!;
+}
 
 // 고르는 대상별 글과 그림: 식당(식사 후보, 장소 페이지의 주변 식당), 카페(장소 페이지의 주변 카페)
 const TARGET_TEXT = {
@@ -89,6 +95,8 @@ interface RestaurantPickerDrawerProps {
   sort: CandidateSort;
   // 같은 여행에 이미 쓴 식당(Google Place ID → "1일차 저녁", "2일차")
   usedBy: Map<string, string>;
+  // 이 여행에 찜한 식당 ID. 반경 안의 찜한 식당은 맨 위 묶음에 먼저 보여 준다
+  savedIds: ReadonlySet<string>;
   selectedId: string | null;
   // 고른 식당을 넣지 못한 이유(지도에서 고른 장소 정보를 못 받음, 이미 넣은 장소 등)
   pickError: string | null;
@@ -123,6 +131,7 @@ export default function RestaurantPickerDrawer({
   selectedCategories,
   sort,
   usedBy,
+  savedIds,
   selectedId,
   pickError,
   onRadiusChange,
@@ -199,12 +208,21 @@ export default function RestaurantPickerDrawer({
   const text = TARGET_TEXT[target];
   const selected = candidates.find((candidate) => candidate.restaurant.restaurant_id === selectedId) ?? null;
   const widest = radiusOptions[radiusOptions.length - 1];
-  const sections = groupByMealFit
-    ? FIT_SECTIONS.map((section) => ({
-        ...section,
-        items: shownCandidates.filter((candidate) => candidate.meal_fit === section.fit)
-      }))
-    : [{ fit: "all", title: text.list, warning: null, items: shownCandidates }];
+  // 찜한 식당은 맨 위 묶음에 모으고 원래 묶음에서는 뺀다. 묶음 안 순서는 고른 정렬 그대로다
+  const isSaved = (candidate: TripRestaurantCandidate) => savedIds.has(candidate.restaurant.restaurant_id);
+  const others = shownCandidates.filter((candidate) => !isSaved(candidate));
+  const sections = [
+    { key: "saved", title: "찜한 식당", warning: null, saved: true, items: shownCandidates.filter(isSaved) },
+    ...(groupByMealFit
+      ? FIT_SECTIONS.map((section) => ({
+          key: section.fit,
+          title: section.title,
+          warning: section.warning,
+          saved: false,
+          items: others.filter((candidate) => candidate.meal_fit === section.fit)
+        }))
+      : [{ key: "all", title: text.list, warning: null, saved: false, items: others }])
+  ];
   const detailOpen = detailId !== null;
 
   // "후기 보기": 그 식당을 고르고 창 안에서 식당 정보를 연다
@@ -337,8 +355,13 @@ export default function RestaurantPickerDrawer({
               {status === "done"
                 ? sections.map((section) =>
                     section.items.length === 0 ? null : (
-                      <section key={section.fit} className="airport-drawer-section" aria-label={section.title}>
+                      <section
+                        key={section.key}
+                        className={`airport-drawer-section ${section.saved ? "restaurant-saved-section" : ""}`.trim()}
+                        aria-label={section.title}
+                      >
                         <h4>
+                          {section.saved ? <Heart aria-hidden="true" /> : null}
                           {section.title} <span className="restaurant-section-count">{section.items.length}</span>
                         </h4>
                         {section.warning ? <p className="restaurant-section-warning">{section.warning}</p> : null}
@@ -351,6 +374,8 @@ export default function RestaurantPickerDrawer({
                                 <RestaurantCandidateCard
                                   candidate={candidate}
                                   badges={candidateBadges(restaurant)}
+                                  saved={section.saved}
+                                  fitNote={section.saved ? fitNote(candidate.meal_fit) : undefined}
                                   travelDateKnown={travelDateKnown}
                                   selected={isSelected}
                                   onSelect={() => onSelect(restaurant.restaurant_id)}
