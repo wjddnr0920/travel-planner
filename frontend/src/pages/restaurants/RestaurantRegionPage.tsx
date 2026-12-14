@@ -7,6 +7,7 @@ import CategoryChips from "../../components/restaurants/CategoryChips";
 import RestaurantDetailPanel from "../../components/restaurants/RestaurantDetailPanel";
 import RestaurantList from "../../components/restaurants/RestaurantList";
 import RestaurantMap from "../../components/restaurants/RestaurantMap";
+import RestaurantScopeTabs from "../../components/restaurants/RestaurantScopeTabs";
 import { PREFECTURE_BY_SLUG, PREFECTURE_ENGLISH_BY_CODE, REGION_BY_ID, type PrefectureOption } from "../../lib/prefectures";
 import {
   RESTAURANT_SCOPES,
@@ -194,25 +195,7 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
 
             {hasRestaurants ? (
               <>
-                <div className="restaurants-tabs" role="tablist" aria-label="식당 범위">
-                  {RESTAURANT_SCOPES.map((item) => {
-                    const count = restaurants.filter((restaurant) => restaurant.scope === item).length;
-                    return (
-                      <button
-                        key={item}
-                        type="button"
-                        role="tab"
-                        className="restaurants-tab"
-                        aria-selected={item === scope}
-                        disabled={count === 0}
-                        onClick={() => changeScope(item)}
-                      >
-                        {item}
-                        <span className="restaurants-tab-count">{count}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <RestaurantScopeTabs restaurants={restaurants} scope={scope} onChange={changeScope} />
                 {/* 범위가 바뀌면 칩 줄을 접힌 처음 상태로 되돌린다 */}
                 <CategoryChips
                   key={scope}
@@ -256,8 +239,7 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
                 restaurants={sorted}
                 sort={sort}
                 onSortChange={setSort}
-                detailPath={(id) => `${listPath}/${id}`}
-                onOpenDetail={rememberListScroll}
+                open={{ detailPath: (id) => `${listPath}/${id}`, onOpenDetail: rememberListScroll }}
                 hidden={restaurantId !== null}
               />
               {restaurantId !== null ? (
