@@ -15,6 +15,7 @@ import airportIcon from "../assets/airport_panel.svg";
 import markerMapIcon from "../assets/marker/marker-map.svg";
 import rightArrowIcon from "../assets/right-arrow.svg";
 import { matchesAirportKeyword } from "../lib/plannerHelpers";
+import { useDrawerKeyboard } from "../lib/useDrawerKeyboard";
 
 export type AirportSelectionTarget = "arrival" | "departure";
 
@@ -125,6 +126,18 @@ export default function AirportPickerDrawer({
   const [syncBothAirports, setSyncBothAirports] = useState(true);
   const drawerContentRef = useRef<HTMLDivElement | null>(null);
   const selectedAirportCardRef = useRef<HTMLDivElement | null>(null);
+  // Esc는 숨은 항공사 목록이 열려 있으면 그것만 닫고, 다음 Esc에 창을 닫는다
+  const keyboard = useDrawerKeyboard({
+    open: open && isMounted,
+    onClose,
+    onEscape: () => {
+      if (openAirlinePopoverCode === null) {
+        return false;
+      }
+      setOpenAirlinePopoverCode(null);
+      return true;
+    }
+  });
 
   useEffect(() => {
     if (open) {
@@ -277,7 +290,12 @@ export default function AirportPickerDrawer({
                 event.stopPropagation();
                 setOpenAirlinePopoverCode((prev) => (prev === airport.code ? null : airport.code));
               }}
-              onKeyDown={(event) => event.stopPropagation()}
+              // 카드의 Enter·Space 고르기와 겹치지 않게 막는다(Tab·Esc는 창이 받는다)
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.stopPropagation();
+                }
+              }}
               aria-haspopup="dialog"
               aria-expanded={isPopoverOpen}
               aria-label={`숨은 항공사 ${hiddenAirlines.length}개 보기`}
@@ -322,8 +340,11 @@ export default function AirportPickerDrawer({
               event.stopPropagation();
               onFocusAirportOnMap?.(airport);
             }}
+            // 카드의 Enter·Space 고르기와 겹치지 않게 막는다(Tab·Esc는 창이 받는다)
             onKeyDown={(event) => {
-              event.stopPropagation();
+              if (event.key === "Enter" || event.key === " ") {
+                event.stopPropagation();
+              }
             }}
             aria-label={`${airport.code} view on map`}
           >
@@ -358,12 +379,12 @@ export default function AirportPickerDrawer({
       aria-label={headerTitle}
     >
       <button type="button" className="airport-drawer-backdrop" onClick={onClose} aria-label="공항 선택 닫기" />
-      <aside className="airport-drawer-panel">
+      <aside ref={keyboard.panelRef} className="airport-drawer-panel" onKeyDown={keyboard.onKeyDown}>
         <header className="airport-drawer-header">
           <div>
             <h3>공항 선택</h3>
           </div>
-          <button type="button" className="airport-drawer-close" onClick={onClose} aria-label="닫기">
+          <button ref={keyboard.closeButtonRef} type="button" className="airport-drawer-close" onClick={onClose} aria-label="닫기">
             <img className="airport-drawer-close-icon" src={rightArrowIcon} alt="" aria-hidden="true" />
           </button>
         </header>
