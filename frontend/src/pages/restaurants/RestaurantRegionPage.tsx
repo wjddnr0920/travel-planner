@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { listRegionRestaurants } from "../../api";
 import BrandLogo from "../../components/BrandLogo";
+import AccountSlot from "../../components/auth/AccountSlot";
 import CategoryChips from "../../components/restaurants/CategoryChips";
 import RestaurantDetailPanel from "../../components/restaurants/RestaurantDetailPanel";
 import RestaurantList from "../../components/restaurants/RestaurantList";
@@ -156,14 +157,17 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
     <main className={`restaurants-region ${restaurantId !== null ? "is-detail" : ""}`.trim()}>
       <div className="restaurants-panel">
         <div className="restaurants-panel-head">
-          {/* 넓은 화면에는 위쪽 메뉴가 없어 패널 머리에 서비스 로고와 새 여행 만들기를 둔다 */}
+          {/* 넓은 화면에는 위쪽 메뉴가 없어 패널 머리에 서비스 로고, 새 여행 만들기, 계정 자리를 둔다 */}
           <div className="restaurants-panel-brand">
             <Link className="plan-sidebar-brand" to="/">
               <BrandLogo />
             </Link>
-            <Link className="trip-secondary-button" to="/trip-info" state={{ stage: "destination" }}>
-              새 여행 만들기
-            </Link>
+            <span className="restaurants-panel-actions">
+              <Link className="trip-secondary-button" to="/trip-info" state={{ stage: "destination" }}>
+                새 여행 만들기
+              </Link>
+              <AccountSlot variant="panel" />
+            </span>
           </div>
 
           {/* 지역 바: 넓은 화면에서 식당 정보를 여는 동안은 숨겨 정보가 패널 전체를 쓴다 */}
