@@ -22,7 +22,7 @@ import type {
   SelectedHotelMapPoint
 } from "./types";
 
-type SyncRouteMarkersFn = (points: PlanRoutePoint[], fallback: string, shouldFit: boolean, animate: boolean) => void;
+type SyncRouteMarkersFn = (points: PlanRoutePoint[], fallback: string, shouldFit: boolean) => void;
 type SyncAirportDirectoryMarkersFn = (airports: AirportDirectoryMapPoint[], visible: boolean) => void;
 type SyncSelectedHotelMarkersFn = (hotels: SelectedHotelMapPoint[]) => void;
 type SyncRestaurantCandidatesFn = (candidates: RestaurantCandidateMapPoint[], area: RestaurantSearchArea | null) => void;
@@ -154,12 +154,12 @@ export function useGooglePlanMapEngine({
   }, [onAddPlaceToDayFromMap]);
 
   useEffect(() => {
-    syncRouteMarkersRef.current?.(points, fallbackQuery, false, false);
+    syncRouteMarkersRef.current?.(points, fallbackQuery, false);
   }, [points, fallbackQuery]);
 
-  // 맞추기 요청(일차 고르기, 전체 위치 보기)은 지금 보던 곳에서 부드럽게 옮긴다
+  // 맞추기 요청(일차 고르기, 전체 위치 보기)은 지도를 그날 장소에 한 번에 맞춘다
   useEffect(() => {
-    syncRouteMarkersRef.current?.(pointsRef.current, fallbackQueryRef.current, true, true);
+    syncRouteMarkersRef.current?.(pointsRef.current, fallbackQueryRef.current, true);
   }, [routeFitRequestId]);
 
   // 목록에서 고른 장소 핀 표시. 다른 날의 카드를 눌러 일차를 함께 바꿨으면 위의 맞추기가 먼저 시작해,
@@ -368,8 +368,8 @@ export function useGooglePlanMapEngine({
         infoWindow.open({ map });
       });
 
-      syncRouteMarkersRef.current = (routePoints, nextFallbackQuery, shouldFit, animate) => {
-        void routeService.sync(routePoints, nextFallbackQuery, shouldFit, animate);
+      syncRouteMarkersRef.current = (routePoints, nextFallbackQuery, shouldFit) => {
+        void routeService.sync(routePoints, nextFallbackQuery, shouldFit);
       };
       syncAirportDirectoryMarkersRef.current = (airports, visible) => {
         airportDirectoryService.render(airports, visible);
@@ -393,8 +393,8 @@ export function useGooglePlanMapEngine({
         routeService.highlight(placeId);
       };
 
-      // 지도를 처음 열 때는 기본 위치에서 날아오지 않도록 바로 맞춘다
-      void routeService.sync(pointsRef.current, fallbackQueryRef.current, true, false);
+      // 지도를 처음 열면 그날 장소에 맞춘다
+      void routeService.sync(pointsRef.current, fallbackQueryRef.current, true);
       airportDirectoryService.render(airportDirectoryPointsRef.current, showAirportDirectoryRef.current);
       syncSelectedHotelMarkers(selectedHotelPointsRef.current);
       restaurantCandidateService.render(restaurantCandidatePointsRef.current, restaurantSearchAreaRef.current);
