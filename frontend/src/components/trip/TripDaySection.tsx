@@ -1,6 +1,9 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { formatTripDate } from "../../lib/tripFormat";
+
+// 단계 페이지를 열며 고른 날로 내릴 때, 위에 붙는 저장 막대(없으면 사이드바 위 끝)와 일차 머리 사이(px)
+const DAY_SCROLL_GAP = 12;
 
 interface TripDaySectionProps {
   day: number;
@@ -21,7 +24,8 @@ interface TripDaySectionProps {
   children: ReactNode;
 }
 
-// 일차 카드. 일차를 누르면 그날을 고르고 지도를 그날 장소에 맞춘다
+// 일차 카드. 일차를 누르면 그날을 고르고 지도를 그날 장소에 맞춘다.
+// 단계 페이지를 열 때 고른 날이 2일차 이후면 그날 머리가 사이드바 맨 위에 오게 내린다(지도와 같은 날을 보이게)
 export default function TripDaySection({
   day,
   travelDate,
@@ -34,8 +38,25 @@ export default function TripDaySection({
   onSelect,
   children
 }: TripDaySectionProps) {
+  const sectionRef = useRef<HTMLElement>(null);
+
+  // 페이지를 열 때 한 번만 맞춘다. 일차 머리를 눌러 고를 때는 이미 보이는 곳이라 움직이지 않는다
+  useLayoutEffect(() => {
+    if (!selected || day === 1) {
+      return;
+    }
+    const section = sectionRef.current!;
+    const sidebar = section.closest<HTMLElement>(".plan-sidebar")!;
+    const sidebarTop = sidebar.getBoundingClientRect().top;
+    sidebar.scrollTop += section.getBoundingClientRect().top - sidebarTop;
+    // 저장 막대(장소·동선 페이지)는 내린 뒤에야 위에 붙으므로, 붙은 자리를 재어 가린 만큼 다시 올린다
+    const sticky = sidebar.querySelector<HTMLElement>(".trip-edit-sticky");
+    const covered = sticky ? sticky.getBoundingClientRect().bottom - sidebarTop : 0;
+    sidebar.scrollTop -= covered + DAY_SCROLL_GAP;
+  }, []);
+
   return (
-    <article className={`itinerary-section ${selected ? "active" : ""}`.trim()}>
+    <article ref={sectionRef} className={`itinerary-section ${selected ? "active" : ""}`.trim()}>
       <div className="itinerary-header">
         <button type="button" className="day-select-button" aria-pressed={selected} onClick={() => onSelect(day)}>
           <strong>{day}일차</strong>
