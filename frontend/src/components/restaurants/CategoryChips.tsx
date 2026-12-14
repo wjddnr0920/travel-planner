@@ -12,7 +12,7 @@ interface CategoryChipsProps {
   onChange: (selected: string[]) => void;
 }
 
-// 음식 종류 칩(식당 둘러보기 지역 화면, 식당 고르기 창). 여러 종류를 고를 수 있다: 칩을 누르면 켜고 끄고,
+// 음식 종류 칩(식당 둘러보기 지역 화면, 여행의 식당 둘러보기, 식당 고르기 창). 여러 종류를 고를 수 있다: 칩을 누르면 켜고 끄고,
 // [전체]를 누르거나 다 끄면 전체다. 넓은 화면의 패널에서는 한 줄로 두고, 넘치면 옆으로 밀어 보거나 "더 보기"로 펼친다.
 // 펼친 줄은 칩을 골라도 그대로 두고 "접기"를 누를 때 접는다. 좁은 화면에서는 "더 보기" 없이 보여 준다(배치는 CSS가 가린다)
 export default function CategoryChips({ categories, total, selected, onChange }: CategoryChipsProps) {
