@@ -1624,14 +1624,57 @@ def test_manual_trip_saves_cafe_and_bar(client):
 
 
 @pytest.mark.parametrize("kind", ["restaurant", "cafe", "bar"])
-def test_ai_trip_rejects_restaurant_in_places(client, kind):
-    # AI 일정의 장소는 관광지만이다(식당은 동선 단계에서 고르고, 카페·바는 관광지로 넣는다)
+def test_ai_trip_saves_food_places(client, kind):
+    # AI 계획도 장소 페이지에서 식당·카페·바를 넣는다(식당은 동선을 만들 때 그날 끼니로 고정한다)
     trip = create_trip(client)
     places = trip["trip"]["places"]
     places["days"][0]["places"].append(place_item("pid-r1", "먹고 마시는 곳", kind=kind, restaurant_id="1"))
 
     response = save_places(client, trip["trip"]["id"], 2, places)
 
+    assert response.status_code == 200, response.json()
+    saved = response.json()["trip"]["places"]["days"][0]["places"][-1]
+    assert (saved["place_id"], saved["kind"]) == ("pid-r1", kind)
+
+
+def test_ai_trip_confirm_blocks_restaurants_that_cannot_fit(client, trips):
+    # AI 계획도 장소를 확정할 때 고른 식당을 그날 끼니에 넣을 수 있는지 직접 일정과 같은 규칙·문구로 확인한다.
+    # 2일차는 점심·저녁만인데 식당이 3곳이라 동선을 만들지 않는다
+    trip = create_trip(client)
+    places = trip["trip"]["places"]
+    places["days"][1]["places"] += [
+        place_item(f"g-{number}", f"식당 {number}", kind="restaurant", restaurant_id=str(number)) for number in (1, 2, 3)
+    ]
+    saved = save_places(client, trip["trip"]["id"], 2, places)
+    assert saved.status_code == 200, saved.json()
+
+    response = confirm(client, saved.json(), "places")
+
     assert (response.status_code, response.json()["detail"]) == (
-        422, "AI로 만든 여행의 장소에는 관광지만 넣을 수 있습니다. 식당은 동선 단계에서 고릅니다.",
+        422, "2일차는 점심·저녁만 먹어요. 2일차 식당 3곳 중 1곳을 빼 주세요. 카페·바는 세지 않아요.",
     )
+    assert len(trips.runs) == 1
+
+
+def test_ai_trip_runs_routes_with_chosen_restaurant(client, services):
+    # AI 계획 장소에 넣은 식당은 그날 끼니로 고정하고(고른 식당 표시), 카페는 요청하지 않은 방문할 곳으로 넘긴다
+    trip = create_trip(client)
+    trip_id = trip["trip"]["id"]
+    places = trip["trip"]["places"]
+    places["days"][0]["places"] += [
+        place_item("g-1", "식당 1", kind="restaurant", restaurant_id="1", category="라멘"),
+        place_item("pid-cafe", "카페", kind="cafe"),
+    ]
+    saved = save_places(client, trip_id, 2, places)
+    assert saved.status_code == 200, saved.json()
+
+    assert confirm(client, saved.json(), "places").status_code == 202
+    trip = restore(client, trip_id)
+    assert (trip["trip"]["stage"], trip["status"]) == ("routes", "review")
+    plan = next(plan for plan in trip["trip"]["routes"]["assigned_daily_plans"] if plan["daily_input"]["day"] == 1)
+
+    daily_input = plan["daily_input"]
+    assert [meal["place"]["place_id"] for meal in daily_input["fixed_meals"]] == ["g-1"]
+    assert (daily_input["user_chosen_stops"], daily_input["stops"][-1]["place_id"]) == (False, "pid-cafe")
+    fixed = next(meal for meal in plan["selected_meals"] if meal["fixed_place_id"] == "g-1")
+    assert (fixed["restaurant_id"], fixed["pinned"]) == ("1", True)
