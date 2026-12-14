@@ -1,6 +1,6 @@
 import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 
-import { getGoogleMapsLoader } from "../../lib/googleMapsLoader";
+import { getGoogleMapsLoader, MAP_KEY_MISSING_ERROR, MAP_LOAD_ERROR } from "../../lib/googleMapsLoader";
 import { fetchPlaceById } from "../../lib/selectedPlace";
 import type { PlanRoutePoint } from "../../types";
 import { createAirportDirectoryService } from "./airportDirectoryService";
@@ -206,7 +206,7 @@ export function useGooglePlanMapEngine({
       }
 
       if (!apiKey) {
-        setError("VITE_GOOGLE_MAPS_API_KEY is missing.");
+        setError(MAP_KEY_MISSING_ERROR);
         return;
       }
 
@@ -433,12 +433,12 @@ export function useGooglePlanMapEngine({
         }
         detachMapListeners = cleanup;
       })
-      .catch((err: unknown) => {
+      .catch(() => {
         if (disposed) {
           return;
         }
-        const message = err instanceof Error ? err.message : "Failed to load map.";
-        setError(message);
+        // Google 지도 스크립트를 받지 못한 이유(영어)는 지도 불러오기 모듈이 콘솔에 남긴다
+        setError(MAP_LOAD_ERROR);
       });
 
     return () => {

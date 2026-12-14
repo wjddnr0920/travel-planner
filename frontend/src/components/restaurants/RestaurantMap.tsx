@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MarkerClusterer, SuperClusterAlgorithm, type Cluster, type ClusterStats } from "@googlemaps/markerclusterer";
 
-import { getGoogleMapsLoader } from "../../lib/googleMapsLoader";
+import { getGoogleMapsLoader, MAP_KEY_MISSING_ERROR, MAP_LOAD_ERROR } from "../../lib/googleMapsLoader";
 import { attachHoverLabel, hideHoverLabel } from "../googlePlanMap/markerHoverLabel";
 import { createCategoryMarkerIcon } from "./categoryMarkerIcons";
 import type { RegionRestaurant } from "../../types";
@@ -142,7 +142,7 @@ export default function RestaurantMap({ restaurants, selectedId, onSelect }: Res
   useEffect(() => {
     const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim();
     if (!apiKey) {
-      setError("VITE_GOOGLE_MAPS_API_KEY is missing.");
+      setError(MAP_KEY_MISSING_ERROR);
       return;
     }
     let disposed = false;
@@ -166,7 +166,7 @@ export default function RestaurantMap({ restaurants, selectedId, onSelect }: Res
       })
       .catch(() => {
         if (!disposed) {
-          setError("지도를 불러오지 못했어요.");
+          setError(MAP_LOAD_ERROR);
         }
       });
     return () => {
