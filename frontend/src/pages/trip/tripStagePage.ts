@@ -21,10 +21,12 @@ export interface TripStagePageProps {
   photoFor: (placeId: string) => StopPhoto;
   // 이 여행에 찜한 식당(찜한 순서, 장소 페이지의 찜한 식당 칸). 불러오기 전이거나 불러오지 못했으면 null
   savedRestaurants: SavedRestaurant[] | null;
-  // 찜한 식당을 불러오지 못한 이유
-  savedLoadError: string | null;
+  // 찜한 식당을 불러오지 못하거나 찜을 바꾸지 못한 이유
+  savedError: string | null;
   // 찜한 식당 ID(하트를 누르면 바로 바뀐다). 식당 고르기 창 맨 위 찜한 식당 묶음에 쓴다
   savedIds: ReadonlySet<string>;
+  // 식당을 찜하거나 찜을 푼다(바로 바꿔 보여 주고 저장한다). 저장하지 못하면 되돌리고 false를 돌려준다
+  onToggleSaved: (restaurantId: string) => Promise<boolean>;
   // 여행 지역의 식당 둘러보기를 연다. 지역에 식당이 없으면 없다
   onOpenBrowse?: () => void;
 }

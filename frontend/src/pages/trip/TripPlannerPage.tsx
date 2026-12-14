@@ -274,16 +274,20 @@ export default function TripPlannerPage() {
   }
 
   // 하트를 누르면 바로 바꿔 보여 주고 서버에 저장한다. 서버가 준 식당 정보로 찜한 식당 칸을 채우고,
-  // 저장하지 못하면 되돌리고 이유를 보여 준다
-  function toggleSaved(restaurantId: string) {
+  // 저장하지 못하면 되돌리고 이유를 보여 준다. 저장했는지를 돌려준다(찜한 식당 칸의 알림을 닫을 때 쓴다)
+  function toggleSaved(restaurantId: string): Promise<boolean> {
     const wasSaved = saved!.ids.includes(restaurantId);
     setSavedToggleError(null);
     setSaved((current) => withSavedId(current!, restaurantId, !wasSaved));
-    (wasSaved ? unsaveRestaurant : saveRestaurant)(tripId, restaurantId).then(
-      ({ restaurants }) => setSaved((current) => withSavedDetails(current!, restaurants)),
+    return (wasSaved ? unsaveRestaurant : saveRestaurant)(tripId, restaurantId).then(
+      ({ restaurants }) => {
+        setSaved((current) => withSavedDetails(current!, restaurants));
+        return true;
+      },
       (error: unknown) => {
         setSaved((current) => withSavedId(current!, restaurantId, wasSaved));
         setSavedToggleError(error instanceof Error ? error.message : "찜을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
+        return false;
       }
     );
   }
@@ -460,8 +464,9 @@ export default function TripPlannerPage() {
     runAction,
     photoFor: stopPhotoLookup(photos),
     savedRestaurants,
-    savedLoadError,
+    savedError: savedLoadError ?? savedToggleError,
     savedIds,
+    onToggleSaved: toggleSaved,
     onOpenBrowse: regionHasRestaurants ? openBrowse : undefined
   };
 
