@@ -19,9 +19,12 @@ interface RestaurantListProps {
   hidden: boolean;
   // 여행의 식당 둘러보기: 카드 사진 위 하트로 찜하고 해제한다. 사진이 없는 카드는 오른쪽 위에 둔다
   saved?: { ids: ReadonlySet<string>; onToggle: (restaurantId: string) => void };
+  // 카드에 마우스를 올리거나 떼면 알린다(지도에 그 식당 이름을 띄운다). 카드를 눌러 식당 정보를 열면 뗀 것으로 본다
+  onHover: (restaurantId: string | null) => void;
 }
 
-// 식당 목록(지역 화면, 여행의 식당 둘러보기): 정렬 버튼과 식당 카드. 카드를 누르면 식당 정보를 연다.
+// 식당 목록(지역 화면, 여행의 식당 둘러보기): 정렬 버튼과 식당 카드. 카드를 누르면 식당 정보를 열고,
+// 카드에 마우스를 올리면 지도에 그 식당 이름을 띄운다.
 // 사진이 있는 식당은 카드 오른쪽에 사진을 두고(화면에 보이는 카드만 불러온다), 목록 위에 사진 출처를 붙인다
 export default function RestaurantList({
   title,
@@ -30,7 +33,8 @@ export default function RestaurantList({
   onSortChange,
   open,
   hidden,
-  saved
+  saved,
+  onHover
 }: RestaurantListProps) {
   return (
     <section className="restaurants-list" aria-labelledby="restaurants-list-title" hidden={hidden}>
@@ -81,13 +85,31 @@ export default function RestaurantList({
               </>
             );
             return (
-              <li key={restaurant.restaurant_id}>
+              <li
+                key={restaurant.restaurant_id}
+                onMouseEnter={() => onHover(restaurant.restaurant_id)}
+                onMouseLeave={() => onHover(null)}
+              >
                 {"onOpen" in open ? (
-                  <button type="button" className={className} onClick={() => open.onOpen(restaurant.restaurant_id)}>
+                  <button
+                    type="button"
+                    className={className}
+                    onClick={() => {
+                      onHover(null);
+                      open.onOpen(restaurant.restaurant_id);
+                    }}
+                  >
                     {body}
                   </button>
                 ) : (
-                  <Link className={className} to={open.detailPath(restaurant.restaurant_id)} onClick={open.onOpenDetail}>
+                  <Link
+                    className={className}
+                    to={open.detailPath(restaurant.restaurant_id)}
+                    onClick={() => {
+                      onHover(null);
+                      open.onOpenDetail();
+                    }}
+                  >
                     {body}
                   </Link>
                 )}
