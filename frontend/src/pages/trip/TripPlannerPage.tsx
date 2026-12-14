@@ -28,17 +28,15 @@ import {
   type SavedState
 } from "../../lib/savedRestaurants";
 import { countTripDays, formatDays, formatTime, formatTripDate, formatTripLength } from "../../lib/tripFormat";
+import { RUN_POLL_INTERVAL_MS, isRunActive } from "../../lib/tripRuns";
 import { STAGES, canOpenStage, currentStagePage } from "../../lib/tripStages";
-import type { RunStage, TripRun, TripWithRun } from "../../types";
+import type { RunStage, TripWithRun } from "../../types";
 import ManualRoutePage from "./ManualRoutePage";
 import PlaceReviewPage from "./PlaceReviewPage";
 import RestaurantBrowsePage from "./RestaurantBrowsePage";
 import RouteReviewPage from "./RouteReviewPage";
 import SchedulePage from "./SchedulePage";
 import type { TripStagePageProps } from "./tripStagePage";
-
-// 실행 진행 상태를 다시 조회하는 간격(ms)
-const RUN_POLL_INTERVAL_MS = 3000;
 
 // 여행 ID(UUID) 모양
 const TRIP_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,10 +45,6 @@ const LEAVE_MESSAGE = "저장하지 않은 편집이 있어요. 이 페이지를
 
 // 여행을 불러오지 못한 이유: 링크가 잘렸거나 없는 여행(notFound), 서버에 닿지 못했거나 서버 오류(failed, 다시 불러올 수 있다)
 type LoadError = { kind: "notFound" } | { kind: "failed"; message: string };
-
-function isRunActive(run: TripRun): boolean {
-  return run.status === "queued" || run.status === "running";
-}
 
 // 여행 지역의 식당 목록 이름(DB의 영어 이름, 예: Tokyo). 서버는 도도부현 이름을 목록과 맞춰 보지 않아서 목록에 없으면 null이다
 function restaurantRegionOf(prefecture: string): string | null {
