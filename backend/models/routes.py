@@ -312,4 +312,4 @@ class AssignedDailyPlan(BaseModel):
 # 날짜별 처리 중 오류가 나 그날 일정을 만들지 못한 기록. 나머지 날짜는 계속 진행한다
 class FailedDay(BaseModel):
     day: int = Field(ge=1, description="실패한 여행 일차")
-    reason: str = Field(description="실패 이유")
+    reason: str = Field(description="화면에 보여 줄 실패 이유(오류 원문은 로그에 남긴다)")
