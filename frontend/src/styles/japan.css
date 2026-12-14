@@ -843,9 +843,9 @@
   background: #e6efff;
 }
 
+/* 지도 | 설명을 722:522 비율로 나눈다(폼이 가장 넓을 때 722px·522px). 980px 이상은 responsive.css의 비율을 쓴다 */
 .jp-destination-picker--region-step {
-  grid-template-columns: 722px 522px;
-  min-width: 1264px;
+  grid-template-columns: minmax(0, 722fr) minmax(0, 522fr);
   justify-content: start;
   gap: 20px;
 }
@@ -1145,7 +1145,6 @@
 
 .jp-prefecture-stage {
   display: grid;
-  min-width: 1264px;
   gap: 18px;
 }
 
@@ -1268,9 +1267,10 @@
   font-weight: 700;
 }
 
+/* 도도부현 카드 | 선택한 도도부현을 798:448 비율로 나눈다(폼이 가장 넓을 때 798px·448px) */
 .jp-prefecture-stage-layout {
   display: grid;
-  grid-template-columns: 798px 448px;
+  grid-template-columns: minmax(0, 798fr) minmax(0, 448fr);
   gap: 18px;
   align-items: start;
 }

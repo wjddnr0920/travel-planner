@@ -17,11 +17,13 @@ interface AirportDropdownFieldProps {
   recommendedTitle: string;
   // 반대쪽 칸에도 같은 공항을 넣는 체크의 문구
   syncLabel: string;
+  // 칸을 열 때 그 체크를 켤지. 반대쪽 칸이 비어 있을 때만 켜서, 이미 고른 반대쪽 공항을 덮어쓰지 않는다
+  syncByDefault: boolean;
   onPick: (airport: AirportOption, syncBoth: boolean) => void;
   onClear: (syncBoth: boolean) => void;
 }
 
-// 공항 칸. 누르면 칸 바로 아래에 같은 폭의 공항 목록 창이 겹쳐 뜨고,
+// 공항 칸. 누르면 칸 바로 아래에 같은 폭의 공항 목록 창이 겹쳐 뜨고(화면 아래로 넘치면 창 전체가 보이게 내린다),
 // 완료를 누르거나 창 바깥을 누르거나 Esc를 누르면 닫힌다
 export default function AirportDropdownField({
   label,
@@ -34,20 +36,30 @@ export default function AirportDropdownField({
   errorMessage,
   recommendedTitle,
   syncLabel,
+  syncByDefault,
   onPick,
   onClear
 }: AirportDropdownFieldProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const [keyword, setKeyword] = useState("");
   const [syncBoth, setSyncBoth] = useState(true);
 
-  // 칸을 열 때마다 검색어를 비우고 같은 공항 체크를 다시 켠다
+  // 칸을 열 때마다 검색어를 비우고 같은 공항 체크를 정한다. 연 동안 체크로 반대쪽 칸이 채워져도 체크는 그대로 둔다
   useEffect(() => {
     if (open) {
       setKeyword("");
-      setSyncBoth(true);
+      setSyncBoth(syncByDefault);
     }
   }, [open]);
+
+  // 창이 화면 아래로 넘치면 창 전체가 보이게 필요한 만큼만 내린다.
+  // 공항 목록은 처음 열 때 불러와서, 다 불러와 창이 커질 때도 다시 본다
+  useEffect(() => {
+    if (open) {
+      dropdownRef.current!.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [open, loading]);
 
   useEffect(() => {
     if (!open) {
@@ -112,7 +124,7 @@ export default function AirportDropdownField({
         <strong className="trip-airport-name">{value?.nameKo ?? "선택 안 함"}</strong>
       </button>
       {open ? (
-        <div className="airport-dropdown" role="dialog" aria-label={`${label} 고르기`}>
+        <div ref={dropdownRef} className="airport-dropdown" role="dialog" aria-label={`${label} 고르기`}>
           <div className="airport-dropdown-search">
             <label className="airport-drawer-search-field" aria-label="공항 검색">
               <span className="airport-drawer-search-icon" aria-hidden="true">

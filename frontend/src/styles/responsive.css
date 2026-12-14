@@ -19,7 +19,7 @@
   }
 
   .jp-prefecture-stage-layout {
-    grid-template-columns: 798px 448px;
+    grid-template-columns: minmax(0, 798fr) minmax(0, 448fr);
     gap: 18px;
     align-items: start;
   }
