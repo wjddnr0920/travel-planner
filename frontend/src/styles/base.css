@@ -105,10 +105,14 @@ a {
   animation: fade-up 520ms ease both;
 }
 
-.brand {
-  font-size: 28px;
-  font-weight: 900;
-  letter-spacing: -0.02em;
+/* 서비스 로고 그림: 높이는 놓이는 자리에서 정하고, 가로는 그림 비율대로 따라간다 */
+.brand-logo {
+  display: block;
+  width: auto;
+}
+
+.brand .brand-logo {
+  height: 40px;
 }
 
 .top-links {

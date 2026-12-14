@@ -1436,11 +1436,12 @@
   font-size: 14px;
 }
 
-.main-footer-name {
-  color: var(--ink-strong);
-  font-size: 18px;
-  font-weight: 900;
-  letter-spacing: -0.02em;
+/* 맨 아래 로고는 옆 문구와 기준선을 맞춘다. 로고 높이의 25.5%가 기준선 아래(p의 내림)라 그만큼 내린다 */
+.main-footer-name .brand-logo {
+  --logo-height: 26px;
+  display: inline-block;
+  height: var(--logo-height);
+  vertical-align: calc(var(--logo-height) * -0.255);
 }
 
 .main-footer-source {
