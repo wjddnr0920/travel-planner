@@ -532,7 +532,7 @@ a.plan-sidebar-rail-item {
   gap: 10px;
 }
 
-/* 펼칠 수 있는 카드의 글 부분 버튼. ::after가 머리 전체를 덮어 머리 어디를 눌러도 펼친다 */
+/* 카드 머리의 글 부분 버튼(펼치기, 펼칠 내용이 없는 카드는 지도에 핀 표시). ::after가 머리 전체를 덮어 머리 어디를 눌러도 누른다 */
 .trip-stop-toggle {
   padding: 0;
   border: 0;
