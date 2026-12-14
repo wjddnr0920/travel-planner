@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useEffect, useRef } from "react";
 
-// 창 안에서 Tab으로 갈 수 있는 것. 장소 검색 칸(Google 위젯)은 안쪽이 닫혀 있어 칸 자체로 센다
+// 창 안에서 Tab으로 갈 수 있는 것. 장소 검색 칸(Google 위젯)과 구글 로그인 버튼(iframe)은 안쪽이 닫혀 있어 칸 자체로 센다
 const TABBABLE_SELECTOR = [
   "a[href]",
   "button:not([disabled])",
@@ -8,7 +8,8 @@ const TABBABLE_SELECTOR = [
   "select:not([disabled])",
   "textarea:not([disabled])",
   "[tabindex]:not([tabindex='-1'])",
-  "gmp-basic-place-autocomplete"
+  "gmp-basic-place-autocomplete",
+  "iframe:not([tabindex='-1'])"
 ].join(",");
 
 interface DrawerKeyboardOptions {
@@ -54,9 +55,10 @@ export function useDrawerKeyboard({ open, onClose, onEscape }: DrawerKeyboardOpt
     if (event.key !== "Tab") {
       return;
     }
-    // 보이는 것만 센다(식당 정보를 여는 동안 숨긴 줄 등)
+    // 보이는 것만 센다(식당 정보를 여는 동안 숨긴 줄 등). 초점 지킴이(data-focus-guard)는 빼고 센다:
+    // iframe 안에서 Tab으로 빠져나오면 다음 칸인 지킴이가 초점을 받아 창 처음으로 돌려준다(iframe 안의 키는 여기 오지 않는다)
     const items = [...panelRef.current!.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)].filter(
-      (element) => element.getClientRects().length > 0
+      (element) => element.getClientRects().length > 0 && !element.hasAttribute("data-focus-guard")
     );
     const first = items[0];
     const last = items[items.length - 1];

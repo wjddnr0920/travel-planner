@@ -24,6 +24,11 @@
   align-items: center;
 }
 
+/* 단계 메뉴는 막대 폭을 다 쓰고, 계정 자리는 맨 아래로 내려간다 */
+.plan-sidebar-rail-nav {
+  width: 100%;
+}
+
 .plan-sidebar-rail-menu {
   list-style: none;
   margin: 0;

@@ -3,7 +3,7 @@
 `uv run uvicorn backend.api.app:app --port 8001 --reload`로 실행한다. LangSmith trace를 남기려면
 `--env-file .env`를 붙여 .env의 LANGSMITH_* 값을 환경변수로 올린다(설정은 .env를 환경변수로 올리지 않고 읽는다).
 프론트 개발 서버는 `/api/v2` 요청을 이 서버로 보낸다.
-시작할 때 DB 연결 하나로 외부 서비스 묶음·여행 저장소·실행기를 만들고, 지난번에 멈춘 실행을 실패로 바꾼다.
+시작할 때 DB 연결 하나로 외부 서비스 묶음·여행 저장소·실행기를 만들고, 로그인 확인기를 만들고, 지난번에 멈춘 실행을 실패로 바꾼다.
 끝날 때 정리한다.
 """
 
@@ -15,6 +15,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from backend.api.airports import router as airports_router
+from backend.api.auth import TokenVerifier
+from backend.api.auth import router as auth_router
 from backend.api.restaurants import router as restaurants_router
 from backend.api.runner import TripRunner
 from backend.api.saved_restaurants import router as saved_restaurants_router
@@ -48,6 +50,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.services = build_services(settings, engine)
     app.state.trips = TripRepository(engine)
     app.state.runner = TripRunner(app.state.services, app.state.trips, executor)
+    if not settings.supabase_url:
+        raise RuntimeError("SUPABASE_URL 환경 변수가 설정되지 않았습니다.")
+    app.state.token_verifier = TokenVerifier.for_supabase(settings.supabase_url)
 
     # 지난번 서버가 꺼질 때 대기·실행 중이던 실행은 화면에서 다시 시도할 수 있게 실패로 바꾼다
     interrupted = app.state.runner.fail_interrupted_runs()
@@ -67,6 +72,7 @@ def create_app() -> FastAPI:
     app.include_router(airports_router, prefix="/api/v2")
     app.include_router(restaurants_router, prefix="/api/v2")
     app.include_router(saved_restaurants_router, prefix="/api/v2")
+    app.include_router(auth_router, prefix="/api/v2")
     return app
 
 

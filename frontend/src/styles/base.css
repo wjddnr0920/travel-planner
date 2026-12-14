@@ -95,7 +95,10 @@ a {
   stroke-width: 2.3;
 }
 
+/* 등장 애니메이션이 상단 메뉴를 따로 겹침 층으로 만들어서, 계정 메뉴가 아래 본문(첫 화면 사진 등) 위로 뜨도록 층째 위에 둔다 */
 .top-nav {
+  position: relative;
+  z-index: 20;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;

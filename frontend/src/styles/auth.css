@@ -1,0 +1,221 @@
+/* 계정 자리: 로그인 전에는 사람 그림 + '로그인', 로그인 뒤에는 프로필 사진과 계정 메뉴 */
+.account-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 저장된 로그인을 읽는 동안 자리만 잡는다 */
+.account-slot-placeholder {
+  width: 40px;
+  height: 40px;
+}
+
+.account-login {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.account-login:hover {
+  color: var(--ink-strong);
+}
+
+.account-login svg {
+  width: 20px;
+  height: 20px;
+}
+
+.account-avatar {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #c9d0dc;
+  background: #8b9bb4;
+  color: #ffffff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.account-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 계정 메뉴: 프로필 아래에 오른쪽을 맞춰 연다(단계 막대에서는 프로필 오른쪽에서 위로) */
+.account-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 40;
+  width: 240px;
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18), 0 0 0 1px #e3e8f1;
+  text-align: left;
+}
+
+.account-menu-name {
+  margin: 0;
+  color: #172131;
+  font-size: 15px;
+  font-weight: 800;
+  word-break: break-all;
+}
+
+.account-menu-email {
+  margin: 2px 0 0;
+  color: #4a5a78;
+  font-size: 13px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.account-menu-divider {
+  height: 1px;
+  margin: 12px 0 8px;
+  background: #e9edf4;
+}
+
+.account-menu-item {
+  width: 100%;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #172131;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-menu-item:hover {
+  background: #f3f5f9;
+}
+
+.account-menu-error {
+  margin: 6px 6px 0;
+  color: #c2343a;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* 여행 화면 단계 막대 맨 아래: 그림 아래 글자(단계 메뉴와 같은 모양). 자리는 막대 폭을 다 써서 메뉴를 막대 밖에서 연다 */
+.account-slot--rail {
+  width: 100%;
+  justify-content: center;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.account-slot--rail .account-login {
+  flex-direction: column;
+  gap: 6px;
+  color: #687692;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* 막대 안쪽 여백(10px) 밖으로 12px 띄운다 */
+.account-slot--rail .account-menu {
+  top: auto;
+  right: auto;
+  bottom: 0;
+  left: calc(100% + 22px);
+}
+
+/* 로그인 창 */
+.login-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.36);
+}
+
+.login-dialog {
+  position: relative;
+  width: min(420px, 100%);
+  box-sizing: border-box;
+  padding: 34px 28px 30px;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.login-dialog .brand-logo {
+  height: 40px;
+}
+
+.login-dialog h2 {
+  margin: 18px 0 0;
+  color: #172131;
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.login-dialog-help {
+  margin: 8px 0 0;
+  color: #4a5a78;
+  font-size: 14px;
+  font-weight: 600;
+  word-break: keep-all;
+}
+
+.login-dialog-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: #f3f5f9;
+  color: #4a5a78;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.login-dialog-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 구글이 버튼을 그려 넣는 자리. 그리기 전에도 높이를 잡아 창이 덜컹이지 않게 한다 */
+.login-google-button {
+  min-height: 44px;
+  margin-top: 24px;
+}
+
+.login-dialog-error {
+  margin: 12px 0 0;
+  color: #c2343a;
+  font-size: 13px;
+  font-weight: 700;
+}
