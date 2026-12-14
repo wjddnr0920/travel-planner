@@ -36,17 +36,28 @@ const VALUE_ERROR_PREFIX = "Value error, ";
 
 const CONNECTION_ERROR = "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.";
 
+// 서버가 실패로 답한 요청. 화면에 보여 줄 문구와 함께 상태 번호를 담는다(없는 여행 404처럼 경우를 가려야 할 때 쓴다).
+// 서버에 닿지 못한 요청은 상태 번호가 없어 그냥 Error다
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 // 새 API의 오류 응답에서 화면에 보여 줄 문구를 만든다.
 // 입력 검증 오류(422)는 항목마다 문구가 온다. 서버가 직접 만든 한국어 검증 문구만 보여 주고,
 // 형식 오류(잘린 주소의 UUID 등)처럼 기본으로 오는 영어 문구는 그 요청의 실패 문구로 대신한다
-async function toApiError(response: Response, fallbackMessage: string): Promise<Error> {
+async function toApiError(response: Response, fallbackMessage: string): Promise<ApiError> {
   const text = await response.text();
 
   try {
     const detail = (JSON.parse(text) as { detail?: unknown }).detail;
 
     if (typeof detail === "string") {
-      return new Error(detail);
+      return new ApiError(detail, response.status);
     }
 
     if (Array.isArray(detail)) {
@@ -56,14 +67,14 @@ async function toApiError(response: Response, fallbackMessage: string): Promise<
         )
         .filter((message) => message.length > 0);
       if (messages.length > 0) {
-        return new Error(messages.join(" "));
+        return new ApiError(messages.join(" "), response.status);
       }
     }
   } catch {
     // 서버 앞단의 오류처럼 JSON이 아닌 응답
   }
 
-  return new Error(fallbackMessage);
+  return new ApiError(fallbackMessage, response.status);
 }
 
 async function requestJson<T>(path: string, init: RequestInit, fallbackMessage: string): Promise<T> {
