@@ -12,7 +12,8 @@ import { haversineDistanceMeters } from "./plannerHelpers";
 
 // 동선 편집본을 바꾸는 함수. 받은 동선은 그대로 두고 바뀐 새 동선을 돌려준다.
 // 식사는 기준 장소에 붙어 있다: 출발지에서 출발한 직후, 방문하는 관광지를 보기 전·본 뒤, 도착지에 들어가기 전.
-// 방문 순서가 바뀌면 식사는 붙은 장소를 따라 움직이고, 서버는 저장할 때 같은 규칙으로 확인한다
+// 관광지를 옮기면 식사는 자리(앞에 본 관광지 수)를 지키고, 자리 앞뒤 장소가 바뀐 식사만 기준 장소를 다시 정한다.
+// 관광지를 빼거나 다시 넣으면 식사는 붙은 장소를 따라 움직인다. 서버는 저장할 때 기준 장소가 자리 바로 앞·뒤 장소인지 확인한다
 
 // 사용자가 동선에서 뺀 관광지의 이유(서버와 같은 문구)
 const USER_EXCLUDED_REASON = "직접 뺐어요";
@@ -103,6 +104,35 @@ function currentPositions(plan: TripAssignedDailyPlan): Map<TripSelectedMeal["me
   return new Map(plan.selected_meals.map((meal) => [meal.meal_type, mealPosition(plan, meal)]));
 }
 
+// 식사 자리(앞에 본 관광지 수)의 바로 앞 위치와 바로 뒤 위치(서버의 meal_neighbors와 같다)
+function slotNeighbors(order: string[], count: number): [MealPosition, MealPosition] {
+  return [
+    count === 0 ? { kind: "start" } : { kind: "visit", placeId: order[count - 1], timing: "after" },
+    count === order.length ? { kind: "end" } : { kind: "visit", placeId: order[count], timing: "before" }
+  ];
+}
+
+// 관광지를 옮긴 새 순서에서 식사가 자리를 지킬 때의 위치. 자리 앞뒤 장소가 그대로면 지금 위치를 두고,
+// 바뀌었으면 앞뒤 장소 중 식당에서 더 가까운 곳에 붙인다. 식당이 없으면 원래 붙어 있던 쪽
+// (관광지를 보기 전이었으면 뒤 장소, 본 뒤였으면 앞 장소)에 붙인다
+function keptSlotPosition(plan: TripAssignedDailyPlan, meal: TripSelectedMeal, order: string[]): MealPosition {
+  const current = mealPosition(plan, meal);
+  const anchorOf = (position: MealPosition) => positionAnchor(plan.daily_input, position);
+  const [before, after] = slotNeighbors(order, meal.after_visit_count);
+  const [previousBefore, previousAfter] = slotNeighbors(plan.optimized_route.ordered_place_ids, meal.after_visit_count);
+  if (anchorOf(before) === anchorOf(previousBefore) && anchorOf(after) === anchorOf(previousAfter)) {
+    return current;
+  }
+  if (meal.selected) {
+    const places = dayPlaces(plan.daily_input);
+    const { restaurant } = meal.selected;
+    return restaurantDistanceM(places.get(anchorOf(before))!, restaurant) <= restaurantDistanceM(places.get(anchorOf(after))!, restaurant)
+      ? before
+      : after;
+  }
+  return current.kind === "end" || (current.kind === "visit" && current.timing === "before") ? after : before;
+}
+
 function updatePlan(
   routes: TripRoutesResult,
   day: number,
@@ -114,12 +144,13 @@ function updatePlan(
   };
 }
 
-// 방문 순서에서 관광지를 한 칸 앞(-1)이나 뒤(+1)로 옮긴다
+// 방문 순서에서 관광지를 한 칸 앞(-1)이나 뒤(+1)로 옮긴다. 식사는 자리(앞에 본 관광지 수)를 지킨다
 export function moveVisit(routes: TripRoutesResult, day: number, index: number, delta: -1 | 1): TripRoutesResult {
   return updatePlan(routes, day, (plan) => {
     const order = [...plan.optimized_route.ordered_place_ids];
     [order[index], order[index + delta]] = [order[index + delta], order[index]];
-    return rebuildPlan(plan, order, plan.optimized_route.excluded_places, currentPositions(plan));
+    const positions = new Map(plan.selected_meals.map((meal) => [meal.meal_type, keptSlotPosition(plan, meal, order)]));
+    return rebuildPlan(plan, order, plan.optimized_route.excluded_places, positions);
   });
 }
 
