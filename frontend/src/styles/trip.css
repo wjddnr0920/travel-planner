@@ -194,11 +194,26 @@ a.plan-sidebar-rail-item {
   gap: 12px;
 }
 
+.trip-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .trip-progress-title {
   margin: 0;
   color: #131924;
   font-size: 18px;
   font-weight: 900;
+}
+
+.trip-progress-elapsed {
+  color: #4a5a78;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .trip-progress-steps {
@@ -209,8 +224,9 @@ a.plan-sidebar-rail-item {
   gap: 8px;
 }
 
+/* 단계 칸 폭은 글자 길이에 맞춰 나눈다(그림이 들어가도 "동선 계획 2/3일"이 한 줄에 들어가게) */
 .trip-progress-step {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   border: 1px solid #dde2ea;
   border-radius: 11px;
   background: #ffffff;
@@ -236,9 +252,47 @@ a.plan-sidebar-rail-item {
   color: #183f98;
 }
 
+.trip-progress-step-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+/* 단계 그림: 끝난 단계는 체크, 진행 중인 단계는 도는 동그라미, 남은 단계는 빈 동그라미 */
+.trip-progress-step-icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  box-sizing: border-box;
+  border-radius: 50%;
+}
+
+.trip-progress-step-icon.is-done {
+  border-radius: 0;
+  color: #2f8f5b;
+}
+
+.trip-progress-step-icon.is-spinner {
+  border: 2.5px solid #c9d8fb;
+  border-top-color: #2b68eb;
+  animation: trip-progress-spin 0.9s linear infinite;
+}
+
+.trip-progress-step-icon.is-pending {
+  border: 2px solid #cfd5df;
+}
+
+@keyframes trip-progress-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .trip-progress-days {
   font-weight: 900;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .trip-progress-help {
