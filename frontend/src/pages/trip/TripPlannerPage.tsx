@@ -14,13 +14,14 @@ import {
   unsaveRestaurant
 } from "../../api";
 import BrandLogo from "../../components/BrandLogo";
+import LoginDialog from "../../components/auth/LoginDialog";
 import { PhotoViewerProvider } from "../../components/PhotoViewer";
 import { BrowseStrip, RunFailure, RunProgress, type BrowseRunState } from "../../components/trip/TripRunStatus";
 import TripStageRail from "../../components/trip/TripStageRail";
+import { useAuth } from "../../lib/auth";
 import { useLeaveConfirm } from "../../lib/leaveGuards";
 import { stopPhotoLookup, type TripPhotosLoad } from "../../lib/placePhotos";
 import { PREFECTURE_BY_VALUE, PREFECTURE_ENGLISH_BY_CODE } from "../../lib/prefectures";
-import { recordRecentTrip } from "../../lib/recentTrips";
 import {
   savedRestaurantList,
   savedStateFrom,
@@ -44,8 +45,9 @@ const TRIP_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 const LEAVE_MESSAGE = "저장하지 않은 편집이 있어요. 이 페이지를 떠나면 편집한 내용이 사라져요. 떠날까요?";
 
-// 여행을 불러오지 못한 이유: 링크가 잘렸거나 없는 여행(notFound), 서버에 닿지 못했거나 서버 오류(failed, 다시 불러올 수 있다)
-type LoadError = { kind: "notFound" } | { kind: "failed"; message: string };
+// 여행을 불러오지 못한 이유: 로그인하지 않음(signedOut), 링크가 잘렸거나 없는 여행·남의 여행(notFound),
+// 서버에 닿지 못했거나 서버 오류(failed, 다시 불러올 수 있다)
+type LoadError = { kind: "signedOut" } | { kind: "notFound" } | { kind: "failed"; message: string };
 
 // 여행 지역의 식당 목록 이름(DB의 영어 이름, 예: Tokyo). 서버는 도도부현 이름을 목록과 맞춰 보지 않아서 목록에 없으면 null이다
 function restaurantRegionOf(prefecture: string): string | null {
@@ -61,6 +63,10 @@ export default function TripPlannerPage() {
   const { tripId = "", stage } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const auth = useAuth();
+  // 로그인한 계정이 바뀌면(로그인·로그아웃) 여행과 찜한 식당을 다시 불러온다. 토큰만 새로 받았을 때는 그대로다
+  const viewer = auth.status === "signedIn" ? auth.user.id : auth.status;
+  const [loginOpen, setLoginOpen] = useState(false);
   const [data, setData] = useState<TripWithRun | null>(null);
   const [loadError, setLoadError] = useState<LoadError | null>(null);
   // [다시 불러오기]를 누를 때마다 늘려 여행과 찜한 식당을 다시 불러온다
@@ -106,32 +112,41 @@ export default function TripPlannerPage() {
     LEAVE_MESSAGE
   );
 
-  // 링크의 여행 ID로 문서·최근 실행·화면 상태를 불러온다. 링크가 잘려 ID가 UUID 모양이 아니면 서버에 묻지 않고 없는 여행으로 알린다
+  // 링크의 여행 ID로 문서·최근 실행·화면 상태를 불러온다. 링크가 잘려 ID가 UUID 모양이 아니면 서버에 묻지 않고 없는 여행으로 알린다.
+  // 로그인한 계정이 바뀌면 앞 계정으로 불러온 여행을 치우고 다시 불러온다(로그아웃하면 로그인 안내로 바뀐다)
   useEffect(() => {
     if (!TRIP_ID_PATTERN.test(tripId)) {
       setLoadError({ kind: "notFound" });
       return;
     }
+    if (viewer === "loading") {
+      return;
+    }
+    setData(null);
+    if (viewer === "signedOut") {
+      setLoadError({ kind: "signedOut" });
+      return;
+    }
+    setLoadError(null);
     const controller = new AbortController();
     getTrip(tripId, controller.signal)
-      .then((loaded) => {
-        setData(loaded);
-        // 메인 화면의 내 여행에서 다시 열 수 있게 이 브라우저에 남긴다
-        recordRecentTrip(loaded.trip.id);
-      })
+      .then(setData)
       .catch((error: unknown) => {
         if (controller.signal.aborted) {
           return;
         }
-        // 서버가 없는 여행이라고 답하면(404) 잘린 링크처럼 알리고, 그 밖(서버에 닿지 못함, 서버 오류)은 다시 불러올 수 있게 한다
+        // 로그인이 끝났으면(401) 로그인 안내, 없는 여행·남의 여행이면(404) 잘린 링크처럼 알리고,
+        // 그 밖(서버에 닿지 못함, 서버 오류)은 다시 불러올 수 있게 한다
         setLoadError(
-          error instanceof ApiError && error.status === 404
-            ? { kind: "notFound" }
-            : { kind: "failed", message: error instanceof Error ? error.message : "여행 정보를 불러오지 못했어요." }
+          error instanceof ApiError && error.status === 401
+            ? { kind: "signedOut" }
+            : error instanceof ApiError && error.status === 404
+              ? { kind: "notFound" }
+              : { kind: "failed", message: error instanceof Error ? error.message : "여행 정보를 불러오지 못했어요." }
         );
       });
     return () => controller.abort();
-  }, [tripId, loadAttempt]);
+  }, [tripId, loadAttempt, viewer]);
 
   // 카드 사진은 문서를 불러오거나 저장해 문서가 바뀔 때마다 다시 불러온다(새로 넣은 장소는 저장한 뒤 사진을 받는다).
   // 다시 불러오는 동안은 앞의 사진을 그대로 두고, 불러오지 못하면 사진 없이 보여 준다
@@ -152,9 +167,12 @@ export default function TripPlannerPage() {
     return () => controller.abort();
   }, [tripId, revision]);
 
-  // 찜한 식당은 여행 문서와 따로 불러온다(장소 페이지의 찜한 식당 칸, 식당 고르기 창, 식당 둘러보기가 함께 쓴다)
+  // 찜한 식당은 여행 문서와 따로 불러온다(장소 페이지의 찜한 식당 칸, 식당 고르기 창, 식당 둘러보기가 함께 쓴다).
+  // 로그인한 계정이 바뀌면 앞 계정으로 불러온 찜을 치우고 다시 불러온다
   useEffect(() => {
-    if (!TRIP_ID_PATTERN.test(tripId)) {
+    setSaved(null);
+    setSavedLoadError(null);
+    if (!TRIP_ID_PATTERN.test(tripId) || viewer === "loading" || viewer === "signedOut") {
       return;
     }
     const controller = new AbortController();
@@ -167,7 +185,7 @@ export default function TripPlannerPage() {
       }
     );
     return () => controller.abort();
-  }, [tripId, loadAttempt]);
+  }, [tripId, loadAttempt, viewer]);
 
   // 식당이 없는 지역(도도부현별 곳 수에서 빠진다)이면 둘러보기 단추를 숨긴다. 곳 수를 불러오지 못해도 숨긴 채 둔다
   useEffect(() => {
@@ -314,10 +332,30 @@ export default function TripPlannerPage() {
     setLoadAttempt((attempt) => attempt + 1);
   }
 
-  // 여행을 불러오지 못한 화면. 위쪽 메뉴가 없어서 단추로 메인의 내 여행이나 새 여행 만들기로 간다.
+  // 여행을 불러오지 못한 화면. 위쪽 메뉴가 없어서 단추로 내 여행이나 새 여행 만들기로 간다.
+  // 로그인하지 않았으면 로그인 안내를 보여 주고, 로그인하면 그 자리에서 여행을 다시 불러온다.
   // 없는 여행은 다시 불러와도 같아서 [다시 불러오기]를 두지 않는다
+  if (loadError?.kind === "signedOut") {
+    return (
+      <main className="trip-planner-message">
+        <section className="panel trip-page-panel">
+          <p className="trip-message-title">로그인하면 볼 수 있어요.</p>
+          <div className="trip-retry-actions">
+            <button type="button" className="trip-primary-button" onClick={() => setLoginOpen(true)}>
+              로그인
+            </button>
+            <button type="button" className="trip-secondary-button" onClick={() => navigate("/trip-info")}>
+              새 여행 만들기
+            </button>
+          </div>
+        </section>
+        {loginOpen ? <LoginDialog onClose={() => setLoginOpen(false)} /> : null}
+      </main>
+    );
+  }
+
   if (loadError) {
-    const goToMyTrips = () => navigate("/#my-trips");
+    const goToMyTrips = () => navigate("/my-trips");
     return (
       <main className="trip-planner-message">
         <section className="panel trip-page-panel">
