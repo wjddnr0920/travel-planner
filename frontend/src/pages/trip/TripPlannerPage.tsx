@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, NavigationType, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import {
+  ApiError,
   confirmTripStage,
   getRestaurantRegionCounts,
   getTrip,
@@ -44,6 +45,9 @@ const TRIP_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 const LEAVE_MESSAGE = "저장하지 않은 편집이 있어요. 이 페이지를 떠나면 편집한 내용이 사라져요. 떠날까요?";
 
+// 여행을 불러오지 못한 이유: 링크가 잘렸거나 없는 여행(notFound), 서버에 닿지 못했거나 서버 오류(failed, 다시 불러올 수 있다)
+type LoadError = { kind: "notFound" } | { kind: "failed"; message: string };
+
 function isRunActive(run: TripRun): boolean {
   return run.status === "queued" || run.status === "running";
 }
@@ -63,7 +67,9 @@ export default function TripPlannerPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [data, setData] = useState<TripWithRun | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<LoadError | null>(null);
+  // [다시 불러오기]를 누를 때마다 늘려 여행과 찜한 식당을 다시 불러온다
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [pollError, setPollError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionPending, setActionPending] = useState(false);
@@ -105,10 +111,10 @@ export default function TripPlannerPage() {
     LEAVE_MESSAGE
   );
 
-  // 링크의 여행 ID로 문서·최근 실행·화면 상태를 불러온다. 링크가 잘려 ID가 UUID 모양이 아니면 서버에 묻지 않고 알린다
+  // 링크의 여행 ID로 문서·최근 실행·화면 상태를 불러온다. 링크가 잘려 ID가 UUID 모양이 아니면 서버에 묻지 않고 없는 여행으로 알린다
   useEffect(() => {
     if (!TRIP_ID_PATTERN.test(tripId)) {
-      setLoadError("여행 주소가 올바르지 않아요. 받은 링크가 잘리지 않았는지 확인해 주세요.");
+      setLoadError({ kind: "notFound" });
       return;
     }
     const controller = new AbortController();
@@ -122,10 +128,15 @@ export default function TripPlannerPage() {
         if (controller.signal.aborted) {
           return;
         }
-        setLoadError(error instanceof Error ? error.message : "여행 정보를 불러오지 못했어요.");
+        // 서버가 없는 여행이라고 답하면(404) 잘린 링크처럼 알리고, 그 밖(서버에 닿지 못함, 서버 오류)은 다시 불러올 수 있게 한다
+        setLoadError(
+          error instanceof ApiError && error.status === 404
+            ? { kind: "notFound" }
+            : { kind: "failed", message: error instanceof Error ? error.message : "여행 정보를 불러오지 못했어요." }
+        );
       });
     return () => controller.abort();
-  }, [tripId]);
+  }, [tripId, loadAttempt]);
 
   // 카드 사진은 문서를 불러오거나 저장해 문서가 바뀔 때마다 다시 불러온다(새로 넣은 장소는 저장한 뒤 사진을 받는다).
   // 다시 불러오는 동안은 앞의 사진을 그대로 두고, 불러오지 못하면 사진 없이 보여 준다
@@ -161,7 +172,7 @@ export default function TripPlannerPage() {
       }
     );
     return () => controller.abort();
-  }, [tripId]);
+  }, [tripId, loadAttempt]);
 
   // 식당이 없는 지역(도도부현별 곳 수에서 빠진다)이면 둘러보기 단추를 숨긴다. 곳 수를 불러오지 못해도 숨긴 채 둔다
   useEffect(() => {
@@ -301,14 +312,42 @@ export default function TripPlannerPage() {
     }
   }
 
+  // 실패 화면의 [다시 불러오기]: 불러오는 중으로 돌아가 같은 여행과 찜한 식당을 다시 불러온다
+  function reload() {
+    setLoadError(null);
+    setSavedLoadError(null);
+    setLoadAttempt((attempt) => attempt + 1);
+  }
+
+  // 여행을 불러오지 못한 화면. 위쪽 메뉴가 없어서 단추로 메인의 내 여행이나 새 여행 만들기로 간다.
+  // 없는 여행은 다시 불러와도 같아서 [다시 불러오기]를 두지 않는다
   if (loadError) {
+    const goToMyTrips = () => navigate("/#my-trips");
     return (
       <main className="trip-planner-message">
         <section className="panel trip-page-panel">
-          <p className="trip-failure-title">{loadError}</p>
-          <button type="button" className="trip-secondary-button" onClick={() => navigate("/trip-info")}>
-            여행 정보 입력하기
-          </button>
+          <p className="trip-failure-title">{loadError.kind === "notFound" ? "여행을 찾을 수 없어요." : loadError.message}</p>
+          <div className="trip-retry-actions">
+            {loadError.kind === "notFound" ? (
+              <>
+                <button type="button" className="trip-primary-button" onClick={goToMyTrips}>
+                  내 여행
+                </button>
+                <button type="button" className="trip-secondary-button" onClick={() => navigate("/trip-info")}>
+                  새 여행 만들기
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="trip-primary-button" onClick={reload}>
+                  다시 불러오기
+                </button>
+                <button type="button" className="trip-secondary-button" onClick={goToMyTrips}>
+                  내 여행
+                </button>
+              </>
+            )}
+          </div>
         </section>
       </main>
     );
