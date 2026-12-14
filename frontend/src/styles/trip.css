@@ -1884,6 +1884,11 @@ a.plan-sidebar-rail-item {
   color: #15803d;
 }
 
+/* 시각을 다 골라 서버 확인을 통과하기 전에는 체크를 회색으로 둔다 */
+.manual-ai-check.is-pending .manual-ai-check-icon {
+  color: #94a3b8;
+}
+
 .manual-ai-check.is-bad {
   color: #9a3412;
 }
