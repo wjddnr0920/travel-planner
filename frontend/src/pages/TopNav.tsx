@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 
+import BrandLogo from "../components/BrandLogo";
 import { useRecentTripIds } from "../lib/recentTrips";
 
 export default function TopNav() {
@@ -8,7 +9,7 @@ export default function TopNav() {
   return (
     <header className="top-nav">
       <Link className="brand" to="/">
-        타베노트
+        <BrandLogo />
       </Link>
       <nav className="top-links" aria-label="주요 메뉴">
         {/* 내 여행은 이 브라우저에서 연 여행이 있을 때만 메인 화면에 보인다 */}
