@@ -8,23 +8,27 @@ import { CollectedStop } from "./TripStops";
 interface SavedRestaurantPoolProps {
   // 찜한 식당 중 아직 일정에 없는 곳(찜한 순서). 불러오기 전이거나 불러오지 못했으면 null
   restaurants: SavedRestaurant[] | null;
-  // 찜한 식당을 불러오지 못한 이유
-  loadError: string | null;
+  // 찜한 식당을 불러오지 못하거나 찜을 풀지 못한 이유
+  error: string | null;
   // 넣을 수 있는 날(이동만 하는 날 제외). 만드는 중이라 고칠 수 없으면 null이고 [일차에 넣기]를 두지 않는다
   addDays: number[] | null;
   disabled: boolean;
   onAdd: (restaurant: SavedRestaurant, day: number) => void;
+  // 사진 위 하트를 누르면 찜을 푼다(만드는 중에도 풀 수 있다)
+  onUnsave: (restaurant: SavedRestaurant) => void;
   onOpenBrowse: () => void;
 }
 
 // 장소 페이지 맨 위의 찜한 식당 칸(날짜와 상관없다). 식당 둘러보기에서 찜한 곳 중 아직 일정에 없는 곳을 모아 두고,
-// [일차에 넣기]로 고른 날의 식당·카페 칸에 넣는다. 여기 두면 일정에는 들어가지 않는다
+// 카드 안 [일차에 넣기]로 고른 날의 식당·카페 칸에 넣는다. 여기 두면 일정에는 들어가지 않는다.
+// 사진 위 하트(둘러보기 카드와 같은 자리)를 누르면 찜을 풀어 칸에서 뺀다
 export default function SavedRestaurantPool({
   restaurants,
-  loadError,
+  error,
   addDays,
   disabled,
   onAdd,
+  onUnsave,
   onOpenBrowse
 }: SavedRestaurantPoolProps) {
   // 넣을 날이 없으면(이동만 하는 날뿐) 고칠 수 없을 때처럼 [일차에 넣기]를 두지 않는다
@@ -45,7 +49,7 @@ export default function SavedRestaurantPool({
           </button>
         </span>
       </div>
-      {loadError ? <p className="trip-action-error">{loadError}</p> : null}
+      {error ? <p className="trip-action-error">{error}</p> : null}
       {restaurants && restaurants.length === 0 ? (
         <p className="trip-collected-help">식당 둘러보기에서 하트로 찜하면 여기에 모여요.</p>
       ) : null}
@@ -69,7 +73,17 @@ export default function SavedRestaurantPool({
                 title={restaurant.name}
                 subtitle={restaurant.category}
                 photo={restaurant.photo}
-                action={
+                photoCorner={
+                  <button
+                    type="button"
+                    className="trip-saved-pool-unsave"
+                    aria-label={`${restaurant.name} 찜 풀기`}
+                    onClick={() => onUnsave(restaurant)}
+                  >
+                    <Heart aria-hidden="true" />
+                  </button>
+                }
+                footer={
                   addTargets ? (
                     <MoveDayMenu
                       action="add"
