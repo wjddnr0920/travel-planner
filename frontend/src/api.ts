@@ -1,3 +1,4 @@
+import { accessToken } from "./lib/auth";
 import type {
   AirportDirectoryItem,
   ManualAiSettings,
@@ -78,9 +79,15 @@ async function toApiError(response: Response, fallbackMessage: string): Promise<
 }
 
 async function requestJson<T>(path: string, init: RequestInit, fallbackMessage: string): Promise<T> {
+  // 로그인했으면 서버가 누구의 요청인지 알 수 있게 로그인 토큰을 함께 보낸다
+  const headers = new Headers(init.headers);
+  const token = await accessToken();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
   let response: Response;
   try {
-    response = await fetch(buildApiUrl(path), init);
+    response = await fetch(buildApiUrl(path), { ...init, headers });
   } catch (error) {
     // 화면을 떠나 멈춘 요청은 부른 쪽이 거르도록 그대로 넘긴다
     if (error instanceof DOMException && error.name === "AbortError") {
