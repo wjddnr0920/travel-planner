@@ -589,6 +589,13 @@ a.restaurants-prefecture-chip:hover {
   display: none;
 }
 
+/* 패널 머리 오른쪽: 새 여행 만들기와 계정 자리 */
+.restaurants-panel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .restaurants-panel-body {
   order: 2;
   min-width: 0;
