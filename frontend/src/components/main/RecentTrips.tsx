@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { ArrowRight, Check, Link2, PencilLine, Sparkles, X } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import { getTrip } from "../../api";
+import { getTrip, getTripRun } from "../../api";
 import { isFoodPlace } from "../../lib/placesDraft";
 import { PREFECTURE_BY_VALUE, toPrefectureImageSrc } from "../../lib/prefectures";
 import { removeRecentTrip, useRecentTripIds } from "../../lib/recentTrips";
 import { missedAirportDeadline } from "../../lib/scheduleNotices";
 import { countTripDays, formatTripDate, formatTripLength } from "../../lib/tripFormat";
+import { RUN_POLL_INTERVAL_MS, isRunActive } from "../../lib/tripRuns";
 import { STAGE_TEXT, currentStagePage } from "../../lib/tripStages";
 import type { TripDocument, TripWithRun } from "../../types";
 
@@ -220,6 +221,66 @@ function RecentTripCard({ tripId }: { tripId: string }) {
       });
     return () => controller.abort();
   }, [tripId]);
+
+  // 만드는 중이면(순서를 기다리는 중 포함) 진행 상태를 주기적으로 확인해 문구와 막대를 바꾸고,
+  // 끝나면 여행을 다시 불러와 카드를 새로 그린다. 확인하지 못하면 카드는 그대로 두고 다음 주기에 다시 확인한다.
+  // 탭이 가려져 있으면 멈추고(여행 화면과 달리 탭 제목에 진행을 보여 주지 않는다), 다시 보이면 바로 확인한다
+  const run = load.status === "loaded" ? load.data.run : null;
+  const runId = run?.id;
+  const runActive = run ? isRunActive(run) : false;
+  useEffect(() => {
+    if (!runId || !runActive) {
+      return;
+    }
+
+    const controller = new AbortController();
+    let timer = 0;
+    // 확인하는 중에 탭이 다시 보여도 겹쳐 확인하지 않는다(그 확인이 끝나면 다음 확인을 잡는다)
+    let checking = false;
+
+    const scheduleNextCheck = () => {
+      window.clearTimeout(timer);
+      if (document.visibilityState === "visible") {
+        timer = window.setTimeout(checkRun, RUN_POLL_INTERVAL_MS);
+      }
+    };
+
+    const checkRun = async () => {
+      checking = true;
+      try {
+        const latest = await getTripRun(tripId, runId, controller.signal);
+        if (isRunActive(latest)) {
+          setLoad((current) =>
+            current.status === "loaded" ? { status: "loaded", data: { ...current.data, run: latest } } : current
+          );
+          scheduleNextCheck();
+          return;
+        }
+        setLoad({ status: "loaded", data: await getTrip(tripId, controller.signal) });
+      } catch {
+        if (!controller.signal.aborted) {
+          scheduleNextCheck();
+        }
+      } finally {
+        checking = false;
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      window.clearTimeout(timer);
+      if (document.visibilityState === "visible" && !checking) {
+        void checkRun();
+      }
+    };
+
+    scheduleNextCheck();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [tripId, runId, runActive]);
 
   if (load.status === "loading") {
     return (
