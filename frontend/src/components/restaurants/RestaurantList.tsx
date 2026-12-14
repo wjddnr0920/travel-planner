@@ -1,3 +1,4 @@
+import { Heart } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { SORT_OPTIONS, type RestaurantSort } from "../../lib/restaurantBrowse";
@@ -11,24 +12,25 @@ interface RestaurantListProps {
   restaurants: RegionRestaurant[];
   sort: RestaurantSort;
   onSortChange: (sort: RestaurantSort) => void;
-  // 식당 정보 주소
-  detailPath: (restaurantId: string) => string;
-  // 식당 정보를 열기 직전. 목록을 보던 위치를 기억할 때 쓴다
-  onOpenDetail: () => void;
+  // 카드를 누르면 식당 정보를 연다. 지역 화면은 식당 정보 주소로 가는 링크(detailPath, 열기 직전 onOpenDetail로
+  // 목록을 보던 위치를 기억한다), 여행의 식당 둘러보기는 패널 안에서 여는 단추(onOpen)다
+  open: { detailPath: (restaurantId: string) => string; onOpenDetail: () => void } | { onOpen: (restaurantId: string) => void };
   // 식당 정보를 여는 동안 숨긴다. 다시 열 때 목록을 처음부터 그리지 않게 화면에서 빼지 않는다
   hidden: boolean;
+  // 여행의 식당 둘러보기: 카드 사진 위 하트로 찜하고 해제한다. 사진이 없는 카드는 오른쪽 위에 둔다
+  saved?: { ids: ReadonlySet<string>; onToggle: (restaurantId: string) => void };
 }
 
-// 지역 화면의 식당 목록: 정렬 버튼과 식당 카드. 카드를 누르면 식당 정보를 연다.
+// 식당 목록(지역 화면, 여행의 식당 둘러보기): 정렬 버튼과 식당 카드. 카드를 누르면 식당 정보를 연다.
 // 사진이 있는 식당은 카드 오른쪽에 사진을 두고(화면에 보이는 카드만 불러온다), 목록 위에 사진 출처를 붙인다
 export default function RestaurantList({
   title,
   restaurants,
   sort,
   onSortChange,
-  detailPath,
-  onOpenDetail,
-  hidden
+  open,
+  hidden,
+  saved
 }: RestaurantListProps) {
   return (
     <section className="restaurants-list" aria-labelledby="restaurants-list-title" hidden={hidden}>
@@ -57,13 +59,13 @@ export default function RestaurantList({
         <p className="restaurants-status">맞는 식당이 없어요.</p>
       ) : (
         <ul className="restaurants-cards">
-          {restaurants.map((restaurant) => (
-            <li key={restaurant.restaurant_id}>
-              <Link
-                className={`restaurants-card ${restaurant.photo_url ? "has-photo" : ""}`.trim()}
-                to={detailPath(restaurant.restaurant_id)}
-                onClick={onOpenDetail}
-              >
+          {restaurants.map((restaurant) => {
+            // 사진이 없는 카드에 하트를 두면 이름이 하트 밑으로 들어가지 않게 오른쪽을 비운다
+            const className = ["restaurants-card", restaurant.photo_url ? "has-photo" : saved ? "has-save" : null]
+              .filter(Boolean)
+              .join(" ");
+            const body = (
+              <>
                 <span className="restaurants-card-name">{restaurant.name}</span>
                 <span className="restaurants-card-category">{restaurant.category}</span>
                 <RestaurantStats
@@ -76,9 +78,33 @@ export default function RestaurantList({
                     <img src={restaurant.photo_url} alt="" loading="lazy" />
                   </span>
                 ) : null}
-              </Link>
-            </li>
-          ))}
+              </>
+            );
+            return (
+              <li key={restaurant.restaurant_id}>
+                {"onOpen" in open ? (
+                  <button type="button" className={className} onClick={() => open.onOpen(restaurant.restaurant_id)}>
+                    {body}
+                  </button>
+                ) : (
+                  <Link className={className} to={open.detailPath(restaurant.restaurant_id)} onClick={open.onOpenDetail}>
+                    {body}
+                  </Link>
+                )}
+                {saved ? (
+                  <button
+                    type="button"
+                    className={`restaurants-card-save ${restaurant.photo_url ? "" : "is-plain"}`.trim()}
+                    aria-pressed={saved.ids.has(restaurant.restaurant_id)}
+                    aria-label={`${restaurant.name} 찜하기`}
+                    onClick={() => saved.onToggle(restaurant.restaurant_id)}
+                  >
+                    <Heart aria-hidden="true" />
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
