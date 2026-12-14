@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Building2,
   CalendarDays,
@@ -14,7 +14,7 @@ import {
   Sparkles,
   X
 } from "lucide-react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { NavigationType, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 
 import { checkTripDays, createManualTrip, createTrip, listAirportDirectory } from "../api";
 import AirportDropdownField from "../components/AirportDropdownField";
@@ -154,6 +154,7 @@ export interface TripInfoPageProps {
 export default function TripInfoPage({ destination, onChangeDestination }: TripInfoPageProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
   const requestedStage = (location.state as { stage?: TripInfoStage } | null)?.stage;
   const [stage, setStage] = useState<TripInfoStage>(() => {
     if (requestedStage === "destination") {
@@ -188,6 +189,14 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   const [isStartingManualPlan, setIsStartingManualPlan] = useState(false);
   const [manualPlanError, setManualPlanError] = useState<string | null>(null);
   const currentStepIndex = TRIP_INFO_STEPS.findIndex((item) => item.stage === stage);
+
+  // 화면의 단추로 단계를 옮기거나 이 페이지로 들어오면(PUSH) 맨 위에서 시작한다.
+  // 브라우저 뒤로·앞으로 가기(POP)는 브라우저가 기억한 자리로 돌아간다
+  useLayoutEffect(() => {
+    if (navigationType === NavigationType.Push) {
+      window.scrollTo(0, 0);
+    }
+  }, [location.key, navigationType]);
 
   useEffect(() => {
     if (requestedStage === "destination" || requestedStage === "prefecture" || requestedStage === "details") {
@@ -370,6 +379,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
         errorMessage={airportLoadError}
         recommendedTitle={`${destination} 여행 추천 공항`}
         syncLabel={AIRPORT_SYNC_LABELS[target]}
+        syncByDefault={details.airports[target === "arrival" ? "departure" : "arrival"] === null}
         onPick={(airport, syncBoth) => pickAirport(target, airport, syncBoth)}
         onClear={(syncBoth) => clearAirport(target, syncBoth)}
       />
