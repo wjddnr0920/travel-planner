@@ -1,4 +1,4 @@
-"""음식점 API: 음식점 후보 조회(동선 페이지의 식당 바꾸기, 직접 일정의 주변 식당·카페·바 보기), 식당 둘러보기, 메인 화면 후기."""
+"""음식점 API: 음식점 후보 조회(동선 페이지의 식당 바꾸기, 장소 페이지의 주변 식당·카페·바 보기), 식당 둘러보기, 메인 화면 후기."""
 
 from datetime import date, time
 from typing import Annotated
@@ -29,7 +29,7 @@ def list_restaurant_candidates(
     radius_m: Annotated[int, Query(ge=1, le=MAX_RESTAURANT_RADIUS_M, description="검색 반경(m)")],
     group: Annotated[
         RestaurantCandidateGroup,
-        Query(description="후보 묶음: 식사 후보(meal), 직접 일정의 주변 식당(restaurant), 주변 카페(cafe)"),
+        Query(description="후보 묶음: 식사 후보(meal), 장소 페이지의 주변 식당(restaurant), 주변 카페(cafe)"),
     ] = "meal",
     travel_date: Annotated[date | None, Query(description="그날 영업 구간을 계산할 여행 날짜")] = None,
     meal_start: Annotated[time | None, Query(description="식사 시작 시각")] = None,

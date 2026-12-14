@@ -36,7 +36,7 @@ function RestaurantPhoto({ name, photo }: { name: string; photo: PlacePhoto }) {
 }
 
 // 식당 정보 본문: 사진, 종류·이름·게시글 수, 주소, 요일별 영업시간, Google 지도 링크, 후기.
-// 식당 고르기 창(compact)은 후기를 바로 보도록 사진을 낮추고, 후기를 이름 바로 아래에 둔 뒤 주소·영업시간·Google 지도를 둔다
+// 식당 고르기 창과 여행의 식당 둘러보기(compact)는 후기를 바로 보도록 사진을 낮추고, 후기를 이름 바로 아래에 둔 뒤 주소·영업시간·Google 지도를 둔다
 export function RestaurantDetailView({ detail, compact = false }: { detail: RestaurantDetail; compact?: boolean }) {
   const reviews = detail.posts.filter((post) => post.sentiment !== null);
   const sentimentCounts = Object.fromEntries(

@@ -465,6 +465,11 @@ export interface RegionRestaurants {
   restaurants: RegionRestaurant[];
 }
 
+// 여행에 찜한 DB 식당 ID(찜한 순서). 여행 문서와 따로 저장해 만드는 중에도 바꿀 수 있다
+export interface SavedRestaurants {
+  restaurant_ids: string[];
+}
+
 // 식당 정보의 요일 하나(일요일=0). 영업 구간은 그 요일 0시 기준 분이고, 자정을 넘기면 끝 분이 1,440보다 크다
 export interface RestaurantOpeningDay {
   day_of_week: number;

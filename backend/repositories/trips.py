@@ -1,4 +1,4 @@
-"""여행 문서와 실행 기록 저장·조회(trips, trip_runs).
+"""여행 문서와 실행 기록 저장·조회(trips, trip_runs)와 여행의 찜한 식당(trip_saved_restaurants).
 
 문서의 입력과 A·B·C 결과는 JSON으로 다룬다. 그래프 결과를 JSON으로 바꾸는 일은 실행 코드가 한다.
 실행 만들기·편집 저장·단계 넘기기·실행 결과 저장은 문서 revision이 기대한 값 그대로일 때만 한다.
@@ -350,3 +350,41 @@ class TripRepository:
                 ),
                 {"error": error},
             ).rowcount
+
+    def list_saved_restaurants(self, trip_id: UUID) -> list[str]:
+        """여행에 찜한 DB 식당 ID를 찜한 순서로 읽는다."""
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    """
+                    select restaurant_id::text from public.trip_saved_restaurants
+                    where trip_id = :trip_id
+                    order by created_at, restaurant_id
+                    """
+                ),
+                {"trip_id": str(trip_id)},
+            ).scalars().all()
+
+        return list(rows)
+
+    def save_restaurant(self, trip_id: UUID, restaurant_id: int) -> None:
+        """식당을 찜한다. 이미 찜했으면 처음 찜한 시각 그대로 둔다. 여행 문서와 따로라 revision·실행과 상관없다."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    insert into public.trip_saved_restaurants (trip_id, restaurant_id)
+                    values (:trip_id, :restaurant_id)
+                    on conflict do nothing
+                    """
+                ),
+                {"trip_id": str(trip_id), "restaurant_id": restaurant_id},
+            )
+
+    def unsave_restaurant(self, trip_id: UUID, restaurant_id: int) -> None:
+        """찜을 해제한다. 찜하지 않은 식당이면 아무것도 하지 않는다."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                text("delete from public.trip_saved_restaurants where trip_id = :trip_id and restaurant_id = :restaurant_id"),
+                {"trip_id": str(trip_id), "restaurant_id": restaurant_id},
+            )

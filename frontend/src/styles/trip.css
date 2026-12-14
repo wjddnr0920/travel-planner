@@ -310,6 +310,249 @@ a.plan-sidebar-rail-item {
   font-weight: 700;
 }
 
+/* 진행 카드 맨 아래: 기다리는 동안 여행 지역 식당 둘러보기 */
+.trip-progress-browse {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #d9e3f5;
+}
+
+.trip-progress-browse p {
+  margin: 0;
+  color: #4a5a78;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.trip-progress-browse .trip-secondary-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trip-progress-browse .trip-secondary-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* 여행의 식당 둘러보기(?browse=restaurants): 사이드바 머리 아래에 맨 위 줄·제목·목록을 둔다.
+   탭·칩·목록·식당 정보는 식당 둘러보기 지역 화면과 같은 스타일과 강조 색을 쓴다 */
+.trip-browse {
+  --main-accent: #2760e2;
+  --main-accent-ink: #1e4bb0;
+  --main-accent-soft: rgba(39, 96, 226, 0.09);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.trip-browse > * {
+  min-width: 0;
+}
+
+/* 맨 위 줄: 만드는 동안 진행 상태, 끝나면 결과 보기, 실패하면 내 일정 보기 */
+.trip-browse-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #d9e3f5;
+  border-radius: 14px;
+  background: #f7faff;
+}
+
+.trip-browse-strip-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #24324a;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.trip-browse-strip-text strong {
+  color: #1e4bb0;
+  font-weight: 900;
+}
+
+.trip-browse-strip-elapsed {
+  color: #4a5a78;
+  font-variant-numeric: tabular-nums;
+}
+
+.trip-browse-strip-back {
+  flex: none;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: #1e4bb0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.trip-browse-strip.is-done {
+  border-color: #bfe3cc;
+  background: #f1faf4;
+}
+
+.trip-browse-strip.is-done > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: #15803d;
+}
+
+.trip-browse-strip.is-done .trip-browse-strip-text strong {
+  color: #15803d;
+}
+
+.trip-browse-strip.is-done .trip-primary-button {
+  flex: none;
+  padding: 7px 14px;
+  font-size: 13px;
+}
+
+.trip-browse-strip.is-failed {
+  border-color: #f0caca;
+  background: #fff6f6;
+}
+
+.trip-browse-strip.is-failed .trip-browse-strip-text strong {
+  color: #8e2f2f;
+}
+
+/* 돌아가기·목록으로 단추: 식당 둘러보기의 링크(restaurants-back)와 같은 모양 */
+.trip-browse-back {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.trip-browse-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trip-browse-title h2 {
+  margin: 0;
+  color: #172131;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.trip-browse-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #c2343a;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.trip-browse-saved svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+
+.trip-browse-help {
+  margin: -6px 0 0;
+  color: #5b6780;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+/* 식당 정보: 목록으로·찜 단추 줄 아래에 식당 고르기 창과 같은 정보(후기를 먼저 보여 준다) */
+.trip-browse-detail {
+  display: grid;
+  gap: 12px;
+}
+
+.trip-browse-detail-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trip-browse-detail-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid #f1c4c6;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #c2343a;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.trip-browse-detail-save svg {
+  width: 16px;
+  height: 16px;
+}
+
+.trip-browse-detail-save[aria-pressed="true"] {
+  background: #fdecec;
+}
+
+.trip-browse-detail-save[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+/* 지도: 사이드바 오른쪽의 보이는 곳에만 그 지역 식당 지도를 깔고, 가운데 위에 둘러보기 중임을 띄운다 */
+.trip-browse-map {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--map-panel-width);
+}
+
+.trip-browse-map-chip {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  z-index: 1;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgba(23, 33, 49, 0.88);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.25);
+  pointer-events: none;
+}
+
+.trip-browse-map-chip svg {
+  width: 16px;
+  height: 16px;
+}
+
 .trip-failure {
   border: 1px solid #f0caca;
   border-radius: 16px;

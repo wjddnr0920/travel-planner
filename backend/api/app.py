@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from backend.api.airports import router as airports_router
 from backend.api.restaurants import router as restaurants_router
 from backend.api.runner import TripRunner
+from backend.api.saved_restaurants import router as saved_restaurants_router
 from backend.api.trips import router as trips_router
 from backend.config import get_settings
 from backend.repositories.db import create_db_engine
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
     app.include_router(trips_router, prefix="/api/v2")
     app.include_router(airports_router, prefix="/api/v2")
     app.include_router(restaurants_router, prefix="/api/v2")
+    app.include_router(saved_restaurants_router, prefix="/api/v2")
     return app
 
 
