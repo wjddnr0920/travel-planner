@@ -1,13 +1,14 @@
 """새 API 서버(가짜 서비스·메모리 저장소 사용, 실행은 요청 안에서 바로 끝낸다)."""
 
 import copy
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.api.app import create_app
+from backend.api.auth import LOGIN_REQUIRED_ERROR, AuthUser, current_user
 from backend.api.runner import INTERRUPTED_RUN_ERROR, RUN_RECORD_ERROR, TripRunner
 from backend.api.trips import ACTIVE_RUN_ERROR, STALE_REVISION_ERROR
 from tests.fakes import (
@@ -23,6 +24,11 @@ from tests.fakes import (
 )
 
 
+# 요청을 보내는 계정. 토큰 확인은 test_auth에서 보고, 여기서는 로그인한 계정만 정해 둔다
+OWNER = AuthUser(id=uuid4(), email="owner@example.com", name="주인", avatar_url=None)
+OTHER = AuthUser(id=uuid4(), email="other@example.com", name="다른 사람", avatar_url=None)
+
+
 @pytest.fixture
 def trips():
     return FakeTripRepository()
@@ -30,12 +36,17 @@ def trips():
 
 @pytest.fixture
 def client(services, trips):
-    # 실제 DB·외부 서비스를 만드는 lifespan은 실행하지 않고 가짜로 채운다
+    # 실제 DB·외부 서비스를 만드는 lifespan은 실행하지 않고 가짜로 채운다. 요청은 주인 계정으로 로그인한 것으로 둔다
     app = create_app()
     app.state.services = services
     app.state.trips = trips
     app.state.runner = TripRunner(services, trips, ImmediateExecutor())
+    login_as(app, OWNER)
     return TestClient(app)
+
+
+def login_as(app, user: AuthUser) -> None:
+    app.dependency_overrides[current_user] = lambda: user
 
 
 def trip_payload(**fields) -> dict:
@@ -1745,3 +1756,111 @@ def test_saved_restaurants_reject_unknown_trip_and_restaurant(client):
         client.delete(f"/api/v2/trips/{unknown_trip}/saved-restaurants/1"),
     ):
         assert (response.status_code, response.json()["detail"]) == (404, "여행을 찾을 수 없습니다.")
+
+
+def test_trip_apis_need_login_but_trip_days_and_restaurants_do_not(client):
+    trip = create_trip(client)
+    trip_id, run_id = trip["trip"]["id"], trip["run"]["id"]
+    del client.app.dependency_overrides[current_user]
+
+    revision = {"revision": trip["trip"]["revision"]}
+    for method, url, body in (
+        ("post", "/api/v2/trips", trip_payload()),
+        ("post", "/api/v2/trips/manual", {"prefecture": "오사카"}),
+        ("get", "/api/v2/trips?limit=6", None),
+        ("get", f"/api/v2/trips/{trip_id}", None),
+        ("delete", f"/api/v2/trips/{trip_id}", None),
+        ("get", f"/api/v2/trips/{trip_id}/photos", None),
+        ("post", f"/api/v2/trips/{trip_id}/ai-route-check", {"ai_settings": None}),
+        ("patch", f"/api/v2/trips/{trip_id}", {**revision, "stage": "places", "result": trip["trip"]["places"]}),
+        ("post", f"/api/v2/trips/{trip_id}/stages/places/confirm", revision),
+        ("get", f"/api/v2/trips/{trip_id}/runs/{run_id}", None),
+        ("post", f"/api/v2/trips/{trip_id}/runs/{run_id}/retry", revision),
+        ("get", f"/api/v2/trips/{trip_id}/saved-restaurants", None),
+        ("put", f"/api/v2/trips/{trip_id}/saved-restaurants/1", None),
+        ("delete", f"/api/v2/trips/{trip_id}/saved-restaurants/1", None),
+    ):
+        response = client.request(method, url, json=body)
+        assert (response.status_code, response.json()["detail"]) == (401, LOGIN_REQUIRED_ERROR), url
+
+    # 여행과 상관없는 API는 로그인하지 않아도 쓴다
+    period = {"entry_date": "2027-01-15", "entry_time": "10:00", "departure_date": "2027-01-17", "departure_time": "22:00"}
+    assert client.post("/api/v2/trip-days", json=period).status_code == 200
+    assert client.get("/api/v2/airports").status_code == 200
+    assert client.get("/api/v2/restaurant-regions").status_code == 200
+
+
+def test_other_accounts_trip_is_not_found(client):
+    trip = create_trip(client)
+    trip_id, run_id = trip["trip"]["id"], trip["run"]["id"]
+    login_as(client.app, OTHER)
+
+    # 남의 여행은 없는 여행과 똑같이 답한다
+    revision = {"revision": trip["trip"]["revision"]}
+    for method, url, body in (
+        ("get", f"/api/v2/trips/{trip_id}", None),
+        ("delete", f"/api/v2/trips/{trip_id}", None),
+        ("get", f"/api/v2/trips/{trip_id}/photos", None),
+        ("post", f"/api/v2/trips/{trip_id}/ai-route-check", {"ai_settings": None}),
+        ("patch", f"/api/v2/trips/{trip_id}", {**revision, "stage": "places", "result": trip["trip"]["places"]}),
+        ("post", f"/api/v2/trips/{trip_id}/stages/places/confirm", revision),
+        ("get", f"/api/v2/trips/{trip_id}/runs/{run_id}", None),
+        ("post", f"/api/v2/trips/{trip_id}/runs/{run_id}/retry", revision),
+        ("get", f"/api/v2/trips/{trip_id}/saved-restaurants", None),
+        ("put", f"/api/v2/trips/{trip_id}/saved-restaurants/1", None),
+        ("delete", f"/api/v2/trips/{trip_id}/saved-restaurants/1", None),
+    ):
+        response = client.request(method, url, json=body)
+        assert (response.status_code, response.json()["detail"]) == (404, "여행을 찾을 수 없습니다."), url
+    assert client.get("/api/v2/trips", params={"limit": 6}).json() == {"trips": [], "total": 0}
+
+    # 주인에게는 그대로 남아 있다
+    login_as(client.app, OWNER)
+    assert restore(client, trip_id)["trip"]["revision"] == trip["trip"]["revision"]
+
+
+def test_my_trips_are_newest_first_in_pages(client, trips):
+    first = create_manual_trip(client)["trip"]["id"]
+    planned = create_trip(client)["trip"]["id"]
+    third = create_manual_trip(client)["trip"]["id"]
+    login_as(client.app, OTHER)
+    create_manual_trip(client)
+    login_as(client.app, OWNER)
+    # 최근에 고친 순: 첫 직접 일정, 셋째 직접 일정, AI 계획
+    base = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    for trip_id, hours in ((first, 3), (planned, 1), (third, 2)):
+        trips.trips[UUID(trip_id)] = trips.trips[UUID(trip_id)].model_copy(update={"updated_at": base + timedelta(hours=hours)})
+
+    page = client.get("/api/v2/trips", params={"limit": 2}).json()
+    assert ([item["trip"]["id"] for item in page["trips"]], page["total"]) == ([first, third], 3)
+    rest = client.get("/api/v2/trips", params={"limit": 2, "offset": 2}).json()
+    assert [item["trip"]["id"] for item in rest["trips"]] == [planned]
+    # 카드에 쓰도록 가장 최근 실행과 화면 상태를 함께 준다. 직접 일정은 실행이 없다
+    assert (rest["trips"][0]["run"]["stage"], rest["trips"][0]["status"]) == ("places", "review")
+    assert (page["trips"][0]["run"], page["trips"][0]["status"]) == (None, "review")
+    # 한 번에 받는 수는 1~6개다
+    assert client.get("/api/v2/trips", params={"limit": 7}).status_code == 422
+    assert client.get("/api/v2/trips", params={"limit": 0}).status_code == 422
+
+
+def test_delete_trip_removes_its_runs_and_saved_restaurants(client, trips):
+    trip_id = create_trip(client)["trip"]["id"]
+    client.put(f"/api/v2/trips/{trip_id}/saved-restaurants/1")
+
+    response = client.delete(f"/api/v2/trips/{trip_id}")
+    assert (response.status_code, response.content) == (204, b"")
+    assert client.get(f"/api/v2/trips/{trip_id}").status_code == 404
+    assert client.get("/api/v2/trips", params={"limit": 6}).json() == {"trips": [], "total": 0}
+    assert all(run.trip_id != UUID(trip_id) for run in trips.runs.values())
+    assert UUID(trip_id) not in trips.saved_restaurants
+
+
+def test_delete_trip_waits_for_running_ai(client, trips):
+    trip = create_trip(client)
+    trip_id = UUID(trip["trip"]["id"])
+    # AI가 만드는 중인 여행은 지우지 않는다
+    trips.create_run(trip_id, "routes", None, trip["trip"]["revision"])
+
+    response = client.delete(f"/api/v2/trips/{trip_id}")
+    assert (response.status_code, response.json()["detail"]) == (409, ACTIVE_RUN_ERROR)
+    assert client.get(f"/api/v2/trips/{trip_id}").status_code == 200
