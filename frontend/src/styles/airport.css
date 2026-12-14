@@ -631,6 +631,7 @@
 }
 
 /* 여행 정보 입력: 공항 칸 바로 아래에 같은 폭으로 겹쳐 뜨는 공항 목록 창 */
+/* 열 때 창 전체가 보이게 화면을 내리면(AirportDropdownField) 창 아래에 16px을 남긴다 */
 .airport-dropdown {
   position: absolute;
   top: calc(100% + 6px);
@@ -638,6 +639,7 @@
   right: 0;
   z-index: 20;
   max-height: 516px;
+  scroll-margin-bottom: 16px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
