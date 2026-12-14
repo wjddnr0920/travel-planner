@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { confirmTripStage, saveTripRoutes } from "../../api";
 import GooglePlanMap from "../../components/GooglePlanMap";
 import PlannerLayout from "../../components/planner/PlannerLayout";
-import { MealEditControls, VisitEditControls } from "../../components/trip/RouteEditControls";
+import { MealEditControls, MealPlaceChoice, VisitEditControls } from "../../components/trip/RouteEditControls";
 import TripAnchorStrip from "../../components/trip/TripAnchorStrip";
 import TripDaySection from "../../components/trip/TripDaySection";
 import TripReviewBar, { changedDaysText } from "../../components/trip/TripReviewBar";
@@ -22,10 +22,13 @@ import {
   includeVisit,
   isSameRouteEdits,
   mealOrderErrorDays,
+  mealPlaceOptions,
   moveVisit,
   setMealRestaurant,
+  setMealSide,
   shiftMeal,
-  toRouteEditDays
+  toRouteEditDays,
+  type MealSide
 } from "../../lib/routesDraft";
 import { hasShownPhoto, mealPlaceIds, type StopPhoto } from "../../lib/placePhotos";
 import { MEAL_LABELS, formatDays, formatDistance, formatTime } from "../../lib/tripFormat";
@@ -143,6 +146,8 @@ interface DailyRouteEdits {
   onExcludeVisit: (placeId: string) => void;
   onIncludeVisit: (placeId: string) => void;
   onMoveMeal: (mealType: TripSelectedMeal["meal_type"], delta: -1 | 1) => void;
+  // 어디서 먹을까요: 식사 자리 앞이나 뒤 장소를 기준 장소로 고른다
+  onChooseMealSide: (mealType: TripSelectedMeal["meal_type"], side: MealSide) => void;
   onPickRestaurant: (mealType: TripSelectedMeal["meal_type"]) => void;
 }
 
@@ -169,6 +174,7 @@ function DailyRoute({ plan, lastDay, edits, openStops, placeKinds, photoFor }: D
       const anchorName = places.get(meal.anchor_place_id)!.place_name;
       const mealLabel = MEAL_LABELS[meal.meal_type];
       const stopKey = `${dayInput.day}:${meal.meal_type}`;
+      const placeOptions = edits ? mealPlaceOptions(plan, meal) : null;
       // 고른 식당 안내가 생기기 전에 저장한 동선은 식사에 released_pin_note 칸이 없어, 없는 값도 함께 거른다
       const notes = [
         meal.selected && meal.selected.distance_m > MEAL_NEARBY_MAX_M
@@ -196,11 +202,21 @@ function DailyRoute({ plan, lastDay, edits, openStops, placeKinds, photoFor }: D
           }
           {...openStops.card(stopKey, dayInput.day, meal.selected?.restaurant.google_place_id ?? null)}
         >
-          <p className="trip-stop-text">
-            {meal.selected
-              ? `${anchorName} 근처 · ${formatDistance(meal.selected.distance_m)}`
-              : `${anchorName} 주변에서 먹어요.`}
-          </p>
+          {/* 고칠 수 있으면 식사 자리 앞뒤 장소 중 어디서 먹을지 고르고, 아니면 기준 장소를 한 줄로 보여 준다.
+              관광지를 모두 뺀 날처럼 앞뒤가 같은 장소(숙소→숙소)면 고를 것이 없어 한 줄로 둔다 */}
+          {edits && placeOptions && placeOptions[0].place.place_id !== placeOptions[1].place.place_id ? (
+            <MealPlaceChoice
+              options={placeOptions}
+              disabled={edits.disabled}
+              onChoose={(side) => edits.onChooseMealSide(meal.meal_type, side)}
+            />
+          ) : (
+            <p className="trip-stop-text">
+              {meal.selected
+                ? `${anchorName} 근처 · ${formatDistance(meal.selected.distance_m)}`
+                : `${anchorName} 주변에서 먹어요.`}
+            </p>
+          )}
           {edits ? (
             <MealEditControls
               mealLabel={mealLabel}
@@ -500,6 +516,7 @@ export default function RouteReviewPage({
                               onExcludeVisit: (placeId) => setDraft(excludeVisit(draft, day, placeId)),
                               onIncludeVisit: (placeId) => setDraft(includeVisit(draft, day, placeId)),
                               onMoveMeal: (mealType, delta) => setDraft(shiftMeal(draft, day, mealType, delta)),
+                              onChooseMealSide: (mealType, side) => setDraft(setMealSide(draft, day, mealType, side)),
                               // 지도에 그날 동선과 후보 식당을 함께 보여 준다. 지도는 식당 고르기 창이 반경 원에 맞추므로
                               // 날만 바꾼다(그날 장소에 맞추는 움직임이 반경 원 맞추기를 덮지 않게)
                               onPickRestaurant: (mealType) => {
