@@ -8,7 +8,7 @@ import TripDaySection from "../../components/trip/TripDaySection";
 import { AnchorStop, MealStop, PlaceStop, StopGap, dayAnchorKinds } from "../../components/trip/TripStops";
 import { hasShownPhoto, mealPlaceIds, type StopPhoto } from "../../lib/placePhotos";
 import { isFoodPlace } from "../../lib/placesDraft";
-import { airportDeadlineNotice } from "../../lib/scheduleNotices";
+import { AIRPORT_DEADLINE_GRACE_MINUTES, airportDeadlineNotice, missedAirportDeadline } from "../../lib/scheduleNotices";
 import { MEAL_LABELS, formatClock, formatDays, formatDistance, minutesBetween } from "../../lib/tripFormat";
 import { mapFallbackQuery, toMapPoint } from "../../lib/tripMap";
 import type {
@@ -88,7 +88,7 @@ function formatBlockTime(dateTime: string, travelDate: string): string {
 }
 
 // 블록에 붙는 사실 안내. 확인 필요는 앞에 표시를 붙여 실제로 어긋나는 사실과 구분한다.
-// 공항 도착 마감 안내는 그날 맨 위에 따로 보여 주므로 빼고, 남는 안내가 없으면 아무것도 그리지 않는다
+// 공항 도착 마감 안내는 그날 맨 위나 도착 카드 아래에 따로 보여 주므로 빼고, 남는 안내가 없으면 아무것도 그리지 않는다
 function noticeLines(notices: TripScheduleNotice[] | undefined): ReactNode {
   const lines = (notices ?? []).filter((notice) => notice.kind !== "airport_deadline");
   if (lines.length === 0) {
@@ -101,7 +101,7 @@ function noticeLines(notices: TripScheduleNotice[] | undefined): ReactNode {
   ));
 }
 
-// 그날 실제로 어긋나는 사실의 수. 확인 필요와, 그날 맨 위에 따로 보여 주는 공항 도착 마감은 세지 않는다
+// 그날 실제로 어긋나는 사실의 수. 확인 필요와, 따로 보여 주는 공항 도착 마감은 세지 않는다
 function countDayNotices(blocks: TripScheduleBlock[]): number {
   return blocks.reduce(
     (count, block) =>
@@ -114,10 +114,18 @@ function countDayNotices(blocks: TripScheduleBlock[]): number {
   );
 }
 
-// AI 추천 일정에서 출국일이 아닌 날이 하루 끝 시각보다 늦게 끝나면 도착 카드 아래에 붙이는 글.
-// 하루 끝은 넘겨도 되는 권장 시각이라 일정은 그대로 두고 알리기만 한다. 이동만 하는 날은 공항↔숙소 이동뿐이라 알리지 않는다
-function dayEndNote(dayInput: TripDailyRouteInput, blocks: TripScheduleBlock[]): string | undefined {
-  if (dayInput.end_time_is_strict || dayInput.move_only || blocks.length === 0) {
+// 도착 카드 아래에 붙이는 가벼운 안내. 일정은 그대로 두고 알리기만 한다.
+// 출국일은 공항 도착 마감보다 30분까지 늦을 때다(그보다 늦으면 그날 맨 위에 따로 알린다).
+// 다른 날은 AI 추천 일정에서 하루 끝 시각보다 늦게 끝날 때다. 하루 끝은 넘겨도 되는 권장 시각이고,
+// 직접 일정은 하루 끝을 입력받지 않아(23:59) 알리지 않는다. 이동만 하는 날은 공항↔숙소 이동뿐이라 하루 끝을 알리지 않는다
+function arrivalNote(dayInput: TripDailyRouteInput, blocks: TripScheduleBlock[], aiTrip: boolean): string | undefined {
+  if (dayInput.end_time_is_strict) {
+    const notice = airportDeadlineNotice(blocks);
+    return notice && notice.over_minutes! <= AIRPORT_DEADLINE_GRACE_MINUTES
+      ? `공항 도착 마감 ${formatClock(dayInput.end_by)}보다 ${notice.over_minutes}분 늦게 도착해요`
+      : undefined;
+  }
+  if (!aiTrip || dayInput.move_only || blocks.length === 0) {
     return undefined;
   }
   const late = minutesBetween(dayInput.end_by, blocks[blocks.length - 1].end_at);
@@ -137,7 +145,7 @@ interface DayScheduleProps {
   // 장소 문서에서 먹고 마시는 곳(장소에 넣은 카페·바)인 장소. 들르는 시간을 "관람" 없이 보여 준다
   foodPlaceIds: Set<string>;
   photoFor: (placeId: string) => StopPhoto;
-  // 도착 카드 아래에 붙이는 하루 끝 안내
+  // 도착 카드 아래에 붙이는 가벼운 안내(하루 끝, 출국일 공항 도착 마감 30분까지)
   endNote?: string;
 }
 
@@ -265,9 +273,9 @@ export default function SchedulePage({
     return scheduleMapPoints(dayInput, route);
   }, [routes, schedule, selectedDay]);
   const staleNotice = staleScheduleNotice(data);
-  // 공항 도착 마감을 넘긴 날. 출국일은 보통 화면 아래쪽이라 시간표 맨 위에서도 알린다
+  // 공항 도착 마감을 30분 넘게 넘긴 날. 출국일은 보통 화면 아래쪽이라 시간표 맨 위에서도 알린다
   const airportLateDays = schedule.daily_routes
-    .filter((route) => airportDeadlineNotice(route.daily_schedule))
+    .filter((route) => missedAirportDeadline(route.daily_schedule))
     .map((route) => route.day);
   const lastDay = routes.daily_route_inputs.length;
   // 시간표가 있으면 장소 문서도 있다
@@ -298,7 +306,7 @@ export default function SchedulePage({
                 (failedDay) => failedDay.day === dayInput.day
               );
               const noticeCount = dailyRoute ? countDayNotices(dailyRoute.daily_schedule) : 0;
-              const airportNotice = dailyRoute ? airportDeadlineNotice(dailyRoute.daily_schedule) : null;
+              const airportNotice = dailyRoute ? missedAirportDeadline(dailyRoute.daily_schedule) : null;
 
               return (
                 <TripDaySection
@@ -345,8 +353,7 @@ export default function SchedulePage({
                       openStops={openStops}
                       foodPlaceIds={foodPlaceIds}
                       photoFor={photoFor}
-                      // 하루 끝은 AI 추천 일정만 입력받는다. 직접 일정은 23:59로 정해 두어 알리지 않는다
-                      endNote={data.trip.mode === "ai" ? dayEndNote(dayInput, dailyRoute.daily_schedule) : undefined}
+                      endNote={arrivalNote(dayInput, dailyRoute.daily_schedule, data.trip.mode === "ai")}
                     />
                   ) : null}
                 </TripDaySection>

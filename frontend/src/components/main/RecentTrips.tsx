@@ -6,7 +6,7 @@ import { getTrip } from "../../api";
 import { isFoodPlace } from "../../lib/placesDraft";
 import { PREFECTURE_BY_VALUE, toPrefectureImageSrc } from "../../lib/prefectures";
 import { removeRecentTrip, useRecentTripIds } from "../../lib/recentTrips";
-import { airportDeadlineNotice } from "../../lib/scheduleNotices";
+import { missedAirportDeadline } from "../../lib/scheduleNotices";
 import { countTripDays, formatTripDate, formatTripLength } from "../../lib/tripFormat";
 import { STAGE_TEXT, currentStagePage } from "../../lib/tripStages";
 import type { TripDocument, TripWithRun } from "../../types";
@@ -43,10 +43,10 @@ function formatTripPeriod(trip: TripDocument): string {
 }
 
 // 여행 상태를 카드 문구로 바꾼다. 진행·실패 문구는 여행 페이지와 같은 단계 문구를 쓴다.
-// 시간표까지 만들었는데 공항 도착 마감을 넘긴 날이 있으면 비행기를 놓칠 수 있어, 일정 종류와 상관없이 그것부터 알린다.
+// 시간표까지 만들었는데 공항 도착 마감을 30분 넘게 넘긴 날이 있으면 비행기를 놓칠 수 있어, 일정 종류와 상관없이 그것부터 알린다.
 // 직접 일정은 AI로 동선·시간표를 만드는 중이거나 실패했을 때만 AI 일정과 같은 문구를 쓰고, 그 밖에는 모은 장소 수를 보여 준다
 function describeTripStatus({ trip, run, status }: TripWithRun): TripStatusView {
-  if (status === "done" && trip.schedule!.daily_routes.some((route) => airportDeadlineNotice(route.daily_schedule))) {
+  if (status === "done" && trip.schedule!.daily_routes.some((route) => missedAirportDeadline(route.daily_schedule))) {
     return { tone: "failed", text: "공항 도착 마감을 넘긴 날이 있어요", action: "시간표 보기", progress: null };
   }
 
