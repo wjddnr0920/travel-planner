@@ -4,6 +4,7 @@ import hotelIcon from "../assets/hotel-panel.svg";
 import markerMapIcon from "../assets/marker/marker-map.svg";
 import rightArrowIcon from "../assets/right-arrow.svg";
 import { HOTEL_PLACE_TYPES } from "../lib/plannerHelpers";
+import { useDrawerKeyboard } from "../lib/useDrawerKeyboard";
 import PlaceAutocompleteInput from "./PlaceAutocompleteInput";
 
 export interface HotelOption {
@@ -62,6 +63,13 @@ export default function HotelPickerDrawer({
   const [isClosing, setIsClosing] = useState(false);
   const [draftHotels, setDraftHotels] = useState<HotelOption[]>([]);
   const [draftHotel, setDraftHotel] = useState<HotelOption | null>(null);
+  // 검색 칸(Google 위젯)의 Esc는 후보 목록을 닫는 데 쓰이는데 목록이 열렸는지 알 수 없어서,
+  // 검색 칸에서 누른 Esc로는 창을 닫지 않는다
+  const keyboard = useDrawerKeyboard({
+    open: open && isMounted,
+    onClose,
+    onEscape: (event) => event.target instanceof Element && event.target.closest("gmp-basic-place-autocomplete") !== null
+  });
 
   useEffect(() => {
     if (open) {
@@ -110,12 +118,12 @@ export default function HotelPickerDrawer({
   return (
     <div className={`airport-drawer-root ${isClosing ? "is-closing" : "is-open"}`} role="dialog" aria-modal="true" aria-label="숙소 선택">
       <button type="button" className="airport-drawer-backdrop" onClick={onClose} aria-label="숙소 선택 닫기" />
-      <aside className="airport-drawer-panel">
+      <aside ref={keyboard.panelRef} className="airport-drawer-panel" onKeyDown={keyboard.onKeyDown}>
         <header className="airport-drawer-header">
           <div>
             <h3>숙소 선택</h3>
           </div>
-          <button type="button" className="airport-drawer-close" onClick={onClose} aria-label="닫기">
+          <button ref={keyboard.closeButtonRef} type="button" className="airport-drawer-close" onClick={onClose} aria-label="닫기">
             <img className="airport-drawer-close-icon" src={rightArrowIcon} alt="" aria-hidden="true" />
           </button>
         </header>
@@ -182,8 +190,11 @@ export default function HotelPickerDrawer({
                                 event.stopPropagation();
                                 selectDraftHotel(hotel);
                               }}
+                              // 카드의 Enter·Space 고르기와 겹치지 않게 막는다(Tab·Esc는 창이 받는다)
                               onKeyDown={(event) => {
-                                event.stopPropagation();
+                                if (event.key === "Enter" || event.key === " ") {
+                                  event.stopPropagation();
+                                }
                               }}
                               aria-label={`${hotel.name} view on map`}
                             >
