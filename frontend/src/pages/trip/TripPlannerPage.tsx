@@ -1,7 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, NavigationType, useLocation, useNavigate, useParams } from "react-router-dom";
 
-import { confirmTripStage, getRestaurantRegionCounts, getTrip, getTripPhotos, getTripRun, retryTripRun } from "../../api";
+import {
+  confirmTripStage,
+  getRestaurantRegionCounts,
+  getTrip,
+  getTripPhotos,
+  getTripRun,
+  listSavedRestaurants,
+  retryTripRun,
+  saveRestaurant,
+  unsaveRestaurant
+} from "../../api";
 import { PhotoViewerProvider } from "../../components/PhotoViewer";
 import { BrowseStrip, RunFailure, RunProgress, type BrowseRunState } from "../../components/trip/TripRunStatus";
 import TripStageRail from "../../components/trip/TripStageRail";
@@ -9,6 +19,13 @@ import { useLeaveConfirm } from "../../lib/leaveGuards";
 import { stopPhotoLookup, type TripPhotosLoad } from "../../lib/placePhotos";
 import { PREFECTURE_BY_VALUE, PREFECTURE_ENGLISH_BY_CODE } from "../../lib/prefectures";
 import { recordRecentTrip } from "../../lib/recentTrips";
+import {
+  savedRestaurantList,
+  savedStateFrom,
+  withSavedDetails,
+  withSavedId,
+  type SavedState
+} from "../../lib/savedRestaurants";
 import { countTripDays, formatDays, formatTime, formatTripDate, formatTripLength } from "../../lib/tripFormat";
 import { STAGES, canOpenStage, currentStagePage } from "../../lib/tripStages";
 import type { RunStage, TripRun, TripWithRun } from "../../types";
@@ -37,9 +54,10 @@ function restaurantRegionOf(prefecture: string): string | null {
   return option ? PREFECTURE_ENGLISH_BY_CODE[option.code] : null;
 }
 
-// 여행 단계 페이지(/trips/:tripId/:stage): 문서·실행 상태를 불러오고 진행 조회·저장·확정·다시 시도를 맡는다.
+// 여행 단계 페이지(/trips/:tripId/:stage): 문서·실행 상태와 찜한 식당을 불러오고 진행 조회·저장·확정·다시 시도·찜을 맡는다.
 // 레일과 사이드바 위쪽은 여기서 만들고, 사이드바 내용·확정 안내와 지도는 단계 페이지가 그린다.
-// 주소에 ?browse=restaurants가 붙으면 단계 페이지 대신 여행 지역의 식당 둘러보기를 연다(닫으면 그 단계 페이지로 돌아간다)
+// 주소에 ?browse=restaurants가 붙으면 여행 지역의 식당 둘러보기를 단계 페이지 위에 띄운다. 단계 페이지는 숨겨만 두어
+// 고치던 내용·보던 위치·지도가 그대로 남고, 둘러보기를 닫으면 다시 보인다
 export default function TripPlannerPage() {
   const { tripId = "", stage } = useParams();
   const navigate = useNavigate();
@@ -59,6 +77,13 @@ export default function TripPlannerPage() {
   const [regionHasRestaurants, setRegionHasRestaurants] = useState(false);
   // 둘러보는 동안 성공으로 끝난 실행의 단계. 결과 페이지로 바로 옮기지 않고 둘러보기 맨 위 줄로 알린다
   const [finishedStage, setFinishedStage] = useState<RunStage | null>(null);
+  // 이 여행에 찜한 식당. 불러오기 전이거나 불러오지 못했으면 null
+  const [saved, setSaved] = useState<SavedState | null>(null);
+  const [savedLoadError, setSavedLoadError] = useState<string | null>(null);
+  // 하트를 눌러 찜하거나 해제하지 못한 이유(식당 둘러보기에 보여 준다)
+  const [savedToggleError, setSavedToggleError] = useState<string | null>(null);
+  const savedIds = useMemo<ReadonlySet<string>>(() => new Set(saved?.ids ?? []), [saved]);
+  const savedRestaurants = useMemo(() => (saved ? savedRestaurantList(saved) : null), [saved]);
 
   const region = data ? restaurantRegionOf(data.trip.input.prefecture) : null;
   const browsing = new URLSearchParams(location.search).get("browse") === "restaurants" && region !== null;
@@ -72,8 +97,13 @@ export default function TripPlannerPage() {
   }, [browsing]);
 
   // 브라우저 뒤로·앞으로 가기는 레일·홈 버튼처럼 묻는다. 버튼·링크는 누를 때 confirmLeave로 묻고,
-  // 저장한 뒤 다음 단계 페이지로 옮기는 이동은 묻지 않아야 해서 여기서는 막지 않는다
-  useLeaveConfirm(({ historyAction }) => hasUnsavedEdits && historyAction === NavigationType.Pop, LEAVE_MESSAGE);
+  // 저장한 뒤 다음 단계 페이지로 옮기는 이동은 묻지 않아야 해서 여기서는 막지 않는다.
+  // 식당 둘러보기를 열고 닫는 이동(같은 단계 페이지에서 주소의 ?browse만 바뀐다)은 편집이 그대로 남아 묻지 않는다
+  useLeaveConfirm(
+    ({ currentLocation, nextLocation, historyAction }) =>
+      hasUnsavedEdits && historyAction === NavigationType.Pop && currentLocation.pathname !== nextLocation.pathname,
+    LEAVE_MESSAGE
+  );
 
   // 링크의 여행 ID로 문서·최근 실행·화면 상태를 불러온다. 링크가 잘려 ID가 UUID 모양이 아니면 서버에 묻지 않고 알린다
   useEffect(() => {
@@ -115,6 +145,23 @@ export default function TripPlannerPage() {
     );
     return () => controller.abort();
   }, [tripId, revision]);
+
+  // 찜한 식당은 여행 문서와 따로 불러온다(장소 페이지의 찜한 식당 칸, 식당 고르기 창, 식당 둘러보기가 함께 쓴다)
+  useEffect(() => {
+    if (!TRIP_ID_PATTERN.test(tripId)) {
+      return;
+    }
+    const controller = new AbortController();
+    listSavedRestaurants(tripId, controller.signal).then(
+      ({ restaurants }) => setSaved(savedStateFrom(restaurants)),
+      (error: unknown) => {
+        if (!controller.signal.aborted) {
+          setSavedLoadError(error instanceof Error ? error.message : "찜한 식당을 불러오지 못했어요.");
+        }
+      }
+    );
+    return () => controller.abort();
+  }, [tripId]);
 
   // 식당이 없는 지역(도도부현별 곳 수에서 빠진다)이면 둘러보기 단추를 숨긴다. 곳 수를 불러오지 못해도 숨긴 채 둔다
   useEffect(() => {
@@ -224,6 +271,21 @@ export default function TripPlannerPage() {
   // 지금 단계 페이지 주소에 붙여 식당 둘러보기를 연다. 닫을 때 브라우저 뒤로 가기로 돌아가도록 표시해 둔다
   function openBrowse() {
     navigate({ search: "?browse=restaurants" }, { state: { browseFromTrip: true } });
+  }
+
+  // 하트를 누르면 바로 바꿔 보여 주고 서버에 저장한다. 서버가 준 식당 정보로 찜한 식당 칸을 채우고,
+  // 저장하지 못하면 되돌리고 이유를 보여 준다
+  function toggleSaved(restaurantId: string) {
+    const wasSaved = saved!.ids.includes(restaurantId);
+    setSavedToggleError(null);
+    setSaved((current) => withSavedId(current!, restaurantId, !wasSaved));
+    (wasSaved ? unsaveRestaurant : saveRestaurant)(tripId, restaurantId).then(
+      ({ restaurants }) => setSaved((current) => withSavedDetails(current!, restaurants)),
+      (error: unknown) => {
+        setSaved((current) => withSavedId(current!, restaurantId, wasSaved));
+        setSavedToggleError(error instanceof Error ? error.message : "찜을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
+      }
+    );
   }
 
   // 둘러보기를 닫고 연 단계 페이지로 돌아간다. 주소로 바로 들어왔으면 뒤로 가지 않고 주소에서 둘러보기만 뗀다
@@ -387,7 +449,38 @@ export default function TripPlannerPage() {
 
   const rail = <TripStageRail trip={trip} viewStage={viewStage} confirmLeave={confirmLeave} />;
 
+  const pageProps: TripStagePageProps = {
+    data,
+    selectedDay,
+    onSelectDay: selectDay,
+    mapFitRequestId,
+    rail,
+    head,
+    actionPending,
+    runAction,
+    photoFor: stopPhotoLookup(photos),
+    savedRestaurants,
+    savedLoadError,
+    savedIds,
+    onOpenBrowse: regionHasRestaurants ? openBrowse : undefined
+  };
+
+  // 위의 주소 확인을 거치면 동선·시간표 페이지는 그 단계 결과가 있다(지금 단계여도 결과를 저장한 뒤에 그 단계가 된다).
+  // 직접 일정만 동선 결과 없이 동선 페이지를 열어, 장소 문서의 순서를 직접 정한다(직접 일정은 장소 문서가 늘 있다)
   let page: ReactNode;
+  if (viewStage === "places") {
+    page = <PlaceReviewPage {...pageProps} places={trip.places} onDirtyChange={setHasUnsavedEdits} />;
+  } else if (viewStage === "routes") {
+    page = trip.routes ? (
+      <RouteReviewPage {...pageProps} routes={trip.routes} onDirtyChange={setHasUnsavedEdits} />
+    ) : (
+      <ManualRoutePage {...pageProps} places={trip.places!} onDirtyChange={setHasUnsavedEdits} />
+    );
+  } else {
+    page = <SchedulePage {...pageProps} routes={trip.routes!} schedule={trip.schedule!} />;
+  }
+
+  let browsePage: ReactNode = null;
   if (browsing) {
     // 둘러보기 맨 위 줄: 실행 중이면 진행 상태, 둘러보는 동안 끝났으면 결과 보기, 실패한 실행이 있으면 내 일정 보기
     const browseState: BrowseRunState =
@@ -401,44 +494,27 @@ export default function TripPlannerPage() {
     // 결과 보기: 문서의 지금 단계 페이지로 옮긴다. 둘러보기를 연 페이지가 그 페이지면 둘러보기만 닫는다
     const resultPath = `/trips/${tripId}/${currentPage}`;
     const viewResult = () => (location.pathname === resultPath ? closeBrowse() : navigate(resultPath, { replace: true }));
-    page = (
-      <RestaurantBrowsePage
-        tripId={tripId}
-        rail={rail}
-        headTop={headTop}
-        strip={<BrowseStrip state={browseState} onBack={closeBrowse} onView={viewResult} />}
-        prefecture={trip.input.prefecture}
-        region={region!}
-      />
+    browsePage = (
+      <div className="trip-browse-view">
+        <RestaurantBrowsePage
+          rail={rail}
+          headTop={headTop}
+          strip={<BrowseStrip state={browseState} onBack={closeBrowse} onView={viewResult} />}
+          prefecture={trip.input.prefecture}
+          region={region!}
+          savedIds={saved ? savedIds : null}
+          savedError={savedLoadError ?? savedToggleError}
+          onToggleSaved={toggleSaved}
+        />
+      </div>
     );
-  } else {
-    const pageProps: TripStagePageProps = {
-      data,
-      selectedDay,
-      onSelectDay: selectDay,
-      mapFitRequestId,
-      rail,
-      head,
-      actionPending,
-      runAction,
-      photoFor: stopPhotoLookup(photos)
-    };
-
-    // 위의 주소 확인을 거치면 동선·시간표 페이지는 그 단계 결과가 있다(지금 단계여도 결과를 저장한 뒤에 그 단계가 된다).
-    // 직접 일정만 동선 결과 없이 동선 페이지를 열어, 장소 문서의 순서를 직접 정한다(직접 일정은 장소 문서가 늘 있다)
-    if (viewStage === "places") {
-      page = <PlaceReviewPage {...pageProps} places={trip.places} onDirtyChange={setHasUnsavedEdits} />;
-    } else if (viewStage === "routes") {
-      page = trip.routes ? (
-        <RouteReviewPage {...pageProps} routes={trip.routes} onDirtyChange={setHasUnsavedEdits} />
-      ) : (
-        <ManualRoutePage {...pageProps} places={trip.places!} onDirtyChange={setHasUnsavedEdits} />
-      );
-    } else {
-      page = <SchedulePage {...pageProps} routes={trip.routes!} schedule={trip.schedule!} />;
-    }
   }
 
-  // 카드 사진을 누르면 크게 보기 창을 연다
-  return <PhotoViewerProvider>{page}</PhotoViewerProvider>;
+  // 카드 사진을 누르면 크게 보기 창을 연다. 둘러보는 동안 단계 페이지는 숨겨만 둔다(크기를 그대로 둬 지도가 제자리에 남는다)
+  return (
+    <PhotoViewerProvider>
+      <div className={`trip-stage-view ${browsing ? "is-behind" : ""}`.trim()}>{page}</div>
+      {browsePage}
+    </PhotoViewerProvider>
+  );
 }
