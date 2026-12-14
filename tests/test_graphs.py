@@ -9,7 +9,8 @@ from langchain_core.callbacks import BaseCallbackHandler
 from backend.graphs.context import GraphContext
 from backend.graphs.pipeline import STAGE_OUTPUT_ADAPTERS, find_changed_days, run_stage
 from backend.graphs.place_stage import place_stage_graph
-from backend.graphs.schedule_stage import schedule_stage_graph
+from backend.graphs.route_stage import ROUTE_DAY_FAILURE_REASON
+from backend.graphs.schedule_stage import SCHEDULE_DAY_FAILURE_REASON, schedule_stage_graph
 from backend.models.places import ArrivalAirportInfo, DepartureAirportInfo
 from backend.models.trip_document import TripDocument
 from tests.fakes import (
@@ -172,7 +173,7 @@ def test_failed_route_day_does_not_stop_other_days(trip_input, services):
     )
     routes, schedule = load(document, "routes"), load(document, "schedule")
 
-    assert [(item.day, item.reason) for item in routes["failed_route_days"]] == [(2, "LLM 호출 실패")]
+    assert [(item.day, item.reason) for item in routes["failed_route_days"]] == [(2, ROUTE_DAY_FAILURE_REASON)]
     # 음식점 배정과 시간표는 성공한 날끼리만 한다
     assert [plan.daily_input.day for plan in routes["assigned_daily_plans"]] == [1, 3]
     assert [route.day for route in schedule["daily_routes"]] == [1, 3]
@@ -195,7 +196,7 @@ def test_failed_schedule_day_does_not_stop_other_days(trip_input, services, monk
     )
     schedule = load(document, "schedule")
 
-    assert [(item.day, item.reason) for item in schedule["failed_schedule_days"]] == [(3, "교통 조회 오류")]
+    assert [(item.day, item.reason) for item in schedule["failed_schedule_days"]] == [(3, SCHEDULE_DAY_FAILURE_REASON)]
     assert [route.day for route in schedule["daily_routes"]] == [1, 2]
     assert load(document, "routes")["failed_route_days"] == []
 
@@ -279,7 +280,7 @@ def test_schedule_stage_drops_old_schedule_of_day_without_route_plan(trip_input,
     routes = load(document, "routes")
 
     assert [plan.daily_input.day for plan in routes["assigned_daily_plans"]] == [1, 3]
-    assert [(item.day, item.reason) for item in routes["failed_route_days"]] == [(2, "LLM 호출 실패")]
+    assert [(item.day, item.reason) for item in routes["failed_route_days"]] == [(2, ROUTE_DAY_FAILURE_REASON)]
     # 시간표는 C를 다시 실행하기 전까지 예전 2일차를 그대로 둔다
     assert [route.day for route in load(document, "schedule")["daily_routes"]] == [1, 2, 3]
 
