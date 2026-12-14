@@ -230,6 +230,8 @@ export interface TripDailyRouteInput {
   travel_date: string;
   start_at: string;
   end_by: string;
+  // 종료 시각이 반드시 지킬 마감(출국일의 공항 도착 마감)이면 true, 넘겨도 되는 권장 시각이면 false
+  end_time_is_strict: boolean;
   move_only: boolean;
   start: TripRoutePlace;
   stops: TripRoutePlace[];
