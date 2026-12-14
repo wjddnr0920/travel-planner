@@ -4,6 +4,7 @@ import { ArrowLeft, Coffee, Heart, Utensils } from "lucide-react";
 import { getRestaurantDetail } from "../api";
 import rightArrowIcon from "../assets/right-arrow.svg";
 import type { CandidateSort } from "../lib/restaurantBrowse";
+import { useDrawerKeyboard } from "../lib/useDrawerKeyboard";
 import type { RestaurantDetail, TripMealFit, TripMealRestaurant, TripRestaurantCandidate } from "../types";
 import RestaurantCandidateCard from "./RestaurantCandidateCard";
 import RestaurantSortDropdown from "./RestaurantSortDropdown";
@@ -151,8 +152,21 @@ export default function RestaurantPickerDrawer({
   const [detailLoad, setDetailLoad] = useState<DetailLoad>({ status: "loading" });
   const selectedItemRef = useRef<HTMLLIElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const backButtonRef = useRef<HTMLButtonElement | null>(null);
   // 식당 정보를 열 때 보던 목록 위치. 목록으로 돌아오면 되살린다
   const listScrollRef = useRef(0);
+  // Esc는 식당 정보를 보고 있으면 목록으로 돌아가고, 목록이면 창을 닫는다
+  const keyboard = useDrawerKeyboard({
+    open: open && isMounted,
+    onClose,
+    onEscape: () => {
+      if (detailId === null) {
+        return false;
+      }
+      backToList();
+      return true;
+    }
+  });
 
   useEffect(() => {
     if (open) {
@@ -197,10 +211,14 @@ export default function RestaurantPickerDrawer({
     return () => controller.abort();
   }, [detailId]);
 
-  // 식당 정보는 맨 위부터 보여 주고, 목록으로 돌아오면 보던 위치로 되돌린다
+  // 식당 정보는 맨 위부터 보여 주고, 목록으로 돌아오면 보던 위치로 되돌린다.
+  // 식당 정보를 열면 누른 "후기 보기"가 목록과 함께 사라지므로 초점을 "목록으로"에 둔다(Esc·Tab이 창 안에서 이어지게)
   useLayoutEffect(() => {
     if (contentRef.current) {
       contentRef.current.scrollTop = detailId === null ? listScrollRef.current : 0;
+    }
+    if (detailId !== null) {
+      backButtonRef.current!.focus();
     }
   }, [detailId]);
 
@@ -237,6 +255,12 @@ export default function RestaurantPickerDrawer({
     setDetailId(restaurantId);
   }
 
+  // 식당 정보에서 목록으로 돌아간다. 식당 정보와 함께 사라지는 초점은 닫기 버튼으로 옮긴다(다음 Esc·Tab이 창 안에서 이어지게)
+  function backToList() {
+    setDetailId(null);
+    keyboard.closeButtonRef.current!.focus();
+  }
+
   // 정렬을 바꾸면 새 순서의 맨 위부터 보여 준다
   function changeSort(nextSort: CandidateSort) {
     contentRef.current!.scrollTop = 0;
@@ -259,12 +283,16 @@ export default function RestaurantPickerDrawer({
       aria-label={title}
     >
       <button type="button" className="airport-drawer-backdrop" onClick={onClose} aria-label={`${title} 닫기`} />
-      <aside className={`airport-drawer-panel ${detailOpen ? "is-detail" : ""}`.trim()}>
+      <aside
+        ref={keyboard.panelRef}
+        className={`airport-drawer-panel ${detailOpen ? "is-detail" : ""}`.trim()}
+        onKeyDown={keyboard.onKeyDown}
+      >
         <header className="airport-drawer-header">
           <div>
             <h3>{title}</h3>
           </div>
-          <button type="button" className="airport-drawer-close" onClick={onClose} aria-label="닫기">
+          <button ref={keyboard.closeButtonRef} type="button" className="airport-drawer-close" onClick={onClose} aria-label="닫기">
             <img className="airport-drawer-close-icon" src={rightArrowIcon} alt="" aria-hidden="true" />
           </button>
         </header>
@@ -316,7 +344,7 @@ export default function RestaurantPickerDrawer({
         <div className="airport-drawer-content" ref={contentRef}>
           {detailOpen ? (
             <div className="restaurant-picker-detail">
-              <button type="button" className="restaurants-back restaurant-picker-back" onClick={() => setDetailId(null)}>
+              <button ref={backButtonRef} type="button" className="restaurants-back restaurant-picker-back" onClick={backToList}>
                 <ArrowLeft aria-hidden="true" />
                 목록으로
               </button>
