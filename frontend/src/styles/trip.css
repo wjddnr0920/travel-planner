@@ -580,6 +580,14 @@ a.plan-sidebar-rail-item {
   font-weight: 900;
 }
 
+/* 실패가 아닌 안내(로그인하면 볼 수 있어요, 아직 만든 여행이 없어요)의 제목 */
+.trip-message-title {
+  margin: 0;
+  color: #172131;
+  font-size: 18px;
+  font-weight: 900;
+}
+
 .trip-failure-detail {
   color: #6d4a4a;
   font-size: 12px;
