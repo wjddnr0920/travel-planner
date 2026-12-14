@@ -20,6 +20,9 @@ import type { TripStagePageProps } from "./tripStagePage";
 // 실행 진행 상태를 다시 조회하는 간격(ms)
 const RUN_POLL_INTERVAL_MS = 3000;
 
+// 여행 ID(UUID) 모양
+const TRIP_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const LEAVE_MESSAGE = "저장하지 않은 편집이 있어요. 이 페이지를 떠나면 편집한 내용이 사라져요. 떠날까요?";
 
 function isRunActive(run: TripRun): boolean {
@@ -47,8 +50,12 @@ export default function TripPlannerPage() {
   // 저장한 뒤 다음 단계 페이지로 옮기는 이동은 묻지 않아야 해서 여기서는 막지 않는다
   useLeaveConfirm(({ historyAction }) => hasUnsavedEdits && historyAction === NavigationType.Pop, LEAVE_MESSAGE);
 
-  // 링크의 여행 ID로 문서·최근 실행·화면 상태를 불러온다
+  // 링크의 여행 ID로 문서·최근 실행·화면 상태를 불러온다. 링크가 잘려 ID가 UUID 모양이 아니면 서버에 묻지 않고 알린다
   useEffect(() => {
+    if (!TRIP_ID_PATTERN.test(tripId)) {
+      setLoadError("여행 주소가 올바르지 않아요. 받은 링크가 잘리지 않았는지 확인해 주세요.");
+      return;
+    }
     const controller = new AbortController();
     getTrip(tripId, controller.signal)
       .then((loaded) => {

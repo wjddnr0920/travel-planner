@@ -30,8 +30,14 @@ const JSON_HEADERS = {
   "Content-Type": "application/json"
 };
 
+// 서버가 직접 만든 검증 문구(모델 검증에서 낸 한국어 문구)에 붙는 머리
+const VALUE_ERROR_PREFIX = "Value error, ";
+
+const CONNECTION_ERROR = "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.";
+
 // 새 API의 오류 응답에서 화면에 보여 줄 문구를 만든다.
-// 입력 검증 오류(422)는 항목마다 문구가 오고, 모델 검증 문구 앞에는 "Value error, "가 붙는다
+// 입력 검증 오류(422)는 항목마다 문구가 온다. 서버가 직접 만든 한국어 검증 문구만 보여 주고,
+// 형식 오류(잘린 주소의 UUID 등)처럼 기본으로 오는 영어 문구는 그 요청의 실패 문구로 대신한다
 async function toApiError(response: Response, fallbackMessage: string): Promise<Error> {
   const text = await response.text();
 
@@ -44,21 +50,33 @@ async function toApiError(response: Response, fallbackMessage: string): Promise<
 
     if (Array.isArray(detail)) {
       const messages = detail
-        .map((item: { msg?: unknown }) => (typeof item.msg === "string" ? item.msg.replace(/^Value error, /, "") : ""))
+        .map((item: { msg?: unknown }) =>
+          typeof item.msg === "string" && item.msg.startsWith(VALUE_ERROR_PREFIX) ? item.msg.slice(VALUE_ERROR_PREFIX.length) : ""
+        )
         .filter((message) => message.length > 0);
       if (messages.length > 0) {
         return new Error(messages.join(" "));
       }
     }
   } catch {
-    // 서버가 꺼져 있을 때처럼 JSON이 아닌 응답
+    // 서버 앞단의 오류처럼 JSON이 아닌 응답
   }
 
   return new Error(fallbackMessage);
 }
 
 async function requestJson<T>(path: string, init: RequestInit, fallbackMessage: string): Promise<T> {
-  const response = await fetch(buildApiUrl(path), init);
+  let response: Response;
+  try {
+    response = await fetch(buildApiUrl(path), init);
+  } catch (error) {
+    // 화면을 떠나 멈춘 요청은 부른 쪽이 거르도록 그대로 넘긴다
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    // 서버가 꺼져 있거나 인터넷이 끊기면 브라우저가 영어 오류(Failed to fetch)를 던진다
+    throw new Error(CONNECTION_ERROR);
+  }
 
   if (!response.ok) {
     throw await toApiError(response, fallbackMessage);

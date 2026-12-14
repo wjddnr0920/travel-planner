@@ -30,6 +30,9 @@ from backend.models.schedule import DailyRouteResult
 
 logger = logging.getLogger(__name__)
 
+# 그날 시간표를 만들지 못했을 때 화면에 보여 줄 이유. 실제 원인(교통 조회 오류 원문 등)은 로그에 남긴다
+SCHEDULE_DAY_FAILURE_REASON = "교통편을 조회하거나 시간표를 만드는 중에 문제가 생겼어요."
+
 # 날짜별 시간표 서브그래프
 daily_schedule_builder = StateGraph(DailyScheduleState, context_schema=GraphContext)
 daily_schedule_builder.add_node("collect_transit_times", collect_transit_times_node)
@@ -74,9 +77,9 @@ def run_daily_schedule(
             config=config,
             context=runtime.context,
         )
-    except Exception as error:
+    except Exception:
         logger.exception("[%d일차 시간표 실패]", plan.daily_input.day)
-        return {"daily_schedule_failures": [FailedDay(day=plan.daily_input.day, reason=str(error))]}
+        return {"daily_schedule_failures": [FailedDay(day=plan.daily_input.day, reason=SCHEDULE_DAY_FAILURE_REASON)]}
 
     # 서브그래프가 바꾸지 않는 필드는 입력 계획에서 가져온다.
     route = DailyRouteResult(

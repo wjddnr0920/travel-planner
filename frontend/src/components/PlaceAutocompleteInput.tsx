@@ -115,7 +115,7 @@ export default function PlaceAutocompleteInput({
       }
 
       if (!apiKey) {
-        setError("VITE_GOOGLE_MAPS_API_KEY is missing.");
+        setError("지도 키(VITE_GOOGLE_MAPS_API_KEY)가 없어 장소 검색을 불러오지 못했어요.");
         return;
       }
 
@@ -155,8 +155,9 @@ export default function PlaceAutocompleteInput({
         void selectPlace((event as PlaceSelectEvent).place.id);
       };
 
+      // 검색 칸이 후보를 받아 오다 실패했을 때
       errorHandler = () => {
-        setError("Google place widget request failed.");
+        setError("장소를 검색하지 못했어요. 잠시 후 다시 시도해 주세요.");
       };
 
       // 후보를 고르지 않고 누른 Enter는 칸 안쪽에 닿기 전에 막는다. 닿으면 아무것도 고르지 않고 목록만 닫고,
@@ -186,7 +187,7 @@ export default function PlaceAutocompleteInput({
       if (disposed) {
         return;
       }
-      setError("Failed to initialize place autocomplete.");
+      setError("장소 검색을 불러오지 못했어요. 잠시 후 새로고침해 주세요.");
     });
 
     return () => {

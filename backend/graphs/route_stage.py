@@ -39,6 +39,9 @@ from backend.models.routes import DailyPlanResult, FailedDay, RouteOptimizationR
 
 logger = logging.getLogger(__name__)
 
+# 그날 동선을 만들지 못했을 때 화면에 보여 줄 이유. 실제 원인(외부 조회·LLM 오류 원문)은 로그에 남긴다
+ROUTE_DAY_FAILURE_REASON = "장소 정보나 AI 응답을 받는 중에 문제가 생겼어요."
+
 # 날짜별 계획 서브그래프
 daily_plan_builder = StateGraph(DailyPlanState, context_schema=GraphContext)
 daily_plan_builder.add_node("collect_stay_times", collect_stay_times_node)
@@ -99,9 +102,9 @@ def run_daily_plan(
             config=config,
             context=runtime.context,
         )
-    except Exception as error:
+    except Exception:
         logger.exception("[%d일차 동선 계획 실패]", daily_input.day)
-        return {"daily_plan_failures": [FailedDay(day=daily_input.day, reason=str(error))]}
+        return {"daily_plan_failures": [FailedDay(day=daily_input.day, reason=ROUTE_DAY_FAILURE_REASON)]}
 
     plan = DailyPlanResult(
         daily_input=daily_input,

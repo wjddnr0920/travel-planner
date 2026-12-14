@@ -704,7 +704,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
               <div className="trip-submit-panel">
                 <button type="button" className="trip-submit-button" disabled={!canCreate} onClick={handleCreate}>
                   <Sparkles className="trip-submit-button-icon" aria-hidden="true" />
-                  <span>{isSubmitting ? "여행을 만드는 중..." : "AI 추천 코스 생성하기"}</span>
+                  <span>{isSubmitting ? "여행을 만드는 중..." : "AI 추천 일정 만들기"}</span>
                   <ChevronRight className="trip-submit-button-arrow" aria-hidden="true" />
                 </button>
                 {missingItems.length > 0 ? (

@@ -4,6 +4,7 @@ import pytest
 
 from backend.api.runner import INTERRUPTED_RUN_ERROR, RUN_RECORD_ERROR, STALE_DOCUMENT_ERROR, TripRunner
 from backend.graphs.pipeline import StageRunResult
+from backend.graphs.route_stage import ROUTE_DAY_FAILURE_REASON
 from backend.models.trip_document import trip_status
 from tests.fakes import FakeTripRepository, ImmediateExecutor, route_optimization_response
 
@@ -53,7 +54,7 @@ def test_route_run_with_failed_day_still_succeeds(trips, runner, trip_input, ser
     runner.submit(route_run)
 
     assert trips.runs[route_run.id].status == "succeeded"
-    assert trips.get_trip(trip.id).routes["failed_route_days"] == [{"day": 2, "reason": "LLM 호출 실패"}]
+    assert trips.get_trip(trip.id).routes["failed_route_days"] == [{"day": 2, "reason": ROUTE_DAY_FAILURE_REASON}]
 
 
 def test_result_is_not_saved_when_document_changed(trips, runner, trip_input):
