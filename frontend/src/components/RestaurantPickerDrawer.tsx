@@ -104,6 +104,8 @@ interface RestaurantPickerDrawerProps {
   onCategoriesChange: (selected: string[]) => void;
   onSortChange: (sort: CandidateSort) => void;
   onSelect: (restaurantId: string) => void;
+  // 목록 카드에 마우스를 올리거나 떼면 알린다(지도에서 그 후보 핀에 이름표를 띄운다)
+  onHover: (restaurantId: string | null) => void;
   onConfirm: (candidate: TripRestaurantCandidate) => void;
   onClose: () => void;
 }
@@ -138,6 +140,7 @@ export default function RestaurantPickerDrawer({
   onCategoriesChange,
   onSortChange,
   onSelect,
+  onHover,
   onConfirm,
   onClose
 }: RestaurantPickerDrawerProps) {
@@ -226,9 +229,11 @@ export default function RestaurantPickerDrawer({
   const detailOpen = detailId !== null;
 
   // "후기 보기": 그 식당을 고르고 창 안에서 식당 정보를 연다
+  // 식당 정보를 열면 목록 카드가 사라져 마우스를 뗀 것으로 본다
   function showDetail(restaurantId: string) {
     listScrollRef.current = contentRef.current!.scrollTop;
     onSelect(restaurantId);
+    onHover(null);
     setDetailId(restaurantId);
   }
 
@@ -370,7 +375,12 @@ export default function RestaurantPickerDrawer({
                             const { restaurant } = candidate;
                             const isSelected = restaurant.restaurant_id === selectedId;
                             return (
-                              <li key={restaurant.restaurant_id} ref={isSelected ? selectedItemRef : undefined}>
+                              <li
+                                key={restaurant.restaurant_id}
+                                ref={isSelected ? selectedItemRef : undefined}
+                                onMouseEnter={() => onHover(restaurant.restaurant_id)}
+                                onMouseLeave={() => onHover(null)}
+                              >
                                 <RestaurantCandidateCard
                                   candidate={candidate}
                                   badges={candidateBadges(restaurant)}
