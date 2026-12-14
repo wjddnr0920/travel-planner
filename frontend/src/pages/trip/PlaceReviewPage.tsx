@@ -60,9 +60,9 @@ type PlaceNotice =
   | { kind: "added"; placeId: string; text: string }
   | { kind: "removed"; text: string; before: TripPlacesDocument };
 
-// AI 동선이 있는 직접 일정에서 날짜·일차 수를 바꾸면(저장할 때) 동선·시간표가 지워지고 AI가 잠긴다
+// AI 동선이 있는 직접 일정에서 날짜·일차 수를 바꾸면(저장할 때) 동선·시간표가 지워진다. 새 날짜로 AI 동선을 다시 만들 수 있다
 const AI_RESET_NOTICE =
-  "날짜나 일차 수를 바꾸면 AI가 만든 동선과 시간표가 지워져요. 이 여행에서는 AI를 다시 쓸 수 없고, 모아 둔 장소는 그대로 남아요.";
+  "날짜나 일차 수를 바꾸면 AI가 만든 동선과 시간표가 지워져요. 모아 둔 장소는 그대로 남아서 AI로 다시 만들 수 있어요.";
 
 // 관광지 주변에서 넣는 곳: 식당(바 포함), 카페
 type NearbyGroup = "restaurant" | "cafe";
@@ -201,8 +201,6 @@ function PlaceEditor({
   const dirty = dateChange !== null || !isSameDocument(draft, places);
   // 실행 중에는 고칠 수 없다(서버도 실행 중인 여행의 저장을 거절한다)
   const canEdit = data.status !== "running";
-  // 동선을 만든 뒤 날짜·일차 수를 바꾼 직접 일정은 AI를 다시 쓸 수 없다
-  const aiLocked = trip.mode === "manual" && trip.input.ai_locked;
   // AI 동선이 있으면 날짜·일차 수를 바꿀 때 지워진다고 알린다(AI는 날짜를 정해야 쓸 수 있다)
   const aiResultsExist = manual && trip.routes !== null;
 
@@ -446,11 +444,7 @@ function PlaceEditor({
   const reviewNotes = dirty
     ? [laterResultsExist ? "저장하면 동선·시간표를 다시 확정해야 해요. 확정할 때 바뀐 날만 다시 만들어요." : null]
     : manual
-      ? [
-          aiLocked
-            ? "날짜나 일차 수를 바꾼 여행이라 AI로 동선을 다시 만들 수 없어요."
-            : "AI가 순서와 점심·저녁을 정하거나, 직접 순서를 정할 수 있어요."
-        ]
+      ? ["AI가 순서와 점심·저녁을 정하거나, 직접 순서를 정할 수 있어요."]
       : [changedDaysText(data.changed_days, "동선을")];
   const infoTitle = manual ? "날짜와 숙소·공항" : "숙소와 공항";
 
@@ -474,7 +468,7 @@ function PlaceEditor({
                       <button
                         type="button"
                         className="trip-primary-button"
-                        disabled={actionPending || aiLocked}
+                        disabled={actionPending}
                         onClick={saveAndOpenAiDialog}
                       >
                         AI로 동선 만들기

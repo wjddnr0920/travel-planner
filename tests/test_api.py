@@ -901,7 +901,7 @@ def test_create_manual_trip_starts_with_one_empty_day_and_no_run(client, trips):
     }
     # 날짜도 정하지 않았고, 입출국 시각(AI 설정)이 없어 일차 정보를 계산하지 않는다
     assert trip["input"] == {
-        "prefecture": "오사카", "entry_date": None, "departure_date": None, "ai_settings": None, "ai_locked": False,
+        "prefecture": "오사카", "entry_date": None, "departure_date": None, "ai_settings": None,
     }
     assert (created["trip_days"], trips.runs) == (None, {})
 
@@ -942,7 +942,7 @@ def test_manual_trip_without_dates_saves_days_and_places(client):
     saved = response.json()
     # 날짜를 정하지 않은 일정은 장소 문서의 일차 수대로 저장하고 여행 입력은 그대로다
     assert (saved["trip"]["revision"], saved["trip"]["input"], saved["trip_days"]) == (
-        2, {"prefecture": "오사카", "entry_date": None, "departure_date": None, "ai_settings": None, "ai_locked": False},
+        2, {"prefecture": "오사카", "entry_date": None, "departure_date": None, "ai_settings": None},
         None,
     )
     assert [len(day["places"]) for day in saved["trip"]["places"]["days"]] == [1, 0, 0]
@@ -990,8 +990,7 @@ def test_manual_trip_saves_dates_with_days_of_period(client):
     assert response.status_code == 200
     saved = response.json()
     assert saved["trip"]["input"] == {
-        "prefecture": "오사카", "entry_date": "2027-01-15", "departure_date": "2027-01-17",
-        "ai_settings": None, "ai_locked": False,
+        "prefecture": "오사카", "entry_date": "2027-01-15", "departure_date": "2027-01-17", "ai_settings": None,
     }
     assert [day["day"] for day in saved["trip"]["places"]["days"]] == [1, 2, 3]
     # 날짜를 정해도 입출국 시각이 없어 일차 정보를 계산하지 않는다
@@ -1308,7 +1307,7 @@ def test_manual_trip_runs_ai_routes_and_schedule(client, services):
     assert [route["day"] for route in trip["trip"]["schedule"]["daily_routes"]] == [1, 2, 3]
 
 
-def test_manual_trip_date_change_clears_ai_results_and_locks(client, services):
+def test_manual_trip_date_change_clears_ai_results(client, services):
     trip = ready_manual_trip(client, services, manual_ai_days(), manual_ai_settings())
     trip_id = trip["trip"]["id"]
     confirm(client, trip, "places")
@@ -1322,22 +1321,21 @@ def test_manual_trip_date_change_clears_ai_results_and_locks(client, services):
     assert saved.status_code == 200
     assert (saved.json()["trip"]["routes"] is not None, saved.json()["changed_days"]) == (True, [3])
 
-    # 날짜를 바꾸면 동선·시간표를 지우고 AI를 잠근다. 모은 장소는 그대로다
+    # 날짜를 바꾸면 동선·시간표를 지운다. 모은 장소는 그대로다
     moved = save_places(
         client, trip_id, saved.json()["trip"]["revision"], places,
         trip_dates={"entry_date": "2027-01-22", "departure_date": "2027-01-24"},
     )
     assert moved.status_code == 200
     moved_trip = moved.json()["trip"]
-    assert (moved_trip["routes"], moved_trip["schedule"], moved_trip["stage"], moved_trip["input"]["ai_locked"]) == (
-        None, None, "places", True,
-    )
+    assert (moved_trip["routes"], moved_trip["schedule"], moved_trip["stage"]) == (None, None, "places")
     assert [len(day["places"]) for day in moved_trip["places"]["days"]] == [2, 4, 2]
 
-    blocked = confirm(client, restore(client, trip_id), "places")
-    assert (blocked.status_code, blocked.json()["detail"]) == (
-        409, "날짜나 일차 수를 바꾼 여행이라 AI로 동선을 다시 만들 수 없습니다.",
-    )
+    # 새 날짜로 AI 동선을 다시 만들 수 있다
+    trip = restore(client, trip_id)
+    checked = client.post(f"/api/v2/trips/{trip_id}/ai-route-check", json={"ai_settings": manual_ai_settings()})
+    assert (checked.status_code, checked.json()) == (200, [])
+    assert confirm(client, trip, "places").status_code == 202
 
 
 def test_ai_trip_rejects_date_change(client):

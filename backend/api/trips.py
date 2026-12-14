@@ -6,7 +6,7 @@
 실행을 읽을 때 작업 스레드가 오류로 끝나 대기·실행 중으로 남은 실행은 실패로 바꿔 보여 준다.
 직접 일정은 실행 기록 없이 장소 단계로 시작한다. 날짜·숙소·공항·AI 설정(입출국 시각·페이스)을 정하면
 장소를 확정해 AI로 동선·시간표를 만든다. AI 창은 저장하지 않은 AI 설정으로 만들 수 없는 이유를 미리 받는다.
-동선을 만든 뒤 날짜·일차 수를 바꾸면 동선·시간표를 지우고 AI를 잠근다.
+동선을 만든 뒤 날짜·일차 수를 바꾸면 동선·시간표를 지운다(새 날짜로 AI 동선을 다시 만들 수 있다).
 """
 
 from collections import Counter
@@ -44,7 +44,6 @@ STAGE_ORDER: list[TripStage] = ["input", "places", "routes", "schedule"]
 NEXT_STAGE: dict[str, Literal["routes", "schedule"]] = {"places": "routes", "routes": "schedule"}
 
 ACTIVE_RUN_ERROR = "실행 중인 작업이 끝난 뒤에 다시 시도해 주세요."
-AI_LOCKED_ERROR = "날짜나 일차 수를 바꾼 여행이라 AI로 동선을 다시 만들 수 없습니다."
 STALE_REVISION_ERROR = "다른 곳에서 여행이 바뀌었습니다. 새로고침한 뒤 다시 시도해 주세요."
 # 확인한 뒤 쓰기 전에 다른 요청이 문서를 바꾸거나 실행을 시작한 경우
 OVERLAPPED_REQUEST_ERROR = "다른 요청과 겹쳐 처리하지 못했습니다. 새로고침한 뒤 다시 시도해 주세요."
@@ -107,7 +106,7 @@ class PlaceEdit(RevisionRequest):
         default=None,
         description=(
             "직접 일정에서 정하거나 바꾼 여행 날짜(날짜가 있는 일정에서 일차를 더하거나 빼 출국일이 바뀐 경우 포함). "
-            "장소 문서와 함께 저장한다. 동선이 있으면 동선·시간표를 지우고 AI를 잠근다. AI 계획은 보낼 수 없다"
+            "장소 문서와 함께 저장한다. 동선이 있으면 동선·시간표를 지운다. AI 계획은 보낼 수 없다"
         ),
     )
     ai_settings: ManualAiSettings | None = Field(
@@ -173,7 +172,7 @@ class PlaceEditDays(BaseModel):
     day_numbers: list[int] = Field(description="장소 문서가 가져야 할 일차")
     move_only_days: set[int] = Field(description="그중 이동만 하는 날(관광지를 넣을 수 없다)")
     trip_input: dict[str, Any] | None = Field(description="함께 저장할 바뀐 여행 입력. 바꾸지 않으면 None")
-    clear_ai_results: bool = Field(description="동선·시간표를 지우고 AI를 잠그는지(동선이 있는 직접 일정의 날짜를 바꾼 경우)")
+    clear_ai_results: bool = Field(description="동선·시간표를 지우는지(동선이 있는 직접 일정의 날짜를 바꾼 경우)")
 
 
 def place_edit_days(trip: TripDocument, edit: PlaceEdit) -> PlaceEditDays:
@@ -181,7 +180,7 @@ def place_edit_days(trip: TripDocument, edit: PlaceEdit) -> PlaceEditDays:
 
     AI 계획은 여행 입력의 기간대로다. 직접 일정은 날짜를 정했으면 그 기간만큼, 정하지 않았으면 문서의 일차 수
     (1일~최대 일수)대로이고, AI를 쓸 때만 이동만 하는 날을 확인하므로(단계 확정) 여기서는 이동만 하는 날이 없다.
-    직접 일정에서 동선이 있는데 날짜(일차 수 포함)를 바꾸면 동선의 일차·요일이 어긋나 동선·시간표를 지우고 AI를 잠근다.
+    직접 일정에서 동선이 있는데 날짜(일차 수 포함)를 바꾸면 동선의 일차·요일이 어긋나 동선·시간표를 지운다.
     """
     if trip.mode == "ai":
         # AI 계획의 날짜·일차 수를 바꾸면 이미 만든 동선 결과와 일차가 어긋난다. 입출국 시각·페이스는 여행 입력에 있다
@@ -206,8 +205,6 @@ def place_edit_days(trip: TripDocument, edit: PlaceEdit) -> PlaceEditDays:
     clear_ai_results = trip.routes is not None and edit.trip_dates is not None and (
         (edit.trip_dates.entry_date, edit.trip_dates.departure_date) != (manual.entry_date, manual.departure_date)
     )
-    if clear_ai_results:
-        updates["ai_locked"] = True
 
     trip_input = None
     if updates:
@@ -515,11 +512,9 @@ def manual_route_problems(
 
 
 def check_manual_route_run(trip: TripDocument, restaurants: RestaurantRepository) -> None:
-    """직접 일정으로 AI 동선을 만들 수 있는지 확인한다(단계 확정). 잠긴 여행은 409,
+    """직접 일정으로 AI 동선을 만들 수 있는지 확인한다(단계 확정).
     AI 설정이 없거나 만들 수 없는 이유(manual_route_problems)가 있으면 이유를 모두 이어 422."""
     manual = ManualTripInput.model_validate(trip.input)
-    if manual.ai_locked:
-        raise HTTPException(status_code=409, detail=AI_LOCKED_ERROR)
     if manual.ai_settings is None:
         raise HTTPException(status_code=422, detail="AI로 동선을 만들려면 입출국 시각과 페이스를 정해 주세요.")
 
@@ -673,15 +668,13 @@ def check_ai_route(trip_id: UUID, check: AiRouteCheck, request: Request) -> list
     """직접 일정의 AI 창: 저장한 장소와 창에 넣은 AI 설정으로 AI 동선을 만들 수 없는 이유를 미리 돌려준다(없으면 빈 목록).
 
     AI 설정이 null이면(창을 막 열어 시각을 고르기 전) 시각과 상관없는 이유만 돌려준다.
-    아무것도 저장하지 않는다. 없는 여행은 404, AI 계획은 422, AI가 잠긴 여행은 409다.
+    아무것도 저장하지 않는다. 없는 여행은 404, AI 계획은 422다.
     """
     trip = request.app.state.trips.get_trip(trip_id)
     if trip is None:
         raise HTTPException(status_code=404, detail="여행을 찾을 수 없습니다.")
     if trip.mode == "ai":
         raise HTTPException(status_code=422, detail="AI 설정은 직접 만든 일정에서만 확인할 수 있습니다.")
-    if ManualTripInput.model_validate(trip.input).ai_locked:
-        raise HTTPException(status_code=409, detail=AI_LOCKED_ERROR)
     return manual_route_problems(trip, check.ai_settings, request.app.state.services.restaurants)
 
 
@@ -692,7 +685,7 @@ def edit_trip(trip_id: UUID, edit: TripEdit, request: Request) -> TripWithRun:
     고치면 문서 단계가 그 단계로 돌아가고 뒤 단계 결과는 남는다. 다시 계산하려면 고친 단계를 확정한다.
     장소는 일차·관광지·숙소·공항을 확인하고(422), A의 기록은 저장된 값을 그대로 둔다.
     직접 일정에서 날짜·AI 설정을 정하거나 바꿨으면 여행 입력도 함께 저장한다.
-    동선이 있는 직접 일정의 날짜를 바꾸면 동선·시간표를 지우고 AI를 잠근다.
+    동선이 있는 직접 일정의 날짜를 바꾸면 동선·시간표를 지운다.
     동선은 날짜별 방문 순서와 식사만 받아 확인한 뒤(422) 저장된 동선 결과에 합친다.
     """
     trip, run = load_trip_for_change(request, trip_id, edit.revision)

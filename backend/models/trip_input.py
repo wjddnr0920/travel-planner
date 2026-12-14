@@ -136,10 +136,6 @@ class ManualTripInput(BaseModel):
         default=None,
         description="AI 창에서 받은 입출국 시각·하루 시작 시각·페이스. AI로 동선을 만든 적이 없으면 None",
     )
-    ai_locked: bool = Field(
-        default=False,
-        description="AI 동선을 만든 뒤 날짜나 일차 수를 바꿔 AI를 다시 쓸 수 없는 여행이면 True",
-    )
 
     # 입국일·출국일 중 하나만 정했거나, 출국일이 입국일보다 앞이거나, 여행 기간이 상한을 넘는 입력 검증
     @model_validator(mode="after")

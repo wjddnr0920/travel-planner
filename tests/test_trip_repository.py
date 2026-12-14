@@ -184,10 +184,11 @@ def test_save_edit_can_clear_later_results(engine, repository, created_trip_ids)
 
     # 동선이 있는 직접 일정의 날짜를 바꾸면 장소·여행 입력을 저장하면서 동선·시간표를 지운다
     cleared = repository.save_edit(
-        trip.id, "places", {"days": [1]}, 1, {"prefecture": "오사카", "ai_locked": True}, clear_later_results=True,
+        trip.id, "places", {"days": [1]}, 1, {"prefecture": "오사카", "entry_date": "2027-01-22", "departure_date": "2027-01-22"},
+        clear_later_results=True,
     )
     assert (cleared.stage, cleared.revision, cleared.places, cleared.routes, cleared.schedule, cleared.input) == (
-        "places", 2, {"days": [1]}, None, None, {"prefecture": "오사카", "ai_locked": True},
+        "places", 2, {"days": [1]}, None, None, {"prefecture": "오사카", "entry_date": "2027-01-22", "departure_date": "2027-01-22"},
     )
 
 

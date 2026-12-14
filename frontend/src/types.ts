@@ -72,11 +72,10 @@ export interface ManualAiSettings {
 }
 
 // 직접 일정 만들기의 여행 입력: 지역과, 정했으면 입국일·출국일과 AI 설정. 두 날짜는 함께 정하거나 둘 다 비어 있다.
-// 동선을 만든 뒤 날짜·일차 수를 바꾸면 AI가 잠긴다(ai_locked). 숙소·공항은 장소 문서에 둔다
+// 숙소·공항은 장소 문서에 둔다
 export type ManualTripInput = {
   prefecture: string;
   ai_settings: ManualAiSettings | null;
-  ai_locked: boolean;
 } & (TripDates | { entry_date: null; departure_date: null });
 
 // 직접 일정으로 AI 동선을 만들 수 없는 이유 하나(AI 창). 종류로 고칠 곳(날짜·숙소·공항 고르기)을 잇는다
