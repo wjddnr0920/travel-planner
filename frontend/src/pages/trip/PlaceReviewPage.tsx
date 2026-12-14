@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Check } from "lucide-react";
+import { CalendarDays, Check, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import { confirmTripStage, saveTripPlaces } from "../../api";
@@ -52,6 +52,13 @@ import { type RestaurantPickRequest, useRestaurantPicker } from "./useRestaurant
 
 // 관광지 추가로 먹고 마시는 곳을 넣었을 때 알림을 보여 주는 시간(ms)
 const PLACE_NOTICE_MS = 4000;
+// 장소를 지웠을 때 되돌리기 알림을 보여 주는 시간(ms)
+const UNDO_NOTICE_MS = 6000;
+
+// 사이드바 아래 알림: 먹고 마시는 곳을 식당·카페 칸에 넣음(그 카드에 "방금 넣음"), 장소를 지움(지우기 전 편집본으로 되돌리기)
+type PlaceNotice =
+  | { kind: "added"; placeId: string; text: string }
+  | { kind: "removed"; text: string; before: TripPlacesDocument };
 
 // AI 동선이 있는 직접 일정에서 날짜·일차 수를 바꾸면(저장할 때) 동선·시간표가 지워지고 AI가 잠긴다
 const AI_RESET_NOTICE =
@@ -167,8 +174,8 @@ function PlaceEditor({
   // 관광지 검색창을 연 일차
   const [addingDay, setAddingDay] = useState<number | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
-  // 관광지 추가로 먹고 마시는 곳을 넣었을 때 잠깐 보여 주는 알림과 그 장소(카드에 "방금 넣음")
-  const [notice, setNotice] = useState<{ placeId: string; text: string } | null>(null);
+  // 사이드바 아래에 잠깐 보여 주는 알림
+  const [notice, setNotice] = useState<PlaceNotice | null>(null);
   // 직접 일정의 AI 창. 넣고 있는 값은 창을 닫았다 열어도(날짜·숙소를 고치러 갔다 와도) 남긴다
   const [aiOpen, setAiOpen] = useState(false);
   const [aiSettings, setAiSettings] = useState(() => aiSettingsDraft(trip.mode === "manual" ? trip.input.ai_settings : null));
@@ -178,7 +185,7 @@ function PlaceEditor({
     if (!notice) {
       return;
     }
-    const timer = window.setTimeout(() => setNotice(null), PLACE_NOTICE_MS);
+    const timer = window.setTimeout(() => setNotice(null), notice.kind === "removed" ? UNDO_NOTICE_MS : PLACE_NOTICE_MS);
     return () => window.clearTimeout(timer);
   }, [notice]);
 
@@ -226,9 +233,22 @@ function PlaceEditor({
     (exclusion) => !includedRequestIds.has(exclusion.request_id)
   );
 
+  // 다른 편집을 하면 지운 장소 되돌리기 알림은 닫는다(되돌리면 그 편집까지 사라지므로)
   function updateDraft(next: TripPlacesDocument) {
     setDraft(next);
     setEditError(null);
+    setNotice((current) => (current?.kind === "removed" ? null : current));
+  }
+
+  // 장소를 지우고, 잠깐 되돌릴 수 있게 알린다. 되돌리면 지우기 전 편집본으로 돌아가 적어 둔 활동도 그대로다
+  function deletePlace(day: number, place: TripPlace) {
+    updateDraft(removePlace(draft, day, place.place_id));
+    setNotice({ kind: "removed", text: `장소를 지웠어요: ${place.place_name}`, before: draft });
+  }
+
+  function undoDelete(before: TripPlacesDocument) {
+    setDraft(before);
+    setNotice(null);
   }
 
   const pickers = usePlaceAnchorPickers({
@@ -283,7 +303,11 @@ function PlaceEditor({
     }
     if (manual && foodKind !== null) {
       updateDraft(addPlace(draft, day, toTripPlace(selected, null, foodKind)));
-      setNotice({ placeId: selected.place_id, text: `먹고 마시는 곳이라 식당·카페 칸에 넣었어요: ${selected.place_name}` });
+      setNotice({
+        kind: "added",
+        placeId: selected.place_id,
+        text: `먹고 마시는 곳이라 식당·카페 칸에 넣었어요: ${selected.place_name}`
+      });
     } else {
       updateDraft(addPlace(draft, day, toTripPlace(selected, requestIdByPlaceId.get(selected.place_id) ?? null)));
     }
@@ -544,7 +568,7 @@ function PlaceEditor({
                     aiPlanned={!manual}
                     onActivityChange={(activity) => updateDraft(setActivity(draft, day, place.place_id, activity))}
                     onMove={(targetDay) => updateDraft(movePlace(draft, day, place.place_id, targetDay))}
-                    onRemove={() => updateDraft(removePlace(draft, day, place.place_id))}
+                    onRemove={() => deletePlace(day, place)}
                     onShowNearbyRestaurants={
                       manual && !isFoodPlace(place) ? () => openNearbyPicker(day, place, travelDate, "restaurant") : undefined
                     }
@@ -558,7 +582,7 @@ function PlaceEditor({
               const collectedStop = (place: TripPlace) => {
                 const stopKey = `${day}:${place.place_id}`;
                 const food = isFoodPlace(place);
-                const fresh = notice?.placeId === place.place_id;
+                const fresh = notice?.kind === "added" && notice.placeId === place.place_id;
                 return (
                   <CollectedStop
                     key={place.place_id}
@@ -694,9 +718,14 @@ function PlaceEditor({
 
           {/* 사이드바 아래에 붙는 알림. 맨 끝에 두어야 스크롤해도 보이는 영역 아래에 붙는다 */}
           {notice ? (
-            <div className="trip-place-notice" role="status">
-              <Check aria-hidden="true" />
+            <div className={`trip-place-notice ${notice.kind === "removed" ? "has-action" : ""}`.trim()} role="status">
+              {notice.kind === "removed" ? <Trash2 aria-hidden="true" /> : <Check aria-hidden="true" />}
               <p>{notice.text}</p>
+              {notice.kind === "removed" ? (
+                <button type="button" className="trip-place-notice-action" onClick={() => undoDelete(notice.before)}>
+                  되돌리기
+                </button>
+              ) : null}
             </div>
           ) : null}
         </>
