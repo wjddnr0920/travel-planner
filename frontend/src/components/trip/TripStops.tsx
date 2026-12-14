@@ -255,11 +255,11 @@ interface MealStopProps extends ExpandableStopProps {
   label?: string;
   // 식당을 정하지 않은 식사
   unset?: boolean;
-  // 직접 일정에 넣은 곳의 종류(식당·카페·바). 동선·시간표의 식사는 식당이다
+  // 장소에 넣은 곳의 종류(식당·카페·바). 동선·시간표의 식사는 식당이다
   food?: FoodKind;
 }
 
-// 관광지 사이의 식사(동선·시간표의 식사, 직접 일정에 넣은 식당·카페·바)
+// 관광지 사이의 식사(동선·시간표의 식사, 장소에 넣은 식당·카페·바)
 export function MealStop({ time, unset = false, food = "restaurant", ...card }: MealStopProps) {
   const Icon = FOOD_ICONS[food];
 
