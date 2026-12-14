@@ -1,6 +1,7 @@
 """여행의 찜한 식당 API: 식당 둘러보기에서 찜한 DB 식당 목록 읽기, 찜하기, 찜 해제.
 
 찜은 여행 문서와 따로 저장한다(trip_saved_restaurants). 문서 revision과 상관없고, AI가 만드는 중에도 바꿀 수 있다.
+목록은 장소 페이지 찜한 식당 칸의 카드와 일차에 넣을 장소에 쓰도록 식당 정보와 사진을 함께 준다.
 """
 
 from uuid import UUID
@@ -8,11 +9,15 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from backend.models.restaurants import SavedRestaurant
+
 router = APIRouter(tags=["saved-restaurants"])
 
 
 class SavedRestaurants(BaseModel):
-    restaurant_ids: list[str] = Field(description="찜한 DB 식당 ID(찜한 순서)")
+    restaurants: list[SavedRestaurant] = Field(
+        description="찜한 식당(찜한 순서). 식당 둘러보기에 나오지 않게 된 식당(영업 종료 등)은 빠진다"
+    )
 
 
 def find_trip(request: Request, trip_id: UUID) -> None:
@@ -21,8 +26,13 @@ def find_trip(request: Request, trip_id: UUID) -> None:
         raise HTTPException(status_code=404, detail="여행을 찾을 수 없습니다.")
 
 
+def fetch_saved(request: Request, restaurant_ids: list[str]) -> list[SavedRestaurant]:
+    services = request.app.state.services
+    return services.restaurants.fetch_saved_restaurants(restaurant_ids, services.place_photos.public_url)
+
+
 def saved_restaurants(request: Request, trip_id: UUID) -> SavedRestaurants:
-    return SavedRestaurants(restaurant_ids=request.app.state.trips.list_saved_restaurants(trip_id))
+    return SavedRestaurants(restaurants=fetch_saved(request, request.app.state.trips.list_saved_restaurants(trip_id)))
 
 
 @router.get("/trips/{trip_id}/saved-restaurants")
@@ -34,9 +44,9 @@ def list_saved_restaurants(trip_id: UUID, request: Request) -> SavedRestaurants:
 
 @router.put("/trips/{trip_id}/saved-restaurants/{restaurant_id}")
 def save_restaurant(trip_id: UUID, restaurant_id: int, request: Request) -> SavedRestaurants:
-    """식당을 찜하고 찜한 식당 전체를 돌려준다. 이미 찜했으면 그대로다. 없는 식당은 404."""
+    """식당을 찜하고 찜한 식당 전체를 돌려준다. 이미 찜했으면 그대로다. 식당 둘러보기에 나오지 않는 식당은 404."""
     find_trip(request, trip_id)
-    if not request.app.state.services.restaurants.fetch_restaurants([str(restaurant_id)]):
+    if not fetch_saved(request, [str(restaurant_id)]):
         raise HTTPException(status_code=404, detail="식당을 찾을 수 없습니다.")
     request.app.state.trips.save_restaurant(trip_id, restaurant_id)
     return saved_restaurants(request, trip_id)
