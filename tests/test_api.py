@@ -1678,3 +1678,42 @@ def test_ai_trip_runs_routes_with_chosen_restaurant(client, services):
     assert (daily_input["user_chosen_stops"], daily_input["stops"][-1]["place_id"]) == (False, "pid-cafe")
     fixed = next(meal for meal in plan["selected_meals"] if meal["fixed_place_id"] == "g-1")
     assert (fixed["restaurant_id"], fixed["pinned"]) == ("1", True)
+
+
+def test_saved_restaurants_are_kept_per_trip_apart_from_the_document(client, trips):
+    # 찜은 여행 문서와 따로 찜한 순서대로 남고, 같은 식당을 다시 찜하거나 찜하지 않은 식당을 해제해도 그대로다
+    trip = create_trip(client)
+    trip_id = trip["trip"]["id"]
+    url = f"/api/v2/trips/{trip_id}/saved-restaurants"
+    assert client.get(url).json() == {"restaurant_ids": []}
+    assert client.put(f"{url}/2").json() == {"restaurant_ids": ["2"]}
+    assert client.put(f"{url}/1").json() == {"restaurant_ids": ["2", "1"]}
+    assert client.put(f"{url}/2").json() == {"restaurant_ids": ["2", "1"]}
+    assert client.delete(f"{url}/2").json() == {"restaurant_ids": ["1"]}
+    assert client.delete(f"{url}/3").json() == {"restaurant_ids": ["1"]}
+    assert client.get(url).json() == {"restaurant_ids": ["1"]}
+    # 여행 문서는 바꾸지 않는다(revision 그대로)
+    assert restore(client, trip_id)["trip"]["revision"] == trip["trip"]["revision"]
+
+    # AI가 만드는 중에도 찜할 수 있다
+    run_id = UUID(trip["run"]["id"])
+    trips.runs[run_id] = trips.runs[run_id].model_copy(update={"status": "running"})
+    assert client.put(f"{url}/3").json() == {"restaurant_ids": ["1", "3"]}
+
+    # 다른 여행의 찜은 따로다
+    other = create_trip(client)
+    assert client.get(f"/api/v2/trips/{other['trip']['id']}/saved-restaurants").json() == {"restaurant_ids": []}
+
+
+def test_saved_restaurants_reject_unknown_trip_and_restaurant(client):
+    trip = create_trip(client)
+    missing_restaurant = client.put(f"/api/v2/trips/{trip['trip']['id']}/saved-restaurants/99")
+    assert (missing_restaurant.status_code, missing_restaurant.json()["detail"]) == (404, "식당을 찾을 수 없습니다.")
+
+    unknown_trip = uuid4()
+    for response in (
+        client.get(f"/api/v2/trips/{unknown_trip}/saved-restaurants"),
+        client.put(f"/api/v2/trips/{unknown_trip}/saved-restaurants/1"),
+        client.delete(f"/api/v2/trips/{unknown_trip}/saved-restaurants/1"),
+    ):
+        assert (response.status_code, response.json()["detail"]) == (404, "여행을 찾을 수 없습니다.")

@@ -487,6 +487,8 @@ class FakeTripRepository:
         self.trips: dict[UUID, TripDocument] = {}
         self.runs: dict[UUID, TripRun] = {}
         self.progress: list[tuple] = []
+        # 여행별 찜한 식당 ID(찜한 순서)
+        self.saved_restaurants: dict[UUID, list[str]] = {}
 
     def create_trip_with_run(self, mode, trip_input) -> tuple[TripDocument, TripRun]:
         trip = new_trip_document(trip_input, mode)
@@ -539,6 +541,19 @@ class FakeTripRepository:
 
     def get_trip(self, trip_id) -> TripDocument | None:
         return self.trips.get(trip_id)
+
+    def list_saved_restaurants(self, trip_id) -> list[str]:
+        return list(self.saved_restaurants.get(trip_id, []))
+
+    def save_restaurant(self, trip_id, restaurant_id) -> None:
+        saved = self.saved_restaurants.setdefault(trip_id, [])
+        if str(restaurant_id) not in saved:
+            saved.append(str(restaurant_id))
+
+    def unsave_restaurant(self, trip_id, restaurant_id) -> None:
+        saved = self.saved_restaurants.get(trip_id, [])
+        if str(restaurant_id) in saved:
+            saved.remove(str(restaurant_id))
 
     def get_latest_run(self, trip_id) -> TripRun | None:
         # 실행은 만든 순서대로 들어 있다(같은 시각에 만든 실행도 순서가 정해진다)
