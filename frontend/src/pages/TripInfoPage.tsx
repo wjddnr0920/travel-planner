@@ -24,6 +24,8 @@ import DateRangeField from "../components/DateRangeField";
 import JapanDestinationPicker from "../components/JapanDestinationPicker";
 import PlaceAutocompleteInput from "../components/PlaceAutocompleteInput";
 import TimeSpinnerField from "../components/TimeSpinnerField";
+import LoginDialog from "../components/auth/LoginDialog";
+import { useAuth } from "../lib/auth";
 import { useBeforeUnloadWarning, useLeaveConfirm } from "../lib/leaveGuards";
 import {
   HOTEL_PLACE_TYPES,
@@ -154,6 +156,9 @@ export interface TripInfoPageProps {
 export default function TripInfoPage({ destination, onChangeDestination }: TripInfoPageProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const auth = useAuth();
+  // 로그인하지 않고 만들기 버튼을 누르면 로그인 창을 띄운다(로그인한 뒤 한 번 더 누르면 만든다)
+  const [loginOpen, setLoginOpen] = useState(false);
   const navigationType = useNavigationType();
   const requestedStage = (location.state as { stage?: TripInfoStage } | null)?.stage;
   const [stage, setStage] = useState<TripInfoStage>(() => {
@@ -402,6 +407,10 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
 
   // 생성은 버튼으로만 한다. 자동완성 입력칸의 Enter가 폼 제출로 이어져 생성 요청이 나가지 않게 한다
   async function handleCreate() {
+    if (auth.status !== "signedIn") {
+      setLoginOpen(true);
+      return;
+    }
     setIsSubmitting(true);
     setSubmitError(null);
     try {
@@ -417,6 +426,10 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   // 직접 일정은 여행 정보 입력 없이 고른 지역만으로 바로 만들고 장소 페이지로 간다.
   // 날짜·숙소·공항은 장소 페이지에서 정한다
   async function startManualPlan() {
+    if (auth.status !== "signedIn") {
+      setLoginOpen(true);
+      return;
+    }
     setIsStartingManualPlan(true);
     setManualPlanError(null);
     try {
@@ -716,6 +729,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
           ) : null}
         </form>
       </section>
+      {loginOpen ? <LoginDialog onClose={() => setLoginOpen(false)} /> : null}
     </main>
   );
 }
