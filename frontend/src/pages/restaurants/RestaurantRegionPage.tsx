@@ -3,6 +3,7 @@ import { ArrowLeft, RotateCcw, Search } from "lucide-react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { listRegionRestaurants } from "../../api";
+import BrandLogo from "../../components/BrandLogo";
 import CategoryChips from "../../components/restaurants/CategoryChips";
 import RestaurantDetailPanel from "../../components/restaurants/RestaurantDetailPanel";
 import RestaurantList from "../../components/restaurants/RestaurantList";
@@ -155,10 +156,10 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
     <main className={`restaurants-region ${restaurantId !== null ? "is-detail" : ""}`.trim()}>
       <div className="restaurants-panel">
         <div className="restaurants-panel-head">
-          {/* 넓은 화면에는 위쪽 메뉴가 없어 패널 머리에 서비스 이름과 새 여행 만들기를 둔다 */}
+          {/* 넓은 화면에는 위쪽 메뉴가 없어 패널 머리에 서비스 로고와 새 여행 만들기를 둔다 */}
           <div className="restaurants-panel-brand">
             <Link className="plan-sidebar-brand" to="/">
-              타베노트
+              <BrandLogo />
             </Link>
             <Link className="trip-secondary-button" to="/trip-info" state={{ stage: "destination" }}>
               새 여행 만들기

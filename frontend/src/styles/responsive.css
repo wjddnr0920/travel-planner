@@ -47,8 +47,8 @@
     flex-direction: column;
   }
 
-  .brand {
-    font-size: 24px;
+  .brand .brand-logo {
+    height: 34px;
   }
 
   /* 내 여행·식당·새 여행 만들기가 360px에서도 서비스 이름과 한 줄에 들어가는 간격 */

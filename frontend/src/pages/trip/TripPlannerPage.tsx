@@ -13,6 +13,7 @@ import {
   saveRestaurant,
   unsaveRestaurant
 } from "../../api";
+import BrandLogo from "../../components/BrandLogo";
 import { PhotoViewerProvider } from "../../components/PhotoViewer";
 import { BrowseStrip, RunFailure, RunProgress, type BrowseRunState } from "../../components/trip/TripRunStatus";
 import TripStageRail from "../../components/trip/TripStageRail";
@@ -395,7 +396,7 @@ export default function TripPlannerPage() {
             }
           }}
         >
-          타베노트
+          <BrandLogo />
         </Link>
         {/* 직접 일정의 날짜는 장소 페이지에서 정하고 고치므로 거기서 보여 준다 */}
         {trip.mode === "manual" ? (

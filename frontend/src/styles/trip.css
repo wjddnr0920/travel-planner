@@ -24,10 +24,10 @@
   width: min(480px, 100%);
 }
 
-/* 사이드바 위쪽: 홈으로 가는 이름, 여행 제목·기간 */
+/* 사이드바 위쪽: 홈으로 가는 로고, 여행 제목·기간. 로고 그림 아래에 글 줄 여백이 생기지 않게 위에 맞춘다 */
 a.plan-sidebar-brand {
   display: inline-block;
-  text-decoration: none;
+  vertical-align: top;
 }
 
 .trip-planner-title {
