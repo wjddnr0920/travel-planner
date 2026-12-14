@@ -6,6 +6,7 @@ import type {
   RestaurantRegionCounts,
   RestaurantReviewSample,
   RouteRunProblem,
+  SavedRestaurants,
   TripCreateRequest,
   TripDates,
   TripDay,
@@ -272,6 +273,31 @@ export function getRestaurantDetail(restaurantId: string, signal?: AbortSignal):
     `/api/v2/restaurants/${encodeURIComponent(restaurantId)}`,
     { method: "GET", signal },
     "식당 정보를 불러오지 못했어요."
+  );
+}
+
+// 여행에 찜한 식당. 찜은 여행 문서와 따로라 만드는 중에도 바꿀 수 있고, 바꾸면 찜한 식당 전체를 돌려받는다
+export function listSavedRestaurants(tripId: string, signal?: AbortSignal): Promise<SavedRestaurants> {
+  return requestJson<SavedRestaurants>(
+    `/api/v2/trips/${encodeURIComponent(tripId)}/saved-restaurants`,
+    { method: "GET", signal },
+    "찜한 식당을 불러오지 못했어요."
+  );
+}
+
+export function saveRestaurant(tripId: string, restaurantId: string): Promise<SavedRestaurants> {
+  return requestJson<SavedRestaurants>(
+    `/api/v2/trips/${encodeURIComponent(tripId)}/saved-restaurants/${encodeURIComponent(restaurantId)}`,
+    { method: "PUT" },
+    "찜하지 못했어요. 잠시 후 다시 시도해 주세요."
+  );
+}
+
+export function unsaveRestaurant(tripId: string, restaurantId: string): Promise<SavedRestaurants> {
+  return requestJson<SavedRestaurants>(
+    `/api/v2/trips/${encodeURIComponent(tripId)}/saved-restaurants/${encodeURIComponent(restaurantId)}`,
+    { method: "DELETE" },
+    "찜을 해제하지 못했어요. 잠시 후 다시 시도해 주세요."
   );
 }
 
