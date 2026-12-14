@@ -8,7 +8,8 @@ import TripDaySection from "../../components/trip/TripDaySection";
 import { AnchorStop, MealStop, PlaceStop, StopGap, dayAnchorKinds } from "../../components/trip/TripStops";
 import { hasShownPhoto, mealPlaceIds, type StopPhoto } from "../../lib/placePhotos";
 import { isFoodPlace } from "../../lib/placesDraft";
-import { MEAL_LABELS, formatClock, formatDays, formatDistance } from "../../lib/tripFormat";
+import { airportDeadlineNotice } from "../../lib/scheduleNotices";
+import { MEAL_LABELS, formatClock, formatDays, formatDistance, minutesBetween } from "../../lib/tripFormat";
 import { mapFallbackQuery, toMapPoint } from "../../lib/tripMap";
 import type {
   PlanRoutePoint,
@@ -86,25 +87,41 @@ function formatBlockTime(dateTime: string, travelDate: string): string {
   return formatClock(dateTime);
 }
 
-// 블록에 붙는 사실 안내. 확인 필요는 앞에 표시를 붙여 실제로 어긋나는 사실과 구분한다. 안내가 없으면 아무것도 그리지 않는다
+// 블록에 붙는 사실 안내. 확인 필요는 앞에 표시를 붙여 실제로 어긋나는 사실과 구분한다.
+// 공항 도착 마감 안내는 그날 맨 위에 따로 보여 주므로 빼고, 남는 안내가 없으면 아무것도 그리지 않는다
 function noticeLines(notices: TripScheduleNotice[] | undefined): ReactNode {
-  if (!notices || notices.length === 0) {
+  const lines = (notices ?? []).filter((notice) => notice.kind !== "airport_deadline");
+  if (lines.length === 0) {
     return undefined;
   }
-  return notices.map((notice) => (
+  return lines.map((notice) => (
     <p key={notice.kind} className={`trip-stop-notice is-${notice.level}`}>
       {notice.level === "check" ? `확인 필요 · ${notice.message}` : notice.message}
     </p>
   ));
 }
 
-// 그날 실제로 어긋나는 사실(확인 필요 제외)의 수
+// 그날 실제로 어긋나는 사실의 수. 확인 필요와, 그날 맨 위에 따로 보여 주는 공항 도착 마감은 세지 않는다
 function countDayNotices(blocks: TripScheduleBlock[]): number {
   return blocks.reduce(
     (count, block) =>
-      count + (block.type === "wait" ? 0 : (block.notices ?? []).filter((notice) => notice.level === "notice").length),
+      count +
+      (block.type === "wait"
+        ? 0
+        : (block.notices ?? []).filter((notice) => notice.level === "notice" && notice.kind !== "airport_deadline")
+            .length),
     0
   );
+}
+
+// AI 추천 일정에서 출국일이 아닌 날이 하루 끝 시각보다 늦게 끝나면 도착 카드 아래에 붙이는 글.
+// 하루 끝은 넘겨도 되는 권장 시각이라 일정은 그대로 두고 알리기만 한다. 이동만 하는 날은 공항↔숙소 이동뿐이라 알리지 않는다
+function dayEndNote(dayInput: TripDailyRouteInput, blocks: TripScheduleBlock[]): string | undefined {
+  if (dayInput.end_time_is_strict || dayInput.move_only || blocks.length === 0) {
+    return undefined;
+  }
+  const late = minutesBetween(dayInput.end_by, blocks[blocks.length - 1].end_at);
+  return late > 0 ? `하루 끝 ${formatClock(dayInput.end_by)}보다 ${late}분 늦게 끝나요` : undefined;
 }
 
 // 관광지 블록의 순서 번호(지도 마커와 같다). 다른 블록은 null
@@ -120,6 +137,8 @@ interface DayScheduleProps {
   // 장소 문서에서 먹고 마시는 곳(직접 일정의 카페·바)인 장소. 들르는 시간을 "관람" 없이 보여 준다
   foodPlaceIds: Set<string>;
   photoFor: (placeId: string) => StopPhoto;
+  // 도착 카드 아래에 붙이는 하루 끝 안내
+  endNote?: string;
 }
 
 // 하루 시간표에서 사진을 보여 주는 장소: 관람 블록의 장소와 식사 식당
@@ -133,7 +152,7 @@ function scheduleDayPhotoIds(dailyRoute: TripDailyRoute): string[] {
 // 하루 시간표: 출발지 → 이동·여유 시간·관람·식사 → 도착지.
 // 관광지와 식사는 장소·동선과 같은 블록에 시각을 붙이고, 이동과 여유 시간은 블록 사이 한 줄로 보여 준다.
 // 카페·바는 관광지처럼 들르지만, 식사처럼 시각과 머무는 시간만 보여 준다
-function DaySchedule({ dailyRoute, lastDay, openStops, foodPlaceIds, photoFor }: DayScheduleProps) {
+function DaySchedule({ dailyRoute, lastDay, openStops, foodPlaceIds, photoFor, endNote }: DayScheduleProps) {
   const { day, travel_date: travelDate, daily_schedule: blocks } = dailyRoute;
   const anchors = dayAnchorKinds(day, lastDay);
   // 이 시간표를 만든 동선의 장소와 식사 계획
@@ -219,6 +238,7 @@ function DaySchedule({ dailyRoute, lastDay, openStops, foodPlaceIds, photoFor }:
         kind={anchors.end}
         placeName={places[places.length - 1].place_name}
         time={blocks.length > 0 ? `${clock(blocks[blocks.length - 1].end_at)} 도착` : undefined}
+        note={endNote}
       />
     </ol>
   );
@@ -245,6 +265,10 @@ export default function SchedulePage({
     return scheduleMapPoints(dayInput, route);
   }, [routes, schedule, selectedDay]);
   const staleNotice = staleScheduleNotice(data);
+  // 공항 도착 마감을 넘긴 날. 출국일은 보통 화면 아래쪽이라 시간표 맨 위에서도 알린다
+  const airportLateDays = schedule.daily_routes
+    .filter((route) => airportDeadlineNotice(route.daily_schedule))
+    .map((route) => route.day);
   const lastDay = routes.daily_route_inputs.length;
   // 시간표가 있으면 장소 문서도 있다
   const foodPlaceIds = useMemo(
@@ -262,6 +286,9 @@ export default function SchedulePage({
         <>
           {head}
           {staleNotice ? <p className="trip-day-notice">{staleNotice}</p> : null}
+          {airportLateDays.length > 0 ? (
+            <p className="trip-day-notice is-error">{formatDays(airportLateDays)}는 공항 도착 마감을 넘겨요.</p>
+          ) : null}
           {/* 시간표가 있으면 장소 문서도 있다 */}
           <TripAnchorStrip label="숙소와 공항" places={data.trip.places!} />
           <div className="itinerary-stack">
@@ -271,6 +298,7 @@ export default function SchedulePage({
                 (failedDay) => failedDay.day === dayInput.day
               );
               const noticeCount = dailyRoute ? countDayNotices(dailyRoute.daily_schedule) : 0;
+              const airportNotice = dailyRoute ? airportDeadlineNotice(dailyRoute.daily_schedule) : null;
 
               return (
                 <TripDaySection
@@ -279,7 +307,7 @@ export default function SchedulePage({
                   travelDate={dayInput.travel_date}
                   badge={noticeCount > 0 ? `안내 ${noticeCount}` : undefined}
                   actions={
-                    noticeCount > 0 ? (
+                    noticeCount > 0 || airportNotice ? (
                       // 그날을 고른 채 동선 페이지로 가서 순서·식사 위치·식당을 고친다
                       <button
                         type="button"
@@ -304,6 +332,12 @@ export default function SchedulePage({
                       <span className="trip-day-notice-reason">{failure.reason}</span>
                     </p>
                   ) : null}
+                  {airportNotice ? (
+                    <p className="trip-day-notice is-error">
+                      {`공항 도착 마감 ${formatBlockTime(dayInput.end_by, dayInput.travel_date)}보다 ${airportNotice.over_minutes}분 늦게 도착해요.`}
+                      <span className="trip-day-notice-reason">이대로면 비행기를 놓칠 수 있어요.</span>
+                    </p>
+                  ) : null}
                   {dailyRoute ? (
                     <DaySchedule
                       dailyRoute={dailyRoute}
@@ -311,6 +345,8 @@ export default function SchedulePage({
                       openStops={openStops}
                       foodPlaceIds={foodPlaceIds}
                       photoFor={photoFor}
+                      // 하루 끝은 AI 추천 일정만 입력받는다. 직접 일정은 23:59로 정해 두어 알리지 않는다
+                      endNote={data.trip.mode === "ai" ? dayEndNote(dayInput, dailyRoute.daily_schedule) : undefined}
                     />
                   ) : null}
                 </TripDaySection>
