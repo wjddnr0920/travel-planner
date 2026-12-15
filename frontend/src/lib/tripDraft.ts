@@ -29,6 +29,8 @@ export const DRAFT_LOGIN_MESSAGES: Record<DraftContinuation["kind"], string> = {
 export const DRAFT_TRIP_ID = "new";
 
 const DRAFT_KEY = "plate:manual-draft";
+// 초안을 저장해 만든 여행 ID. 저장한 뒤 뒤로 가기로 초안 주소에 돌아오면 이 여행을 연다
+const SAVED_DRAFT_KEY = "plate:manual-draft-trip";
 
 // 1일차 하나가 빈 장소 문서. 날짜·숙소·공항은 장소 화면에서 정한다
 function emptyPlaces(): TripPlacesDocument {
@@ -37,6 +39,7 @@ function emptyPlaces(): TripPlacesDocument {
 
 // 고른 지역으로 새 초안을 시작한다. 만들던 초안이 있으면 바꾼다
 export function startTripDraft(prefecture: string) {
+  sessionStorage.removeItem(SAVED_DRAFT_KEY);
   saveTripDraft({ prefecture, dates: null, places: emptyPlaces() });
 }
 
@@ -49,8 +52,14 @@ export function saveTripDraft(draft: TripDraft) {
   sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
 }
 
-export function clearTripDraft() {
+// 초안을 저장해 여행을 만들었으면 초안은 지우고 그 여행 ID를 남긴다
+export function finishTripDraft(tripId: string) {
   sessionStorage.removeItem(DRAFT_KEY);
+  sessionStorage.setItem(SAVED_DRAFT_KEY, tripId);
+}
+
+export function readSavedDraftTripId(): string | null {
+  return sessionStorage.getItem(SAVED_DRAFT_KEY);
 }
 
 // 여행 화면이 그리는 초안의 여행. 저장된 것이 없으므로 장소 문서는 빈 문서이고, 초안의 장소·날짜는 장소 화면의 편집본으로 넘긴다
