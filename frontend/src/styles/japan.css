@@ -1652,6 +1652,11 @@
   font-weight: 900;
 }
 
+/* AI 플래닝 횟수를 다 써 흐리게 둔 AI 추천 일정 버튼(여행 화면의 흐린 버튼과 같은 투명도) */
+.primary-button.jp-prefecture-start-ai-button:disabled {
+  opacity: 0.55;
+}
+
 .jp-prefecture-start-manual-button {
   width: 100%;
   border-radius: 20px;
