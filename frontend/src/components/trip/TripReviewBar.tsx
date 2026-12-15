@@ -39,3 +39,38 @@ export default function TripReviewBar({ message, notes, children }: TripReviewBa
     </section>
   );
 }
+
+
+const OVERWRITE_QUESTION = "다른 탭에서 바꾼 내용이 사라져요. 내 편집으로 저장할까요?";
+
+interface ConflictReviewBarProps {
+  // 저장·확정 요청이 처리 중인지
+  pending: boolean;
+  // 내 편집을 버리고 바뀐 여행으로 맞춘다
+  onReload: () => void;
+  // 확인 창을 거친 뒤 내 편집을 최신 버전 위에 저장한다
+  onOverwrite: () => void;
+}
+
+// 고친 것이 있는데 다른 곳(다른 탭)에서 여행이 바뀌었을 때 [저장] 대신 보여 주는 안내와 버튼
+export function ConflictReviewBar({ pending, onReload, onOverwrite }: ConflictReviewBarProps) {
+  return (
+    <TripReviewBar message="다른 탭에서 이 여행이 바뀌었어요." notes={[]}>
+      <button type="button" className="trip-primary-button" disabled={pending} onClick={onReload}>
+        최신으로 다시 불러오기
+      </button>
+      <button
+        type="button"
+        className="trip-secondary-button"
+        disabled={pending}
+        onClick={() => {
+          if (window.confirm(OVERWRITE_QUESTION)) {
+            onOverwrite();
+          }
+        }}
+      >
+        내 편집으로 덮어쓰기
+      </button>
+    </TripReviewBar>
+  );
+}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 
 import { saveTripPlaces } from "../../api";
 import GooglePlanMap from "../../components/GooglePlanMap";
@@ -6,7 +6,7 @@ import PlannerLayout from "../../components/planner/PlannerLayout";
 import StopOrderButtons from "../../components/trip/StopOrderButtons";
 import TripAnchorStrip from "../../components/trip/TripAnchorStrip";
 import TripDaySection from "../../components/trip/TripDaySection";
-import TripReviewBar from "../../components/trip/TripReviewBar";
+import TripReviewBar, { ConflictReviewBar } from "../../components/trip/TripReviewBar";
 import { AnchorStop, MealStop, PlaceStop, dayAnchorKinds } from "../../components/trip/TripStops";
 import { hasShownPhoto } from "../../lib/placePhotos";
 import { isFoodPlace, moveWithinDay, nearestAttraction } from "../../lib/placesDraft";
@@ -15,6 +15,7 @@ import { mapFallbackQuery } from "../../lib/tripMap";
 import type { TripPlace, TripPlacesDocument } from "../../types";
 import { anchorPlace, isSameDocument, placeMapPoints, savedTripDates } from "./placesView";
 import type { TripStagePageProps } from "./tripStagePage";
+import { useEditDraft } from "./useEditDraft";
 import { useOpenStops } from "./useOpenStops";
 import { useUnsavedEdits } from "./useUnsavedEdits";
 
@@ -46,14 +47,8 @@ export default function ManualRoutePage({
   onDirtyChange
 }: ManualRoutePageProps) {
   const { trip } = data;
-  const [draft, setDraft] = useState(places);
-  const savedPlacesRef = useRef(places);
-
-  // 편집하지 않은 상태에서 저장된 문서가 바뀌면(다른 곳에서 저장, 거절된 뒤 다시 불러오기) 편집본도 따라간다
-  useEffect(() => {
-    setDraft((current) => (isSameDocument(current, savedPlacesRef.current) ? places : current));
-    savedPlacesRef.current = places;
-  }, [places]);
+  // 편집본. 고치는 사이 다른 탭에서 여행이 바뀌면 conflict(저장 대신 알림)
+  const { draft, setDraft, conflict, ownSave } = useEditDraft(places, isSameDocument);
 
   const lastDay = draft.days.length;
   const dirty = !isSameDocument(draft, places);
@@ -68,7 +63,7 @@ export default function ManualRoutePage({
   useUnsavedEdits(dirty, onDirtyChange);
 
   async function save() {
-    const result = await runAction(() => saveTripPlaces(trip.id, trip.revision, draft));
+    const result = await ownSave(() => runAction(() => saveTripPlaces(trip.id, trip.revision, draft)));
     if (result) {
       // 장소를 저장한 응답에는 장소 문서가 있다
       setDraft(result.trip.places!);
@@ -82,16 +77,20 @@ export default function ManualRoutePage({
         <>
           {head}
           <div className="trip-edit-sticky">
-            <TripReviewBar
-              message={dirty ? "저장하지 않은 편집이 있어요." : "직접 정한 순서예요."}
-              notes={["시간표는 AI로 동선을 만들면 만들 수 있어요."]}
-            >
-              {canEdit && dirty ? (
-                <button type="button" className="trip-secondary-button" disabled={actionPending} onClick={save}>
-                  저장
-                </button>
-              ) : null}
-            </TripReviewBar>
+            {canEdit && conflict ? (
+              <ConflictReviewBar pending={actionPending} onReload={() => setDraft(places)} onOverwrite={() => void save()} />
+            ) : (
+              <TripReviewBar
+                message={dirty ? "저장하지 않은 편집이 있어요." : "직접 정한 순서예요."}
+                notes={["시간표는 AI로 동선을 만들면 만들 수 있어요."]}
+              >
+                {canEdit && dirty ? (
+                  <button type="button" className="trip-secondary-button" disabled={actionPending} onClick={save}>
+                    저장
+                  </button>
+                ) : null}
+              </TripReviewBar>
+            )}
           </div>
 
           <TripAnchorStrip label="숙소와 공항" places={draft} />

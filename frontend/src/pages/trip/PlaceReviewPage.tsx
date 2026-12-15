@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Check, HeartOff, Trash2 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -12,7 +12,7 @@ import SavedRestaurantPool from "../../components/trip/SavedRestaurantPool";
 import TripAnchorStrip, { TripAnchorRow } from "../../components/trip/TripAnchorStrip";
 import TripDatesForm from "../../components/trip/TripDatesForm";
 import TripDaySection from "../../components/trip/TripDaySection";
-import TripReviewBar, { changedDaysText } from "../../components/trip/TripReviewBar";
+import TripReviewBar, { ConflictReviewBar, changedDaysText } from "../../components/trip/TripReviewBar";
 import { CollectedHead, CollectedStop } from "../../components/trip/TripStops";
 import {
   MAX_TRIP_DAYS,
@@ -49,6 +49,7 @@ import type {
 } from "../../types";
 import { isSameDocument, placeMapPoints, savedTripDates } from "./placesView";
 import type { TripStagePageProps } from "./tripStagePage";
+import { useEditDraft } from "./useEditDraft";
 import { useOpenStops } from "./useOpenStops";
 import { useUnsavedEdits } from "./useUnsavedEdits";
 import { usePlaceAnchorPickers } from "./usePlaceAnchorPickers";
@@ -199,7 +200,8 @@ function PlaceEditor({
   const location = useLocation();
   // 직접 일정은 날짜를 정하고 일차를 더하거나 뺄 수 있으며, 순서는 동선 페이지에서 정한다
   const manual = trip.mode === "manual";
-  const [draft, setDraft] = useState(tripDraft?.places ?? places);
+  // 편집본. 고치는 사이 다른 탭에서 여행이 바뀌면 conflict(저장 대신 알림)
+  const { draft, setDraft, conflict, ownSave } = useEditDraft(places, isSameDocument, tripDraft?.places ?? places);
   // 직접 일정에서 정하거나 바꾼 여행 날짜. 바꾸지 않았으면 null(초안은 정한 날짜)
   const [dateChange, setDateChange] = useState<TripDates | null>(tripDraft?.dates ?? null);
   const [dateFormOpen, setDateFormOpen] = useState(false);
@@ -212,7 +214,6 @@ function PlaceEditor({
   // 초안에서 [AI로 동선 만들기]를 눌러 저장하고 넘어왔으면(주소에 표시) 처음부터 열어 둔다
   const [aiOpen, setAiOpen] = useState(() => (location.state as AiDialogRequest | null)?.openAiDialog === true);
   const [aiSettings, setAiSettings] = useState(() => aiSettingsDraft(trip.mode === "manual" ? trip.input.ai_settings : null));
-  const savedPlacesRef = useRef(places);
 
   // AI 창을 이어서 열었으면 새로고침해도 다시 열리지 않게 주소에 남은 표시를 지운다
   useEffect(() => {
@@ -234,12 +235,6 @@ function PlaceEditor({
     const timer = window.setTimeout(() => setNotice(null), notice.kind === "added" ? PLACE_NOTICE_MS : UNDO_NOTICE_MS);
     return () => window.clearTimeout(timer);
   }, [notice]);
-
-  // 편집하지 않은 상태에서 저장된 문서가 바뀌면(다른 곳에서 저장, 거절된 뒤 다시 불러오기) 편집본도 따라간다
-  useEffect(() => {
-    setDraft((current) => (isSameDocument(current, savedPlacesRef.current) ? places : current));
-    savedPlacesRef.current = places;
-  }, [places]);
 
   const savedDates = savedTripDates(data);
   const tripDates = dateChange ?? savedDates;
@@ -449,8 +444,14 @@ function PlaceEditor({
     void save();
   }
 
+  // 다른 탭에서 여행이 바뀐 뒤 [최신으로 다시 불러오기]: 내 편집(날짜 포함)을 버리고 저장된 여행으로 맞춘다
+  function reloadLatest() {
+    setDraft(places);
+    setDateChange(null);
+  }
+
   async function save(): Promise<TripWithRun | null> {
-    const result = await runAction(() => saveTripPlaces(trip.id, trip.revision, draft, dateChange));
+    const result = await ownSave(() => runAction(() => saveTripPlaces(trip.id, trip.revision, draft, dateChange)));
     if (result) {
       // 서버가 다듬은 값(식당의 비운 활동 → 식사 등)으로 편집본을 맞춘다. 장소를 저장한 응답에는 장소 문서가 있다
       setDraft(result.trip.places!);
@@ -488,7 +489,7 @@ function PlaceEditor({
   // AI 창의 설정을 장소와 함께 저장하고, 그 장소로 동선을 만든다. 끝나면 동선 페이지로 옮겨 간다
   async function createAiRoutes(settings: ManualAiSettings) {
     setAiOpen(false);
-    const saved = await runAction(() => saveTripPlaces(trip.id, trip.revision, draft, null, settings));
+    const saved = await ownSave(() => runAction(() => saveTripPlaces(trip.id, trip.revision, draft, null, settings)));
     if (saved) {
       await runAction(() => confirmTripStage(trip.id, "places", saved.trip.revision));
     }
@@ -545,7 +546,9 @@ function PlaceEditor({
           {head}
           {canEdit && (manual || dirty || reviewing || editError) ? (
             <div className="trip-edit-sticky">
-              {manual || dirty || reviewing ? (
+              {conflict ? (
+                <ConflictReviewBar pending={actionPending} onReload={reloadLatest} onOverwrite={() => void save()} />
+              ) : manual || dirty || reviewing ? (
                 <TripReviewBar message={reviewMessage} notes={reviewNotes}>
                   {dirty ? (
                     <button type="button" className="trip-secondary-button" disabled={actionPending} onClick={saveEdits}>

@@ -310,8 +310,10 @@ export default function TripPlannerPage() {
   }, [tripId, runId, runActive, navigate]);
 
   // 저장·확정·다시 시도 요청. 받아들이면 새 문서·실행을 보여 주고 돌려준다.
-  // 거절되면(다른 곳에서 문서가 바뀌었거나 실행 중) 이유를 보여 주고 최신 상태를 다시 불러온 뒤 null을 돌려준다
+  // 거절되면(다른 곳에서 문서가 바뀌었거나 실행 중) 이유를 보여 주고 최신 상태를 다시 불러온 뒤 null을 돌려준다.
+  // 다른 곳(다른 탭)에서 저장해 문서가 바뀐 거절이면 단계 화면이 확정 막대에 알리므로 위에는 이유를 띄우지 않는다
   async function runAction(request: () => Promise<TripWithRun>): Promise<TripWithRun | null> {
+    const requestedRevision = data?.trip.revision;
     setActionPending(true);
     setActionError(null);
     try {
@@ -325,9 +327,26 @@ export default function TripPlannerPage() {
       }
       return result;
     } catch (error: unknown) {
-      setActionError(error instanceof Error ? error.message : "요청을 처리하지 못했어요.");
+      const message = error instanceof Error ? error.message : "요청을 처리하지 못했어요.";
+      // 겹친 요청(409)은 다시 불러온 문서의 revision이 그대로일 때만(실행 중 등) 이유를 띄운다
+      const overlapped = error instanceof ApiError && error.status === 409;
+      if (!overlapped) {
+        setActionError(message);
+      }
       // 다시 불러오기까지 실패하면 위의 이유만 남긴다
-      getTrip(tripId).then(setData, () => undefined);
+      getTrip(tripId).then(
+        (loaded) => {
+          setData(loaded);
+          if (overlapped && loaded.trip.revision === requestedRevision) {
+            setActionError(message);
+          }
+        },
+        () => {
+          if (overlapped) {
+            setActionError(message);
+          }
+        }
+      );
       return null;
     } finally {
       setActionPending(false);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { confirmTripStage, saveTripRoutes } from "../../api";
 import GooglePlanMap from "../../components/GooglePlanMap";
@@ -6,7 +6,7 @@ import PlannerLayout from "../../components/planner/PlannerLayout";
 import { MealEditControls, MealPlaceChoice, VisitEditControls } from "../../components/trip/RouteEditControls";
 import TripAnchorStrip from "../../components/trip/TripAnchorStrip";
 import TripDaySection from "../../components/trip/TripDaySection";
-import TripReviewBar, { changedDaysText } from "../../components/trip/TripReviewBar";
+import TripReviewBar, { ConflictReviewBar, changedDaysText } from "../../components/trip/TripReviewBar";
 import {
   AnchorStop,
   CollectedStop,
@@ -42,6 +42,7 @@ import type {
   TripWithRun
 } from "../../types";
 import type { TripStagePageProps } from "./tripStagePage";
+import { useEditDraft } from "./useEditDraft";
 import { type OpenStops, useOpenStops } from "./useOpenStops";
 import { type RestaurantPickRequest, useRestaurantPicker } from "./useRestaurantPicker";
 import { useUnsavedEdits } from "./useUnsavedEdits";
@@ -336,14 +337,8 @@ export default function RouteReviewPage({
   onDirtyChange
 }: RouteReviewPageProps) {
   const { trip } = data;
-  const [draft, setDraft] = useState(routes);
-  const savedRoutesRef = useRef(routes);
-
-  // 편집하지 않은 상태에서 저장된 동선이 바뀌면(다른 곳에서 저장, 다시 최적화, 거절된 뒤 다시 불러오기) 편집본도 따라간다
-  useEffect(() => {
-    setDraft((current) => (isSameRouteEdits(current, savedRoutesRef.current) ? routes : current));
-    savedRoutesRef.current = routes;
-  }, [routes]);
+  // 편집본. 고치는 사이 다른 탭에서 여행이 바뀌면 conflict(저장 대신 알림)
+  const { draft, setDraft, conflict, ownSave } = useEditDraft(routes, isSameRouteEdits);
 
   // 동선 결과에는 모든 일차의 입력이 있다
   const lastDay = draft.daily_route_inputs.length;
@@ -372,7 +367,7 @@ export default function RouteReviewPage({
   }, [draft, selectedDay]);
 
   async function save(): Promise<TripWithRun | null> {
-    const result = await runAction(() => saveTripRoutes(trip.id, trip.revision, toRouteEditDays(draft)));
+    const result = await ownSave(() => runAction(() => saveTripRoutes(trip.id, trip.revision, toRouteEditDays(draft))));
     if (result) {
       // 서버가 다시 잰 거리와 뺀 관광지 이유로 편집본을 맞춘다. 동선을 저장한 응답에는 동선이 있다
       setDraft(result.trip.routes!);
@@ -421,36 +416,40 @@ export default function RouteReviewPage({
           {head}
           {canEdit && (dirty || reviewing) ? (
             <div className="trip-edit-sticky">
-              <TripReviewBar
-                message={reviewMessage}
-                notes={
-                  dirty
-                    ? [
-                        trip.schedule ? "저장하면 시간표를 다시 확정해야 해요. 확정할 때 바뀐 날만 다시 만들어요." : null,
-                        "다시 최적화는 저장한 뒤에 할 수 있어요."
-                      ]
-                    : [changedDaysText(data.changed_days, "시간표를")]
-                }
-              >
-                {dirty ? (
+              {conflict ? (
+                <ConflictReviewBar pending={actionPending} onReload={() => setDraft(routes)} onOverwrite={() => void save()} />
+              ) : (
+                <TripReviewBar
+                  message={reviewMessage}
+                  notes={
+                    dirty
+                      ? [
+                          trip.schedule ? "저장하면 시간표를 다시 확정해야 해요. 확정할 때 바뀐 날만 다시 만들어요." : null,
+                          "다시 최적화는 저장한 뒤에 할 수 있어요."
+                        ]
+                      : [changedDaysText(data.changed_days, "시간표를")]
+                  }
+                >
+                  {dirty ? (
+                    <button
+                      type="button"
+                      className="trip-secondary-button"
+                      disabled={actionPending || orderError !== null}
+                      onClick={save}
+                    >
+                      저장
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    className="trip-secondary-button"
+                    className="trip-primary-button"
                     disabled={actionPending || orderError !== null}
-                    onClick={save}
+                    onClick={saveAndConfirm}
                   >
-                    저장
+                    이 동선으로 시간표 만들기
                   </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="trip-primary-button"
-                  disabled={actionPending || orderError !== null}
-                  onClick={saveAndConfirm}
-                >
-                  이 동선으로 시간표 만들기
-                </button>
-              </TripReviewBar>
+                </TripReviewBar>
+              )}
               {orderError ? <p className="trip-action-error">{orderError}</p> : null}
             </div>
           ) : null}
