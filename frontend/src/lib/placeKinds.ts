@@ -1,4 +1,4 @@
-// Google 장소 종류로 먹고 마시는 곳을 나눈다. 관광지 추가(검색·지도)와 주변 식당·카페 창의 지도 고르기에 쓴다.
+// Google 장소 종류로 먹고 마시는 곳과 숙박하는 곳(호텔 등)을 나눈다. 관광지 추가(검색·지도)와 주변 식당·카페 창의 지도 고르기에 쓴다.
 // 종류 목록(types)은 순서가 요청마다 바뀔 수 있어(같은 장소도 일식당·화과자가 앞뒤로 바뀐다), 순서와 상관없이 들어 있는 종류로 정한다:
 // 카페·디저트 종류가 있으면 카페, 이자카야·야키토리면 식당, 바 종류가 있으면 바, 식당 종류가 있으면 식당이다.
 // DB 식당 55곳, DB에 없는 나카타니도(화과자), 관광지 10곳으로 맞춰 보면 모두 맞다.
@@ -102,6 +102,30 @@ export function foodKindOfPlace(primaryType: string | undefined, types: string[]
   return primaryType && !BROAD_PRIMARY_TYPES.includes(primaryType)
     ? foodKindFromTypes([primaryType])
     : foodKindFromTypes(types);
+}
+
+// 숙박하는 곳(Google 장소 종류 표 A의 숙박 중 호텔·료칸·호스텔 같은 곳. 캠핑장·RV 파크 등은 뺀다)
+const LODGING_TYPES = [
+  "lodging",
+  "hotel",
+  "resort_hotel",
+  "extended_stay_hotel",
+  "motel",
+  "inn",
+  "japanese_inn",
+  "budget_japanese_inn",
+  "hostel",
+  "guest_house",
+  "bed_and_breakfast",
+  "private_guest_room",
+  "cottage",
+  "farmstay"
+];
+
+// 관광지 추가(검색·지도)로 고른 곳이 숙소로 정할 곳(호텔 등)인지. 먹고 마시는 곳처럼 대표 종류가 있으면 대표 종류만 보고,
+// 대표 종류가 없거나 넓은 종류면 종류 목록에 숙박(lodging)이 있는지 본다(숙소 고르기 창도 lodging으로 검색한다)
+export function isLodgingPlace(primaryType: string | undefined, types: string[]): boolean {
+  return primaryType && !BROAD_PRIMARY_TYPES.includes(primaryType) ? LODGING_TYPES.includes(primaryType) : types.includes("lodging");
 }
 
 // 주변 식당 창의 지도에서 고른 곳: 이자카야·야키토리·가스트로펍이 아닌데 바 종류가 있으면 바, 아니면 식당이다(카페 종류는 보지 않는다).
