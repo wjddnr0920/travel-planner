@@ -14,11 +14,13 @@ import {
   saveRestaurant,
   unsaveRestaurant
 } from "../../api";
+import AiCreditChip from "../../components/AiCreditChip";
 import BrandLogo from "../../components/BrandLogo";
 import LoginDialog from "../../components/auth/LoginDialog";
 import { PhotoViewerProvider } from "../../components/PhotoViewer";
 import { BrowseStrip, RunFailure, RunProgress, type BrowseRunState } from "../../components/trip/TripRunStatus";
 import TripStageRail from "../../components/trip/TripStageRail";
+import { aiCreditsEmpty, refreshAiCredits, useAiCredits } from "../../lib/aiCredits";
 import { useAuth } from "../../lib/auth";
 import { useLeaveConfirm } from "../../lib/leaveGuards";
 import { stopPhotoLookup, type TripPhotosLoad } from "../../lib/placePhotos";
@@ -77,6 +79,7 @@ export default function TripPlannerPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const auth = useAuth();
+  const credits = useAiCredits();
   // 로그인한 계정이 바뀌면(로그인·로그아웃) 여행과 찜한 식당을 다시 불러온다. 토큰만 새로 받았을 때는 그대로다
   const viewer = auth.status === "signedIn" ? auth.user.id : auth.status;
   const [loginOpen, setLoginOpen] = useState(false);
@@ -282,6 +285,10 @@ export default function TripPlannerPage() {
             scheduleNextPoll();
             return;
           }
+          // 실패로 끝났으면 서버가 쓴 횟수를 돌려줘 다시 받는다
+          if (latest.status === "failed") {
+            void refreshAiCredits();
+          }
 
           const loaded = await getTrip(tripId, controller.signal);
           setData(loaded);
@@ -321,6 +328,10 @@ export default function TripPlannerPage() {
     try {
       const result = await request();
       setData(result);
+      // 실행을 시작했으면 AI 플래닝 횟수가 줄었을 수 있어 다시 받는다
+      if (result.status === "running") {
+        void refreshAiCredits();
+      }
       // 바뀐 날이 없어 실행 없이 다음 단계로 넘어갔으면 그 단계 페이지로 옮긴다. 실행을 시작했으면 끝날 때 옮긴다.
       // 문서 단계가 보고 있는 페이지보다 앞이면 옮기지 않는다(직접 일정은 동선 페이지에서 저장해도 문서 단계가 장소다)
       const stagePage = currentStagePage(result.trip);
@@ -334,6 +345,10 @@ export default function TripPlannerPage() {
       const overlapped = error instanceof ApiError && error.status === 409;
       if (!overlapped) {
         setActionError(message);
+      }
+      // 횟수를 다 써 거절됐으면(429) 칩과 버튼이 0회를 따라가게 다시 받는다
+      if (error instanceof ApiError && error.status === 429) {
+        void refreshAiCredits();
       }
       // 다시 불러오기까지 실패하면 위의 이유만 남긴다
       getTrip(tripId).then(
@@ -576,6 +591,7 @@ export default function TripPlannerPage() {
         )}
       </div>
       <div className="plan-sidebar-head-actions">
+        <AiCreditChip />
         <button
           type="button"
           className="trip-secondary-button"
@@ -608,6 +624,7 @@ export default function TripPlannerPage() {
           <RunFailure
             run={run}
             pending={actionPending}
+            retryLocked={aiCreditsEmpty(credits) && run.charged}
             onRetry={() => runAction(() => retryTripRun(tripId, run.id, trip.revision))}
           />
         ) : null}
