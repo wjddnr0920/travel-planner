@@ -1594,7 +1594,6 @@ dependencies = [
     { name = "langgraph" },
     { name = "langsmith" },
     { name = "pillow" },
-    { name = "playwright" },
     { name = "psycopg2-binary" },
     { name = "pydantic-settings" },
     { name = "pyjwt", extra = ["crypto"] },
@@ -1602,12 +1601,14 @@ dependencies = [
     { name = "sqlalchemy" },
     { name = "tzdata" },
     { name = "uvicorn" },
+    { name = "websockets" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "httpx" },
     { name = "ipykernel" },
+    { name = "playwright" },
     { name = "pytest" },
     { name = "python-dotenv" },
 ]
@@ -1622,7 +1623,6 @@ requires-dist = [
     { name = "langgraph", specifier = ">=1.2.24" },
     { name = "langsmith", specifier = ">=0.16.3" },
     { name = "pillow", specifier = ">=13.0.0" },
-    { name = "playwright", specifier = ">=1.66.0" },
     { name = "psycopg2-binary", specifier = ">=2.9.12" },
     { name = "pydantic-settings", specifier = ">=2.7.1" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10" },
@@ -1630,12 +1630,14 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.0.46" },
     { name = "tzdata", specifier = ">=2025.3" },
     { name = "uvicorn", specifier = ">=0.40.0" },
+    { name = "websockets", specifier = ">=17.4" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "ipykernel", specifier = ">=7.1.0" },
+    { name = "playwright", specifier = ">=1.66.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "python-dotenv", specifier = ">=1.2.1" },
 ]
