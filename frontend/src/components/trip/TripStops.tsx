@@ -372,6 +372,8 @@ interface StopGapProps {
   lead: string;
   badge?: string;
   text?: string;
+  // 길찾기 왼쪽에 줄을 맞춰 보여 주는 1인 요금(예: "¥1,670")
+  fare?: string;
   // 줄 끝의 길찾기 링크(새 탭). label은 화면 읽기 프로그램이 읽는 링크 이름
   directions?: { url: string; label: string };
   // 줄 아래에 붙이는 안내
@@ -379,7 +381,7 @@ interface StopGapProps {
 }
 
 // 블록 사이의 한 줄: 시간표의 이동과 여유 시간
-export function StopGap({ kind, lead, badge, text, directions, children }: StopGapProps) {
+export function StopGap({ kind, lead, badge, text, fare, directions, children }: StopGapProps) {
   const Icon = kind === "move" ? TrainFront : Hourglass;
 
   return (
@@ -391,6 +393,7 @@ export function StopGap({ kind, lead, badge, text, directions, children }: StopG
           <span className="trip-stop-gap-lead">{lead}</span>
           {badge ? <span className="trip-badge">{badge}</span> : null}
           {text ? <span className="trip-stop-gap-text">{text}</span> : null}
+          {fare ? <span className="trip-stop-gap-fare">{fare}</span> : null}
           {directions ? (
             <a
               className="trip-stop-gap-link"
