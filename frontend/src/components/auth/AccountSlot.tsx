@@ -1,20 +1,22 @@
 import { CircleUserRound } from "lucide-react";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type FocusEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
 import { type AccountUser, signOut, useAuth } from "../../lib/auth";
-import LoginDialog from "./LoginDialog";
+import { useLoginDialog } from "./useLoginDialog";
 
 const SIGN_OUT_ERROR = "로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요.";
 
 interface AccountSlotProps {
   // 놓이는 자리: 상단 메뉴, 여행 화면 단계 막대 맨 아래, 식당 지역 화면 패널 머리
   variant: "nav" | "rail" | "panel";
+  // 로그아웃하면 사라지는 것이 있으면 로그아웃할지 묻는다. 로그아웃해도 되면 true
+  confirmSignOut?: () => boolean;
 }
 
 // 계정 자리. 로그인 전에는 사람 그림 + '로그인'(누르면 로그인 창), 로그인 뒤에는 프로필 사진(누르면 이름·이메일·로그아웃)
-export default function AccountSlot({ variant }: AccountSlotProps) {
+export default function AccountSlot({ variant, confirmSignOut }: AccountSlotProps) {
   const auth = useAuth();
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const { loginDialog, openLoginDialog } = useLoginDialog();
 
   // 저장된 로그인을 읽는 동안은 자리만 잡아 둔다
   if (auth.status === "loading") {
@@ -24,19 +26,19 @@ export default function AccountSlot({ variant }: AccountSlotProps) {
   if (auth.status === "signedOut") {
     return (
       <span className={`account-slot account-slot--${variant}`}>
-        <button type="button" className="account-login" onClick={() => setDialogOpen(true)}>
+        <button type="button" className="account-login" onClick={openLoginDialog}>
           <CircleUserRound aria-hidden="true" />
           <span className="account-login-label">로그인</span>
         </button>
-        {dialogOpen ? <LoginDialog onClose={() => setDialogOpen(false)} /> : null}
+        {loginDialog}
       </span>
     );
   }
 
-  return <AccountMenu variant={variant} user={auth.user} />;
+  return <AccountMenu variant={variant} user={auth.user} confirmSignOut={confirmSignOut} />;
 }
 
-function AccountMenu({ variant, user }: { variant: AccountSlotProps["variant"]; user: AccountUser }) {
+function AccountMenu({ variant, user, confirmSignOut }: AccountSlotProps & { user: AccountUser }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const slotRef = useRef<HTMLSpanElement>(null);
@@ -67,7 +69,17 @@ function AccountMenu({ variant, user }: { variant: AccountSlotProps["variant"]; 
     }
   }
 
+  // Tab으로 메뉴 밖의 다른 곳으로 옮겨 가면 닫는다(다른 창으로 옮겨 초점만 사라질 때는 그대로 둔다)
+  function closeOnLeave(event: FocusEvent<HTMLElement>) {
+    if (event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget)) {
+      setOpen(false);
+    }
+  }
+
   async function handleSignOut() {
+    if (confirmSignOut && !confirmSignOut()) {
+      return;
+    }
     setError(null);
     try {
       await signOut();
@@ -77,7 +89,12 @@ function AccountMenu({ variant, user }: { variant: AccountSlotProps["variant"]; 
   }
 
   return (
-    <span ref={slotRef} className={`account-slot account-slot--${variant}`} onKeyDown={closeOnEscape}>
+    <span
+      ref={slotRef}
+      className={`account-slot account-slot--${variant}`}
+      onKeyDown={closeOnEscape}
+      onBlur={closeOnLeave}
+    >
       <button
         ref={avatarRef}
         type="button"
