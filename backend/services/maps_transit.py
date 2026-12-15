@@ -1,0 +1,132 @@
+"""빌린 브라우저로 대중교통 구간을 조회한다.
+
+시간표 단계 하나가 브라우저 하나를 함께 쓰고, 날짜마다 창을 하나 열어 그날 구간을 순서대로 읽는다.
+브라우저는 처음 조회할 때 빌리므로, 모든 구간이 교통 구간 캐시에 있으면 빌리지 않는다. 단계가 끝나면 닫는다.
+구간을 3번 읽지 못하면 직선거리로 이동 시간을 추정한다. 브라우저를 빌리지 못하거나 연결이 끊기면 오류를 그대로 내 그날을 실패로 남긴다.
+"""
+
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import datetime
+from time import sleep
+
+from playwright.async_api import Error as PlaywrightError
+
+from backend.models.routes import RoutePlace
+from backend.models.schedule import TransitResult
+from backend.services.google_maps import MapRoute, MapsBrowser, MapsWindow, build_map_url, parse_routes
+from backend.services.transit import estimate_transit
+
+logger = logging.getLogger(__name__)
+
+# 구간을 읽는 최대 시도 횟수와 재시도 간격(초)
+MAX_LOOKUP_ATTEMPTS = 3
+RETRY_DELAY_SECONDS = 2
+
+
+def pick_route(routes: list[MapRoute], departure_at: datetime) -> MapRoute:
+    """요청 시각 이후에 출발하는 경로 중 가장 일찍 도착하는 경로를 고른다."""
+    leaving = [route for route in routes if route.departure_at >= departure_at]
+    if not leaving:
+        raise ValueError("요청 시각 이후에 출발하는 경로가 없습니다.")
+    return min(leaving, key=lambda route: route.arrival_at)
+
+
+class MapsTransitProvider:
+    def __init__(self, api_key: str | None):
+        if not api_key:
+            raise RuntimeError("BROWSER_USE_API_KEY 환경 변수가 설정되지 않았습니다.")
+
+        self._api_key = api_key
+
+    @contextmanager
+    def open_session(self) -> Iterator["MapsTransitSession"]:
+        """시간표 단계 하나 동안 쓸 조회를 연다. 끝나면 빌린 브라우저를 닫는다."""
+        session = MapsTransitSession(MapsBrowser(self._api_key))
+        try:
+            yield session
+        finally:
+            session.close()
+
+
+class MapsTransitSession:
+    """시간표 단계 하나의 조회. 날짜별 스레드가 함께 쓴다."""
+
+    def __init__(self, browser: MapsBrowser):
+        self._browser = browser
+        # 조회한 구간마다 읽었으면 True
+        self._read_legs: list[bool] = []
+
+    @contextmanager
+    def open_day(self) -> Iterator["MapsTransitDay"]:
+        """하루치 구간을 순서대로 조회할 창을 연다. 끝나면 닫는다."""
+        day = MapsTransitDay(self._browser, self._read_legs)
+        try:
+            yield day
+        finally:
+            day.close()
+
+    def close(self) -> None:
+        # 한 구간도 읽지 못했으면 우연한 실패보다 구글맵이 바뀌었을 가능성이 크다
+        if self._read_legs and not any(self._read_legs):
+            logger.error(
+                "[구글맵 조회 실패] 구간 %d개를 하나도 읽지 못했습니다. 구글맵의 주소 형식이나 화면 구조가 바뀐 것 같습니다. "
+                ".env에 TRANSIT_LOOKUP=agent를 적고 서버를 다시 켜면 에이전트 조회로 바뀝니다.",
+                len(self._read_legs),
+            )
+        self._browser.close()
+
+
+class MapsTransitDay:
+    """하루치 구간을 창 하나에서 순서대로 조회한다. 창은 처음 조회할 때 연다."""
+
+    def __init__(self, browser: MapsBrowser, read_legs: list[bool]):
+        self._browser = browser
+        self._read_legs = read_legs
+        self._window: MapsWindow | None = None
+
+    def lookup(self, origin: RoutePlace, destination: RoutePlace, departure_at: datetime) -> TransitResult:
+        """가장 일찍 도착하는 경로를 찾는다. 3번 읽지 못하면 직선거리로 추정한다."""
+        url = build_map_url(origin, destination, departure_at)
+        if url is None:
+            logger.warning("[장소 번호 없음] %s → %s", origin.place_name, destination.place_name)
+            return estimate_transit(origin, destination, departure_at)
+
+        if self._window is None:
+            self._window = self._browser.open_window()
+
+        for attempt in range(1, MAX_LOOKUP_ATTEMPTS + 1):
+            try:
+                route = pick_route(parse_routes(self._window.read(url), departure_at), departure_at)
+
+            # 페이지가 늦거나 멈춘 경우(시간 초과)와 화면 글의 형식이 다른 경우만 다시 읽는다
+            except (PlaywrightError, TimeoutError, ValueError) as error:
+                # 빌린 브라우저와 연결이 끊겼으면 다시 열어도 읽을 수 없다
+                if not self._window.is_connected():
+                    raise
+                logger.warning(
+                    "[조회 실패 %d/%d] %s → %s\n%s",
+                    attempt, MAX_LOOKUP_ATTEMPTS, origin.place_name, destination.place_name, error,
+                )
+                if attempt < MAX_LOOKUP_ATTEMPTS:
+                    sleep(RETRY_DELAY_SECONDS)
+                continue
+
+            self._read_legs.append(True)
+            if not route.selected:
+                logger.warning("[요금 확인 실패] %s → %s: %s", origin.place_name, destination.place_name, route.summary)
+            return TransitResult(
+                success=True,
+                departure_at=route.departure_at,
+                arrival_at=route.arrival_at,
+                route_summary=route.summary,
+                fare_yen=route.fare_yen,
+            )
+
+        self._read_legs.append(False)
+        return estimate_transit(origin, destination, departure_at)
+
+    def close(self) -> None:
+        if self._window is not None:
+            self._window.close()
