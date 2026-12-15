@@ -7,6 +7,7 @@ import MainFooter from "../components/main/MainFooter";
 import TripCard, { TripCardSkeleton } from "../components/myTrips/TripCard";
 import TripPagination, { myTripsPath } from "../components/myTrips/TripPagination";
 import { useAuth } from "../lib/auth";
+import { usePageTitle } from "../lib/pageTitle";
 import type { MyTrips } from "../types";
 
 // 내 여행 한 쪽의 여행 수
@@ -23,6 +24,7 @@ function pageFrom(value: string | null): number {
 // 내 여행(/my-trips): 로그인한 계정의 여행을 최근에 고친 순으로 6개씩 쪽 번호로 넘겨 보여 준다.
 // 로그인하지 않았으면 로그인 안내, 여행이 없으면 새 여행 만들기 안내를 보여 준다
 export default function MyTripsPage() {
+  usePageTitle("내 여행");
   const auth = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();

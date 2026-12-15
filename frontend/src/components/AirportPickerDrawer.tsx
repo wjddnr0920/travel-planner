@@ -17,6 +17,7 @@ import rightArrowIcon from "../assets/right-arrow.svg";
 import { matchesAirportKeyword } from "../lib/plannerHelpers";
 import { useDrawerKeyboard } from "../lib/useDrawerKeyboard";
 import ReloadButton from "./ReloadButton";
+import { ANCHOR_META } from "./trip/TripStops";
 
 export type AirportSelectionTarget = "arrival" | "departure";
 
@@ -35,7 +36,8 @@ export interface AirportOption {
 
 interface AirportPickerDrawerProps {
   open: boolean;
-  target: AirportSelectionTarget | null;
+  // 입국·출국 중 어느 공항을 고르는지
+  target: AirportSelectionTarget;
   airports: AirportOption[];
   loading?: boolean;
   errorMessage?: string | null;
@@ -369,17 +371,14 @@ export default function AirportPickerDrawer({
     return null;
   }
 
-  const headerTitle = "공항 선택";
-  const currentAirportLabel = cachedCurrentAirportName || "미선택";
+  const targetLabel = ANCHOR_META[target].label;
+  const headerTitle = `${targetLabel} 선택`;
+  const currentAirportLabel = cachedCurrentAirportName || "아직 없음";
   const selectedAirportDisplay = selectedAirport
     ? `${selectedAirport.nameKo}${selectedAirport.code ? ` · ${selectedAirport.code}` : ""}`
     : currentAirportLabel;
   const syncBothAirportsLabel =
-    target === "arrival"
-      ? "출국 공항도 같은 공항으로 변경"
-      : target === "departure"
-      ? "입국 공항도 같은 공항으로 변경"
-      : "입/출국 공항도 같은 공항으로 변경";
+    target === "arrival" ? "출국 공항도 같은 공항으로 변경" : "입국 공항도 같은 공항으로 변경";
 
   return (
     <div
@@ -388,11 +387,11 @@ export default function AirportPickerDrawer({
       aria-modal="true"
       aria-label={headerTitle}
     >
-      <button type="button" className="airport-drawer-backdrop" onClick={onClose} aria-label="공항 선택 닫기" />
+      <button type="button" className="airport-drawer-backdrop" onClick={onClose} aria-label={`${headerTitle} 닫기`} />
       <aside ref={keyboard.panelRef} className="airport-drawer-panel" onKeyDown={keyboard.onKeyDown}>
         <header className="airport-drawer-header">
           <div>
-            <h3>공항 선택</h3>
+            <h3>{headerTitle}</h3>
           </div>
           <button ref={keyboard.closeButtonRef} type="button" className="airport-drawer-close" onClick={onClose} aria-label="닫기">
             <img className="airport-drawer-close-icon" src={rightArrowIcon} alt="" aria-hidden="true" />
@@ -541,7 +540,7 @@ export default function AirportPickerDrawer({
                 onConfirm(selectedAirport, { syncBothAirports });
               }}
             >
-              공항 변경하기
+              {targetLabel}으로 정하기
             </button>
           </footer>
         ) : null}

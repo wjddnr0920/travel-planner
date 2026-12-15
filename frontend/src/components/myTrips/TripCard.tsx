@@ -67,7 +67,7 @@ function describeTripStatus({ trip, run, status }: TripWithRun): TripStatusView 
   if (status === "running") {
     const activeRun = run!;
     if (activeRun.status === "queued") {
-      return { tone: "running", text: "앞선 여행이 끝나기를 기다리고 있어요", action: "진행 상황 보기", progress: null };
+      return { tone: "running", text: "차례가 되면 자동으로 시작해요", action: "진행 상황 보기", progress: null };
     }
     const runningText = STAGE_TEXT[activeRun.stage].running;
     // 일차 진행은 B·C만 남긴다(끝낸 일차 수와 전체 일차 수를 함께 저장)

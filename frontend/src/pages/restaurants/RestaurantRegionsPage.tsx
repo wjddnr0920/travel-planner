@@ -6,6 +6,7 @@ import { getRestaurantRegionCounts } from "../../api";
 import ReloadButton from "../../components/ReloadButton";
 import DestinationSearch from "../../components/main/DestinationSearch";
 import MainFooter from "../../components/main/MainFooter";
+import { usePageTitle } from "../../lib/pageTitle";
 import { PREFECTURE_BY_VALUE, PREFECTURE_ENGLISH_BY_CODE, REGION_DATA, toPrefectureSlug } from "../../lib/prefectures";
 import type { RestaurantRegionCounts } from "../../types";
 
@@ -97,6 +98,7 @@ function RegionCard({ region, counts }: { region: (typeof REGION_DATA)[number]; 
 
 // 식당 둘러보기 첫 화면(/restaurants): 큰 범위 소개와 지역 찾기, 지방별 도도부현 식당 수
 export default function RestaurantRegionsPage() {
+  usePageTitle("식당 둘러보기");
   const navigate = useNavigate();
   const location = useLocation();
   const [load, setLoad] = useState<CountsLoad>({ status: "loading" });

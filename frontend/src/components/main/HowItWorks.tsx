@@ -37,7 +37,7 @@ export default function HowItWorks() {
     <section id="how" className="main-how" aria-labelledby="main-how-title">
       <div className="main-section-head">
         <p className="main-eyebrow">HOW IT WORKS</p>
-        <h2 id="main-how-title">세 단계로 만들고, 단계마다 직접 고칠 수 있어요</h2>
+        <h2 id="main-how-title">세 단계로 만들고, 장소와 동선은 직접 고칠 수 있어요</h2>
         <p className="main-section-lead">
           AI 추천 일정은 단계마다 결과를 확인하고, 마음에 들면 다음 단계로 넘어가요. 앞 단계를 고치면 바뀐 날만 다시
           계산해요.
