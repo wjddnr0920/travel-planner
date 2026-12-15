@@ -57,6 +57,11 @@ export function formatDistance(meters: number): string {
   return meters < 1000 ? `${Math.round(meters)}m` : `${(meters / 1000).toFixed(1)}km`;
 }
 
+// 요금(엔) → "¥1,670"
+export function formatFare(yen: number): string {
+  return `¥${yen.toLocaleString("ko-KR")}`;
+}
+
 // 그날 0시 기준 분 단위 영업 구간 → "11:00~15:00, 17:00~다음 날 01:00". 그날 영업 구간이 없으면 "이날 영업 안 함", 모르면 "영업시간 미확인"
 export function formatOpeningIntervals(intervals: Array<[number, number]> | null): string {
   if (intervals === null) {
