@@ -1,15 +1,14 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-import { MAX_TRIP_DAYS } from "../lib/placesDraft";
 import { addDays, todayDate } from "../lib/tripFormat";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
-// 달력 아래 안내. 입국일만 고른 동안에는 출국일을 고르라고 한다
-export function rangePickHint(pickingDeparture: boolean): string {
+// 달력 아래 안내. 입국일만 고른 동안에는 출국일을 고르라고 하고, 고를 수 있는 최대 일수(maxDays)를 알린다
+export function rangePickHint(pickingDeparture: boolean, maxDays: number): string {
   return pickingDeparture
-    ? `출국일을 눌러요. 최대 ${MAX_TRIP_DAYS - 1}박 ${MAX_TRIP_DAYS}일까지 고를 수 있어요.`
+    ? `출국일을 눌러요. 최대 ${maxDays - 1}박 ${maxDays}일까지 고를 수 있어요.`
     : "입국일을 누른 다음 출국일을 눌러요.";
 }
 
@@ -44,17 +43,19 @@ interface DateRangeCalendarProps {
   departureDate: string;
   // 한 번에 보여 줄 달 수. 좁은 패널에서는 한 달
   months: 1 | 2;
+  // 고를 수 있는 최대 일수. AI 추천 일정은 서버가 정한 일수, 직접 일정은 MAX_TRIP_DAYS
+  maxDays: number;
   onChange: (entryDate: string, departureDate: string) => void;
 }
 
 // 입국일 → 출국일을 달력 하나에서 기간으로 고른다.
 // 출국일까지 골라도 닫지 않고, 그다음에 누르면 입국일부터 새로 고른다
-export default function DateRangeCalendar({ entryDate, departureDate, months, onChange }: DateRangeCalendarProps) {
+export default function DateRangeCalendar({ entryDate, departureDate, months, maxDays, onChange }: DateRangeCalendarProps) {
   const today = todayDate();
   const [firstMonth, setFirstMonth] = useState(() => (entryDate || today).slice(0, 7));
   const pickingDeparture = entryDate !== "" && departureDate === "";
-  // 입국일을 누른 뒤에는 최대 여행 기간을 넘는 날을 고를 수 없다
-  const lastPickable = pickingDeparture ? addDays(entryDate, MAX_TRIP_DAYS - 1) : null;
+  // 입국일을 누른 뒤에는 최대 일수를 넘는 날을 고를 수 없다
+  const lastPickable = pickingDeparture ? addDays(entryDate, maxDays - 1) : null;
   const canGoBack = firstMonth > today.slice(0, 7);
 
   function pick(date: string) {

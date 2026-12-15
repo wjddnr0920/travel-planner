@@ -6,6 +6,8 @@
 
 AI 실행(장소 계획·동선·시간표)을 만들 때마다 AI 사용권 1회를 쓰고, 남은 횟수가 없으면 실행을 만들지 않는다(429).
 실패한 날만 다시 만드는 실행과 제한 없는 계정(마스터)은 세지 않고, 사용권을 쓴 실행이 실패로 끝나면 돌려준다.
+AI 최대 일수(설정 ai_max_trip_days)는 AI 계획을 새로 만들 때와 직접 일정으로 AI 동선을 만들 때만 확인한다.
+입력 모델의 검증은 저장된 여행을 읽을 때도 돌아서, 거기서 막으면 이미 만든 더 긴 여행이 열리지 않는다.
 
 편집 저장·확정·다시 시도는 대기·실행 중인 실행이 없고 화면이 가진 revision이 문서와 같을 때만 받는다(409).
 확인한 뒤 쓰기 전에 다른 요청이 끼어들어도 저장소가 쓰는 순간에 revision과 실행 중 여부를 다시 확인한다.
@@ -357,6 +359,7 @@ class RouteRunProblem(BaseModel):
     # 직접 일정으로 AI 동선을 만들 수 없는 이유 하나. 화면(AI 창)은 문구를 그대로 보여 주고, 종류로 고칠 곳(날짜·숙소·공항 고르기)을 잇는다
     kind: Literal[
         "missing_dates",
+        "too_many_days",
         "missing_hotel",
         "missing_arrival_airport",
         "missing_departure_airport",
@@ -436,27 +439,35 @@ def manual_route_problems(
     trip: TripDocument,
     ai_settings: ManualAiSettings | None,
     restaurants: RestaurantRepository,
+    ai_max_trip_days: int,
 ) -> list[RouteRunProblem]:
     """직접 일정을 이 AI 설정으로 AI 동선을 만들 수 없는 이유를 모두 모은다(없으면 빈 목록).
 
-    날짜·숙소·공항을 정하고 장소(관광지·식당·카페·바)를 한 곳 이상 모아야 한다. 입출국 시각이 기간과 맞아야 하며,
+    날짜·숙소·공항을 정하고 장소(관광지·식당·카페·바)를 한 곳 이상 모아야 한다. 일차 수는 AI 최대 일수를 넘지 않아야 한다
+    (날짜를 정하기 전에도 미리 알 수 있게 장소 문서의 일차 수로 본다). 입출국 시각이 기간과 맞아야 하며,
     입출국 시각 때문에 이동만 하는 날에는 장소가 없어야 한다.
     그날 끼니 수보다 식당(끼니로 고정한다)이 많지 않아야 한다. 카페·바는 끼니로 세지 않고, 끼니 수는 동선 단계와 같은 규칙이다
     (출국일은 마감 전에 식사를 끝낼 수 있는 끼니만). 고른 식당은 그날 끼니 시간에 넣을 수 있어야 한다.
-    AI 설정이 없으면(AI 창에서 시각을 아직 고르지 않음) 시각과 상관없는 앞의 다섯 가지만 본다.
+    AI 설정이 없으면(AI 창에서 시각을 아직 고르지 않음) 시각과 상관없는 날짜·일차 수·숙소·공항·장소만 본다.
     날짜가 없거나 시각이 기간과 맞지 않으면 일차를 정할 수 없어 그 뒤 조건은 보지 않는다.
     """
     manual = ManualTripInput.model_validate(trip.input)
     places = STAGE_OUTPUT_ADAPTERS["places"].validate_python(trip.places)
+    day_count = len(places.days)
     problems = [
         RouteRunProblem(kind=kind, message=message)
-        for kind, value, message in (
-            ("missing_dates", manual.entry_date, "여행 날짜를 아직 정하지 않았어요."),
-            ("missing_hotel", places.hotel, "숙소를 아직 정하지 않았어요."),
-            ("missing_arrival_airport", places.arrival_airport, "입국 공항을 아직 정하지 않았어요."),
-            ("missing_departure_airport", places.departure_airport, "출국 공항을 아직 정하지 않았어요."),
+        for kind, blocked, message in (
+            ("missing_dates", manual.entry_date is None, "여행 날짜를 아직 정하지 않았어요."),
+            (
+                "too_many_days",
+                day_count > ai_max_trip_days,
+                f"AI 동선은 최대 {ai_max_trip_days}일까지인데 지금 일정은 {day_count}일이에요.",
+            ),
+            ("missing_hotel", places.hotel is None, "숙소를 아직 정하지 않았어요."),
+            ("missing_arrival_airport", places.arrival_airport is None, "입국 공항을 아직 정하지 않았어요."),
+            ("missing_departure_airport", places.departure_airport is None, "출국 공항을 아직 정하지 않았어요."),
         )
-        if value is None
+        if blocked
     ]
     if not any(day_places.places for day_places in places.days):
         problems.append(RouteRunProblem(kind="no_places", message="모아 둔 장소가 없어요. 가고 싶은 관광지를 먼저 넣어 주세요."))
@@ -538,14 +549,14 @@ def restaurant_problems(
     return [*problems, *unfit_restaurants(restaurants, trip_days, meals_by_day, restaurants_by_day, meal_minutes)]
 
 
-def check_manual_route_run(trip: TripDocument, restaurants: RestaurantRepository) -> None:
+def check_manual_route_run(trip: TripDocument, restaurants: RestaurantRepository, ai_max_trip_days: int) -> None:
     """직접 일정으로 AI 동선을 만들 수 있는지 확인한다(단계 확정).
     AI 설정이 없거나 만들 수 없는 이유(manual_route_problems)가 있으면 이유를 모두 이어 422."""
     manual = ManualTripInput.model_validate(trip.input)
     if manual.ai_settings is None:
         raise HTTPException(status_code=422, detail="AI로 동선을 만들려면 입출국 시각과 페이스를 정해 주세요.")
 
-    problems = manual_route_problems(trip, manual.ai_settings, restaurants)
+    problems = manual_route_problems(trip, manual.ai_settings, restaurants, ai_max_trip_days)
     if problems:
         raise HTTPException(status_code=422, detail=" ".join(problem.message for problem in problems))
 
@@ -641,9 +652,15 @@ def keep_next_stage(request: Request, trip: TripDocument, run: TripRun | None, n
 def create_trip(trip_input: TravelPlanningInput, user: CurrentUser, request: Request) -> TripWithRun:
     """입력을 검증하고 문서와 첫 실행(A 장소 계획)을 만든 뒤 백그라운드 실행을 시작한다. 실행 결과는 기다리지 않는다.
 
-    AI 사용권 1회를 쓰고, 남은 횟수가 없으면 여행을 만들지 않는다(429).
+    AI 최대 일수를 넘는 기간은 받지 않는다(422). AI 사용권 1회를 쓰고, 남은 횟수가 없으면 여행을 만들지 않는다(429).
     """
     state = request.app.state
+
+    if len(trip_input.trip_days()) > state.ai_max_trip_days:
+        raise HTTPException(
+            status_code=422,
+            detail=f"AI 일정은 최대 {state.ai_max_trip_days - 1}박 {state.ai_max_trip_days}일까지 만들 수 있어요.",
+        )
 
     # 사용자가 고른 공항 코드가 DB 공항 목록에 있는지 확인
     if trip_input.entry_airport_code is not None:
@@ -795,12 +812,13 @@ def check_ai_route(trip_id: UUID, check: AiRouteCheck, user: CurrentUser, reques
     AI 설정이 null이면(창을 막 열어 시각을 고르기 전) 시각과 상관없는 이유만 돌려준다.
     아무것도 저장하지 않는다. 없는 여행은 404, AI 계획은 422다.
     """
-    trip = request.app.state.trips.get_owned_trip(trip_id, user.id)
+    state = request.app.state
+    trip = state.trips.get_owned_trip(trip_id, user.id)
     if trip is None:
         raise HTTPException(status_code=404, detail="여행을 찾을 수 없습니다.")
     if trip.mode == "ai":
         raise HTTPException(status_code=422, detail="AI 설정은 직접 만든 일정에서만 확인할 수 있습니다.")
-    return manual_route_problems(trip, check.ai_settings, request.app.state.services.restaurants)
+    return manual_route_problems(trip, check.ai_settings, state.services.restaurants, state.ai_max_trip_days)
 
 
 @router.patch("/trips/{trip_id}")
@@ -870,10 +888,10 @@ def confirm_stage(
     trip, run = load_trip_for_change(request, trip_id, user.id, confirm.revision)
     next_stage = NEXT_STAGE[stage]
 
-    # 장소로 AI 동선을 만들 수 있을 때만 동선을 만든다. 직접 일정은 날짜·숙소·공항·AI 설정까지, AI 계획은 고른 식당을 본다
+    # 장소로 AI 동선을 만들 수 있을 때만 동선을 만든다. 직접 일정은 날짜·일차 수·숙소·공항·AI 설정까지, AI 계획은 고른 식당을 본다
     if stage == "places":
         if trip.mode == "manual":
-            check_manual_route_run(trip, request.app.state.services.restaurants)
+            check_manual_route_run(trip, request.app.state.services.restaurants, request.app.state.ai_max_trip_days)
         else:
             check_ai_route_run(trip, request.app.state.services.restaurants)
 

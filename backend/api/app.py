@@ -4,7 +4,7 @@
 `--env-file .env`를 붙여 .env의 LANGSMITH_* 값을 환경변수로 올린다(설정은 .env를 환경변수로 올리지 않고 읽는다).
 프론트 개발 서버는 `/api/v2` 요청을 이 서버로 보낸다.
 시작할 때 DB 연결 하나로 외부 서비스 묶음·여행 저장소·AI 사용권 저장소·실행기를 만들고, 로그인 확인기와
-AI 사용권을 세지 않는 계정(마스터)을 읽고, 지난번에 멈춘 실행을 실패로 바꾼다(사용권을 쓴 실행은 돌려준다).
+AI 사용권을 세지 않는 계정(마스터)·AI 최대 일수를 읽고, 지난번에 멈춘 실행을 실패로 바꾼다(사용권을 쓴 실행은 돌려준다).
 끝날 때 정리한다.
 """
 
@@ -32,9 +32,6 @@ from backend.services.container import build_services
 
 logger = logging.getLogger(__name__)
 
-# 동시에 실행하는 여행 수. 한 여행 안에서도 날짜별 처리가 병렬이라 늘리면 외부 호출도 함께 늘어난다
-MAX_CONCURRENT_RUNS = 2
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -47,7 +44,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     engine = create_db_engine(settings.database_url)
     executor = ThreadPoolExecutor(
-        max_workers=MAX_CONCURRENT_RUNS,
+        max_workers=settings.ai_max_concurrent_runs,
         thread_name_prefix="trip-run",
     )
 
@@ -57,6 +54,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.unlimited_ai_users = frozenset(
         UUID(user_id.strip()) for user_id in settings.ai_unlimited_user_ids.split(",") if user_id.strip()
     )
+    app.state.ai_max_trip_days = settings.ai_max_trip_days
     app.state.runner = TripRunner(app.state.services, app.state.trips, executor)
     if not settings.supabase_url:
         raise RuntimeError("SUPABASE_URL 환경 변수가 설정되지 않았습니다.")

@@ -42,6 +42,7 @@ def client(services, trips):
     app.state.trips = trips
     app.state.ai_credits = trips.credits
     app.state.unlimited_ai_users = frozenset()
+    app.state.ai_max_trip_days = 5
     app.state.runner = TripRunner(services, trips, ImmediateExecutor())
     login_as(app, OWNER)
     return TestClient(app)
@@ -1104,9 +1105,10 @@ def manual_ai_days() -> list[list[dict]]:
 
 
 def ready_manual_trip(client, services, days: list[list[dict]], ai_settings: dict | None = None) -> dict:
-    # 날짜(2027-01-15~17)·난바 호텔·간사이 공항을 정한 오사카 직접 일정에 일차별 장소(와 AI 설정)를 넣고 복원한 결과
+    # 날짜(2027-01-15부터 days의 일차 수만큼)·난바 호텔·간사이 공항을 정한 오사카 직접 일정에 일차별 장소(와 AI 설정)를 넣고 복원한 결과
     created = client.post(
-        "/api/v2/trips/manual", json=manual_draft(3, entry_date="2027-01-15", departure_date="2027-01-17"),
+        "/api/v2/trips/manual",
+        json=manual_draft(len(days), entry_date="2027-01-15", departure_date=f"2027-01-{14 + len(days)}"),
     ).json()
     trip_id, places = created["trip"]["id"], created["trip"]["places"]
     places["hotel"] = PLACES["난바역 주변 호텔"]
@@ -1287,6 +1289,35 @@ def test_manual_trip_ai_route_check_lists_every_problem_without_saving(client, s
     ai_trip = create_trip(client)
     rejected = client.post(f"/api/v2/trips/{ai_trip['trip']['id']}/ai-route-check", json={"ai_settings": manual_ai_settings()})
     assert (rejected.status_code, rejected.json()["detail"]) == (422, "AI 설정은 직접 만든 일정에서만 확인할 수 있습니다.")
+
+
+def test_manual_trip_longer_than_ai_max_days_cannot_use_ai(client, services, trips):
+    def check(trip: dict, ai_settings: dict | None) -> list[dict]:
+        return client.post(f"/api/v2/trips/{trip['trip']['id']}/ai-route-check", json={"ai_settings": ai_settings}).json()
+
+    too_many_days = {"kind": "too_many_days", "message": "AI 동선은 최대 5일까지인데 지금 일정은 6일이에요."}
+    six_days = [*manual_ai_days(), [], [], []]
+
+    # AI 최대 일수(5일)까지는 막지 않는다
+    assert check(ready_manual_trip(client, services, six_days[:5]), manual_ai_settings()) == []
+
+    # 6일 일정은 저장되지만, AI 창이 시각을 고르기 전부터 알리고 확정해도 AI 동선을 만들지 않는다
+    trip = ready_manual_trip(client, services, six_days, manual_ai_settings())
+    assert check(trip, None) == check(trip, manual_ai_settings()) == [too_many_days]
+    response = confirm(client, trip, "places")
+    assert (response.status_code, response.json()["detail"], trips.runs) == (422, too_many_days["message"], {})
+
+    # 날짜를 정하기 전에도 일차 수로 미리 알린다
+    undated = client.post("/api/v2/trips/manual", json=manual_draft(6)).json()
+    assert check(undated, None)[:2] == [
+        {"kind": "missing_dates", "message": "여행 날짜를 아직 정하지 않았어요."}, too_many_days,
+    ]
+
+    # 최대 일수를 8일로 두면 6일 일정도 AI 동선을 만든다
+    client.app.state.ai_max_trip_days = 8
+    assert check(trip, manual_ai_settings()) == []
+    assert confirm(client, trip, "places").status_code == 202
+    assert restore(client, trip["trip"]["id"])["trip"]["stage"] == "routes"
 
 
 def test_manual_trip_runs_ai_routes_and_schedule(client, services):
@@ -1899,7 +1930,7 @@ def test_delete_trip_waits_for_running_ai(client, trips):
 
 
 def credits(client) -> dict:
-    # 로그인한 계정의 AI 사용권(제한 없음 여부, 남은 횟수)
+    # 로그인한 계정의 AI 사용권(제한 없음 여부, 남은 횟수)과 AI 최대 일수
     return client.get("/api/v2/ai-credits").json()
 
 
@@ -1911,7 +1942,7 @@ def on_day(monkeypatch, day: dict) -> None:
 
 def test_ai_credits_start_with_signup_and_each_run_uses_one(client):
     # 아직 쓴 적이 없으면 가입 횟수 6회다
-    assert credits(client) == {"unlimited": False, "balance": 6}
+    assert credits(client) == {"unlimited": False, "balance": 6, "max_trip_days": 5}
 
     # AI 일정 만들기(장소 계획)에 1회, 동선 만들기에 1회를 쓴다
     trip = create_trip(client)
@@ -1993,9 +2024,45 @@ def test_confirm_without_changed_days_does_not_use_credit(client):
 
 def test_unlimited_account_does_not_use_credits(client, trips):
     client.app.state.unlimited_ai_users = frozenset({OWNER.id})
-    assert credits(client) == {"unlimited": True, "balance": None}
+    assert credits(client) == {"unlimited": True, "balance": None, "max_trip_days": 5}
 
     # 마스터 계정은 사용권을 쓰지 않는다
     trip = create_trip(client)
     assert confirm(client, trip, "places").status_code == 202
     assert (trip["run"]["charged"], trips.credits.rows) == (False, {})
+
+    # AI 최대 일수는 마스터 계정도 똑같이 지킨다
+    assert client.post("/api/v2/trips", json=trip_payload(departure_date="2027-01-20")).status_code == 422
+
+
+def test_ai_trip_is_limited_to_ai_max_days(client, trips):
+    # 5일(1월 15~19일)까지 만든다
+    assert client.post("/api/v2/trips", json=trip_payload(departure_date="2027-01-19")).status_code == 201
+    trip_count, run_count, balance = len(trips.trips), len(trips.runs), credits(client)["balance"]
+
+    # 6일은 여행도 실행도 만들지 않고 사용권도 쓰지 않는다
+    six_days = trip_payload(departure_date="2027-01-20")
+    response = client.post("/api/v2/trips", json=six_days)
+    assert (response.status_code, response.json()["detail"]) == (422, "AI 일정은 최대 4박 5일까지 만들 수 있어요.")
+    assert (len(trips.trips), len(trips.runs), credits(client)["balance"]) == (trip_count, run_count, balance)
+
+    # 최대 일수를 8일로 두면 만든다
+    client.app.state.ai_max_trip_days = 8
+    assert client.post("/api/v2/trips", json=six_days).status_code == 201
+
+
+def test_ai_trip_longer_than_ai_max_days_stays_usable(client, trips):
+    # 최대 일수를 줄이기 전에 만든 6일 AI 계획(3일 계획의 출국일을 늘리고 뒤 사흘은 빈 날로 둔다)
+    trip_id = create_trip(client)["trip"]["id"]
+    stored = trips.trips[UUID(trip_id)]
+    trips.trips[UUID(trip_id)] = stored.model_copy(update={
+        "input": {**stored.input, "departure_date": "2027-01-20"},
+        "places": {**stored.places, "days": [*stored.places["days"], *empty_days(6)[3:]]},
+    })
+
+    # 여행과 내 여행 목록이 그대로 열리고 동선도 만들 수 있다
+    trip = restore(client, trip_id)
+    assert len(trip["trip_days"]) == 6
+    assert client.get("/api/v2/trips", params={"limit": 6}).json()["total"] == 1
+    assert confirm(client, trip, "places").status_code == 202
+    assert restore(client, trip_id)["trip"]["stage"] == "routes"
