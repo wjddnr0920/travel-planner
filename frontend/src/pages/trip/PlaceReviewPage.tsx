@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Check, HeartOff, Trash2 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { confirmTripStage, saveTripPlaces } from "../../api";
 import GooglePlanMap from "../../components/GooglePlanMap";
@@ -32,6 +32,7 @@ import { drinkKindFromTypes, foodKindOfPlace, restaurantKindFromTypes } from "..
 import { hasShownPhoto } from "../../lib/placePhotos";
 import { savedFoodKind } from "../../lib/savedRestaurants";
 import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../../lib/selectedPlace";
+import type { DraftContinuation } from "../../lib/tripDraft";
 import { addDays, countTripDays, formatDays, formatTripDate, formatTripLength } from "../../lib/tripFormat";
 import { mapFallbackQuery } from "../../lib/tripMap";
 import type {
@@ -72,11 +73,30 @@ const AI_RESET_NOTICE =
 // 관광지 주변에서 넣는 곳: 식당(바 포함), 카페
 type NearbyGroup = "restaurant" | "cafe";
 
+// 초안을 저장하고 AI 창을 이어서 열 때 주소에 남기는 표시(TripPlannerPage가 옮기면서 넣는다)
+export interface AiDialogRequest {
+  openAiDialog?: boolean;
+}
+
+// 초안(처음 저장하기 전의 직접 일정)의 장소 화면이 하는 일. 고친 것은 알려 이 탭에 남기고,
+// 저장하는 버튼은 초안을 내 여행에 저장한 뒤 이어서 한다
+export interface PlaceDraftHandlers {
+  // 처음 그릴 편집본과 정한 날짜(새로고침하기 전에 고치던 것)
+  places: TripPlacesDocument;
+  dates: TripDates | null;
+  // 고칠 때마다 부른다
+  onChange: (places: TripPlacesDocument, dates: TripDates | null) => void;
+  // [저장]·[직접 순서 정하기]·[AI로 동선 만들기]: 초안을 저장하고 이어서 한다(로그인하지 않았으면 로그인 창부터)
+  onSave: (next: DraftContinuation) => void;
+}
+
 interface PlaceReviewPageProps extends TripStagePageProps {
   // A가 끝나기 전(실행 중·실패)에는 없다
   places: TripPlacesDocument | null;
   // 저장하지 않은 편집이 있는지 알린다. 페이지를 떠날 때 확인하는 데 쓴다
   onDirtyChange: (dirty: boolean) => void;
+  // 초안일 때만 있다. 이때 places는 아무것도 넣지 않은 빈 문서라, 고친 것이 있으면 저장하지 않은 편집으로 보인다
+  tripDraft?: PlaceDraftHandlers;
 }
 
 // 그날 관광지들의 도시를 처음 나온 순서대로 중복 없이 모은다. 도시가 없는 관광지는 건너뛴다
@@ -171,25 +191,41 @@ function PlaceEditor({
   savedIds,
   onToggleSaved,
   onOpenBrowse,
-  onDirtyChange
+  onDirtyChange,
+  tripDraft
 }: PlaceEditorProps) {
   const { trip } = data;
   const navigate = useNavigate();
+  const location = useLocation();
   // 직접 일정은 날짜를 정하고 일차를 더하거나 뺄 수 있으며, 순서는 동선 페이지에서 정한다
   const manual = trip.mode === "manual";
-  const [draft, setDraft] = useState(places);
-  // 직접 일정에서 정하거나 바꾼 여행 날짜. 바꾸지 않았으면 null
-  const [dateChange, setDateChange] = useState<TripDates | null>(null);
+  const [draft, setDraft] = useState(tripDraft?.places ?? places);
+  // 직접 일정에서 정하거나 바꾼 여행 날짜. 바꾸지 않았으면 null(초안은 정한 날짜)
+  const [dateChange, setDateChange] = useState<TripDates | null>(tripDraft?.dates ?? null);
   const [dateFormOpen, setDateFormOpen] = useState(false);
   // 관광지 검색창을 연 일차
   const [addingDay, setAddingDay] = useState<number | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   // 사이드바 아래에 잠깐 보여 주는 알림
   const [notice, setNotice] = useState<PlaceNotice | null>(null);
-  // 직접 일정의 AI 창. 넣고 있는 값은 창을 닫았다 열어도(날짜·숙소를 고치러 갔다 와도) 남긴다
-  const [aiOpen, setAiOpen] = useState(false);
+  // 직접 일정의 AI 창. 넣고 있는 값은 창을 닫았다 열어도(날짜·숙소를 고치러 갔다 와도) 남긴다.
+  // 초안에서 [AI로 동선 만들기]를 눌러 저장하고 넘어왔으면(주소에 표시) 처음부터 열어 둔다
+  const [aiOpen, setAiOpen] = useState(() => (location.state as AiDialogRequest | null)?.openAiDialog === true);
   const [aiSettings, setAiSettings] = useState(() => aiSettingsDraft(trip.mode === "manual" ? trip.input.ai_settings : null));
   const savedPlacesRef = useRef(places);
+
+  // AI 창을 이어서 열었으면 새로고침해도 다시 열리지 않게 주소에 남은 표시를 지운다
+  useEffect(() => {
+    if ((location.state as AiDialogRequest | null)?.openAiDialog) {
+      navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+    }
+  }, [location, navigate]);
+
+  // 초안이면 고칠 때마다 알린다(이 탭에 남긴다)
+  const onDraftChange = tripDraft?.onChange;
+  useEffect(() => {
+    onDraftChange?.(draft, dateChange);
+  }, [draft, dateChange, onDraftChange]);
 
   useEffect(() => {
     if (!notice) {
@@ -404,6 +440,15 @@ function PlaceEditor({
     keepSelectedDayWithin(lastDay - 1);
   }
 
+  // [저장]: 초안은 내 여행에 저장한 뒤 이 화면에 그대로 있고, 저장된 여행은 편집을 저장한다
+  function saveEdits() {
+    if (tripDraft) {
+      tripDraft.onSave({ kind: "save" });
+      return;
+    }
+    void save();
+  }
+
   async function save(): Promise<TripWithRun | null> {
     const result = await runAction(() => saveTripPlaces(trip.id, trip.revision, draft, dateChange));
     if (result) {
@@ -427,8 +472,13 @@ function PlaceEditor({
     await runAction(() => confirmTripStage(trip.id, "places", revision));
   }
 
-  // AI 창은 저장한 장소로 확인하므로, 저장하지 않은 편집이 있으면 먼저 저장하고 연다(직접 일정)
+  // AI 창은 저장한 장소로 확인하므로, 저장하지 않은 편집이 있으면 먼저 저장하고 연다(직접 일정).
+  // 초안은 내 여행에 저장한 뒤 저장된 여행의 장소 화면에서 연다
   async function saveAndOpenAiDialog() {
+    if (tripDraft) {
+      tripDraft.onSave({ kind: "ai" });
+      return;
+    }
     if (dirty && !(await save())) {
       return;
     }
@@ -458,8 +508,12 @@ function PlaceEditor({
     }
   }
 
-  // 저장하지 않은 편집이 있으면 먼저 저장하고 동선 페이지로 옮긴다(직접 일정)
+  // 저장하지 않은 편집이 있으면 먼저 저장하고 동선 페이지로 옮긴다(직접 일정). 초안은 내 여행에 저장한 뒤 옮긴다
   async function saveAndOpenRoutes() {
+    if (tripDraft) {
+      tripDraft.onSave({ kind: "routes" });
+      return;
+    }
     if (dirty && !(await save())) {
       return;
     }
@@ -494,7 +548,7 @@ function PlaceEditor({
               {manual || dirty || reviewing ? (
                 <TripReviewBar message={reviewMessage} notes={reviewNotes}>
                   {dirty ? (
-                    <button type="button" className="trip-secondary-button" disabled={actionPending} onClick={save}>
+                    <button type="button" className="trip-secondary-button" disabled={actionPending} onClick={saveEdits}>
                       저장
                     </button>
                   ) : null}
