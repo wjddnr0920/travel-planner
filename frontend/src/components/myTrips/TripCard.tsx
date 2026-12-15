@@ -36,15 +36,15 @@ function formatTripPeriod(trip: TripDocument): string {
   return `${formatTripDate(input.entry_date)} – ${formatTripDate(input.departure_date)} · ${length}`;
 }
 
-// 여행 상태를 카드 문구로 바꾼다. 진행·실패 문구는 여행 페이지와 같은 단계 문구를 쓴다.
-// 시간표까지 만들었는데 공항 도착 마감을 30분 넘게 넘긴 날이 있으면 비행기를 놓칠 수 있어, 일정 종류와 상관없이 그것부터 알린다.
-// 직접 일정은 AI로 동선·시간표를 만드는 중이거나 실패했을 때만 AI 일정과 같은 문구를 쓰고, 그 밖에는 모은 장소 수를 보여 준다
+// 여행 상태를 카드 문구로 바꾼다. 카드를 눌렀을 때 열리는 화면을 말하고, 진행·실패 문구는 여행 페이지와 같은 단계 문구를 쓴다.
+// 시간표까지 만들었는데 공항 도착 마감을 30분 넘게 넘긴 날이 있으면 비행기를 놓칠 수 있어 그것부터 알린다.
+// 직접 일정은 장소 페이지로 열리면 모은 장소 수를 보여 주고, 그 밖에는 AI 일정과 같은 문구를 쓴다
 function describeTripStatus({ trip, run, status }: TripWithRun): TripStatusView {
   if (status === "done" && trip.schedule!.daily_routes.some((route) => missedAirportDeadline(route.daily_schedule))) {
     return { tone: "failed", text: "공항 도착 마감을 넘긴 날이 있어요", action: "시간표 보기", progress: null };
   }
 
-  if (trip.mode === "manual" && status !== "running" && status !== "failed") {
+  if (trip.mode === "manual" && status === "review" && trip.stage === "places") {
     const places = trip.places!.days.flatMap((day) => day.places);
     const attractionCount = places.filter((place) => !isFoodPlace(place)).length;
     const restaurantCount = places.filter((place) => place.kind === "restaurant").length;
@@ -119,6 +119,7 @@ export default function TripCard({ initial, onDeleted }: TripCardProps) {
   // 서버는 도도부현 이름을 목록과 맞춰 보지 않는다. 목록에 없는 이름이면 사진 없이 둔다
   const prefecture = PREFECTURE_BY_VALUE.get(trip.input.prefecture);
   const view = describeTripStatus(data);
+  const period = formatTripPeriod(trip);
   const tripId = trip.id;
   const runId = run?.id;
   const runActive = run ? isRunActive(run) : false;
@@ -179,9 +180,9 @@ export default function TripCard({ initial, onDeleted }: TripCardProps) {
     };
   }, [tripId, runId, runActive]);
 
-  // 지우면 되돌릴 수 없어 한 번 확인한다. 지우지 못하면 이 카드에 이유를 보여 준다
+  // 지우면 되돌릴 수 없어, 어느 여행인지 첫 줄에 보여 주고 한 번 확인한다. 지우지 못하면 이 카드에 이유를 보여 준다
   async function removeTrip() {
-    if (!window.confirm(DELETE_CONFIRM_MESSAGE)) {
+    if (!window.confirm(`${trip.input.prefecture} · ${period}\n${DELETE_CONFIRM_MESSAGE}`)) {
       return;
     }
     setDeleting(true);
@@ -207,7 +208,7 @@ export default function TripCard({ initial, onDeleted }: TripCardProps) {
       <div className="main-trip-body">
         <div className="main-trip-heading">
           <h3>{trip.input.prefecture}</h3>
-          <p>{formatTripPeriod(trip)}</p>
+          <p>{period}</p>
         </div>
         <div className="main-trip-status">
           <p className={`main-trip-status-chip main-trip-status-chip--${view.tone}`}>{view.text}</p>
@@ -233,7 +234,7 @@ export default function TripCard({ initial, onDeleted }: TripCardProps) {
           <button
             type="button"
             className="main-trip-icon-button"
-            aria-label="여행 지우기"
+            aria-label={`${trip.input.prefecture} ${period} 여행 지우기`}
             title="여행 지우기"
             disabled={runActive || deleting}
             onClick={removeTrip}

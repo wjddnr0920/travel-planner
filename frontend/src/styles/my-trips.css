@@ -37,7 +37,7 @@
   font-weight: 800;
 }
 
-a.my-trips-pagination-item:hover {
+a.my-trips-pagination-item:not(.is-current):hover {
   background: #f5f8ff;
 }
 
