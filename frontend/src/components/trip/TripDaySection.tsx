@@ -1,8 +1,8 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { formatTripDate } from "../../lib/tripFormat";
 
-// 단계 페이지를 열며 고른 날로 내릴 때, 위에 붙는 저장 막대(없으면 사이드바 위 끝)와 일차 머리 사이(px)
+// 그날로 내릴 때, 위에 붙는 저장 막대(없으면 사이드바 위 끝)와 일차 머리 사이(px)
 const DAY_SCROLL_GAP = 12;
 
 interface TripDaySectionProps {
@@ -21,6 +21,8 @@ interface TripDaySectionProps {
   photoCredit?: boolean;
   selected: boolean;
   onSelect: (day: number) => void;
+  // 참이 되면 사이드바를 그날로 다시 내린다(다시 최적화를 마친 날). 그사이 다른 곳으로 내려 보고 있으면 그대로 둔다
+  returnHere?: boolean;
   children: ReactNode;
 }
 
@@ -36,24 +38,39 @@ export default function TripDaySection({
   photoCredit = false,
   selected,
   onSelect,
+  returnHere = false,
   children
 }: TripDaySectionProps) {
   const sectionRef = useRef<HTMLElement>(null);
 
-  // 페이지를 열 때 한 번만 맞춘다. 일차 머리를 눌러 고를 때는 이미 보이는 곳이라 움직이지 않는다
-  useLayoutEffect(() => {
-    if (!selected || day === 1) {
-      return;
-    }
-    const section = sectionRef.current!;
-    const sidebar = section.closest<HTMLElement>(".plan-sidebar")!;
+  // 그날 머리가 사이드바 맨 위에 오게 바로 내린다
+  function scrollToDay(sidebar: HTMLElement) {
     const sidebarTop = sidebar.getBoundingClientRect().top;
-    sidebar.scrollTop += section.getBoundingClientRect().top - sidebarTop;
+    sidebar.scrollTop += sectionRef.current!.getBoundingClientRect().top - sidebarTop;
     // 저장 막대(장소·동선 페이지)는 내린 뒤에야 위에 붙으므로, 붙은 자리를 재어 가린 만큼 다시 올린다
     const sticky = sidebar.querySelector<HTMLElement>(".trip-edit-sticky");
     const covered = sticky ? sticky.getBoundingClientRect().bottom - sidebarTop : 0;
     sidebar.scrollTop -= covered + DAY_SCROLL_GAP;
+  }
+
+  // 페이지를 열 때 한 번만 맞춘다. 일차 머리를 눌러 고를 때는 이미 보이는 곳이라 움직이지 않는다
+  useLayoutEffect(() => {
+    if (selected && day !== 1) {
+      scrollToDay(sectionRef.current!.closest<HTMLElement>(".plan-sidebar")!);
+    }
   }, []);
+
+  // 내릴 자리를 재고 맨 위로 되돌린 뒤 부드럽게 내린다
+  useEffect(() => {
+    const sidebar = sectionRef.current!.closest<HTMLElement>(".plan-sidebar")!;
+    if (!returnHere || sidebar.scrollTop > 0) {
+      return;
+    }
+    scrollToDay(sidebar);
+    const top = sidebar.scrollTop;
+    sidebar.scrollTop = 0;
+    sidebar.scrollTo({ top, behavior: "smooth" });
+  }, [returnHere]);
 
   return (
     <article ref={sectionRef} className={`itinerary-section ${selected ? "active" : ""}`.trim()}>
