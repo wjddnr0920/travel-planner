@@ -1,7 +1,8 @@
 """C(시간표) 단계의 교통 조회·시간표 모델.
 
 - `RouteVisit`: 교통 조회용 관광·식사 항목과 체류 시간
-- `TransitResult`: 교통 조회 결과. 1인 요금과 직선거리 추정 여부를 함께 담는다
+- `TransitRoute`: 교통 조회 화면에 나온 경로 하나의 시각, 이동 순서, 1인 요금, 걷는 시간, 처음 타는 곳
+- `TransitResult`: 교통 조회 결과. 고른 경로와 조회한 경로 전체, 직선거리 추정 여부를 함께 담는다
 - `TransitLeg`: 구간별 출발·도착 항목, 조회 결과, 일정상 도착 시각, 기다린 시간, 다음 출발 시각
 - `ScheduleNotice`: 시간표 블록에 붙는 사실 안내(영업 안 함·영업 종료·공항 마감·늦은 식사·확인 필요)
 - `MoveBlock`, `WaitBlock`, `VisitBlock`, `MealBlock`, `ScheduleBlock`: 시간표의 이동·여유 시간·관람·식사 블록
@@ -33,6 +34,34 @@ class RouteVisit(BaseModel):
     meal_type: Literal["lunch", "dinner"] | None = None
 
 
+# 교통 조회 화면에 나온 경로 하나
+class TransitRoute(BaseModel):
+    departure_at: AwareDatetime
+    arrival_at: AwareDatetime
+    route_summary: str = Field(
+        description="이동 순서(예: 난카이 특급 → 미도스지선). 전 구간 도보면 도보",
+    )
+    # 대중교통 경로는 선택해야 화면에 나오는 값이다. 선택하지 못했으면 모두 None으로 남는다
+    fare_yen: int | None = Field(
+        default=None,
+        ge=0,
+        description="1인 요금(엔). 화면에 요금이 없어도 None",
+    )
+    walk_minutes: int | None = Field(
+        default=None,
+        ge=0,
+        description="걷는 시간 합(분)",
+    )
+    boarding_place: str | None = Field(
+        default=None,
+        description="처음 타는 역이나 정류장. 전 구간 도보여도 None",
+    )
+    boarding_at: AwareDatetime | None = Field(
+        default=None,
+        description="처음 타는 시각. 전 구간 도보여도 None",
+    )
+
+
 class TransitResult(BaseModel):
     success: bool = Field(
         description="이동 정보를 확인했으면 true, 실패했으면 false"
@@ -52,6 +81,13 @@ class TransitResult(BaseModel):
         default=None,
         ge=0,
         description="고른 경로의 1인 요금(엔). 화면에 없거나 읽지 못했거나 추정·에이전트 조회이면 None",
+    )
+    routes: list[TransitRoute] = Field(
+        default_factory=list,
+        description=(
+            "조회한 경로 전체(고른 경로 포함, 화면 순서). 이동 생략·추정·에이전트 조회이거나 "
+            "전체 경로를 남기기 전에 저장한 결과이면 빈 목록"
+        ),
     )
 
     # 직선거리 추정이면 True
