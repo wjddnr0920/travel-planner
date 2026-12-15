@@ -208,6 +208,7 @@ function PlaceEditor({
   photoFor,
   savedRestaurants,
   savedError,
+  onReloadSaved,
   savedIds,
   onToggleSaved,
   onOpenBrowse,
@@ -730,6 +731,7 @@ function PlaceEditor({
                 restaurants={savedRestaurants}
                 placedDay={(restaurant) => findPlaceDay(draft, restaurant.google_place_id)}
                 error={savedError}
+                onReload={onReloadSaved}
                 addDays={canEdit ? placeDays : null}
                 disabled={actionPending}
                 onAdd={addSavedRestaurant}

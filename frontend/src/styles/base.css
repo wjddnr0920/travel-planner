@@ -610,6 +610,44 @@ a {
   color: #b23b3b;
 }
 
+/* 날짜를 확인하지 못한 이유와 [다시 확인하기] */
+.trip-days-status.has-reload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+/* [다시 불러오기]·[다시 확인하기]: 서버에서 불러오거나 확인하지 못했다고 알리는 자리에 둔다 */
+.reload-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #cfd8e8;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink-strong);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.reload-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.reload-button.is-compact {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
 .trip-airport-row {
   display: flex;
   flex-wrap: wrap;

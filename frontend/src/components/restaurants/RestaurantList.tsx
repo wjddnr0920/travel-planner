@@ -6,7 +6,7 @@ import type { RegionRestaurant } from "../../types";
 import RestaurantStats from "./RestaurantStats";
 
 interface RestaurantListProps {
-  // 목록 제목(예: "식당 213곳")
+  // 목록 제목(예: "식당 213곳", 이름으로 찾는 동안은 "찾은 식당 1곳")
   title: string;
   // 정렬한 목록
   restaurants: RegionRestaurant[];

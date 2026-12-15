@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check } from "lucide-react";
 
 import type { AirportOption } from "./AirportPickerDrawer";
+import ReloadButton from "./ReloadButton";
 import { matchesAirportKeyword } from "../lib/plannerHelpers";
 
 interface AirportDropdownFieldProps {
@@ -13,6 +14,8 @@ interface AirportDropdownFieldProps {
   airports: AirportOption[];
   loading: boolean;
   errorMessage: string | null;
+  // 공항 목록을 불러오지 못했을 때 다시 불러온다
+  onReload: () => void;
   // 추천 공항 묶음 이름(예: "오사카 여행 추천 공항")
   recommendedTitle: string;
   // 반대쪽 칸에도 같은 공항을 넣는 체크의 문구
@@ -34,6 +37,7 @@ export default function AirportDropdownField({
   airports,
   loading,
   errorMessage,
+  onReload,
   recommendedTitle,
   syncLabel,
   syncByDefault,
@@ -156,8 +160,9 @@ export default function AirportDropdownField({
             ) : null}
 
             {!loading && errorMessage ? (
-              <section className="airport-drawer-empty">
+              <section className="airport-drawer-empty" role="alert">
                 <p>{errorMessage}</p>
+                <ReloadButton onClick={onReload} />
               </section>
             ) : null}
 

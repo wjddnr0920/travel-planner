@@ -243,10 +243,12 @@ export interface PrefectureMatch {
   prefecture: PrefectureOption;
   // 후보 옆에 붙이는 설명. 대표 명소로 찾았으면 그 명소, 아니면 지방 이름
   hint: string;
+  // 검색어가 이 도도부현의 이름(한국어·영문)과 똑같은지
+  exact: boolean;
 }
 
-// 검색 결과로 보여 주는 최대 개수
-const SEARCH_RESULT_LIMIT = 8;
+// 검색 결과로 보여 주는 최대 개수. 지방 이름으로 찾으면 그 지방 도도부현이 모두 나오게, 가장 많은 주부(9곳)에 맞춘다
+const SEARCH_RESULT_LIMIT = 9;
 
 // 띄어쓰기와 영문 대소문자를 무시하고 비교한다
 function normalizeSearchText(text: string): string {
@@ -276,20 +278,21 @@ export function searchPrefectures(query: string): PrefectureMatch[] {
   const ranked: Array<PrefectureMatch & { rank: number }> = [];
   for (const entry of SEARCH_ENTRIES) {
     const { prefecture, regionLabel } = entry;
+    const exact = entry.names.includes(keyword);
     const highlight = entry.highlights.find((item) => normalizeSearchText(item).includes(keyword));
     if (entry.names.some((name) => name.startsWith(keyword))) {
-      ranked.push({ prefecture, hint: regionLabel, rank: 0 });
+      ranked.push({ prefecture, hint: regionLabel, exact, rank: 0 });
     } else if (entry.names.some((name) => name.includes(keyword))) {
-      ranked.push({ prefecture, hint: regionLabel, rank: 1 });
+      ranked.push({ prefecture, hint: regionLabel, exact, rank: 1 });
     } else if (entry.region.includes(keyword)) {
-      ranked.push({ prefecture, hint: regionLabel, rank: 2 });
+      ranked.push({ prefecture, hint: regionLabel, exact, rank: 2 });
     } else if (highlight) {
-      ranked.push({ prefecture, hint: highlight, rank: 3 });
+      ranked.push({ prefecture, hint: highlight, exact, rank: 3 });
     }
   }
 
   return ranked
     .sort((a, b) => a.rank - b.rank)
     .slice(0, SEARCH_RESULT_LIMIT)
-    .map(({ prefecture, hint }) => ({ prefecture, hint }));
+    .map(({ prefecture, hint, exact }) => ({ prefecture, hint, exact }));
 }

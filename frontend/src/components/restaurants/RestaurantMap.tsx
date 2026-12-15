@@ -110,7 +110,7 @@ function fitToRestaurants(map: google.maps.Map, restaurants: RegionRestaurant[])
 }
 
 interface RestaurantMapProps {
-  // 지금 고른 탭·칩·검색에 맞는 식당
+  // 지금 목록에 보이는 식당(고른 탭·종류, 또는 이름으로 찾은 곳)
   restaurants: RegionRestaurant[];
   selectedId: string | null;
   // 목록에서 마우스를 올린 식당. 지도에 그 식당 이름을 띄운다

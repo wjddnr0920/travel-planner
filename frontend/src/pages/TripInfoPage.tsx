@@ -16,13 +16,14 @@ import {
 } from "lucide-react";
 import { NavigationType, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 
-import { checkTripDays, createTrip, listAirportDirectory } from "../api";
+import { ApiError, checkTripDays, createTrip, listAirportDirectory } from "../api";
 import AirportDropdownField from "../components/AirportDropdownField";
 import type { AirportOption, AirportSelectionTarget } from "../components/AirportPickerDrawer";
 import DateRangeCalendar, { rangePickHint } from "../components/DateRangeCalendar";
 import DateRangeField from "../components/DateRangeField";
 import JapanDestinationPicker from "../components/JapanDestinationPicker";
 import PlaceAutocompleteInput from "../components/PlaceAutocompleteInput";
+import ReloadButton from "../components/ReloadButton";
 import TimeSpinnerField from "../components/TimeSpinnerField";
 import LoginDialog from "../components/auth/LoginDialog";
 import {
@@ -113,7 +114,8 @@ type TripDaysCheck =
   | { status: "idle" }
   | { status: "checking" }
   | { status: "ready"; days: TripDay[] }
-  | { status: "error"; message: string };
+  // canRetry: 날짜·시각이 잘못된 것이 아니라 확인하지 못한 것이라, 그대로 다시 확인할 수 있는지
+  | { status: "error"; message: string; canRetry: boolean };
 
 // 시각 칸. 여는 창의 이름과 입력 칸 이름이 같다
 type TimeField = "entryTime" | "departureTime" | "dailyStartTime" | "dailyEndTime";
@@ -203,12 +205,16 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   useBeforeUnloadWarning(formDirty);
   const [openPicker, setOpenPicker] = useState<PickerKey | null>(null);
   const [tripDaysCheck, setTripDaysCheck] = useState<TripDaysCheck>({ status: "idle" });
+  // 날짜를 확인하지 못해 다시 확인할 때마다 늘린다
+  const [tripDaysAttempt, setTripDaysAttempt] = useState(0);
   const [visitPlaceError, setVisitPlaceError] = useState<string | null>(null);
   const [hotelError, setHotelError] = useState<string | null>(null);
   const [airportOptions, setAirportOptions] = useState<AirportOption[]>([]);
   const [airportOptionsDestination, setAirportOptionsDestination] = useState<string | null>(null);
   const [isAirportLoading, setIsAirportLoading] = useState(false);
   const [airportLoadError, setAirportLoadError] = useState<string | null>(null);
+  // 공항 목록을 불러오지 못해 다시 불러올 때마다 늘린다
+  const [airportLoadAttempt, setAirportLoadAttempt] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const currentStepIndex = TRIP_INFO_STEPS.findIndex((item) => item.stage === stage);
@@ -268,7 +274,8 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
           }
           setTripDaysCheck({
             status: "error",
-            message: error instanceof Error ? error.message : "여행 기간을 확인하지 못했어요."
+            message: error instanceof Error ? error.message : "여행 기간을 확인하지 못했어요.",
+            canRetry: !(error instanceof ApiError && error.status === 422)
           });
         });
     }, TRIP_DAYS_CHECK_DELAY_MS);
@@ -277,7 +284,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [entryDate, entryTime, departureDate, departureTime, dailyStartTime, dailyEndTime]);
+  }, [entryDate, entryTime, departureDate, departureTime, dailyStartTime, dailyEndTime, tripDaysAttempt]);
 
   // 공항 칸을 처음 열 때 공항 목록을 불러온다. 추천 공항은 여행 지역에 따라 달라서 지역이 바뀌면 다시 계산한다
   const isAirportPickerOpen = openPicker === "arrival" || openPicker === "departure";
@@ -305,7 +312,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
       });
 
     return () => controller.abort();
-  }, [isAirportPickerOpen, airportOptionsDestination, destination]);
+  }, [isAirportPickerOpen, airportOptionsDestination, destination, airportLoadAttempt]);
 
   function updateDetails(changes: Partial<TripDetails>) {
     setDetails((previous) => ({ ...previous, ...changes }));
@@ -396,6 +403,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
         airports={airportOptions}
         loading={isAirportLoading}
         errorMessage={airportLoadError}
+        onReload={() => setAirportLoadAttempt((attempt) => attempt + 1)}
         recommendedTitle={`${destination} 여행 추천 공항`}
         syncLabel={AIRPORT_SYNC_LABELS[target]}
         syncByDefault={details.airports[target === "arrival" ? "departure" : "arrival"] === null}
@@ -595,7 +603,12 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
                   {renderTimeField("dailyEndTime", <Clock />, "끝")}
                 </div>
                 {tripDaysCheck.status === "error" ? (
-                  <p className="trip-days-status is-error">{tripDaysCheck.message}</p>
+                  <div className={`trip-days-status is-error ${tripDaysCheck.canRetry ? "has-reload" : ""}`.trim()}>
+                    <span>{tripDaysCheck.message}</span>
+                    {tripDaysCheck.canRetry ? (
+                      <ReloadButton compact label="다시 확인하기" onClick={() => setTripDaysAttempt((attempt) => attempt + 1)} />
+                    ) : null}
+                  </div>
                 ) : null}
                 <p className="trip-info-section-help">
                   시각은 일본 현지 시각이에요. 입국일과 출국일은 공항 이동과 수속 시간을 빼고 일정을 짜요.

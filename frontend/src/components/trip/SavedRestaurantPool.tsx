@@ -3,6 +3,7 @@ import { Heart, Utensils } from "lucide-react";
 import { savedFoodKind } from "../../lib/savedRestaurants";
 import type { SavedRestaurant } from "../../types";
 import MoveDayMenu from "./MoveDayMenu";
+import { TripActionError } from "./TripReviewBar";
 import { CollectedStop } from "./TripStops";
 
 interface SavedRestaurantPoolProps {
@@ -12,6 +13,8 @@ interface SavedRestaurantPoolProps {
   placedDay: (restaurant: SavedRestaurant) => number | null;
   // 찜한 식당을 불러오지 못하거나 찜을 풀지 못한 이유
   error: string | null;
+  // 찜한 식당을 불러오지 못했으면 다시 불러온다
+  onReload?: () => void;
   // 넣을 수 있는 날(이동만 하는 날 제외). 만드는 중이라 고칠 수 없으면 null이고 [일차에 넣기]를 두지 않는다
   addDays: number[] | null;
   disabled: boolean;
@@ -28,6 +31,7 @@ export default function SavedRestaurantPool({
   restaurants,
   placedDay,
   error,
+  onReload,
   addDays,
   disabled,
   onAdd,
@@ -52,7 +56,7 @@ export default function SavedRestaurantPool({
           </button>
         </span>
       </div>
-      {error ? <p className="trip-action-error">{error}</p> : null}
+      {error ? <TripActionError message={error} onReload={onReload} /> : null}
       {/* 안내 글은 찜이 없을 때만 둔다. 찜이 있으면 카드만 보여 준다 */}
       {restaurants && restaurants.length === 0 ? (
         <p className="trip-collected-help">식당 둘러보기에서 찜한 곳이 모여요.</p>

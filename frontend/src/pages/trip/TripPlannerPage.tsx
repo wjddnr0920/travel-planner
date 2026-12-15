@@ -122,6 +122,8 @@ export default function TripPlannerPage() {
   // 이 여행에 찜한 식당. 불러오기 전이거나 불러오지 못했으면 null
   const [saved, setSaved] = useState<SavedState | null>(null);
   const [savedLoadError, setSavedLoadError] = useState<string | null>(null);
+  // 찜한 식당만 다시 불러올 때마다 늘린다
+  const [savedLoadAttempt, setSavedLoadAttempt] = useState(0);
   // 하트를 눌러 찜하거나 해제하지 못한 이유(식당 둘러보기에 보여 준다)
   const [savedToggleError, setSavedToggleError] = useState<string | null>(null);
   const savedIds = useMemo<ReadonlySet<string>>(() => new Set(saved?.ids ?? []), [saved]);
@@ -290,7 +292,7 @@ export default function TripPlannerPage() {
       }
     );
     return () => controller.abort();
-  }, [tripId, loadAttempt, viewer]);
+  }, [tripId, loadAttempt, savedLoadAttempt, viewer]);
 
   // 초안의 장소 화면에서 고칠 때마다 이 탭에 남긴다(새로고침해도 남는다)
   const changeDraft = useCallback((places: TripPlacesDocument, dates: TripDates | null) => {
@@ -755,6 +757,10 @@ export default function TripPlannerPage() {
     />
   );
 
+  // 찜한 식당을 불러오지 못했으면 장소 페이지의 찜한 식당 칸과 식당 둘러보기에서 다시 불러온다
+  const reloadSaved =
+    savedLoadError !== null ? () => setSavedLoadAttempt((attempt) => attempt + 1) : undefined;
+
   const pageProps: TripStagePageProps = {
     data,
     selectedDay,
@@ -768,6 +774,7 @@ export default function TripPlannerPage() {
     photoFor: stopPhotoLookup(photos),
     savedRestaurants,
     savedError: savedLoadError ?? savedToggleError,
+    onReloadSaved: reloadSaved,
     savedIds,
     onToggleSaved: toggleSaved,
     onOpenBrowse: regionHasRestaurants ? openBrowse : undefined
@@ -844,6 +851,7 @@ export default function TripPlannerPage() {
           region={region!}
           savedIds={saved ? savedIds : null}
           savedError={savedLoadError ?? savedToggleError}
+          onReloadSaved={reloadSaved}
           onToggleSaved={isDraft ? (restaurantId) => requestDraftSave({ kind: "heart", restaurantId }) : toggleSaved}
         />
       </div>

@@ -186,6 +186,15 @@ a.plan-sidebar-rail-item {
   font-weight: 700;
 }
 
+/* 불러오지 못한 이유와 [다시 불러오기]. 폭이 모자라면 단추를 다음 줄로 내린다 */
+.trip-action-error.has-reload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
 .trip-progress {
   border: 1px solid #d9e3f5;
   border-radius: 16px;
@@ -2416,11 +2425,17 @@ a.plan-sidebar-rail-item {
 }
 
 .manual-ai-note {
-  margin: 0;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
   color: #5b6780;
   font-size: 12px;
   font-weight: 700;
   line-height: 1.45;
+}
+
+.manual-ai-note p {
+  margin: 0;
 }
 
 .manual-ai-note.is-warning {

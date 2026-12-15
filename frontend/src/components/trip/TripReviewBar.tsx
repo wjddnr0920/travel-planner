@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { formatDays } from "../../lib/tripFormat";
+import ReloadButton from "../ReloadButton";
 
 // 확정하면 다음 단계를 다시 만들 날. next는 다시 만드는 다음 단계 결과(예: "동선을").
 // 다음 단계 결과가 아직 없어 모든 날을 처음 만들 때(changedDays가 null)는 안내하지 않는다
@@ -40,16 +41,38 @@ export default function TripReviewBar({ message, notes, children }: TripReviewBa
   );
 }
 
+interface TripActionErrorProps {
+  message: string;
+  // 불러오지 못한 이유면 옆에 [다시 불러오기]를 둔다
+  onReload?: () => void;
+}
+
+// 여행 화면에서 저장·확정하지 못했거나 불러오지 못한 이유 한 칸
+export function TripActionError({ message, onReload }: TripActionErrorProps) {
+  return onReload ? (
+    <div className="trip-action-error has-reload" role="alert">
+      <span>{message}</span>
+      <ReloadButton compact onClick={onReload} />
+    </div>
+  ) : (
+    <p className="trip-action-error" role="alert">
+      {message}
+    </p>
+  );
+}
+
 interface StickyReviewBarProps {
   // 막대 아래에 보여 줄 이유(저장·확정하지 못함, 장소를 넣지 못함). 없는 것은 null
   errors: Array<string | null>;
+  // 이유가 불러오지 못한 것이면 다시 불러온다
+  onReload?: () => void;
   // 확정 막대. 저장하거나 확정할 것이 없으면 없다
   children?: ReactNode;
 }
 
 // 사이드바를 내려도 위에 붙어 따라오는 자리: 확정 막대와, 버튼을 누른 자리에서 바로 보이게 그 아래에 두는 이유.
 // 막대가 없어도(시간표 페이지, 실행 중·실패) 이유가 있으면 이유만 보여 준다
-export function StickyReviewBar({ errors, children }: StickyReviewBarProps) {
+export function StickyReviewBar({ errors, onReload, children }: StickyReviewBarProps) {
   const reasons = errors.filter((error) => error !== null);
   if (!children && reasons.length === 0) {
     return null;
@@ -58,9 +81,7 @@ export function StickyReviewBar({ errors, children }: StickyReviewBarProps) {
     <div className="trip-edit-sticky">
       {children}
       {reasons.map((reason) => (
-        <p key={reason} className="trip-action-error" role="alert">
-          {reason}
-        </p>
+        <TripActionError key={reason} message={reason} onReload={onReload} />
       ))}
     </div>
   );
