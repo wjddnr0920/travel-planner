@@ -1,4 +1,4 @@
-// 장소 페이지와 직접 일정 동선 페이지가 함께 쓰는 장소 문서 보기: 그날 출발지·도착지, 지도 마커, 직접 일정의 날짜, 편집본 비교
+// 장소 페이지와 직접 일정 동선 페이지가 함께 쓰는 장소 문서 보기: 그날 출발지·도착지, 지도 마커, 편집본(장소 문서와 날짜)
 
 import { type AnchorKind, dayAnchorKinds } from "../../components/trip/TripStops";
 import { isFoodPlace } from "../../lib/placesDraft";
@@ -41,16 +41,31 @@ export function placeMapPoints(places: TripPlacesDocument, day: number, lastDay:
   ];
 }
 
-// 직접 일정에 저장된 여행 날짜. 정하지 않았으면 null이고, AI 계획의 날짜는 일차 정보(trip_days)에 있어 쓰지 않는다
-export function savedTripDates(data: TripWithRun): TripDates | null {
-  const { trip } = data;
-  if (trip.mode === "ai" || trip.input.entry_date === null) {
-    return null;
-  }
-  return { entry_date: trip.input.entry_date, departure_date: trip.input.departure_date };
+// 편집본: 장소 문서와 직접 일정의 여행 날짜. 날짜만 다른 탭에서 바뀌어도 알 수 있게 함께 비교한다
+export interface PlaceEdits {
+  places: TripPlacesDocument;
+  // 날짜를 정하지 않았으면 null이고, AI 계획의 날짜는 일차 정보(trip_days)에 있어 늘 null이다
+  dates: TripDates | null;
 }
 
-// 편집본이 저장된 문서와 같은지. 둘 다 서버 JSON에서 칸 순서를 유지한 채 바꾼 값이라 문자열로 비교한다
-export function isSameDocument(left: TripPlacesDocument, right: TripPlacesDocument): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
+// 저장된 장소 문서와 여행 날짜
+export function savedPlaceEdits(places: TripPlacesDocument, { trip }: TripWithRun): PlaceEdits {
+  if (trip.mode === "ai" || trip.input.entry_date === null) {
+    return { places, dates: null };
+  }
+  return { places, dates: { entry_date: trip.input.entry_date, departure_date: trip.input.departure_date } };
+}
+
+function isSameDates(left: TripDates | null, right: TripDates | null): boolean {
+  return left?.entry_date === right?.entry_date && left?.departure_date === right?.departure_date;
+}
+
+// 편집본이 저장된 것과 같은지. 장소 문서는 둘 다 서버 JSON에서 칸 순서를 유지한 채 바꾼 값이라 문자열로 비교한다
+export function isSamePlaceEdits(left: PlaceEdits, right: PlaceEdits): boolean {
+  return isSameDates(left.dates, right.dates) && JSON.stringify(left.places) === JSON.stringify(right.places);
+}
+
+// 장소와 함께 저장할 여행 날짜. 저장된 날짜와 같으면 보내지 않는다(null)
+export function changedDates(edits: PlaceEdits, saved: PlaceEdits): TripDates | null {
+  return isSameDates(edits.dates, saved.dates) ? null : edits.dates;
 }
