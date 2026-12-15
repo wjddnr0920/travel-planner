@@ -176,6 +176,8 @@ export interface TripMoveBlock {
   end_at: string;
   minutes: number;
   description: string;
+  // 1인 요금(엔). 요금을 모르면 null이고, 요금을 저장하기 전에 만든 시간표에는 없다
+  fare_yen?: number | null;
   is_estimated: boolean;
   // Google 지도 대중교통 길찾기 주소
   directions_url: string;
