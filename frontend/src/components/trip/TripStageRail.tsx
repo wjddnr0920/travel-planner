@@ -19,11 +19,13 @@ interface TripStageRailProps {
   confirmLeave: () => boolean;
   // 초안(처음 저장하기 전의 직접 일정)이면 ② 동선을 누를 때 부른다. 초안을 내 여행에 저장한 뒤 순서 화면으로 간다
   onDraftRoutes?: () => void;
+  // ② 동선을 지금은 열 수 없으면(장소가 하나도 없는 직접 일정) 시간표처럼 흐리게 둔다
+  routesLocked?: boolean;
 }
 
 // 레일: 위에는 단계 메뉴, 맨 아래에는 계정 자리. 열 수 있는 단계(결과가 있는 단계, 문서의 지금 단계, 직접 일정의 동선)만 누를 수 있다.
-// 초안의 ② 동선은 주소로 옮기지 않고 초안을 저장하는 버튼이다
-export default function TripStageRail({ trip, viewStage, confirmLeave, onDraftRoutes }: TripStageRailProps) {
+// 초안의 ② 동선은 주소로 옮기지 않고 초안을 저장하는 버튼이다. 장소가 하나도 없는 직접 일정은 ② 동선을 누를 수 없다
+export default function TripStageRail({ trip, viewStage, confirmLeave, onDraftRoutes, routesLocked }: TripStageRailProps) {
   return (
     <div className="plan-sidebar-rail">
       <nav className="plan-sidebar-rail-nav" aria-label="여행 단계">
@@ -39,13 +41,15 @@ export default function TripStageRail({ trip, viewStage, confirmLeave, onDraftRo
               </>
             );
 
+            const locked = stage === "routes" && routesLocked;
+
             return (
               <li key={stage}>
-                {onDraftRoutes && stage === "routes" ? (
+                {!locked && onDraftRoutes && stage === "routes" ? (
                   <button type="button" className="plan-sidebar-rail-item" onClick={onDraftRoutes}>
                     {content}
                   </button>
-                ) : canOpenStage(trip, stage) ? (
+                ) : !locked && canOpenStage(trip, stage) ? (
                   <Link
                     to={`/trips/${trip.id}/${stage}`}
                     className={`plan-sidebar-rail-item ${stage === viewStage ? "is-active" : ""}`.trim()}
