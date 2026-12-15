@@ -40,6 +40,31 @@ export default function TripReviewBar({ message, notes, children }: TripReviewBa
   );
 }
 
+interface StickyReviewBarProps {
+  // 막대 아래에 보여 줄 이유(저장·확정하지 못함, 장소를 넣지 못함). 없는 것은 null
+  errors: Array<string | null>;
+  // 확정 막대. 저장하거나 확정할 것이 없으면 없다
+  children?: ReactNode;
+}
+
+// 사이드바를 내려도 위에 붙어 따라오는 자리: 확정 막대와, 버튼을 누른 자리에서 바로 보이게 그 아래에 두는 이유.
+// 막대가 없어도(시간표 페이지, 실행 중·실패) 이유가 있으면 이유만 보여 준다
+export function StickyReviewBar({ errors, children }: StickyReviewBarProps) {
+  const reasons = errors.filter((error) => error !== null);
+  if (!children && reasons.length === 0) {
+    return null;
+  }
+  return (
+    <div className="trip-edit-sticky">
+      {children}
+      {reasons.map((reason) => (
+        <p key={reason} className="trip-action-error" role="alert">
+          {reason}
+        </p>
+      ))}
+    </div>
+  );
+}
 
 const OVERWRITE_QUESTION = "다른 탭에서 바꾼 내용이 사라져요. 내 편집으로 저장할까요?";
 

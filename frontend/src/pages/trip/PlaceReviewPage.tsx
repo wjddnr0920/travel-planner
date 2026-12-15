@@ -12,7 +12,7 @@ import SavedRestaurantPool from "../../components/trip/SavedRestaurantPool";
 import TripAnchorStrip, { TripAnchorRow } from "../../components/trip/TripAnchorStrip";
 import TripDatesForm from "../../components/trip/TripDatesForm";
 import TripDaySection from "../../components/trip/TripDaySection";
-import TripReviewBar, { ConflictReviewBar, changedDaysText } from "../../components/trip/TripReviewBar";
+import TripReviewBar, { ConflictReviewBar, StickyReviewBar, changedDaysText } from "../../components/trip/TripReviewBar";
 import { CollectedHead, CollectedStop } from "../../components/trip/TripStops";
 import { AI_CREDITS_EMPTY_NOTICE, aiCreditsEmpty, confirmUsesCredit, useAiCredits } from "../../lib/aiCredits";
 import {
@@ -49,7 +49,7 @@ import type {
   TripPlacesDocument,
   TripWithRun
 } from "../../types";
-import { isSameDocument, placeMapPoints, savedTripDates } from "./placesView";
+import { changedDates, isSamePlaceEdits, placeMapPoints, savedPlaceEdits } from "./placesView";
 import type { TripStagePageProps } from "./tripStagePage";
 import { useEditDraft } from "./useEditDraft";
 import { useOpenStops } from "./useOpenStops";
@@ -101,6 +101,10 @@ interface PlaceReviewPageProps extends TripStagePageProps {
   places: TripPlacesDocument | null;
   // 저장하지 않은 편집이 있는지 알린다. 페이지를 떠날 때 확인하는 데 쓴다
   onDirtyChange: (dirty: boolean) => void;
+  // 고치는 사이 다른 탭에서 장소나 날짜가 바뀌어 충돌을 알릴 때 부른다
+  onEditConflict: () => void;
+  // 사이드바를 맨 위로 올린다(맨 위에 연 날짜 칸을 보여 줄 때)
+  onScrollToTop: () => void;
   // 초안일 때만 있다. 이때 places는 아무것도 넣지 않은 빈 문서라, 고친 것이 있으면 저장하지 않은 편집으로 보인다
   tripDraft?: PlaceDraftHandlers;
   // 직접 일정에서 지금 고치는 장소가 여행 전체에 하나도 없는지 알린다. 단계 막대의 ② 동선을 흐리게 하는 데 쓴다
@@ -151,10 +155,6 @@ function pickedFoodKind(group: NearbyGroup, restaurant: TripMealRestaurant, mapT
   return group === "restaurant" ? "restaurant" : "cafe";
 }
 
-function isSameDates(left: TripDates | null, right: TripDates | null): boolean {
-  return left?.entry_date === right?.entry_date && left?.departure_date === right?.departure_date;
-}
-
 // ① 장소: 숙소·공항과 일차별 장소를 모으고 고친 뒤 저장한다. AI 계획은 확정해 동선을 만들고,
 // 직접 일정은 동선 페이지에서 순서를 정한다. 순서를 정하지 않으므로 카드에 번호를 붙이지 않는다
 export default function PlaceReviewPage(props: PlaceReviewPageProps) {
@@ -163,7 +163,12 @@ export default function PlaceReviewPage(props: PlaceReviewPageProps) {
     return (
       <PlannerLayout
         rail={props.rail}
-        sidebar={props.head}
+        sidebar={
+          <>
+            {props.head}
+            <StickyReviewBar errors={[props.actionError]} />
+          </>
+        }
         map={
           <GooglePlanMap
             points={[]}
@@ -192,6 +197,7 @@ function PlaceEditor({
   rail,
   head,
   actionPending,
+  actionError,
   runAction,
   photoFor,
   savedRestaurants,
@@ -200,6 +206,8 @@ function PlaceEditor({
   onToggleSaved,
   onOpenBrowse,
   onDirtyChange,
+  onEditConflict,
+  onScrollToTop,
   tripDraft,
   onEmptyChange
 }: PlaceEditorProps) {
@@ -209,10 +217,20 @@ function PlaceEditor({
   // 직접 일정은 날짜를 정하고 일차를 더하거나 뺄 수 있으며, 순서는 동선 페이지에서 정한다
   const manual = trip.mode === "manual";
   const credits = useAiCredits();
-  // 편집본. 고치는 사이 다른 탭에서 여행이 바뀌면 conflict(저장 대신 알림)
-  const { draft, setDraft, conflict, ownSave } = useEditDraft(places, isSameDocument, tripDraft?.places ?? places);
-  // 직접 일정에서 정하거나 바꾼 여행 날짜. 바꾸지 않았으면 null(초안은 정한 날짜)
-  const [dateChange, setDateChange] = useState<TripDates | null>(tripDraft?.dates ?? null);
+  // 저장된 장소·날짜와 편집본. 고치는 사이 다른 탭에서 여행이 바뀌면 conflict(저장 대신 알림)
+  const saved = useMemo(() => savedPlaceEdits(places, data), [places, data]);
+  const {
+    draft: edits,
+    setDraft: setEdits,
+    conflict,
+    ownSave
+  } = useEditDraft(
+    saved,
+    isSamePlaceEdits,
+    onEditConflict,
+    tripDraft ? { places: tripDraft.places, dates: tripDraft.dates } : saved
+  );
+  const { places: draft, dates: tripDates } = edits;
   const [dateFormOpen, setDateFormOpen] = useState(false);
   // 관광지 검색창을 연 일차
   const [addingDay, setAddingDay] = useState<number | null>(null);
@@ -234,8 +252,8 @@ function PlaceEditor({
   // 초안이면 고칠 때마다 알린다(이 탭에 남긴다)
   const onDraftChange = tripDraft?.onChange;
   useEffect(() => {
-    onDraftChange?.(draft, dateChange);
-  }, [draft, dateChange, onDraftChange]);
+    onDraftChange?.(draft, tripDates);
+  }, [draft, tripDates, onDraftChange]);
 
   useEffect(() => {
     if (!notice) {
@@ -245,10 +263,8 @@ function PlaceEditor({
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  const savedDates = savedTripDates(data);
-  const tripDates = dateChange ?? savedDates;
   const lastDay = draft.days.length;
-  const dirty = dateChange !== null || !isSameDocument(draft, places);
+  const dirty = !isSamePlaceEdits(edits, saved);
   // 실행 중에는 고칠 수 없다(서버도 실행 중인 여행의 저장을 거절한다)
   const canEdit = data.status !== "running";
   // AI 동선을 만들기 전의 직접 일정에 장소가 하나도 없으면(일차마다가 아니라 여행 전체) 동선을 정할 수 없다.
@@ -288,9 +304,10 @@ function PlaceEditor({
     (exclusion) => !includedRequestIds.has(exclusion.request_id)
   );
 
+  // 장소 문서를 고친다. 날짜도 바뀌면(일차를 더하거나 뺌, 날짜 바꾸기) 함께 넘긴다.
   // 다른 편집을 하면 지운 장소 되돌리기 알림은 닫는다(되돌리면 그 편집까지 사라지므로)
-  function updateDraft(next: TripPlacesDocument) {
-    setDraft(next);
+  function updateDraft(next: TripPlacesDocument, dates: TripDates | null = tripDates) {
+    setEdits({ places: next, dates });
     setEditError(null);
     setNotice((current) => (current?.kind === "removed" ? null : current));
   }
@@ -302,7 +319,7 @@ function PlaceEditor({
   }
 
   function undoDelete(before: TripPlacesDocument) {
-    setDraft(before);
+    setEdits({ places: before, dates: tripDates });
     setNotice(null);
   }
 
@@ -435,11 +452,6 @@ function PlaceEditor({
     onSelectDay(day);
   }
 
-  // 여행 날짜를 바꾼다. 저장된 날짜로 돌아왔으면 바꾸지 않은 상태다
-  function changeDates(next: TripDates) {
-    setDateChange(isSameDates(next, savedDates) ? null : next);
-  }
-
   // 일차를 줄여 고른 날이 여행보다 뒤가 되면 마지막 날을 고른다
   function keepSelectedDayWithin(dayCount: number) {
     if (selectedDay > dayCount) {
@@ -460,8 +472,7 @@ function PlaceEditor({
     ) {
       return;
     }
-    updateDraft(resizeDays(draft, dayCount));
-    changeDates(next);
+    updateDraft(resizeDays(draft, dayCount), next);
     setDateFormOpen(false);
     keepSelectedDayWithin(dayCount);
   }
@@ -471,10 +482,10 @@ function PlaceEditor({
     if (aiResultsExist && !window.confirm(`${AI_RESET_NOTICE} 일차를 더할까요?`)) {
       return;
     }
-    updateDraft(resizeDays(draft, lastDay + 1));
-    if (tripDates) {
-      changeDates({ ...tripDates, departure_date: addDays(tripDates.departure_date, 1) });
-    }
+    updateDraft(
+      resizeDays(draft, lastDay + 1),
+      tripDates && { ...tripDates, departure_date: addDays(tripDates.departure_date, 1) }
+    );
   }
 
   // 그날과 그날 장소를 지우고 뒷날들을 하루씩 당긴다. 날짜를 정했으면 출국일을 하루 앞당긴다
@@ -484,10 +495,10 @@ function PlaceEditor({
     if ((placeCount > 0 || aiResultsExist) && !window.confirm(aiResultsExist ? `${AI_RESET_NOTICE} ${question}` : question)) {
       return;
     }
-    updateDraft(removeDay(draft, day));
-    if (tripDates) {
-      changeDates({ ...tripDates, departure_date: addDays(tripDates.departure_date, -1) });
-    }
+    updateDraft(
+      removeDay(draft, day),
+      tripDates && { ...tripDates, departure_date: addDays(tripDates.departure_date, -1) }
+    );
     keepSelectedDayWithin(lastDay - 1);
   }
 
@@ -500,18 +511,13 @@ function PlaceEditor({
     void save();
   }
 
-  // 다른 탭에서 여행이 바뀐 뒤 [최신으로 다시 불러오기]: 내 편집(날짜 포함)을 버리고 저장된 여행으로 맞춘다
-  function reloadLatest() {
-    setDraft(places);
-    setDateChange(null);
-  }
-
   async function save(): Promise<TripWithRun | null> {
-    const result = await ownSave(() => runAction(() => saveTripPlaces(trip.id, trip.revision, draft, dateChange)));
+    const result = await ownSave(() =>
+      runAction(() => saveTripPlaces(trip.id, trip.revision, draft, changedDates(edits, saved)))
+    );
     if (result) {
       // 서버가 다듬은 값(식당의 비운 활동 → 식사 등)으로 편집본을 맞춘다. 장소를 저장한 응답에는 장소 문서가 있다
-      setDraft(result.trip.places!);
-      setDateChange(null);
+      setEdits(savedPlaceEdits(result.trip.places!, result));
     }
     return result;
   }
@@ -551,11 +557,12 @@ function PlaceEditor({
     }
   }
 
-  // AI 창에서 고칠 곳(날짜·숙소·공항 고르기)을 연다
+  // AI 창에서 고칠 곳(날짜·숙소·공항 고르기)을 연다. 날짜 칸은 사이드바 맨 위에 있어 위로 올려 보여 준다
   function fixAiProblem(kind: RouteRunProblem["kind"]) {
     setAiOpen(false);
     if (kind === "missing_dates") {
       setDateFormOpen(true);
+      onScrollToTop();
     } else if (kind === "missing_hotel") {
       pickers.openHotelPicker();
     } else if (kind === "missing_arrival_airport") {
@@ -602,6 +609,8 @@ function PlaceEditor({
   const aiLocked =
     aiCreditsEmpty(credits) &&
     (manual || confirmUsesCredit(dirty, data.changed_days, trip.routes?.failed_route_days.map((item) => item.day) ?? []));
+  // 횟수를 다 써서 거절됐으면 같은 안내가 이미 보이므로(막대 둘째 줄, 실패 카드) 이유를 또 보여 주지 않는다
+  const shownActionError = aiLocked && actionError === AI_CREDITS_EMPTY_NOTICE ? null : actionError;
 
   return (
     <PlannerLayout
@@ -609,11 +618,11 @@ function PlaceEditor({
       sidebar={
         <>
           {head}
-          {canEdit && (manual || dirty || reviewing || editError) ? (
-            <div className="trip-edit-sticky">
-              {conflict ? (
-                <ConflictReviewBar pending={actionPending} onReload={reloadLatest} onOverwrite={() => void save()} />
-              ) : manual || dirty || reviewing ? (
+          <StickyReviewBar errors={[canEdit ? editError : null, shownActionError]}>
+            {canEdit && (manual || dirty || reviewing) ? (
+              conflict ? (
+                <ConflictReviewBar pending={actionPending} onReload={() => setEdits(saved)} onOverwrite={() => void save()} />
+              ) : (
                 <TripReviewBar message={reviewMessage} notes={aiLocked ? [AI_CREDITS_EMPTY_NOTICE] : reviewNotes}>
                   {dirty ? (
                     <button type="button" className="trip-secondary-button" disabled={actionPending} onClick={saveEdits}>
@@ -651,10 +660,9 @@ function PlaceEditor({
                     </button>
                   )}
                 </TripReviewBar>
-              ) : null}
-              {editError ? <p className="trip-action-error">{editError}</p> : null}
-            </div>
-          ) : null}
+              )
+            ) : null}
+          </StickyReviewBar>
 
           {/* 숙소·공항을 고르는 띠. 직접 일정은 여행 날짜 줄을 위에 더한다 */}
           <TripAnchorStrip

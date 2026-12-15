@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { confirmTripStage, saveTripRoutes } from "../../api";
 import GooglePlanMap from "../../components/GooglePlanMap";
@@ -6,7 +6,7 @@ import PlannerLayout from "../../components/planner/PlannerLayout";
 import { MealEditControls, MealPlaceChoice, VisitEditControls } from "../../components/trip/RouteEditControls";
 import TripAnchorStrip from "../../components/trip/TripAnchorStrip";
 import TripDaySection from "../../components/trip/TripDaySection";
-import TripReviewBar, { ConflictReviewBar, changedDaysText } from "../../components/trip/TripReviewBar";
+import TripReviewBar, { ConflictReviewBar, StickyReviewBar, changedDaysText } from "../../components/trip/TripReviewBar";
 import {
   AnchorStop,
   CollectedStop,
@@ -52,6 +52,8 @@ interface RouteReviewPageProps extends TripStagePageProps {
   routes: TripRoutesResult;
   // 저장하지 않은 편집이 있는지 알린다. 페이지를 떠날 때 확인하는 데 쓴다
   onDirtyChange: (dirty: boolean) => void;
+  // 고치는 사이 다른 탭에서 동선이 바뀌어 충돌을 알릴 때 부른다
+  onEditConflict: () => void;
 }
 
 // 식사 전에 방문한 관광지 수(after_visit_count)가 visitCount인 식사. 그만큼 방문한 뒤에 식사를 넣는다
@@ -332,14 +334,18 @@ export default function RouteReviewPage({
   rail,
   head,
   actionPending,
+  actionError,
   runAction,
   photoFor,
   savedIds,
-  onDirtyChange
+  onDirtyChange,
+  onEditConflict
 }: RouteReviewPageProps) {
   const { trip } = data;
   // 편집본. 고치는 사이 다른 탭에서 여행이 바뀌면 conflict(저장 대신 알림)
-  const { draft, setDraft, conflict, ownSave } = useEditDraft(routes, isSameRouteEdits);
+  const { draft, setDraft, conflict, ownSave } = useEditDraft(routes, isSameRouteEdits, onEditConflict);
+  // [이 날 다시 최적화]로 시작한 실행과 그날. 성공으로 끝나면 맨 위로 올라간 사이드바를 그날로 다시 내린다
+  const [reoptimized, setReoptimized] = useState<{ runId: string; day: number } | null>(null);
   const credits = useAiCredits();
 
   // 동선 결과에는 모든 일차의 입력이 있다
@@ -400,16 +406,27 @@ export default function RouteReviewPage({
     ) {
       return;
     }
-    await runAction(() => confirmTripStage(trip.id, "places", trip.revision, [day]));
+    const result = await runAction(() => confirmTripStage(trip.id, "places", trip.revision, [day]));
+    if (result) {
+      // 날짜를 골라 확정하면 늘 실행을 시작한다
+      setReoptimized({ runId: result.run!.id, day });
+    }
   }
 
-  const reviewing = data.status === "review" && trip.stage === "routes";
+  // 다시 최적화를 마친 날. 다른 실행을 시작하면(실패해 다시 시도한 실행도) 없다
+  const returnDay =
+    reoptimized !== null && data.run?.id === reoptimized.runId && data.run.status === "succeeded" ? reoptimized.day : null;
+  // 확정 막대는 저장할 편집이 있거나 동선 확인을 기다릴 때만 보여 준다
+  const showBar = canEdit && (dirty || (data.status === "review" && trip.stage === "routes"));
   // AI 플래닝 횟수를 다 썼으면 횟수를 쓰는 시간표 만들기·다시 최적화를 흐리게 둔다.
   // 다시 최적화하는 날은 동선이 있는 날이라(실패한 날이 아니다) 늘 횟수를 쓴다
   const creditsEmpty = aiCreditsEmpty(credits);
   const confirmLocked =
     creditsEmpty &&
     confirmUsesCredit(dirty, data.changed_days, trip.schedule?.failed_schedule_days.map((item) => item.day) ?? []);
+  // 횟수를 다 써서 거절됐는데 막대 둘째 줄에 같은 안내가 보이면 이유를 또 보여 주지 않는다
+  const shownActionError =
+    showBar && confirmLocked && actionError === AI_CREDITS_EMPTY_NOTICE ? null : actionError;
   const reviewMessage = dirty
     ? "저장하지 않은 편집이 있어요."
     : trip.schedule
@@ -422,9 +439,9 @@ export default function RouteReviewPage({
       sidebar={
         <>
           {head}
-          {canEdit && (dirty || reviewing) ? (
-            <div className="trip-edit-sticky">
-              {conflict ? (
+          <StickyReviewBar errors={[canEdit ? orderError : null, shownActionError]}>
+            {showBar ? (
+              conflict ? (
                 <ConflictReviewBar pending={actionPending} onReload={() => setDraft(routes)} onOverwrite={() => void save()} />
               ) : (
                 <TripReviewBar
@@ -459,10 +476,9 @@ export default function RouteReviewPage({
                     이 동선으로 시간표 만들기
                   </button>
                 </TripReviewBar>
-              )}
-              {orderError ? <p className="trip-action-error">{orderError}</p> : null}
-            </div>
-          ) : null}
+              )
+            ) : null}
+          </StickyReviewBar>
           {trip.stage === "places" ? (
             <p className="trip-day-notice">장소를 고친 뒤라 지금은 동선을 고칠 수 없어요. 장소 페이지에서 동선을 다시 만들어 주세요.</p>
           ) : null}
@@ -503,6 +519,7 @@ export default function RouteReviewPage({
                   }
                   selected={day === selectedDay}
                   onSelect={onSelectDay}
+                  returnHere={day === returnDay}
                 >
                   {failure ? (
                     <p className="trip-day-notice is-error">
