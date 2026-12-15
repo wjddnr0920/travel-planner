@@ -12,6 +12,7 @@ import RestaurantDetailPanel from "../../components/restaurants/RestaurantDetail
 import RestaurantList from "../../components/restaurants/RestaurantList";
 import RestaurantMap from "../../components/restaurants/RestaurantMap";
 import RestaurantScopeTabs from "../../components/restaurants/RestaurantScopeTabs";
+import { usePageTitle } from "../../lib/pageTitle";
 import { PREFECTURE_BY_SLUG, PREFECTURE_ENGLISH_BY_CODE, REGION_BY_ID, type PrefectureOption } from "../../lib/prefectures";
 import {
   RESTAURANT_SCOPES,
@@ -57,6 +58,7 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
   const listScrollRef = useRef({ panel: 0, page: 0 });
   const listPath = `/restaurants/${slug}`;
   const regionLabel = REGION_BY_ID.get(prefecture.regionId)!.label;
+  usePageTitle(`${prefecture.label} 식당`);
 
   // 식당 정보 주소로 들어오면 그 식당의 큰 범위를, 아니면 식당이 있는 첫 범위를 연다(처음 불러올 때만 정한다)
   useEffect(() => {
