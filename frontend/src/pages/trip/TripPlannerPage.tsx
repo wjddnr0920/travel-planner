@@ -57,6 +57,8 @@ import type { TripStagePageProps } from "./tripStagePage";
 const TRIP_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const LEAVE_MESSAGE = "저장하지 않은 편집이 있어요. 이 페이지를 떠나면 편집한 내용이 사라져요. 떠날까요?";
+// 다른 탭에서 먼저 저장해 저장·확정이 거절됐을 때, 최신 여행을 다시 불러온 뒤 보여 주는 안내
+const RELOADED_NOTICE = "다른 탭에서 바뀐 내용을 불러왔어요. 다시 눌러 주세요.";
 
 // 여행을 불러오지 못한 이유: 로그인하지 않음(signedOut), 링크가 잘렸거나 없는 여행·남의 여행(notFound),
 // 서버에 닿지 못했거나 서버 오류(failed, 다시 불러올 수 있다)
@@ -90,6 +92,9 @@ export default function TripPlannerPage() {
   const [pollError, setPollError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionPending, setActionPending] = useState(false);
+  const stageViewRef = useRef<HTMLDivElement>(null);
+  // 단계 페이지의 사이드바를 맨 위로 올릴 때마다 늘린다
+  const [topRequestId, setTopRequestId] = useState(0);
   // 지도에 보여 줄 일차. 단계를 옮겨도 유지한다
   const [selectedDay, setSelectedDay] = useState(1);
   const [mapFitRequestId, setMapFitRequestId] = useState(0);
@@ -135,6 +140,19 @@ export default function TripPlannerPage() {
       hasUnsavedEdits && historyAction === NavigationType.Pop && currentLocation.pathname !== nextLocation.pathname,
     LEAVE_MESSAGE
   );
+
+  // 단계 페이지를 옮기면 앞 페이지에서 저장·확정하지 못한 이유는 지운다
+  useEffect(() => {
+    setActionError(null);
+  }, [stage]);
+
+  // 진행·실패 카드와 날짜 칸은 사이드바 맨 위에 있어, 아래로 내려 둔 채로는 보이지 않는다. 그린 뒤에 부드럽게 올린다.
+  // 요청을 기다리는 사이 로그아웃했으면 단계 페이지가 없다
+  useEffect(() => {
+    if (topRequestId > 0) {
+      stageViewRef.current?.querySelector(".plan-sidebar")!.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [topRequestId]);
 
   // 초안 주소면 이 탭에 둔 초안을 그린다. 서버에 묻지 않고, 로그인하거나 로그아웃해도 다시 읽지 않는다.
   // 초안이 없으면(주소만 열었거나 저장해 지운 뒤) 새 여행 만들기로 간다
@@ -292,6 +310,11 @@ export default function TripPlannerPage() {
 
           const loaded = await getTrip(tripId, controller.signal);
           setData(loaded);
+          // 실행 중이라 저장·확정하지 못했다는 이유는 실행이 끝나면 지운다
+          setActionError(null);
+          if (latest.status === "failed") {
+            scrollToTop();
+          }
           const stagePath = `/trips/${tripId}/${currentStagePage(loaded.trip)}`;
           if (latest.status === "succeeded") {
             if (browsingRef.current) {
@@ -318,9 +341,19 @@ export default function TripPlannerPage() {
     };
   }, [tripId, runId, runActive, navigate]);
 
-  // 저장·확정·다시 시도 요청. 받아들이면 새 문서·실행을 보여 주고 돌려준다.
-  // 거절되면(다른 곳에서 문서가 바뀌었거나 실행 중) 이유를 보여 주고 최신 상태를 다시 불러온 뒤 null을 돌려준다.
-  // 다른 곳(다른 탭)에서 저장해 문서가 바뀐 거절이면 단계 화면이 확정 막대에 알리므로 위에는 이유를 띄우지 않는다
+  // 사이드바를 맨 위로 올린다(실행을 시작했을 때, 실패로 끝났을 때, AI 창에서 날짜 칸을 열 때)
+  function scrollToTop() {
+    setTopRequestId((current) => current + 1);
+  }
+
+  // 고치던 내용과 다른 탭의 저장이 부딪히면 단계 페이지가 확정 막대로 알리므로, 다시 불러왔다는 안내는 지운다
+  const dropReloadedNotice = useCallback(
+    () => setActionError((current) => (current === RELOADED_NOTICE ? null : current)),
+    []
+  );
+
+  // 저장·확정·다시 시도 요청. 받아들이면 새 문서·실행을 보여 주고 돌려준다. 실행을 시작했으면 맨 위로 올려 진행 카드를 보여 준다.
+  // 거절되면(다른 곳에서 문서가 바뀌었거나 실행 중) 이유를 보여 주고 최신 상태를 다시 불러온 뒤 null을 돌려준다
   async function runAction(request: () => Promise<TripWithRun>): Promise<TripWithRun | null> {
     const requestedRevision = data?.trip.revision;
     setActionPending(true);
@@ -330,6 +363,7 @@ export default function TripPlannerPage() {
       setData(result);
       // 실행을 시작했으면 AI 플래닝 횟수가 줄었을 수 있어 다시 받는다
       if (result.status === "running") {
+        scrollToTop();
         void refreshAiCredits();
       }
       // 바뀐 날이 없어 실행 없이 다음 단계로 넘어갔으면 그 단계 페이지로 옮긴다. 실행을 시작했으면 끝날 때 옮긴다.
@@ -341,7 +375,7 @@ export default function TripPlannerPage() {
       return result;
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "요청을 처리하지 못했어요.";
-      // 겹친 요청(409)은 다시 불러온 문서의 revision이 그대로일 때만(실행 중 등) 이유를 띄운다
+      // 겹친 요청(409)은 다시 불러온 여행을 보고 알린다
       const overlapped = error instanceof ApiError && error.status === 409;
       if (!overlapped) {
         setActionError(message);
@@ -350,12 +384,14 @@ export default function TripPlannerPage() {
       if (error instanceof ApiError && error.status === 429) {
         void refreshAiCredits();
       }
+      // 문서가 그대로거나(실행 중 등) 다른 탭에서 실행을 시작했으면 서버가 알린 이유를, 문서만 바뀌었으면 다시 누르라고 알린다.
       // 다시 불러오기까지 실패하면 위의 이유만 남긴다
       getTrip(tripId).then(
         (loaded) => {
           setData(loaded);
-          if (overlapped && loaded.trip.revision === requestedRevision) {
-            setActionError(message);
+          if (overlapped) {
+            const changed = loaded.trip.revision !== requestedRevision && loaded.status !== "running";
+            setActionError(changed ? RELOADED_NOTICE : message);
           }
         },
         () => {
@@ -408,7 +444,7 @@ export default function TripPlannerPage() {
   }
 
   // 초안을 내 여행에 저장하고(여행을 한 번 만든다) 누른 동작을 이어서 한다. 저장한 여행 주소로 바꾸어 옮겨,
-  // 뒤로 가기로 초안에 돌아오지 않는다. 저장하지 못하면 초안을 그대로 두고 이유를 보여 준다(하트는 둘러보기에, 나머지는 사이드바 위에)
+  // 뒤로 가기로 초안에 돌아오지 않는다. 저장하지 못하면 초안을 그대로 두고 이유를 보여 준다(하트는 둘러보기에, 나머지는 확정 막대 아래에)
   async function saveDraft(next: DraftContinuation) {
     setActionPending(true);
     setActionError(null);
@@ -628,7 +664,6 @@ export default function TripPlannerPage() {
             onRetry={() => runAction(() => retryTripRun(tripId, run.id, trip.revision))}
           />
         ) : null}
-        {actionError ? <p className="trip-action-error">{actionError}</p> : null}
 
         {idle && (routeFailures.length > 0 || scheduleFailures.length > 0) ? (
           <section className="trip-retry-days">
@@ -679,6 +714,7 @@ export default function TripPlannerPage() {
     rail,
     head,
     actionPending,
+    actionError,
     runAction,
     photoFor: stopPhotoLookup(photos),
     savedRestaurants,
@@ -702,15 +738,27 @@ export default function TripPlannerPage() {
         {...pageProps}
         places={trip.places}
         onDirtyChange={setHasUnsavedEdits}
+        onEditConflict={dropReloadedNotice}
+        onScrollToTop={scrollToTop}
         tripDraft={placeDraft}
         onEmptyChange={setPlacesEmpty}
       />
     );
   } else if (viewStage === "routes") {
     page = trip.routes ? (
-      <RouteReviewPage {...pageProps} routes={trip.routes} onDirtyChange={setHasUnsavedEdits} />
+      <RouteReviewPage
+        {...pageProps}
+        routes={trip.routes}
+        onDirtyChange={setHasUnsavedEdits}
+        onEditConflict={dropReloadedNotice}
+      />
     ) : (
-      <ManualRoutePage {...pageProps} places={trip.places!} onDirtyChange={setHasUnsavedEdits} />
+      <ManualRoutePage
+        {...pageProps}
+        places={trip.places!}
+        onDirtyChange={setHasUnsavedEdits}
+        onEditConflict={dropReloadedNotice}
+      />
     );
   } else {
     page = <SchedulePage {...pageProps} routes={trip.routes!} schedule={trip.schedule!} />;
@@ -749,7 +797,9 @@ export default function TripPlannerPage() {
   // 카드 사진을 누르면 크게 보기 창을 연다. 둘러보는 동안 단계 페이지는 숨겨만 둔다(크기를 그대로 둬 지도가 제자리에 남는다)
   return (
     <PhotoViewerProvider>
-      <div className={`trip-stage-view ${browsing ? "is-behind" : ""}`.trim()}>{page}</div>
+      <div ref={stageViewRef} className={`trip-stage-view ${browsing ? "is-behind" : ""}`.trim()}>
+        {page}
+      </div>
       {browsePage}
       {draftLogin ? (
         <LoginDialog
