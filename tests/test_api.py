@@ -187,6 +187,28 @@ def test_create_trip_rejects_unknown_airport_code(client, trips):
     assert trips.trips == {}
 
 
+def test_create_trip_limits_region_and_requested_places(client, trips):
+    castle = PLACES["오사카성"]
+    requested = [{**castle, "place_id": f"pid-{number}"} for number in range(21)]
+
+    # 화면에 없는 지역, 이름이나 주소가 너무 긴 요청 장소와 숙소는 받지 않는다
+    for fields in (
+        {"prefecture": "서울"},
+        {"visit_places": [{**castle, "place_name": "가" * 201}]},
+        {"visit_places": [{**castle, "address": "가" * 301}]},
+        {"reserved_hotel": {**castle, "place_name": "가" * 201}},
+    ):
+        assert client.post("/api/v2/trips", json=trip_payload(**fields)).status_code == 422, fields
+    # 요청 장소는 20곳까지다
+    response = client.post("/api/v2/trips", json=trip_payload(visit_places=requested))
+    assert response.status_code == 422
+    assert "원하는 장소는 20곳까지 넣을 수 있어요." in response.json()["detail"][0]["msg"]
+    assert trips.trips == {}
+
+    longest = [{**place, "place_name": "가" * 200, "address": "나" * 300} for place in requested[:20]]
+    assert client.post("/api/v2/trips", json=trip_payload(visit_places=longest)).status_code == 201
+
+
 def test_unknown_trip_and_other_trips_run_are_not_found(client):
     created = client.post("/api/v2/trips", json=trip_payload()).json()
     trip_id, run_id = created["trip"]["id"], created["run"]["id"]
@@ -599,6 +621,50 @@ def test_edit_places_keeps_blank_activity_and_ai_notes(client):
     assert saved["ai_notes"] == trip["trip"]["places"]["ai_notes"]
 
 
+def test_saving_places_limits_texts_and_places_per_day(client, trips):
+    trip_id = create_manual_trip(client)["trip"]["id"]
+    spot = attraction("Dotonbori, Osaka")
+
+    def save(places: list[dict], **document) -> tuple[int, str | None]:
+        # 1일차 장소(와 숙소)를 저장하고 상태와 거절 이유를 돌려준다
+        revision = trips.get_trip(UUID(trip_id)).revision
+        response = save_places(client, trip_id, revision, {"days": [{"day": 1, "places": places}], **document})
+        return response.status_code, response.json().get("detail")
+
+    # 활동은 150자, 이름·도시는 200자, 주소는 300자, 하루 장소는 20곳까지 받는다
+    longest = {**spot, "planned_activity": "가" * 150, "place_name": "나" * 200, "city": "다" * 200, "address": "라" * 300}
+    assert save([{**longest, "place_id": f"pid-{number}"} for number in range(20)]) == (200, None)
+
+    assert save([{**spot, "planned_activity": "가" * 151}]) == (422, "할 일은 150자까지 적을 수 있어요: 도톤보리")
+    too_long = (422, "이름이나 주소가 너무 긴 장소가 있어요.")
+    for fields in ({"place_name": "가" * 201}, {"city": "가" * 201}, {"address": "가" * 301}):
+        assert save([{**spot, **fields}]) == too_long, fields
+    assert save([spot], hotel={**PLACES["난바역 주변 호텔"], "place_name": "가" * 201}) == too_long
+    assert save([{**spot, "place_id": f"pid-{number}"} for number in range(21)]) == (
+        422, "하루에 장소는 20곳까지 넣을 수 있어요: 1일차",
+    )
+
+
+def test_long_ai_activity_is_kept_until_it_is_edited(client, services):
+    # AI가 1일차 도톤보리의 활동을 160자로 쓴 경우
+    def respond(prompt: str) -> dict:
+        response = place_planning_response(prompt)
+        response["day_place_plans"][0]["places"][0]["planned_activity"] = "가" * 160
+        return response
+
+    services.llm.responses["place_planning"] = respond
+    trip = create_trip(client)
+    trip_id, places = trip["trip"]["id"], trip["trip"]["places"]
+    assert places["days"][0]["places"][0]["planned_activity"] == "가" * 160
+
+    # 그대로 두면 다른 곳을 고쳐 저장할 수 있고, 고칠 때는 150자 안으로 줄여야 한다
+    places["days"][2]["places"][0]["planned_activity"] = "다리 위에서 사진을 찍어요"
+    assert edit(client, trip_id, 2, "places", places).status_code == 200
+    places["days"][0]["places"][0]["planned_activity"] = "가" * 159
+    response = edit(client, trip_id, 3, "places", places)
+    assert (response.status_code, response.json()["detail"]) == (422, "할 일은 150자까지 적을 수 있어요: 도톤보리")
+
+
 def test_confirm_places_recalculates_only_changed_days(client, services):
     trip = create_trip(client)
     confirm(client, trip, "places")
@@ -952,9 +1018,10 @@ def test_create_manual_trip_checks_draft(client, trips, services):
         "모든 일차의 관광지를 일차 순서대로 한 번씩 넣어 주세요."
     )
 
-    # 입국일만 정했거나 지역이 비어 있으면 받지 않는다
+    # 입국일만 정했거나 지역이 비었거나 화면에 없는 지역이면 받지 않는다
     assert rejected(manual_draft(entry_date="2027-01-15")) == "입국일과 출국일은 함께 정해야 합니다."
-    rejected(manual_draft(prefecture=""))
+    for prefecture in ("", "서울"):
+        rejected(manual_draft(prefecture=prefecture))
     # 날짜를 정하지 않았으면 1일부터 최대 8일까지다
     for day_count in (0, 9):
         assert rejected(manual_draft(day_count)) == "직접 일정은 1일부터 최대 8일까지 만들 수 있습니다."
@@ -1551,6 +1618,10 @@ def restaurant_with_text_id(days: list[dict]) -> None:
     days[1]["meals"][0]["restaurant"] = {"restaurant_id": "abc"}
 
 
+def restaurant_with_long_name(days: list[dict]) -> None:
+    days[1]["meals"][0]["restaurant"] = {"place": {**CUSTOM_RESTAURANT, "place_name": "가" * 201}}
+
+
 @pytest.mark.parametrize(
     ("change", "detail"),
     [
@@ -1566,6 +1637,7 @@ def restaurant_with_text_id(days: list[dict]) -> None:
         # 요청 형식 검증(FastAPI)
         (restaurant_with_both_sources, None),
         (restaurant_with_text_id, None),
+        (restaurant_with_long_name, None),
     ],
 )
 def test_edit_routes_rejects_invalid_edit(client, change, detail):
