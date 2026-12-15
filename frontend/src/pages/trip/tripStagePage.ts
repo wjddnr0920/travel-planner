@@ -25,6 +25,8 @@ export interface TripStagePageProps {
   savedRestaurants: SavedRestaurant[] | null;
   // 찜한 식당을 불러오지 못하거나 찜을 바꾸지 못한 이유
   savedError: string | null;
+  // 찜한 식당을 불러오지 못했으면 다시 불러온다. 그 밖에는 없다
+  onReloadSaved?: () => void;
   // 찜한 식당 ID(하트를 누르면 바로 바뀐다). 식당 고르기 창 맨 위 찜한 식당 묶음에 쓴다
   savedIds: ReadonlySet<string>;
   // 식당을 찜하거나 찜을 푼다(바로 바꿔 보여 주고 저장한다). 저장하지 못하면 되돌리고 false를 돌려준다
