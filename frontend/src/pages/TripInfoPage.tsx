@@ -36,6 +36,7 @@ import {
   STYLE_VALUE_BY_OPTION,
   toAirportOptions
 } from "../lib/plannerHelpers";
+import { PREFECTURE_BY_VALUE } from "../lib/prefectures";
 import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../lib/selectedPlace";
 import { DRAFT_TRIP_ID, startTripDraft } from "../lib/tripDraft";
 import { formatMonthDay } from "../lib/tripFormat";
@@ -69,7 +70,8 @@ const AIRPORT_SYNC_LABELS: Record<AirportSelectionTarget, string> = {
 // 날짜·시각 입력이 멈춘 뒤 일차 판정을 요청하기까지 기다리는 시간(ms)
 const TRIP_DAYS_CHECK_DELAY_MS = 400;
 
-const LEAVE_MESSAGE = "입력한 여행 정보가 있어요. 이 페이지를 떠나면 입력한 내용이 사라져요. 떠날까요?";
+// 입력 폼에서 나갈 때(앞 단계로 가거나 다른 페이지로 갈 때) 입력한 것이 있으면 묻는 말
+const LEAVE_MESSAGE = "지금 나가면 입력한 여행 정보가 사라져요. 나갈까요?";
 
 // 세부 정보 단계의 입력. 날짜는 YYYY-MM-DD, 시각은 HH:MM(일본 현지)
 interface TripDetails {
@@ -112,6 +114,18 @@ type TimeField = "entryTime" | "departureTime" | "dailyStartTime" | "dailyEndTim
 // 날짜·시각·공항 선택 창은 한 번에 하나만 연다
 type PickerKey = "dates" | TimeField | AirportSelectionTarget;
 
+// 방문 기록에 적힌 단계 중 지금 열 수 있는 단계. 도도부현 선택은 지방을 고른 뒤, 입력 폼은 도도부현을 고른 뒤에 연다.
+// 새로고침하면 고른 것이 사라지고, 고른 것을 바꾼 뒤 뒤로 가기로 예전 단계에 올 수도 있다. 단계가 적히지 않은 기록은 도도부현 선택으로 본다
+function openableStage(requested: TripInfoStage | undefined, destination: string): TripInfoStage {
+  if (destination === "") {
+    return "destination";
+  }
+  if (requested === undefined || (requested === "details" && !PREFECTURE_BY_VALUE.has(destination))) {
+    return "prefecture";
+  }
+  return requested;
+}
+
 // 이동만 하는 날 안내. 활동할 시간이 없는 날은 입국일(공항 → 숙소)과 출국일(숙소 → 공항)에만 생긴다
 function describeMoveOnlyDays(days: TripDay[]): string | null {
   const first = days[0];
@@ -150,7 +164,7 @@ function buildTripRequest(prefecture: string, details: TripDetails): TripCreateR
 }
 
 export interface TripInfoPageProps {
-  // 고른 여행지(도도부현)
+  // 고른 여행지: 지방만 골랐으면 지방 이름, 도도부현까지 골랐으면 도도부현 이름, 고르기 전이면 빈 문자열
   destination: string;
   onChangeDestination: (destination: string) => void;
 }
@@ -166,22 +180,17 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   const [loginNext, setLoginNext] = useState<"details" | "create" | null>(null);
   const navigationType = useNavigationType();
   const requestedStage = (location.state as { stage?: TripInfoStage } | null)?.stage;
-  const [stage, setStage] = useState<TripInfoStage>(() => {
-    if (requestedStage === "destination") {
-      return "destination";
-    }
-    if (requestedStage === "details") {
-      return "details";
-    }
-    return destination.trim() ? "prefecture" : "destination";
-  });
+  const stage = openableStage(requestedStage, destination);
   const [details, setDetails] = useState<TripDetails>(INITIAL_DETAILS);
-  // 입력한 게 있는지(날짜·시각, 장소, 숙소, 공항, 스타일, 일정 밀도 중 하나라도 바꿨는지). 있으면 폼을 떠날 때 묻는다
+  // 입력한 게 있는지(날짜·시각, 장소, 숙소, 공항, 스타일, 일정 밀도 중 하나라도 바꿨는지). 있으면 입력 폼에서 나갈 때 묻는다
   const formDirty = JSON.stringify(details) !== JSON.stringify(INITIAL_DETAILS);
   // 만든 여행 화면으로 옮겨 갈 때는 묻지 않는다
   const leavingToTripRef = useRef(false);
   useLeaveConfirm(
-    ({ nextLocation }) => formDirty && !leavingToTripRef.current && nextLocation.pathname !== location.pathname,
+    ({ nextLocation }) =>
+      formDirty &&
+      !leavingToTripRef.current &&
+      (nextLocation.pathname !== location.pathname || nextLocation.state?.stage !== "details"),
     LEAVE_MESSAGE
   );
   useBeforeUnloadWarning(formDirty);
@@ -205,32 +214,23 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     }
   }, [location.key, navigationType]);
 
+  // 열 수 없어 앞 단계를 보여 주면 방문 기록의 단계도 바꿔 둔다. 그대로 두면 여행지를 고르는 사이 적혀 있던 단계로 넘어간다
   useEffect(() => {
-    if (requestedStage === "destination" || requestedStage === "prefecture" || requestedStage === "details") {
-      setStage(requestedStage);
+    if (requestedStage !== stage) {
+      navigate("/trip-info", { replace: true, state: { stage } });
     }
-  }, [requestedStage]);
+  }, [requestedStage, stage, navigate]);
 
-  // 고른 여행지가 없으면(새로고침하면 고른 지방·도도부현이 사라진다) 지방 선택으로 돌아간다.
-  // 방문 기록의 단계도 지방 선택으로 바꿔 둔다. 그대로 두면 [다음]이 같은 단계(도도부현 선택)를 다시 적어 단계가 바뀌지 않는다
+  // 앞 단계로 나가도 다른 페이지로 나갈 때처럼 입력한 것을 모두 비운다
   useEffect(() => {
-    if (!destination.trim()) {
-      setStage("destination");
-      if (requestedStage !== "destination") {
-        navigate("/trip-info", { replace: true, state: { stage: "destination" } });
-      }
+    if (stage !== "details") {
+      setDetails(INITIAL_DETAILS);
+      setOpenPicker(null);
+      setVisitPlaceError(null);
+      setHotelError(null);
+      setSubmitError(null);
     }
-  }, [destination]);
-
-  // 원하는 장소·숙소·공항은 여행 지역에 따라 달라서 도도부현이 바뀌면 비운다. 날짜·스타일·일정 밀도는 그대로 둔다
-  useEffect(() => {
-    setDetails((previous) => ({
-      ...previous,
-      visitPlaces: [],
-      reservedHotel: null,
-      airports: { arrival: null, departure: null }
-    }));
-  }, [destination]);
+  }, [stage]);
 
   // 날짜·시각이 모두 채워지면 일차별 활동 가능 시간과 이동만 하는 날을 판정한다
   const { entryDate, entryTime, departureDate, departureTime, dailyStartTime, dailyEndTime } = details;
@@ -312,7 +312,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     setOpenPicker(null);
   }
 
-  // 단계를 옮길 때마다 브라우저 기록을 남긴다. 뒤로 가기는 앞 단계로, 앞으로 가기는 다음 단계로 가고 입력은 그대로 남는다
+  // 단계를 옮길 때마다 브라우저 기록을 남긴다. 뒤로 가기는 앞 단계로, 앞으로 가기는 다음 단계로 간다
   function goToStage(next: TripInfoStage) {
     navigate("/trip-info", { state: { stage: next } });
   }
@@ -451,7 +451,6 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   // 처음 저장할 때 내 여행에 생긴다. 날짜·숙소·공항은 장소 페이지에서 정한다
   function startManualPlan() {
     startTripDraft(destination);
-    leavingToTripRef.current = true;
     navigate(`/trips/${DRAFT_TRIP_ID}/places`);
   }
 
