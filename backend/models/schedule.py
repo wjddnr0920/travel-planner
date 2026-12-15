@@ -1,7 +1,7 @@
 """C(시간표) 단계의 교통 조회·시간표 모델.
 
 - `RouteVisit`: 교통 조회용 관광·식사 항목과 체류 시간
-- `TransitResult`: 교통 조회 결과. fallback 추정 여부와 원본 소요 시간을 보존한다
+- `TransitResult`: 교통 조회 결과. 1인 요금과 직선거리 추정 여부를 함께 담는다
 - `TransitLeg`: 구간별 출발·도착 항목, 조회 결과, 일정상 도착 시각, 기다린 시간, 다음 출발 시각
 - `ScheduleNotice`: 시간표 블록에 붙는 사실 안내(영업 안 함·영업 종료·공항 마감·늦은 식사·확인 필요)
 - `MoveBlock`, `WaitBlock`, `VisitBlock`, `MealBlock`, `ScheduleBlock`: 시간표의 이동·여유 시간·관람·식사 블록
@@ -48,14 +48,14 @@ class TransitResult(BaseModel):
     route_summary: str = Field(
         description="경로 설명 또는 실패 이유"
     )
-
-    # Python 코드에서 설정하는 fallback 정보
-    is_estimated: bool = False
-    source_duration_minutes: int | None = Field(
+    fare_yen: int | None = Field(
         default=None,
-        gt=0,
-        description="fallback에서 읽은 원본 소요 시간(분)"
+        ge=0,
+        description="고른 경로의 1인 요금(엔). 화면에 없거나 읽지 못했거나 추정·에이전트 조회이면 None",
     )
+
+    # 직선거리 추정이면 True
+    is_estimated: bool = False
 
 
 class TransitLeg(BaseModel):
@@ -130,12 +130,14 @@ class MoveBlock(BaseModel):
     end_at: AwareDatetime
     minutes: int = Field(ge=0)
     description: str = Field(description="경로 요약")
-    is_estimated: bool = Field(description="소요 시간 기반 추정이면 True")
-    source_duration_minutes: int | None = Field(
-        description="fallback에서 읽은 원본 소요 시간(분)",
+    fare_yen: int | None = Field(
+        default=None,
+        ge=0,
+        description="1인 요금(엔). 요금을 모르거나 요금을 저장하기 전에 만든 시간표면 None",
     )
+    is_estimated: bool = Field(description="직선거리 추정이면 True")
     directions_url: str = Field(
-        description="Google Maps 대중교통 길찾기 URL. 교통 조회가 여는 주소와 같다",
+        description="Google Maps 대중교통 길찾기 URL",
     )
     notices: list[ScheduleNotice] = Field(
         default_factory=list,
