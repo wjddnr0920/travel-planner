@@ -5,17 +5,18 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from playwright.async_api import Error as PlaywrightError
-from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+from websockets.exceptions import ConnectionClosedError
 
 import backend.services.maps_transit as maps_transit
+from backend.services.google_maps import BrowserCommandError
 from backend.services.maps_transit import MapsTransitProvider
 from tests.fakes import route_place
 
 DEPARTURE = datetime(2026, 12, 18, 10, 0, tzinfo=ZoneInfo("Asia/Tokyo"))
 ORIGIN = route_place("ChIJs-w9sog5AWARk0WDN0cPgxE", latitude=34.6663, longitude=135.5003)
 DESTINATION = route_place("ChIJ3XYIepA5AWARjzzVnT-skPg", latitude=34.6873, longitude=135.5262)
-TIMEOUT = PlaywrightTimeoutError("Timeout 15000ms exceeded.")
+TIMEOUT = TimeoutError("제한 시간 안에 경로 목록이 뜨지 않았습니다.")
+NOT_OPENED = BrowserCommandError("주소를 열지 못했습니다: net::ERR_CONNECTION_RESET")
 
 
 def route(departure: str, arrival: str, steps: str, fare: str = "JP¥240 도보 5분") -> list[str]:
@@ -29,9 +30,8 @@ def screen(*rows: list[str]) -> dict:
 class FakeWindow:
     """정해 둔 결과를 순서대로 돌려주거나 오류를 낸다."""
 
-    def __init__(self, script: list, connected: bool):
+    def __init__(self, script: list):
         self.script = script
-        self.connected = connected
         self.urls: list[str] = []
         self.closed = False
 
@@ -42,16 +42,12 @@ class FakeWindow:
             raise result
         return result
 
-    def is_connected(self) -> bool:
-        return self.connected
-
     def close(self) -> None:
         self.closed = True
 
 
 class FakeMapsBrowser:
     script: list = []
-    connected = True
     windows: list[FakeWindow] = []
     closed = 0
 
@@ -59,7 +55,7 @@ class FakeMapsBrowser:
         pass
 
     def open_window(self) -> FakeWindow:
-        window = FakeWindow(self.script, self.connected)
+        window = FakeWindow(self.script)
         self.windows.append(window)
         return window
 
@@ -100,7 +96,7 @@ def test_picks_earliest_arrival_leaving_after_request(browser):
 
 
 def test_reads_again_in_the_same_window_after_failures(browser):
-    browser.script.extend([TIMEOUT, TimeoutError(), screen(route("오전 10:05", "오전 10:20", "버스 12"))])
+    browser.script.extend([TIMEOUT, NOT_OPENED, screen(route("오전 10:05", "오전 10:20", "버스 12"))])
 
     with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
         result = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
@@ -138,11 +134,10 @@ def test_tells_to_switch_when_no_leg_could_be_read(browser, caplog):
     assert "TRANSIT_LOOKUP=agent" in caplog.text
 
 
-def test_fails_the_day_when_the_browser_is_disconnected(browser, monkeypatch):
-    monkeypatch.setattr(FakeMapsBrowser, "connected", False)
-    browser.script.append(PlaywrightError("Target page, context or browser has been closed"))
+def test_fails_the_day_when_the_browser_is_disconnected(browser):
+    browser.script.append(ConnectionClosedError(None, None))
 
-    with pytest.raises(PlaywrightError), MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
+    with pytest.raises(ConnectionClosedError), MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
         day.lookup(ORIGIN, DESTINATION, DEPARTURE)
 
     # 다시 시도하지 않고, 빌린 브라우저는 닫는다

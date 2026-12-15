@@ -1,16 +1,31 @@
-"""구글맵 주소 만들기, 빌린 브라우저가 읽은 화면 글을 경로로 바꾸기, 브라우저 빌리기·닫기(가짜 Browser Use·Playwright 사용)."""
+"""구글맵 주소 만들기, 빌린 브라우저가 읽은 화면 글을 경로로 바꾸기, 브라우저를 빌려 명령을 보내고 닫기(가짜 Browser Use와 가짜 크롬 서버 사용)."""
 
+import json
+import logging
+import socket
 import threading
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
-from playwright.async_api import Error as PlaywrightError
+import requests
+from websockets.exceptions import ConnectionClosed
+from websockets.sync.server import serve
 
 import backend.services.google_maps as google_maps
 from backend.models.schedule import TransitRoute
-from backend.services.google_maps import MAX_WINDOWS, MapsBrowser, build_map_url, parse_routes
+from backend.services.google_maps import (
+    LIST_SHOWN,
+    MAX_WINDOWS,
+    ROUTE_ROWS,
+    BrowserCommandError,
+    MapsBrowser,
+    build_map_url,
+    parse_routes,
+)
 from tests.fakes import route_place
 
 JAPAN = ZoneInfo("Asia/Tokyo")
@@ -176,6 +191,7 @@ def test_rejects_lines_in_other_format(lines):
 class FakeBrowserUse:
     """빌리기와 닫기만 기록하는 가짜 Browser Use."""
 
+    cdp_url = ""
     created: list[dict] = []
     stopped: list[str] = []
 
@@ -184,7 +200,7 @@ class FakeBrowserUse:
 
     def create(self, **kwargs):
         self.created.append(kwargs)
-        return SimpleNamespace(id=f"session-{len(self.created)}", cdp_url="wss://cdp.test")
+        return SimpleNamespace(id=f"session-{len(self.created)}", cdp_url=self.cdp_url)
 
     def stop(self, session_id):
         self.stopped.append(session_id)
@@ -193,132 +209,198 @@ class FakeBrowserUse:
         pass
 
 
-class FakePage:
-    def __init__(self, pages: list):
-        self.pages = pages
-        pages.append(self)
+class FakeChrome:
+    """명령을 받아 답하는 가짜 크롬 서버. 빌린 브라우저처럼 주소에 인증 값이 있어야 웹소켓 주소를 알려 주고 명령을 받는다.
 
-    async def close(self):
-        self.pages.remove(self)
-
-
-class FakeRemoteBrowser:
-    """연결한 브라우저. 새 창을 열라는 요청을 받으면 창 하나를 만든다."""
+    경로 목록과 읽은 글은 두 번째로 물었을 때부터 있다. 읽은 글에 연 주소를 넣어 어느 창의 것인지 알 수 있다.
+    """
 
     def __init__(self):
-        self.disconnected = False
-        self.pages: list[FakePage] = []
-        self.contexts = [self]
-        self.opened_urls: list[dict] = []
+        # 서버의 호스트와 포트
+        self.address = ""
+        self.commands: list[dict] = []
+        # 열린 창(세션 번호)마다 지금 연 주소
+        self.windows: dict[str, str] = {}
+        self.asked: Counter[tuple[str, str]] = Counter()
+        self.refuses_connection = False
+        self.never_shows_list = False
+        # 이 명령에는 답하지 않거나, 받자마자 연결이 끊긴다
+        self.ignored_method = ""
+        self.disconnecting_method = ""
+        # 주소 열기의 답을 바꿔치기한다
+        self.navigate_answer: dict = {"result": {"frameId": "1"}}
 
-    async def new_browser_cdp_session(self):
-        return self
+    def tell_address(self, connection, request):
+        if self.refuses_connection:
+            return connection.respond(503, "")
+        if request.path == "/json/version/?token=secret":
+            browser_url = f"ws://{self.address}/devtools/browser/1?token=secret"
+            return connection.respond(200, json.dumps({"webSocketDebuggerUrl": browser_url}))
+        return None if request.path == "/devtools/browser/1?token=secret" else connection.respond(401, "")
 
-    async def send(self, method, params):
-        assert method == "Target.createTarget"
-        self.opened_urls.append(params)
+    def talk(self, connection):
+        for message in connection:
+            command = json.loads(message)
+            self.commands.append(command)
+            if command["method"] == self.ignored_method:
+                continue
+            if command["method"] == self.disconnecting_method:
+                connection.socket.shutdown(socket.SHUT_RDWR)
+                return
+            if command["method"] == "Target.attachToTarget":
+                # 크롬은 답을 보내기 전에 번호 없는 알림을 먼저 보낸다
+                connection.send(json.dumps({"method": "Target.attachedToTarget", "params": {}}))
+                # 빌린 브라우저에서는 보낸 적 없는 번호의 답도 섞여 온다(실제로 받은 번호)
+                connection.send(json.dumps({"id": -1073741843, "result": {}}))
+            connection.send(json.dumps({"id": command["id"], **self.answer(command)}))
 
-    def expect_page(self):
-        browser = self
+    def answer(self, command: dict) -> dict:
+        params, window = command["params"], command.get("sessionId")
+        match command["method"]:
+            case "Target.createTarget":
+                return {"result": {"targetId": f"window-{len(self.sent('Target.createTarget'))}"}}
+            case "Target.attachToTarget":
+                self.windows[params["targetId"]] = ""
+                return {"result": {"sessionId": params["targetId"]}}
+            case "Target.closeTarget":
+                del self.windows[params["targetId"]]
+                return {"result": {"success": True}}
+            case "Page.navigate":
+                self.windows[window] = params["url"]
+                for expression in (LIST_SHOWN, ROUTE_ROWS):
+                    self.asked[window, expression] = 0
+                return self.navigate_answer
 
-        class Opened:
-            async def __aenter__(self):
-                return self
+        self.asked[window, params["expression"]] += 1
+        ready = self.asked[window, params["expression"]] > 1
+        if params["expression"] == LIST_SHOWN:
+            return {"result": {"result": {"value": ready and not self.never_shows_list}}}
+        if params["expression"] == ROUTE_ROWS:
+            return {"result": {"result": {"value": screen([self.windows[window]]) if ready else None}}}
+        return {"result": {"result": {"type": "undefined"}}}
 
-            async def __aexit__(self, *args):
-                return False
-
-            @property
-            def value(self):
-                async def page():
-                    return FakePage(browser.pages)
-                return page()
-
-        return Opened()
-
-    async def close(self):
-        if self.disconnected:
-            raise PlaywrightError("Browser has been closed")
-
-    def is_connected(self):
-        return not self.disconnected
+    def sent(self, method: str) -> list[dict]:
+        return [command["params"] for command in self.commands if command["method"] == method]
 
 
 @pytest.fixture
-def remote(monkeypatch):
-    # 가짜 Browser Use와 가짜 Playwright로 빌리기부터 닫기까지 실제 코드를 돌린다
-    browser = FakeRemoteBrowser()
-    monkeypatch.setattr(FakeBrowserUse, "created", [])
-    monkeypatch.setattr(FakeBrowserUse, "stopped", [])
-    monkeypatch.setattr(google_maps, "BrowserUse", FakeBrowserUse)
-
-    class FakePlaywright:
-        def __init__(self):
-            self.chromium = self
-
-        async def connect_over_cdp(self, cdp_url):
-            if isinstance(browser, Exception):
-                raise browser
-            return browser
-
-        async def stop(self):
-            pass
-
-    class FakeStarter:
-        async def start(self):
-            return FakePlaywright()
-
-    monkeypatch.setattr(google_maps, "async_playwright", FakeStarter)
-    return browser
+def chrome(monkeypatch):
+    # 가짜 Browser Use가 빌려주는 가짜 크롬 서버에 실제 코드로 연결한다
+    chrome = FakeChrome()
+    with serve(chrome.talk, "127.0.0.1", 0, process_request=chrome.tell_address) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        chrome.address = f"127.0.0.1:{server.socket.getsockname()[1]}"
+        monkeypatch.setattr(FakeBrowserUse, "cdp_url", f"http://{chrome.address}?token=secret")
+        monkeypatch.setattr(FakeBrowserUse, "created", [])
+        monkeypatch.setattr(FakeBrowserUse, "stopped", [])
+        monkeypatch.setattr(google_maps, "BrowserUse", FakeBrowserUse)
+        monkeypatch.setattr(google_maps, "POLL_SECONDS", 0.01)
+        yield chrome
 
 
-def test_rents_one_browser_without_proxy_and_returns_it(remote):
+def test_rents_one_browser_without_proxy_and_returns_it(chrome):
     browser = MapsBrowser("TEST-KEY")
     assert FakeBrowserUse.created == []
 
     first, second = browser.open_window(), browser.open_window()
     # 창을 여러 개 열어도 브라우저는 하나만 빌린다. 프록시를 켜 두면 통신료가 25배라 끈다
     assert [created["proxy_country_code"] for created in FakeBrowserUse.created] == [None]
-    assert [params["newWindow"] for params in remote.opened_urls] == [True, True]
+    assert [params["newWindow"] for params in chrome.sent("Target.createTarget")] == [True, True]
 
     first.close()
     second.close()
     browser.close()
-    assert remote.pages == []
+    assert chrome.windows == {}
     assert FakeBrowserUse.stopped == ["session-1"]
 
 
-def test_returns_browser_even_if_it_was_disconnected(remote, caplog):
+def test_windows_read_at_the_same_time_get_their_own_answers(chrome):
     browser = MapsBrowser("TEST-KEY")
-    browser.open_window().close()
-    remote.disconnected = True
+    windows = [browser.open_window() for _ in range(MAX_WINDOWS)]
 
-    # 연결을 끊다가 오류가 나도 이미 만든 시간표를 잃지 않게 경고만 남기고, 빌린 브라우저는 닫는다
+    # 창마다 주소를 바꿔 가며 세 번 읽는다
+    def read_in_turn(number: int) -> list[str]:
+        return [windows[number].read(f"https://maps.test/{number}/{leg}")["rows"][0][0] for leg in range(3)]
+
+    with ThreadPoolExecutor(MAX_WINDOWS) as pool:
+        read = list(pool.map(read_in_turn, range(MAX_WINDOWS)))
     browser.close()
-    assert "[브라우저 연결 끊기 실패]" in caplog.text
+
+    assert read == [[f"https://maps.test/{number}/{leg}" for leg in range(3)] for number in range(MAX_WINDOWS)]
+
+
+@pytest.mark.parametrize(
+    ("setting", "reason"),
+    [
+        ({"never_shows_list": True}, "경로 목록이 뜨지 않았습니다"),
+        # 페이지가 멈추면 묻는 말에도 답이 오지 않는다
+        ({"ignored_method": "Runtime.evaluate"}, "답하지 않았습니다: Runtime.evaluate"),
+    ],
+)
+def test_stops_waiting_for_a_slow_page(chrome, monkeypatch, setting, reason):
+    monkeypatch.setattr(google_maps, "LIST_LIMIT_SECONDS", 0.2)
+    vars(chrome).update(setting)
+    browser = MapsBrowser("TEST-KEY")
+
+    with pytest.raises(TimeoutError, match=reason):
+        browser.open_window().read("https://maps.test")
+    browser.close()
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        ({"result": {"frameId": "1", "errorText": "net::ERR_CONNECTION_RESET"}}, "net::ERR_CONNECTION_RESET"),
+        ({"error": {"code": -32001, "message": "Session with given id not found."}}, "Page.navigate: Session with given id"),
+    ],
+)
+def test_reports_why_the_address_was_not_opened(chrome, answer, reason):
+    chrome.navigate_answer = answer
+    browser = MapsBrowser("TEST-KEY")
+
+    with pytest.raises(BrowserCommandError, match=reason):
+        browser.open_window().read("https://maps.test")
+    browser.close()
+
+
+def test_fails_at_once_and_returns_browser_when_the_connection_is_lost(chrome, caplog):
+    chrome.disconnecting_method = "Page.navigate"
+    browser = MapsBrowser("TEST-KEY")
+    window = browser.open_window()
+
+    # 답을 기다리는 제한 시간(30초)을 다 쓰지 않고 바로 끝난다
+    with ThreadPoolExecutor(1) as pool, pytest.raises(ConnectionClosed):
+        pool.submit(window.read, "https://maps.test").result(timeout=10)
+
+    # 창을 닫다가 오류가 나도 이미 만든 시간표를 잃지 않게 경고만 남기고, 빌린 브라우저는 닫는다
+    window.close()
+    browser.close()
+    assert "[창 닫기 실패]" in caplog.text
     assert FakeBrowserUse.stopped == ["session-1"]
 
 
-def test_returns_browser_when_connection_fails(remote, monkeypatch):
-    async def fail(self, cdp_url):
-        raise ConnectionError("연결 실패")
+def test_keeps_the_browser_token_out_of_the_log(chrome, caplog):
+    # 인증 값이 있으면 열려 있는 동안 누구나 빌린 브라우저를 조종할 수 있다
+    caplog.set_level(logging.INFO)
+    browser = MapsBrowser("TEST-KEY")
+    browser.open_window()
+    browser.close()
 
-    monkeypatch.setattr(google_maps, "async_playwright", lambda: SimpleNamespace(
-        start=lambda: _async(SimpleNamespace(chromium=SimpleNamespace(connect_over_cdp=lambda url: fail(None, url)), stop=lambda: _async(None))),
-    ))
+    assert "[브라우저 빌림]" in caplog.text
+    assert "secret" not in caplog.text
+
+
+def test_returns_browser_when_connection_fails(chrome):
+    chrome.refuses_connection = True
     browser = MapsBrowser("TEST-KEY")
 
-    with pytest.raises(ConnectionError):
+    with pytest.raises(requests.HTTPError):
         browser.open_window()
     # 빌린 브라우저를 열어 둔 채 잊으면 요금이 계속 붙는다
     assert FakeBrowserUse.stopped == ["session-1"]
 
 
-async def _async(value):
-    return value
-
-
-def test_waits_for_a_window_when_too_many_are_open(remote):
+def test_waits_for_a_window_when_too_many_are_open(chrome):
     browser = MapsBrowser("TEST-KEY")
     windows = [browser.open_window() for _ in range(MAX_WINDOWS)]
     opened = []
@@ -336,7 +418,7 @@ def test_waits_for_a_window_when_too_many_are_open(remote):
     browser.close()
 
 
-def test_does_not_rent_when_no_window_was_opened(remote):
+def test_does_not_rent_when_no_window_was_opened(chrome):
     MapsBrowser("TEST-KEY").close()
 
     assert FakeBrowserUse.created == []

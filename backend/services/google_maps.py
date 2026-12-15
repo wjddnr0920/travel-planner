@@ -3,26 +3,32 @@
 출발 일시가 든 주소를 열고, 페이지 안에서 코드를 돌려 경로마다 화면 글과 요금을 읽는다. 에이전트와 LLM은 쓰지 않는다.
 공식 길찾기 주소(api=1)에는 출발 일시 칸이 없어, 구글맵이 화면 주소창에 스스로 쓰는 data= 형식으로 주소를 만든다.
 브라우저는 Browser Use에서 빌린다. 브라우저 하나에 날짜마다 창을 하나씩 열고, 창 하나에서는 주소만 바꿔 가며 읽는다.
+빌린 브라우저에는 크롬의 원격 조종 명령(CDP)을 웹소켓으로 직접 보내고 그 답만 받는다. Playwright는 지도 조각을 받은 것까지
+브라우저에서 일어나는 일을 모두 이 서버로 전달받아, 시간표 하나에 메모리를 150MB쯤 더 쓰므로 쓰지 않는다.
 
 구글맵이 주소 형식이나 화면 구조를 바꾸면 읽지 못한다. 그때는 에이전트 조회로 바꿔 쓴다(backend/services/transit.py).
 """
 
-import asyncio
 import base64
+import json
 import logging
 import re
 import struct
-import sys
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable
+from concurrent.futures import Future
 from datetime import datetime, timedelta, timezone
+from itertools import count
 from threading import Lock, Semaphore, Thread
+from time import monotonic, sleep
 from typing import Any
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import httpx
+import requests
 from browser_use_sdk.v4 import BrowserUse, BrowserUseError
-from playwright.async_api import Browser, Page, Playwright, async_playwright
-from playwright.async_api import Error as PlaywrightError
+from websockets.exceptions import ConnectionClosed
+from websockets.sync.client import ClientConnection, connect
 
 from backend.models.routes import RoutePlace
 from backend.models.schedule import TransitRoute
@@ -38,24 +44,22 @@ WEEKDAYS = "월화수목금토일"
 MAX_WINDOWS = 4
 # 빌린 브라우저를 닫지 못해도 저절로 닫히는 시간(분). 요금은 실제로 연 시간만큼만 든다
 RENT_TIMEOUT_MINUTES = 30
-# 페이지를 열기, 경로 목록이 뜨기, 경로를 모두 읽기를 기다리는 시간(밀리초).
+# 브라우저에 연결하거나 명령의 답을 받기까지 기다리는 시간(초). 주소 열기는 페이지가 바뀌어야 답이 온다
+REPLY_LIMIT_SECONDS = 30
+# 경로 목록이 뜨기, 경로를 모두 읽기를 기다리는 시간과 다시 물어보는 간격(초).
 # 창 4개로 시험했을 때 목록은 13초, 읽기는 11초 안에 끝났다. 읽기는 경로마다 최대 3초씩 다시 누른다
-OPEN_TIMEOUT_MS = 30_000
-LIST_TIMEOUT_MS = 30_000
-READ_TIMEOUT_MS = 30_000
-POLL_MS = 200
-# 페이지가 멈춰도 끝없이 기다리지 않게 하는 구간 하나의 전체 제한 시간과, 브라우저 연결을 끊는 제한 시간(초)
-READ_LIMIT_SECONDS = 100
-DISCONNECT_LIMIT_SECONDS = 30
+LIST_LIMIT_SECONDS = 30
+READ_LIMIT_SECONDS = 30
+POLL_SECONDS = 0.2
 
-LIST_SHOWN = "() => document.querySelector('[role][data-trip-index]')"
+LIST_SHOWN = "!!document.querySelector('[role][data-trip-index]')"
 
 # 경로마다 화면 글을 줄 단위로 읽어 window.routeRows에 담는다.
 # - 승차 역, 요금, 걷는 시간은 선택한 경로에만 나오므로 위에서부터 하나씩 눌러 읽는다. 처음부터 선택된 경로를 또 누르면
 #   상세 화면으로 넘어가 목록이 사라지므로, 선택되지 않은 경로(role이 link가 아닌 것)만 누른다
 # - 구글맵이 누르기를 가끔 무시해서, 선택되지 않으면 1초마다 다시 누른다(최대 3초)
 # - 버스·지하철 같은 교통수단 종류는 아이콘에만 있어 아이콘의 설명 글을 읽는다
-READ_ROUTES = r"""() => {
+READ_ROUTES = r"""(() => {
   window.routeRows = null;
 
   const read = node => {
@@ -85,7 +89,8 @@ READ_ROUTES = r"""() => {
     const time = document.querySelector('input[name="transit-time"]').value;
     window.routeRows = { departure: `${day} ${time}`, rows };
   })().catch(error => { window.routeRows = { error: String(error) }; });
-}"""
+})()"""
+ROUTE_ROWS = "window.routeRows"
 
 
 def map_place_number(place_id: str) -> str | None:
@@ -205,26 +210,25 @@ def parse_routes(result: dict[str, Any], departure_at: datetime) -> list[Transit
     return [_route(lines, requested_at) for lines in result["rows"]]
 
 
-class _LoopThread:
-    """Playwright를 돌리는 이벤트 루프 하나를 따로 만든 스레드에서 돌린다. 다른 스레드는 run으로 일을 맡긴다."""
+class BrowserCommandError(Exception):
+    """빌린 브라우저가 명령을 거절했거나 주소를 열지 못했다."""
 
-    def __init__(self):
-        # Windows에서 `uvicorn --reload`는 Selector 루프를 쓰게 하는데, Playwright는 Proactor 루프에서만 뜬다
-        self._loop = asyncio.ProactorEventLoop() if sys.platform == "win32" else asyncio.new_event_loop()
-        self._thread = Thread(target=self._loop.run_forever, name="maps-browser", daemon=True)
-        self._thread.start()
 
-    def run(self, coroutine: Coroutine[Any, Any, Any]) -> Any:
-        return asyncio.run_coroutine_threadsafe(coroutine, self._loop).result()
-
-    def close(self) -> None:
-        self._loop.call_soon_threadsafe(self._loop.stop)
-        self._thread.join()
-        self._loop.close()
+def _connect(cdp_url: str) -> ClientConnection:
+    # 빌린 브라우저의 주소에 물으면 명령을 주고받을 웹소켓 주소를 알려 준다. 주소 뒤의 인증 값(?token=)은 그대로 둬야 한다.
+    # httpx는 요청 주소를 서버 로그에 남겨 인증 값이 드러나므로 requests로 묻는다
+    version_url = urlsplit(cdp_url)._replace(path="/json/version/").geturl()
+    response = requests.get(version_url, timeout=REPLY_LIMIT_SECONDS)
+    response.raise_for_status()
+    # 여러 스레드가 함께 쓰므로 with로 감싸지 않고 직접 열고 닫는다(legacy)
+    return connect(response.json()["webSocketDebuggerUrl"], open_timeout=REPLY_LIMIT_SECONDS, legacy=True)
 
 
 class _RentedBrowser:
-    """빌린 브라우저와 거기에 연결한 Playwright. 만들 때 빌리고 close에서 돌려준다."""
+    """빌린 브라우저와의 연결. 만들 때 빌리고 close에서 돌려준다.
+
+    창들이 연결 하나를 함께 쓴다. 명령마다 번호를 붙여 보내고, 답이 오면 같은 번호를 기다리는 스레드에 넘긴다.
+    """
 
     def __init__(self, api_key: str):
         self._client = BrowserUse(api_key=api_key)
@@ -232,54 +236,64 @@ class _RentedBrowser:
         session = self._client.browsers.create(proxy_country_code=None, timeout=RENT_TIMEOUT_MINUTES)
         logger.info("[브라우저 빌림] %s", session.id)
         self._session_id = session.id
-        self._playwright: Playwright | None = None
-        self._browser: Browser | None = None
-        self._loop = _LoopThread()
+        self._numbers = count(1)
+        self._waiting: dict[int, Future] = {}
         try:
-            self._loop.run(self._connect(session.cdp_url))
+            self._connection = _connect(session.cdp_url)
         except BaseException:
-            self.close()
+            self._give_back()
             raise
+        Thread(target=self._receive_replies, name="maps-browser", daemon=True).start()
 
-    async def _connect(self, cdp_url: str) -> None:
-        self._open_lock = asyncio.Lock()
-        self._playwright = await async_playwright().start()
-        self._browser = await self._playwright.chromium.connect_over_cdp(cdp_url)
-        self._cdp = await self._browser.new_browser_cdp_session()
+    def send(
+        self,
+        method: str,
+        params: dict[str, Any],
+        cdp_session: str | None = None,
+        limit_seconds: float = REPLY_LIMIT_SECONDS,
+    ) -> dict[str, Any]:
+        """명령 하나를 보내고 답을 기다린다. 창의 세션 번호(cdp_session)를 주면 그 창에, 주지 않으면 브라우저에 보낸다.
 
-    def run(self, coroutine: Coroutine[Any, Any, Any]) -> Any:
-        return self._loop.run(coroutine)
+        답이 늦으면 TimeoutError, 브라우저가 거절하면 BrowserCommandError, 연결이 끊기면 ConnectionClosed.
+        """
+        command = {"id": next(self._numbers), "method": method, "params": params}
+        if cdp_session is not None:
+            command["sessionId"] = cdp_session
 
-    def is_connected(self) -> bool:
-        return self._browser.is_connected()
+        self._waiting[command["id"]] = waiting = Future()
+        self._connection.send(json.dumps(command))
+        try:
+            reply = waiting.result(limit_seconds)
+        except TimeoutError:
+            raise TimeoutError(f"브라우저가 제한 시간 안에 답하지 않았습니다: {method}") from None
 
-    async def new_page(self) -> Page:
-        # 탭으로 열면 하나만 보이고 나머지는 가려져 크롬이 느리게 돌리므로 창으로 연다. 열린 창을 헷갈리지 않게 하나씩 연다
-        async with self._open_lock:
-            async with self._browser.contexts[0].expect_page() as opened:
-                await self._cdp.send("Target.createTarget", {"url": "about:blank", "newWindow": True})
-            return await opened.value
+        if "error" in reply:
+            raise BrowserCommandError(f"{method}: {reply['error']['message']}")
+        return reply["result"]
+
+    def _receive_replies(self) -> None:
+        while True:
+            try:
+                message = json.loads(self._connection.recv())
+            # 연결이 끊기면 답을 기다리던 명령을 바로 실패로 끝낸다
+            except ConnectionClosed as error:
+                for waiting in list(self._waiting.values()):
+                    waiting.set_exception(error)
+                return
+
+            # 우리 명령의 답만 넘긴다. 번호가 없는 알림(창에 연결됨 등)과, 빌린 브라우저에서는
+            # 보낸 적 없는 음수 번호의 답도 섞여 온다
+            waiting = self._waiting.pop(message.get("id"), None)
+            if waiting is not None:
+                waiting.set_result(message)
 
     def close(self) -> None:
-        # 연결이 이미 끊겼거나 닫지 못해도 시간표 결과는 그대로 쓴다
-        try:
-            self._loop.run(self._disconnect())
-        except (PlaywrightError, TimeoutError) as error:
-            logger.warning("[브라우저 연결 끊기 실패]\n%s", error)
-        finally:
-            self._loop.close()
-            self._stop_session()
-            self._client.close()
+        # 이미 끊긴 연결을 닫아도 오류가 나지 않는다
+        self._connection.close()
+        self._give_back()
 
-    async def _disconnect(self) -> None:
-        async with asyncio.timeout(DISCONNECT_LIMIT_SECONDS):
-            if self._browser is not None:
-                await self._browser.close()
-            if self._playwright is not None:
-                await self._playwright.stop()
-
-    def _stop_session(self) -> None:
-        # 닫지 못한 브라우저는 제한 시간이 지나면 저절로 닫힌다
+    def _give_back(self) -> None:
+        # 닫지 못해도 시간표 결과는 그대로 쓴다. 닫지 못한 브라우저는 제한 시간이 지나면 저절로 닫힌다
         try:
             self._client.browsers.stop(self._session_id)
         except (BrowserUseError, httpx.TransportError) as error:
@@ -288,36 +302,56 @@ class _RentedBrowser:
             )
         else:
             logger.info("[브라우저 닫음] %s", self._session_id)
+        finally:
+            self._client.close()
 
 
 class MapsWindow:
-    """빌린 브라우저의 창 하나. 주소만 바꿔 가며 여러 구간을 차례로 읽는다."""
+    """빌린 브라우저의 창 하나. 만들 때 열고, 주소만 바꿔 가며 여러 구간을 차례로 읽는다."""
 
-    def __init__(self, browser: _RentedBrowser, page: Page, on_close: Callable[[], None]):
+    def __init__(self, browser: _RentedBrowser, on_close: Callable[[], None]):
         self._browser = browser
-        self._page = page
         self._on_close = on_close
+        # 탭으로 열면 하나만 보이고 나머지는 가려져 크롬이 느리게 돌리므로 창으로 연다
+        opened = browser.send("Target.createTarget", {"url": "about:blank", "newWindow": True})
+        self._target_id = opened["targetId"]
+        attached = browser.send("Target.attachToTarget", {"targetId": self._target_id, "flatten": True})
+        self._cdp_session = attached["sessionId"]
 
     def read(self, url: str) -> dict[str, Any]:
-        """주소를 열고 화면의 출발 일시와 경로마다 읽은 글을 돌려준다. 제한 시간을 넘기면 TimeoutError나 PlaywrightError."""
-        return self._browser.run(self._read(url))
+        """주소를 열고 화면의 출발 일시와 경로마다 읽은 글을 돌려준다.
 
-    async def _read(self, url: str) -> dict[str, Any]:
-        async with asyncio.timeout(READ_LIMIT_SECONDS):
-            await self._page.goto(url, wait_until="commit", timeout=OPEN_TIMEOUT_MS)
-            await self._page.wait_for_function(LIST_SHOWN, timeout=LIST_TIMEOUT_MS, polling=POLL_MS)
-            await self._page.evaluate(READ_ROUTES)
-            await self._page.wait_for_function("() => window.routeRows", timeout=READ_TIMEOUT_MS, polling=POLL_MS)
-            return await self._page.evaluate("() => window.routeRows")
+        제한 시간을 넘기면 TimeoutError, 주소를 열지 못하면 BrowserCommandError, 연결이 끊기면 ConnectionClosed.
+        """
+        opened = self._browser.send("Page.navigate", {"url": url}, self._cdp_session)
+        if "errorText" in opened:
+            raise BrowserCommandError(f"주소를 열지 못했습니다: {opened['errorText']}")
 
-    def is_connected(self) -> bool:
-        return self._browser.is_connected()
+        self._wait_for(LIST_SHOWN, LIST_LIMIT_SECONDS, "경로 목록이 뜨지 않았습니다.")
+        self._evaluate(READ_ROUTES, REPLY_LIMIT_SECONDS)
+        return self._wait_for(ROUTE_ROWS, READ_LIMIT_SECONDS, "경로를 모두 읽지 못했습니다.")
+
+    def _wait_for(self, expression: str, limit_seconds: float, failure: str) -> Any:
+        # 페이지 안에서 식을 되풀이해 계산해, 값이 생기면 돌려준다
+        deadline = monotonic() + limit_seconds
+        while (left := deadline - monotonic()) > 0:
+            value = self._evaluate(expression, left)
+            if value:
+                return value
+            sleep(POLL_SECONDS)
+        raise TimeoutError(f"제한 시간 안에 {failure}")
+
+    def _evaluate(self, expression: str, limit_seconds: float) -> Any:
+        params = {"expression": expression, "returnByValue": True}
+        reply = self._browser.send("Runtime.evaluate", params, self._cdp_session, limit_seconds)
+        # 값이 없는 식(undefined)이면 value가 없다
+        return reply["result"].get("value")
 
     def close(self) -> None:
         # 다 쓴 창을 열어 두면 지도를 계속 그려 다른 창이 느려진다. 닫지 못해도 브라우저와 함께 닫힌다
         try:
-            self._browser.run(self._page.close())
-        except PlaywrightError as error:
+            self._browser.send("Target.closeTarget", {"targetId": self._target_id})
+        except (BrowserCommandError, ConnectionClosed, TimeoutError) as error:
             logger.warning("[창 닫기 실패]\n%s", error)
         finally:
             self._on_close()
@@ -339,11 +373,10 @@ class MapsBrowser:
             with self._rent_lock:
                 if self._rented is None:
                     self._rented = _RentedBrowser(self._api_key)
-            page = self._rented.run(self._rented.new_page())
+            return MapsWindow(self._rented, self._windows.release)
         except BaseException:
             self._windows.release()
             raise
-        return MapsWindow(self._rented, page, self._windows.release)
 
     def close(self) -> None:
         if self._rented is not None:
