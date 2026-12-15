@@ -3,6 +3,7 @@ import { ArrowLeft, RotateCcw, Search } from "lucide-react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { listRegionRestaurants } from "../../api";
+import AiCreditChip from "../../components/AiCreditChip";
 import BrandLogo from "../../components/BrandLogo";
 import AccountSlot from "../../components/auth/AccountSlot";
 import CategoryChips from "../../components/restaurants/CategoryChips";
@@ -166,6 +167,7 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
               <Link className="trip-secondary-button" to="/trip-info" state={{ stage: "destination" }}>
                 새 여행 만들기
               </Link>
+              <AiCreditChip />
               <AccountSlot variant="panel" />
             </span>
           </div>
