@@ -4,6 +4,9 @@
 입력 화면의 일차 판정 말고는 로그인해야 쓸 수 있다(401). 여행은 만든 계정(주인)만 보고 고치며,
 남의 여행은 없는 여행과 똑같이 404로 답한다.
 
+AI 실행(장소 계획·동선·시간표)을 만들 때마다 AI 사용권 1회를 쓰고, 남은 횟수가 없으면 실행을 만들지 않는다(429).
+실패한 날만 다시 만드는 실행과 제한 없는 계정(마스터)은 세지 않고, 사용권을 쓴 실행이 실패로 끝나면 돌려준다.
+
 편집 저장·확정·다시 시도는 대기·실행 중인 실행이 없고 화면이 가진 revision이 문서와 같을 때만 받는다(409).
 확인한 뒤 쓰기 전에 다른 요청이 끼어들어도 저장소가 쓰는 순간에 revision과 실행 중 여부를 다시 확인한다.
 실행을 읽을 때 작업 스레드가 오류로 끝나 대기·실행 중으로 남은 실행은 실패로 바꿔 보여 준다.
@@ -22,7 +25,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError, computed_field
 
-from backend.api.auth import CurrentUser
+from backend.api.auth import AuthUser, CurrentUser
 from backend.api.route_edit import DayRouteEdit, apply_route_edit
 from backend.graphs.pipeline import STAGE_OUTPUT_ADAPTERS, find_changed_days, route_planning_input
 from backend.models.place_photos import TripPhotos
@@ -37,6 +40,7 @@ from backend.models.trip_document import (
     trip_status,
 )
 from backend.models.trip_input import ManualAiSettings, ManualTripInput, RoutePlanningInput, TravelPlanningInput, TripPeriod
+from backend.repositories.ai_credits import AiCharge, NoAiCredits, korea_today
 from backend.repositories.restaurants import RestaurantRepository
 from backend.rules import MAX_TRIP_DAYS, MEAL_MINUTES, MEAL_START_WINDOWS
 from backend.services.restaurant_candidates import load_restaurant_details
@@ -54,6 +58,7 @@ STALE_REVISION_ERROR = "다른 곳에서 여행이 바뀌었습니다. 새로고
 OVERLAPPED_REQUEST_ERROR = "다른 요청과 겹쳐 처리하지 못했습니다. 새로고침한 뒤 다시 시도해 주세요."
 # 내 여행을 한 번에 받는 최대 수(내 여행 페이지 한 쪽)
 MY_TRIPS_MAX_LIMIT = 6
+NO_AI_CREDITS_ERROR = "오늘 AI 사용권을 다 썼어요. 내일 3회가 채워져요."
 
 
 class TripWithRun(BaseModel):
@@ -576,11 +581,39 @@ def resolve_confirm_days(trip: TripDocument, stage: RunStage, days: list[int] | 
     return sorted(set(days))
 
 
-def submit_run(request: Request, trip: TripDocument, stage: RunStage, days: list[int] | None) -> TripWithRun:
-    """화면이 본 문서 revision으로 실행을 만들고 백그라운드 실행을 시작한다. 실행 결과는 기다리지 않는다."""
+def ai_charge(request: Request, user: AuthUser) -> AiCharge | None:
+    """AI 실행에 쓸 사용권(계정과 오늘 날짜). 제한 없는 계정(마스터)은 세지 않아 None이다."""
+    if user.id in request.app.state.unlimited_ai_users:
+        return None
+    return AiCharge(owner_id=user.id, today=korea_today())
+
+
+def failed_stage_days(trip: TripDocument, stage: Literal["routes", "schedule"]) -> set[int]:
+    """그 단계 결과에서 실패한 날. 결과가 없으면 비어 있다."""
+    result = getattr(trip, stage)
+    if result is None:
+        return set()
+    key = "failed_route_days" if stage == "routes" else "failed_schedule_days"
+    return {failure["day"] for failure in result[key]}
+
+
+def submit_run(
+    request: Request,
+    trip: TripDocument,
+    stage: RunStage,
+    days: list[int] | None,
+    charge: AiCharge | None,
+) -> TripWithRun:
+    """화면이 본 문서 revision으로 실행을 만들고 백그라운드 실행을 시작한다. 실행 결과는 기다리지 않는다.
+
+    charge가 있으면 실행을 만들 때 사용권 1회를 쓰고, 남은 횟수가 없으면 실행을 만들지 않는다(429).
+    """
     state = request.app.state
 
-    run = state.trips.create_run(trip.id, stage, days, trip.revision)
+    try:
+        run = state.trips.create_run(trip.id, stage, days, trip.revision, charge)
+    except NoAiCredits as error:
+        raise HTTPException(status_code=429, detail=NO_AI_CREDITS_ERROR) from error
     if run is None:
         raise HTTPException(status_code=409, detail=OVERLAPPED_REQUEST_ERROR)
 
@@ -606,7 +639,10 @@ def keep_next_stage(request: Request, trip: TripDocument, run: TripRun | None, n
 
 @router.post("/trips", status_code=201)
 def create_trip(trip_input: TravelPlanningInput, user: CurrentUser, request: Request) -> TripWithRun:
-    """입력을 검증하고 문서와 첫 실행(A 장소 계획)을 만든 뒤 백그라운드 실행을 시작한다. 실행 결과는 기다리지 않는다."""
+    """입력을 검증하고 문서와 첫 실행(A 장소 계획)을 만든 뒤 백그라운드 실행을 시작한다. 실행 결과는 기다리지 않는다.
+
+    AI 사용권 1회를 쓰고, 남은 횟수가 없으면 여행을 만들지 않는다(429).
+    """
     state = request.app.state
 
     # 사용자가 고른 공항 코드가 DB 공항 목록에 있는지 확인
@@ -624,7 +660,12 @@ def create_trip(trip_input: TravelPlanningInput, user: CurrentUser, request: Req
                 detail=f"공항 목록에 없는 공항 코드입니다: {', '.join(unknown_codes)}",
             )
 
-    trip, run = state.trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), user.id)
+    try:
+        trip, run = state.trips.create_trip_with_run(
+            "ai", trip_input.model_dump(mode="json"), user.id, ai_charge(request, user)
+        )
+    except NoAiCredits as error:
+        raise HTTPException(status_code=429, detail=NO_AI_CREDITS_ERROR) from error
     state.runner.submit(run)
 
     return TripWithRun(trip=trip, run=run)
@@ -857,7 +898,9 @@ def confirm_stage(
             response.status_code = 200
             return keep_next_stage(request, trip, run, next_stage)
 
-    return submit_run(request, trip, next_stage, days)
+    # 실패한 날만 다시 만드는 실행은 사용권을 쓰지 않는다(실패는 사용자 탓이 아니다)
+    failed_only = days is not None and set(days) <= failed_stage_days(trip, next_stage)
+    return submit_run(request, trip, next_stage, days, None if failed_only else ai_charge(request, user))
 
 
 @router.get("/trips/{trip_id}/runs/{run_id}")
@@ -885,7 +928,8 @@ def retry_run(trip_id: UUID, run_id: UUID, retry: RevisionRequest, user: Current
     if latest.id != run_id or trip_status(trip, latest) != "failed":
         raise HTTPException(status_code=409, detail="다시 시도할 수 있는 실행이 아닙니다.")
 
-    return submit_run(request, trip, latest.stage, latest.days)
+    # 실패한 실행에 쓴 사용권은 이미 돌려줬으니 다시 쓴다. 세지 않은 실행(실패한 날만, 마스터)이었으면 이번에도 세지 않는다
+    return submit_run(request, trip, latest.stage, latest.days, ai_charge(request, user) if latest.charged else None)
 
 
 @router.post("/trip-days")
