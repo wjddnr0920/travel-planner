@@ -17,10 +17,13 @@ interface TripStageRailProps {
   viewStage: RunStage;
   // 저장하지 않은 편집이 있으면 떠날지 묻는다. 떠나도 되면 true
   confirmLeave: () => boolean;
+  // 초안(처음 저장하기 전의 직접 일정)이면 ② 동선을 누를 때 부른다. 초안을 내 여행에 저장한 뒤 순서 화면으로 간다
+  onDraftRoutes?: () => void;
 }
 
-// 레일: 위에는 단계 메뉴, 맨 아래에는 계정 자리. 열 수 있는 단계(결과가 있는 단계, 문서의 지금 단계, 직접 일정의 동선)만 누를 수 있다
-export default function TripStageRail({ trip, viewStage, confirmLeave }: TripStageRailProps) {
+// 레일: 위에는 단계 메뉴, 맨 아래에는 계정 자리. 열 수 있는 단계(결과가 있는 단계, 문서의 지금 단계, 직접 일정의 동선)만 누를 수 있다.
+// 초안의 ② 동선은 주소로 옮기지 않고 초안을 저장하는 버튼이다
+export default function TripStageRail({ trip, viewStage, confirmLeave, onDraftRoutes }: TripStageRailProps) {
   return (
     <div className="plan-sidebar-rail">
       <nav className="plan-sidebar-rail-nav" aria-label="여행 단계">
@@ -38,7 +41,11 @@ export default function TripStageRail({ trip, viewStage, confirmLeave }: TripSta
 
             return (
               <li key={stage}>
-                {canOpenStage(trip, stage) ? (
+                {onDraftRoutes && stage === "routes" ? (
+                  <button type="button" className="plan-sidebar-rail-item" onClick={onDraftRoutes}>
+                    {content}
+                  </button>
+                ) : canOpenStage(trip, stage) ? (
                   <Link
                     to={`/trips/${trip.id}/${stage}`}
                     className={`plan-sidebar-rail-item ${stage === viewStage ? "is-active" : ""}`.trim()}
