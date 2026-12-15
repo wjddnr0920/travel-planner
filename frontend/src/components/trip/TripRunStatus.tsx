@@ -5,6 +5,9 @@ import { runDoingText } from "../../lib/tripRuns";
 import { STAGES, STAGE_TEXT } from "../../lib/tripStages";
 import type { RunStage, TripRun } from "../../types";
 
+// 실패했는데 오늘 무료 횟수를 다 써서 쓴 횟수를 돌려받지 못했을 때의 안내
+const NOT_REFUNDED_NOTICE = "오늘 3번 넘게 실패해서 이번에는 횟수를 돌려받지 못했어요.";
+
 // 실행을 요청한 뒤로 지난 시간. 1분이 안 되면 초만 보여 준다
 function formatElapsed(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
@@ -83,17 +86,19 @@ export function RunProgress({ run, pollError, browse }: RunProgressProps) {
 interface RunFailureProps {
   run: TripRun;
   pending: boolean;
-  // AI 플래닝 횟수를 다 써서 다시 시도할 수 없는지(횟수를 쓴 실행이 실패했을 때만. 실패한 날만 다시 만든 실행은 횟수를 쓰지 않는다)
+  // AI 플래닝 횟수를 다 써서 다시 시도할 수 없는지(무료로 다시 만들 수 있으면 아니다)
   retryLocked: boolean;
   onRetry: () => void;
 }
 
 // 실패한 실행의 이유와 다시 시도
 export function RunFailure({ run, pending, retryLocked, onRetry }: RunFailureProps) {
+  // 실패한 실행은 쓴 횟수를 돌려받으면 쓰지 않은 것으로 바뀐다
+  const notice = run.charged ? NOT_REFUNDED_NOTICE : "같은 조건으로 다시 시도할 수 있어요.";
   return (
     <section className="trip-failure">
       <p className="trip-failure-title">{STAGE_TEXT[run.stage].failed}</p>
-      <p className="trip-progress-help">{retryLocked ? AI_CREDITS_EMPTY_NOTICE : "같은 조건으로 다시 시도할 수 있어요."}</p>
+      <p className="trip-progress-help">{retryLocked ? AI_CREDITS_EMPTY_NOTICE : notice}</p>
       {run.error ? (
         <details className="trip-failure-detail">
           <summary>자세한 이유</summary>

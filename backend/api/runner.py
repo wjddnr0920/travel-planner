@@ -5,6 +5,7 @@
 동시에 실행하는 여행 수는 작업 스레드 수(설정 ai_max_concurrent_runs)로 제한하며, 나머지는 대기(queued) 상태로 차례를 기다린다.
 서버가 꺼지면 대기·실행 중이던 실행은 이어서 실행할 수 없으므로, 서버를 시작할 때 실패로 바꿔 다시 시도하게 한다.
 실행 기록을 저장하다 DB 오류가 나 작업 스레드가 끝나면 실행이 대기·실행 중으로 남으므로, 실행을 읽는 요청에서 실패로 바꾼다.
+이 두 경우는 서버 문제라 쓴 AI 사용권을 늘 돌려주고, 실행하다 실패한 실행은 오늘 무료 횟수가 남아 있을 때만 돌려준다.
 LangSmith에서 실행을 찾을 수 있도록 그래프 실행에 단계 이름과 여행·실행 ID를 붙인다.
 """
 
@@ -16,6 +17,7 @@ from langchain_core.runnables import RunnableConfig
 
 from backend.graphs.pipeline import run_stage
 from backend.models.trip_document import RunStage, TripRun
+from backend.repositories.ai_credits import korea_today
 from backend.repositories.trips import TripRepository
 from backend.services.container import Services
 
@@ -99,9 +101,9 @@ class TripRunner:
         # 새 실행으로 다시 시도할 수 있다. B·C의 날짜별 실패는 그래프 안에서 그날만 실패로 남는다
         except Exception as error:
             logger.exception("[여행 실행 실패] trip=%s run=%s stage=%s", run.trip_id, run.id, run.stage)
-            self._trips.fail_run(run.id, str(error))
+            self._trips.fail_run(run.id, str(error), korea_today())
             return
 
         if not self._trips.save_run_result(run, outcome.result, outcome.places):
             logger.warning("[실행 결과 저장 안 함] 문서 revision이 바뀜 trip=%s run=%s", run.trip_id, run.id)
-            self._trips.fail_run(run.id, STALE_DOCUMENT_ERROR)
+            self._trips.fail_run(run.id, STALE_DOCUMENT_ERROR, korea_today())

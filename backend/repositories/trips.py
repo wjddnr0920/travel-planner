@@ -5,10 +5,11 @@
 실행 만들기·편집 저장·단계 넘기기·실행 결과 저장은 문서 revision이 기대한 값 그대로일 때만 한다.
 요청이 겹쳐도 확인과 쓰기가 SQL 한 문장 안에서 일어나게 하고, 여행당 대기·실행 중인 실행 하나는 DB 인덱스가 보장한다.
 AI 실행을 만들 때는 같은 트랜잭션에서 주인의 AI 사용권을 쓰고(남은 횟수가 없으면 만들지 않는다),
-사용권을 쓴 실행이 실패로 끝나면 실패로 바꾸는 쿼리에서 돌려준다.
+실패로 바꿀 때 돌려준다. 실패 때문에 사용권 없이 넘어가는 횟수에는 하루 상한이 있다(규칙은 ai_credits 저장소).
 """
 
 import json
+from datetime import date
 from typing import Any, Literal
 from uuid import UUID
 
@@ -16,7 +17,13 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import IntegrityError
 
 from backend.models.trip_document import RunStage, TripDocument, TripRun
-from backend.repositories.ai_credits import REFUND_FAILED_RUNS, AiCharge, use_ai_credit
+from backend.repositories.ai_credits import (
+    REFUND_INTERRUPTED_RUNS,
+    AiCharge,
+    refund_ai_credit,
+    use_ai_credit,
+    use_free_run,
+)
 
 TRIP_COLUMNS = "id, mode, stage, revision, input, places, routes, schedule, created_at, updated_at"
 RUN_COLUMNS = (
@@ -231,11 +238,13 @@ class TripRepository:
         days: list[int] | None,
         base_revision: int,
         charge: AiCharge | None,
+        failed_days_only: bool = False,
     ) -> TripRun | None:
         """문서 revision이 base_revision 그대로일 때만 대기 실행을 만든다.
 
         revision이 바뀌었거나 같은 여행에 대기·실행 중인 실행이 이미 있으면 만들지 않고 None을 돌려준다.
         charge가 있으면 실행을 만든 트랜잭션에서 사용권 1회를 쓰고, 남은 횟수가 없으면 NoAiCredits로 실행을 만들지 않는다.
+        실패한 날만 다시 만드는 실행(failed_days_only)은 오늘 무료 횟수가 남아 있으면 사용권 대신 무료 1번을 쓴다.
         """
         try:
             with self._engine.begin() as conn:
@@ -258,7 +267,13 @@ class TripRepository:
                     },
                 ).mappings().one_or_none()
                 if row is not None and charge is not None:
-                    use_ai_credit(conn, charge)
+                    if failed_days_only and use_free_run(conn, charge):
+                        row = conn.execute(
+                            text(f"update public.trip_runs set charged = false where id = :run_id returning {RUN_COLUMNS}"),
+                            {"run_id": str(row["id"])},
+                        ).mappings().one()
+                    else:
+                        use_ai_credit(conn, charge)
 
         # 여행당 실행 하나 인덱스에 걸림(확정·다시 시도가 동시에 들어온 경우)
         except IntegrityError:
@@ -418,66 +433,68 @@ class TripRepository:
 
         return True
 
-    def fail_run(self, run_id: UUID, error: str) -> None:
-        """실행 중인 실행을 실패로 끝내고, 사용권을 쓴 실행이면 돌려준다."""
+    def fail_run(self, run_id: UUID, error: str, today: date) -> None:
+        """실행하다 실패한 실행을 실패로 끝낸다.
+
+        사용권을 쓴 실행이면 오늘(한국 시간) 무료 횟수가 남아 있을 때만 돌려주고, 돌려줬으면 사용권을 쓰지 않은 실행으로 바꾼다.
+        """
         with self._engine.begin() as conn:
-            conn.execute(
+            failed = conn.execute(
                 text(
-                    f"""
-                    with failed as (
-                        update public.trip_runs
-                        set status = 'failed', error = :error, finished_at = now()
-                        where id = :run_id and status in ('queued', 'running')
-                        returning trip_id, charged
-                    )
-                    {REFUND_FAILED_RUNS}
+                    """
+                    update public.trip_runs r
+                    set status = 'failed', error = :error, finished_at = now()
+                    from public.trips t
+                    where r.id = :run_id and r.status in ('queued', 'running') and t.id = r.trip_id
+                    returning r.charged, t.owner_id
                     """
                 ),
                 {"run_id": str(run_id), "error": error},
-            )
+            ).one_or_none()
+
+            if failed is not None and failed.charged and refund_ai_credit(conn, AiCharge(failed.owner_id, today)):
+                conn.execute(
+                    text("update public.trip_runs set charged = false where id = :run_id"),
+                    {"run_id": str(run_id)},
+                )
 
     def fail_run_if_active(self, run_id: UUID, error: str) -> TripRun | None:
-        """대기·실행 중인 실행이면 실패로 끝내고(사용권을 쓴 실행이면 돌려준다) 바뀐 실행을 돌려준다.
+        """서버 문제로 끊겨 대기·실행 중으로 남은 실행이면 실패로 끝내고(_fail_interrupted) 바뀐 실행을 돌려준다.
 
         이미 끝난 실행은 바꾸지 않고 None을 돌려준다.
         """
-        with self._engine.begin() as conn:
-            row = conn.execute(
-                text(
-                    f"""
-                    with failed as (
-                        update public.trip_runs
-                        set status = 'failed', error = :error, finished_at = now()
-                        where id = :run_id and status in ('queued', 'running')
-                        returning {RUN_COLUMNS}
-                    ),
-                    refunded as ({REFUND_FAILED_RUNS} returning 1)
-                    select {RUN_COLUMNS} from failed
-                    """
-                ),
-                {"run_id": str(run_id), "error": error},
-            ).mappings().one_or_none()
-
-        return TripRun(**row) if row else None
+        return next(iter(self._fail_interrupted(error, run_id)), None)
 
     def fail_active_runs(self, error: str) -> int:
-        """대기·실행 중인 실행을 모두 실패로 끝내고(사용권을 쓴 실행은 돌려준다) 그 수를 돌려준다. 서버를 시작할 때 쓴다."""
+        """서버가 꺼지면서 끊긴 대기·실행 중 실행을 모두 실패로 끝내고(_fail_interrupted) 그 수를 돌려준다. 서버를 시작할 때 쓴다."""
+        return len(self._fail_interrupted(error, None))
+
+    def _fail_interrupted(self, error: str, run_id: UUID | None) -> list[TripRun]:
+        """서버 문제로 끊긴 대기·실행 중 실행(run_id를 주면 그 실행만)을 실패로 끝내고 바뀐 실행을 돌려준다.
+
+        사용자가 일으킨 실패가 아니므로 쓴 사용권과 무료 횟수를 늘 돌려주고, 사용권을 쓰지 않은 실행으로 바꾼다.
+        """
         with self._engine.begin() as conn:
-            return conn.execute(
+            rows = conn.execute(
                 text(
                     f"""
-                    with failed as (
-                        update public.trip_runs
-                        set status = 'failed', error = :error, finished_at = now()
-                        where status in ('queued', 'running')
-                        returning trip_id, charged
+                    with active as (
+                        select id, trip_id, charged
+                        from public.trip_runs
+                        where status in ('queued', 'running') and id = coalesce(cast(:run_id as uuid), id)
+                        for update
                     ),
-                    refunded as ({REFUND_FAILED_RUNS} returning 1)
-                    select count(*) from failed
+                    refunded as ({REFUND_INTERRUPTED_RUNS} returning 1)
+                    update public.trip_runs
+                    set status = 'failed', error = :error, finished_at = now(), charged = false
+                    where id in (select id from active)
+                    returning {RUN_COLUMNS}
                     """
                 ),
-                {"error": error},
-            ).scalar_one()
+                {"run_id": None if run_id is None else str(run_id), "error": error},
+            ).mappings().all()
+
+        return [TripRun(**row) for row in rows]
 
     def list_saved_restaurants(self, trip_id: UUID) -> list[str]:
         """여행에 찜한 DB 식당 ID를 찜한 순서로 읽는다."""

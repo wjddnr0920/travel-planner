@@ -24,6 +24,9 @@ MAX_VISIT_PLACES = 20
 AI_CREDITS_ON_SIGNUP = 6
 AI_CREDITS_DAILY = 3
 AI_CREDITS_TIMEZONE_NAME = "Asia/Seoul"
+# 실패 때문에 사용권을 쓰지 않고 넘어가는 하루 횟수. 실패한 실행의 사용권 돌려주기와 실패한 날만 다시 만들기를 합쳐 센다
+# (화면 frontend/src/components/trip/TripRunStatus.tsx의 안내에도 이 수가 적혀 있다)
+AI_FREE_RUNS_DAILY = 3
 
 # 입국 후 공항을 출발하기까지, 출국 전 공항에 도착해야 하는 여유 시간(시간)
 ENTRY_AIRPORT_EXIT_HOURS = 1

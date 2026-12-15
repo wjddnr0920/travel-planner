@@ -27,8 +27,8 @@ from backend.models.restaurants import (
 from backend.models.routes import DailyRouteInput, RoutePlace
 from backend.models.schedule import TransitResult, TransitRoute
 from backend.models.trip_document import TripDocument, TripRun
-from backend.repositories.ai_credits import AiCharge, NoAiCredits
-from backend.rules import AI_CREDITS_DAILY, AI_CREDITS_ON_SIGNUP
+from backend.repositories.ai_credits import AiCharge, AiCreditStatus, NoAiCredits
+from backend.rules import AI_CREDITS_DAILY, AI_CREDITS_ON_SIGNUP, AI_FREE_RUNS_DAILY
 from backend.services.container import Services
 
 # 도톤보리 부근. 가짜 장소는 모두 이 근처에 둔다
@@ -521,10 +521,11 @@ def new_trip_document(trip_input: dict, mode: str = "ai") -> TripDocument:
 
 
 class FakeAiCredits:
-    """ai_credits 표와 AiCreditRepository 대신 쓰는 메모리 저장소. 계정마다 (남은 횟수, 마지막으로 채운 날짜)."""
+    """ai_credits 표와 AiCreditRepository 대신 쓰는 메모리 저장소. 계정마다 (남은 횟수, 마지막으로 채운 날짜)와 그날 쓴 무료 횟수."""
 
     def __init__(self):
         self.rows: dict[UUID, tuple[int, date]] = {}
+        self.free_used: dict[UUID, int] = defaultdict(int)
 
     def _refilled(self, owner_id, today) -> int | None:
         # 날짜가 바뀌었으면 채운 뒤의 남은 횟수. 아직 쓴 적이 없으면 None
@@ -533,20 +534,55 @@ class FakeAiCredits:
         balance, refilled_on = self.rows[owner_id]
         return max(balance, AI_CREDITS_DAILY) if refilled_on < today else balance
 
+    def _free_used_today(self, owner_id, today) -> int:
+        # 날짜가 바뀌었거나 아직 쓴 적이 없으면 0
+        return self.free_used[owner_id] if owner_id in self.rows and self.rows[owner_id][1] >= today else 0
+
+    def _save(self, charge: AiCharge, balance: int, free_used: int) -> None:
+        self.rows[charge.owner_id] = (balance, charge.today)
+        self.free_used[charge.owner_id] = free_used
+
     def use(self, charge: AiCharge) -> None:
         balance = self._refilled(charge.owner_id, charge.today)
         balance = AI_CREDITS_ON_SIGNUP if balance is None else balance
         if balance <= 0:
             raise NoAiCredits
-        self.rows[charge.owner_id] = (balance - 1, charge.today)
+        self._save(charge, balance - 1, self._free_used_today(charge.owner_id, charge.today))
 
-    def refund(self, owner_id) -> None:
+    def use_free(self, charge: AiCharge) -> bool:
+        # 실패한 날만 다시 만들 때 무료 1번을 쓴다. 다 썼으면 False
+        free_used = self._free_used_today(charge.owner_id, charge.today)
+        if charge.owner_id not in self.rows or free_used >= AI_FREE_RUNS_DAILY:
+            return False
+        self._save(charge, self._refilled(charge.owner_id, charge.today), free_used + 1)
+        return True
+
+    def refund(self, charge: AiCharge) -> bool:
+        # 실패로 끝난 실행에 쓴 사용권을 돌려주고 무료 1번을 쓴다. 다 썼으면 돌려주지 않고 False
+        free_used = self._free_used_today(charge.owner_id, charge.today)
+        if free_used >= AI_FREE_RUNS_DAILY:
+            return False
+        balance, refilled_on = self.rows[charge.owner_id]
+        balance = max(balance + 1, AI_CREDITS_DAILY) if refilled_on < charge.today else balance + 1
+        self._save(charge, balance, free_used + 1)
+        return True
+
+    def refund_interrupted(self, owner_id, charged: bool) -> None:
+        # 서버 문제로 끊긴 실행에 쓴 사용권이나 무료 횟수를 그대로 돌려준다. 세지 않는 계정은 기록이 없다
+        if owner_id not in self.rows:
+            return
         balance, refilled_on = self.rows[owner_id]
-        self.rows[owner_id] = (balance + 1, refilled_on)
+        if charged:
+            self.rows[owner_id] = (balance + 1, refilled_on)
+        else:
+            self.free_used[owner_id] = max(self.free_used[owner_id] - 1, 0)
 
-    def balance(self, owner_id, today) -> int:
+    def status(self, owner_id, today) -> AiCreditStatus:
         balance = self._refilled(owner_id, today)
-        return AI_CREDITS_ON_SIGNUP if balance is None else balance
+        return AiCreditStatus(
+            balance=AI_CREDITS_ON_SIGNUP if balance is None else balance,
+            free_left=AI_FREE_RUNS_DAILY - self._free_used_today(owner_id, today),
+        )
 
 
 class FakeTripRepository:
@@ -560,7 +596,7 @@ class FakeTripRepository:
         self.saved_restaurants: dict[UUID, list[str]] = {}
         # 여행별 주인(만든 계정)
         self.owners: dict[UUID, UUID] = {}
-        # AI 사용권(실행을 만들 때 쓰고, 사용권을 쓴 실행이 실패하면 돌려준다)
+        # AI 사용권(실행을 만들 때 쓰고, 실패하면 돌려준다. 실패 때문에 사용권 없이 넘어가는 횟수는 하루 상한이 있다)
         self.credits = FakeAiCredits()
 
     def create_trip_with_run(self, mode, trip_input, owner_id, charge) -> tuple[TripDocument, TripRun]:
@@ -580,13 +616,15 @@ class FakeTripRepository:
     def _has_active_run(self, trip_id) -> bool:
         return any(run.trip_id == trip_id and run.status in ("queued", "running") for run in self.runs.values())
 
-    def create_run(self, trip_id, stage, days, base_revision, charge) -> TripRun | None:
-        # 문서 revision이 바뀌었거나 대기·실행 중인 실행이 있으면 만들지 않는다. 사용권이 없으면 NoAiCredits
+    def create_run(self, trip_id, stage, days, base_revision, charge, failed_days_only=False) -> TripRun | None:
+        # 문서 revision이 바뀌었거나 대기·실행 중인 실행이 있으면 만들지 않는다. 사용권이 없으면 NoAiCredits.
+        # 실패한 날만 다시 만드는 실행은 무료 횟수가 남아 있으면 사용권을 쓰지 않는다
         if self.trips[trip_id].revision != base_revision or self._has_active_run(trip_id):
             return None
-        if charge is not None:
+        charged = charge is not None and not (failed_days_only and self.credits.use_free(charge))
+        if charged:
             self.credits.use(charge)
-        return self._new_run(trip_id, stage, days, base_revision, charge is not None)
+        return self._new_run(trip_id, stage, days, base_revision, charged)
 
     def _new_run(self, trip_id, stage, days, base_revision, charged) -> TripRun:
         run = TripRun(
@@ -692,26 +730,27 @@ class FakeTripRepository:
         self._update_run(run.id, status="succeeded", finished_at=datetime.now(timezone.utc))
         return True
 
-    def fail_run(self, run_id, error) -> None:
-        # 대기·실행 중인 실행만 실패로 바꾸고, 사용권을 쓴 실행이면 주인에게 돌려준다
+    def fail_run(self, run_id, error, today) -> None:
+        # 실행하다 실패한 실행. 사용권을 쓴 실행이면 오늘 무료 횟수가 남아 있을 때만 주인에게 돌려준다
         run = self.runs[run_id]
         if run.status not in ("queued", "running"):
             return
-        self._update_run(run_id, status="failed", error=error, finished_at=datetime.now(timezone.utc))
-        if run.charged:
-            self.credits.refund(self.owners[run.trip_id])
+        refunded = run.charged and self.credits.refund(AiCharge(self.owners[run.trip_id], today))
+        self._update_run(
+            run_id, status="failed", error=error, finished_at=datetime.now(timezone.utc), charged=run.charged and not refunded,
+        )
 
     def fail_run_if_active(self, run_id, error) -> TripRun | None:
-        if self.runs[run_id].status not in ("queued", "running"):
+        # 서버 문제로 끊긴 실행. 쓴 사용권과 무료 횟수를 늘 돌려준다
+        run = self.runs[run_id]
+        if run.status not in ("queued", "running"):
             return None
-        self.fail_run(run_id, error)
+        self.credits.refund_interrupted(self.owners[run.trip_id], run.charged)
+        self._update_run(run_id, status="failed", error=error, finished_at=datetime.now(timezone.utc), charged=False)
         return self.runs[run_id]
 
     def fail_active_runs(self, error) -> int:
-        active = [run.id for run in self.runs.values() if run.status in ("queued", "running")]
-        for run_id in active:
-            self.fail_run(run_id, error)
-        return len(active)
+        return sum(self.fail_run_if_active(run_id, error) is not None for run_id in list(self.runs))
 
 
 class ImmediateExecutor(Executor):

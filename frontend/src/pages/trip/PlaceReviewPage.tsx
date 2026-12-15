@@ -613,7 +613,8 @@ function PlaceEditor({
   const noticeButton = notice && notice.kind !== "added" ? noticeAction(notice) : null;
   // 동선 만들기가 AI 플래닝 횟수를 쓰는지. 직접 일정의 AI 창은 설정을 바꾸면 다시 만들 날이 달라져 늘 쓰는 것으로 본다
   const usesCredit =
-    manual || confirmUsesCredit(dirty, data.changed_days, trip.routes?.failed_route_days.map((item) => item.day) ?? []);
+    manual ||
+    confirmUsesCredit(credits, dirty, data.changed_days, trip.routes?.failed_route_days.map((item) => item.day) ?? []);
   // 횟수를 다 썼으면 동선 만들기를 흐리게 두고 안내 둘째 줄로 알린다
   const aiLocked = aiCreditsEmpty(credits) && usesCredit;
   // 마지막 1회를 쓰는 때면 안내 끝 줄로 알린다. 직접 일정은 횟수를 쓰는 버튼이 AI 창에 있어 거기서 알린다
