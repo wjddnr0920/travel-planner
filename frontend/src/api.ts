@@ -1,6 +1,7 @@
 import { accessToken } from "./lib/auth";
 import type { TripDraft } from "./lib/tripDraft";
 import type {
+  AiCredits,
   AirportDirectoryItem,
   ManualAiSettings,
   MyTrips,
@@ -142,6 +143,11 @@ export function createManualTrip(draft: TripDraft): Promise<TripWithRun> {
 export function listMyTrips(offset: number, limit: number, signal?: AbortSignal): Promise<MyTrips> {
   const query = new URLSearchParams({ offset: String(offset), limit: String(limit) });
   return requestJson<MyTrips>(`/api/v2/trips?${query}`, { method: "GET", signal }, "내 여행을 불러오지 못했어요.");
+}
+
+// AI 플래닝 남은 횟수. 아직 쓴 적이 없으면 가입 횟수, 날짜가 바뀌었으면 채운 뒤의 횟수다
+export function getAiCredits(): Promise<AiCredits> {
+  return requestJson<AiCredits>("/api/v2/ai-credits", { method: "GET" }, "AI 플래닝 횟수를 불러오지 못했어요.");
 }
 
 // 여행을 지운다. 찜한 식당과 실행 기록도 함께 지워진다. AI가 만드는 중이면 서버가 거절한다

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 
+import AiCreditChip from "../components/AiCreditChip";
 import BrandLogo from "../components/BrandLogo";
 import AccountSlot from "../components/auth/AccountSlot";
 import { useAuth } from "../lib/auth";
@@ -26,6 +27,7 @@ export default function TopNav() {
         <Link className="top-links-cta" to="/trip-info" state={{ stage: "destination" }}>
           새 여행 만들기
         </Link>
+        <AiCreditChip />
         {/* 계정 자리는 맨 오른쪽: 로그인 전에는 로그인, 로그인 뒤에는 프로필이라 새 여행 만들기 자리가 바뀌지 않는다 */}
         <AccountSlot variant="nav" />
       </nav>

@@ -51,6 +51,11 @@
     height: 34px;
   }
 
+  /* 좁은 화면에서는 AI 플래닝 칩까지 넣으면 메뉴 글자가 줄바꿈되어 상단 메뉴에서는 숨긴다(0회면 AI 버튼 옆 안내가 알린다) */
+  .top-links .ai-credit-chip {
+    display: none;
+  }
+
   /* 좁은 화면의 상단 계정 자리는 사람 그림만 보이고, '로그인'은 화면 낭독기만 읽는다 */
   .account-slot--nav .account-login-label {
     position: absolute;

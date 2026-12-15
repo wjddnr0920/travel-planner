@@ -3,6 +3,7 @@ import { Check, ChevronLeft } from "lucide-react";
 
 import japanMapSvgMarkup from "../assets/japan_resize.svg?raw";
 import travelSelectIllust from "../assets/travel_select_illust.png";
+import { AI_CREDITS_EMPTY_NOTICE } from "../lib/aiCredits";
 import { getRegionImages } from "../lib/destinationImages";
 import {
   PREFECTURES,
@@ -140,6 +141,8 @@ interface JapanDestinationPickerProps {
   onBackToRegionStep?: () => void;
   onProceedToDetailsStep?: () => void;
   onStartManualPlan?: () => void;
+  // AI 플래닝 횟수를 다 써서 AI 추천 일정 만들기를 흐리게 둘지
+  aiCreditsEmpty?: boolean;
 }
 
 function fitViewBox(mapSvg: SVGSVGElement, pathElements: SVGPathElement[], padding: number) {
@@ -198,7 +201,8 @@ export default function JapanDestinationPicker({
   onProceedToPrefectureStep,
   onBackToRegionStep,
   onProceedToDetailsStep,
-  onStartManualPlan
+  onStartManualPlan,
+  aiCreditsEmpty = false
 }: JapanDestinationPickerProps) {
   const isRegionMode = mode === "region";
   const isPrefectureMode = mode === "prefecture";
@@ -459,15 +463,20 @@ export default function JapanDestinationPicker({
                     <button
                       type="button"
                       className="primary-button jp-prefecture-start-ai-button"
+                      disabled={aiCreditsEmpty}
                       onClick={onProceedToDetailsStep}
                     >
                       AI 추천 일정 만들기
                     </button>
-                    <p className="jp-prefecture-start-helper">
-                      여행 스타일과 선호도를 입력하면
-                      <br />
-                      <span className="jp-prefecture-start-helper-highlight">AI가 맞춤 일정을 추천</span>해 드려요
-                    </p>
+                    {aiCreditsEmpty ? (
+                      <p className="jp-prefecture-start-helper">{AI_CREDITS_EMPTY_NOTICE}</p>
+                    ) : (
+                      <p className="jp-prefecture-start-helper">
+                        여행 스타일과 선호도를 입력하면
+                        <br />
+                        <span className="jp-prefecture-start-helper-highlight">AI가 맞춤 일정을 추천</span>해 드려요
+                      </p>
+                    )}
                   </div>
 
                   <div className="jp-prefecture-start-or-divider" aria-hidden="true">

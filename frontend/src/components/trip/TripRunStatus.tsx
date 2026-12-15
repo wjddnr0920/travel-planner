@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, Utensils } from "lucide-react";
+import { AI_CREDITS_EMPTY_NOTICE } from "../../lib/aiCredits";
 import { STAGES, STAGE_TEXT } from "../../lib/tripStages";
 import type { RunStage, TripRun } from "../../types";
 
@@ -101,22 +102,29 @@ export function RunProgress({ run, pollError, browse }: RunProgressProps) {
 interface RunFailureProps {
   run: TripRun;
   pending: boolean;
+  // AI 플래닝 횟수를 다 써서 다시 시도할 수 없는지(횟수를 쓴 실행이 실패했을 때만. 실패한 날만 다시 만든 실행은 횟수를 쓰지 않는다)
+  retryLocked: boolean;
   onRetry: () => void;
 }
 
 // 실패한 실행의 이유와 다시 시도
-export function RunFailure({ run, pending, onRetry }: RunFailureProps) {
+export function RunFailure({ run, pending, retryLocked, onRetry }: RunFailureProps) {
   return (
     <section className="trip-failure">
       <p className="trip-failure-title">{STAGE_TEXT[run.stage].failed}</p>
-      <p className="trip-progress-help">같은 조건으로 다시 시도할 수 있어요.</p>
+      <p className="trip-progress-help">{retryLocked ? AI_CREDITS_EMPTY_NOTICE : "같은 조건으로 다시 시도할 수 있어요."}</p>
       {run.error ? (
         <details className="trip-failure-detail">
           <summary>자세한 이유</summary>
           <p>{run.error}</p>
         </details>
       ) : null}
-      <button type="button" className="trip-primary-button" disabled={pending} onClick={onRetry}>
+      <button
+        type="button"
+        className={`trip-primary-button ${retryLocked ? "is-locked" : ""}`.trim()}
+        disabled={pending || retryLocked}
+        onClick={onRetry}
+      >
         다시 시도
       </button>
     </section>

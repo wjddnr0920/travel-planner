@@ -3,6 +3,7 @@ import { ArrowRight, PencilLine, Sparkles, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { deleteTrip, getTrip, getTripRun } from "../../api";
+import { refreshAiCredits } from "../../lib/aiCredits";
 import { isFoodPlace } from "../../lib/placesDraft";
 import { PREFECTURE_BY_VALUE, toPrefectureImageSrc } from "../../lib/prefectures";
 import { missedAirportDeadline } from "../../lib/scheduleNotices";
@@ -147,6 +148,10 @@ export default function TripCard({ initial, onDeleted }: TripCardProps) {
           setData((current) => ({ ...current, run: latest }));
           scheduleNextCheck();
           return;
+        }
+        // 실패로 끝났으면 서버가 쓴 횟수를 돌려줘 상단 메뉴 칩이 따라가게 다시 받는다
+        if (latest.status === "failed") {
+          void refreshAiCredits();
         }
         setData(await getTrip(tripId, controller.signal));
       } catch {

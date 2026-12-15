@@ -14,6 +14,7 @@ import TripDatesForm from "../../components/trip/TripDatesForm";
 import TripDaySection from "../../components/trip/TripDaySection";
 import TripReviewBar, { ConflictReviewBar, changedDaysText } from "../../components/trip/TripReviewBar";
 import { CollectedHead, CollectedStop } from "../../components/trip/TripStops";
+import { AI_CREDITS_EMPTY_NOTICE, aiCreditsEmpty, confirmUsesCredit, useAiCredits } from "../../lib/aiCredits";
 import {
   MAX_TRIP_DAYS,
   addPlace,
@@ -203,6 +204,7 @@ function PlaceEditor({
   const location = useLocation();
   // 직접 일정은 날짜를 정하고 일차를 더하거나 뺄 수 있으며, 순서는 동선 페이지에서 정한다
   const manual = trip.mode === "manual";
+  const credits = useAiCredits();
   // 편집본. 고치는 사이 다른 탭에서 여행이 바뀌면 conflict(저장 대신 알림)
   const { draft, setDraft, conflict, ownSave } = useEditDraft(places, isSameDocument, tripDraft?.places ?? places);
   // 직접 일정에서 정하거나 바꾼 여행 날짜. 바꾸지 않았으면 null(초안은 정한 날짜)
@@ -549,6 +551,11 @@ function PlaceEditor({
       ? [noPlaces ? null : "AI가 순서와 점심·저녁을 정하거나, 직접 순서를 정할 수 있어요."]
       : [changedDaysText(data.changed_days, "동선을")];
   const infoTitle = manual ? "날짜와 숙소·공항" : "숙소와 공항";
+  // AI 플래닝 횟수를 다 썼으면 횟수를 쓰는 동선 만들기를 흐리게 두고 안내 둘째 줄로 알린다.
+  // 직접 일정의 AI 창은 설정을 바꾸면 다시 만들 날이 달라져 늘 쓰는 것으로 본다
+  const aiLocked =
+    aiCreditsEmpty(credits) &&
+    (manual || confirmUsesCredit(dirty, data.changed_days, trip.routes?.failed_route_days.map((item) => item.day) ?? []));
 
   return (
     <PlannerLayout
@@ -561,7 +568,7 @@ function PlaceEditor({
               {conflict ? (
                 <ConflictReviewBar pending={actionPending} onReload={reloadLatest} onOverwrite={() => void save()} />
               ) : manual || dirty || reviewing ? (
-                <TripReviewBar message={reviewMessage} notes={reviewNotes}>
+                <TripReviewBar message={reviewMessage} notes={aiLocked ? [AI_CREDITS_EMPTY_NOTICE] : reviewNotes}>
                   {dirty ? (
                     <button type="button" className="trip-secondary-button" disabled={actionPending} onClick={saveEdits}>
                       저장
@@ -571,8 +578,8 @@ function PlaceEditor({
                     <>
                       <button
                         type="button"
-                        className={`trip-primary-button ${noPlaces ? "is-locked" : ""}`.trim()}
-                        disabled={actionPending || noPlaces}
+                        className={`trip-primary-button ${noPlaces || aiLocked ? "is-locked" : ""}`.trim()}
+                        disabled={actionPending || noPlaces || aiLocked}
                         onClick={saveAndOpenAiDialog}
                       >
                         AI로 동선 만들기
@@ -588,7 +595,12 @@ function PlaceEditor({
                       </button>
                     </>
                   ) : (
-                    <button type="button" className="trip-primary-button" disabled={actionPending} onClick={saveAndConfirm}>
+                    <button
+                      type="button"
+                      className={`trip-primary-button ${aiLocked ? "is-locked" : ""}`.trim()}
+                      disabled={actionPending || aiLocked}
+                      onClick={saveAndConfirm}
+                    >
                       이 장소로 동선 만들기
                     </button>
                   )}
