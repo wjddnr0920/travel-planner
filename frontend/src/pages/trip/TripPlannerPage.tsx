@@ -24,6 +24,7 @@ import TripStageRail from "../../components/trip/TripStageRail";
 import { aiCreditsEmpty, refreshAiCredits, useAiCredits } from "../../lib/aiCredits";
 import { useAuth } from "../../lib/auth";
 import { useLeaveConfirm } from "../../lib/leaveGuards";
+import { usePageTitle } from "../../lib/pageTitle";
 import { stopPhotoLookup, type TripPhotosLoad } from "../../lib/placePhotos";
 import { PREFECTURE_BY_VALUE, PREFECTURE_ENGLISH_BY_CODE } from "../../lib/prefectures";
 import {
@@ -44,10 +45,10 @@ import {
   type DraftContinuation,
   type TripDraft
 } from "../../lib/tripDraft";
-import { countTripDays, formatDays, formatTime, formatTripDate, formatTripLength } from "../../lib/tripFormat";
-import { RUN_POLL_INTERVAL_MS, isRunActive } from "../../lib/tripRuns";
-import { STAGES, canOpenStage, currentStagePage } from "../../lib/tripStages";
-import type { RunStage, SavedRestaurant, TripDates, TripPlacesDocument, TripWithRun } from "../../types";
+import { countTripDays, formatDays, formatMonthDay, formatTime, formatTripDate, formatTripLength } from "../../lib/tripFormat";
+import { RUN_POLL_INTERVAL_MS, isRunActive, runDoingText } from "../../lib/tripRuns";
+import { STAGES, STAGE_TEXT, canOpenStage, currentStagePage } from "../../lib/tripStages";
+import type { RunStage, SavedRestaurant, TripDates, TripDocument, TripPlacesDocument, TripWithRun } from "../../types";
 import ManualRoutePage from "./ManualRoutePage";
 import PlaceReviewPage, { type AiDialogRequest, type PlaceDraftHandlers } from "./PlaceReviewPage";
 import RestaurantBrowsePage from "./RestaurantBrowsePage";
@@ -71,6 +72,30 @@ type LoadError = { kind: "signedOut" } | { kind: "notFound" } | { kind: "failed"
 function restaurantRegionOf(prefecture: string): string | null {
   const option = PREFECTURE_BY_VALUE.get(prefecture);
   return option ? PREFECTURE_ENGLISH_BY_CODE[option.code] : null;
+}
+
+// 탭 제목에 넣을 여행 이름(예: "후쿠오카 12/18~12/20"). 날짜를 정하지 않은 직접 일정은 지역만 보여 준다
+function tripTabName({ input }: TripDocument): string {
+  if (input.entry_date === null) {
+    return input.prefecture;
+  }
+  const entry = formatMonthDay(input.entry_date);
+  const departure = formatMonthDay(input.departure_date);
+  return `${input.prefecture} ${entry === departure ? entry : `${entry}~${departure}`}`;
+}
+
+// 탭 제목: 여행 이름과 지금 화면. 만드는 중이면 다른 탭을 보는 동안에도 알 수 있게 진행 상태를 맨 앞에 둔다.
+// 여행을 불러오기 전이거나 불러오지 못했으면 없다
+function tripTabTitle(data: TripWithRun | null, stage: string | undefined, browsing: boolean): string[] {
+  if (data === null) {
+    return [];
+  }
+  const { trip, run, status } = data;
+  if (run && status === "running") {
+    return [runDoingText(run), tripTabName(trip)];
+  }
+  const viewStage = STAGES.find((item) => item === stage) ?? currentStagePage(trip);
+  return [tripTabName(trip), browsing ? "식당 둘러보기" : STAGE_TEXT[viewStage].name];
 }
 
 // 여행 단계 페이지(/trips/:tripId/:stage): 문서·실행 상태와 찜한 식당을 불러오고 진행 조회·저장·확정·다시 시도·찜을 맡는다.
@@ -139,6 +164,7 @@ export default function TripPlannerPage() {
 
   const region = data ? restaurantRegionOf(data.trip.input.prefecture) : null;
   const browsing = new URLSearchParams(location.search).get("browse") === "restaurants" && region !== null;
+  usePageTitle(...tripTabTitle(data, stage, browsing));
   // 진행 조회가 끝났을 때 둘러보는 중인지 보려고 둔다(조회는 둘러보기를 열고 닫아도 이어 간다)
   const browsingRef = useRef(browsing);
   useEffect(() => {
