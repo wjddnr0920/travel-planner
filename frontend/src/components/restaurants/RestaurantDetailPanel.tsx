@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Clock, ExternalLink, MapPin } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 
 import { getRestaurantDetail } from "../../api";
 import { OPENING_WEEKDAYS, SENTIMENTS, describeOpeningDay } from "../../lib/restaurantBrowse";
 import type { PlacePhoto, RestaurantDetail, RestaurantSentiment } from "../../types";
 import { PhotoCredit, PhotoViewerProvider, usePhotoViewer } from "../PhotoViewer";
+import ReloadButton from "../ReloadButton";
 import RestaurantStats from "./RestaurantStats";
 import SentimentBadge from "./SentimentBadge";
 
@@ -13,6 +14,32 @@ type DetailLoad =
   | { status: "loading" }
   | { status: "loaded"; data: RestaurantDetail }
   | { status: "failed"; message: string };
+
+// 식당 정보를 불러온다. 식당이 바뀌거나 reload를 부르면 다시 불러오고, 정보를 열지 않았으면(null) 불러오지 않는다
+export function useRestaurantDetail(restaurantId: string | null): { load: DetailLoad; reload: () => void } {
+  const [load, setLoad] = useState<DetailLoad>({ status: "loading" });
+  // 다시 불러올 때마다 늘린다
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (restaurantId === null) {
+      return;
+    }
+    const controller = new AbortController();
+    setLoad({ status: "loading" });
+    getRestaurantDetail(restaurantId, controller.signal)
+      .then((data) => setLoad({ status: "loaded", data }))
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        setLoad({ status: "failed", message: error instanceof Error ? error.message : "식당 정보를 불러오지 못했어요." });
+      });
+    return () => controller.abort();
+  }, [restaurantId, attempt]);
+
+  return { load, reload: () => setAttempt((count) => count + 1) };
+}
 
 // 식당 정보 맨 위 사진: 카드 폭을 채운 사진과 왼쪽 아래 출처. 사진을 누르면 크게 보기 창을 연다
 function RestaurantPhoto({ name, photo }: { name: string; photo: PlacePhoto }) {
@@ -37,7 +64,7 @@ function RestaurantPhoto({ name, photo }: { name: string; photo: PlacePhoto }) {
 
 // 식당 정보 본문: 사진, 종류·이름·게시글 수, 주소, 요일별 영업시간, Google 지도 링크, 후기.
 // 식당 고르기 창과 여행의 식당 둘러보기(compact)는 후기를 바로 보도록 사진을 낮추고, 후기를 이름 바로 아래에 둔 뒤 주소·영업시간·Google 지도를 둔다
-export function RestaurantDetailView({ detail, compact = false }: { detail: RestaurantDetail; compact?: boolean }) {
+function RestaurantDetailView({ detail, compact }: { detail: RestaurantDetail; compact: boolean }) {
   const reviews = detail.posts.filter((post) => post.sentiment !== null);
   const sentimentCounts = Object.fromEntries(
     SENTIMENTS.map((sentiment) => [sentiment, reviews.filter((post) => post.sentiment === sentiment).length])
@@ -171,6 +198,34 @@ export function RestaurantDetailView({ detail, compact = false }: { detail: Rest
   );
 }
 
+interface RestaurantDetailContentProps {
+  // useRestaurantDetail이 불러온 식당 정보
+  load: DetailLoad;
+  onReload: () => void;
+  // 식당 고르기 창과 여행의 식당 둘러보기
+  compact?: boolean;
+}
+
+// 식당 정보를 불러오는 중, 불러온 식당 정보, 불러오지 못한 이유와 [다시 불러오기]
+export function RestaurantDetailContent({ load, onReload, compact = false }: RestaurantDetailContentProps) {
+  if (load.status === "loading") {
+    return (
+      <p className="restaurants-status" aria-busy="true">
+        식당 정보를 불러오고 있어요.
+      </p>
+    );
+  }
+  if (load.status === "failed") {
+    return (
+      <div className="restaurants-status" role="alert">
+        <p>{load.message}</p>
+        <ReloadButton onClick={onReload} />
+      </div>
+    );
+  }
+  return <RestaurantDetailView detail={load.data} compact={compact} />;
+}
+
 interface RestaurantDetailPanelProps {
   restaurantId: string;
   // 지금 지역 화면의 도도부현 이름(영문 소문자)
@@ -181,28 +236,14 @@ interface RestaurantDetailPanelProps {
 
 // 지역 화면에서 목록 자리에 여는 식당 정보. 다른 지역 식당이면 그 지역 화면으로 옮긴다
 export default function RestaurantDetailPanel({ restaurantId, prefectureSlug, prefectureLabel }: RestaurantDetailPanelProps) {
-  const navigate = useNavigate();
-  const [load, setLoad] = useState<DetailLoad>({ status: "loading" });
+  const { load, reload } = useRestaurantDetail(restaurantId);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    getRestaurantDetail(restaurantId, controller.signal)
-      .then((data) => {
-        const slug = data.prefecture.toLowerCase();
-        if (slug !== prefectureSlug) {
-          navigate(`/restaurants/${slug}/${restaurantId}`, { replace: true });
-          return;
-        }
-        setLoad({ status: "loaded", data });
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) {
-          return;
-        }
-        setLoad({ status: "failed", message: error instanceof Error ? error.message : "식당 정보를 불러오지 못했어요." });
-      });
-    return () => controller.abort();
-  }, [restaurantId, prefectureSlug, navigate]);
+  if (load.status === "loaded") {
+    const slug = load.data.prefecture.toLowerCase();
+    if (slug !== prefectureSlug) {
+      return <Navigate to={`/restaurants/${slug}/${restaurantId}`} replace />;
+    }
+  }
 
   return (
     <section className="restaurants-detail-panel" aria-label="식당 정보">
@@ -213,21 +254,9 @@ export default function RestaurantDetailPanel({ restaurantId, prefectureSlug, pr
           {prefectureLabel} 식당 목록으로
         </Link>
       </div>
-      {load.status === "loading" ? (
-        <p className="restaurants-status" aria-busy="true">
-          식당 정보를 불러오고 있어요.
-        </p>
-      ) : null}
-      {load.status === "failed" ? (
-        <p className="restaurants-status" role="alert">
-          {load.message}
-        </p>
-      ) : null}
-      {load.status === "loaded" ? (
-        <PhotoViewerProvider>
-          <RestaurantDetailView detail={load.data} />
-        </PhotoViewerProvider>
-      ) : null}
+      <PhotoViewerProvider>
+        <RestaurantDetailContent load={load} onReload={reload} />
+      </PhotoViewerProvider>
     </section>
   );
 }
