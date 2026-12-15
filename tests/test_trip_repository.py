@@ -6,6 +6,7 @@
 중단된 실행 처리 테스트는 DB의 대기·실행 중 실행을 모두 실패로 바꾸므로, 서버로 여행을 만드는 중에는 실행하지 않는다.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from uuid import uuid4
 
@@ -13,7 +14,7 @@ import pytest
 from sqlalchemy import text
 
 from backend.config import get_settings
-from backend.repositories.ai_credits import AiCharge, AiCreditRepository, NoAiCredits
+from backend.repositories.ai_credits import AiCharge, AiCreditRepository, NoAiCredits, korea_today
 from backend.repositories.db import create_db_engine
 from backend.repositories.trips import TripRepository
 
@@ -40,6 +41,29 @@ def owner_id(engine):
     if owner is None:
         pytest.skip("가입한 계정이 없어 DB 테스트를 건너뜁니다.")
     return owner
+
+
+@pytest.fixture
+def credits(engine, owner_id):
+    # 처음 가입한 계정의 사용권을 비우고 시험한 뒤 원래대로 돌려놓는다
+    params = {"user_id": str(owner_id)}
+    with engine.begin() as conn:
+        saved = conn.execute(
+            text("select balance, refilled_on, free_used from public.ai_credits where user_id = :user_id"), params,
+        ).mappings().one_or_none()
+        conn.execute(text("delete from public.ai_credits where user_id = :user_id"), params)
+    yield AiCreditRepository(engine)
+
+    with engine.begin() as conn:
+        conn.execute(text("delete from public.ai_credits where user_id = :user_id"), params)
+        if saved is not None:
+            conn.execute(
+                text(
+                    "insert into public.ai_credits (user_id, balance, refilled_on, free_used) "
+                    "values (:user_id, :balance, :refilled_on, :free_used)"
+                ),
+                {**params, **saved},
+            )
 
 
 @pytest.fixture
@@ -105,7 +129,7 @@ def test_run_result_is_not_saved_after_document_changed(engine, repository, crea
         )
 
     assert not repository.save_run_result(run, {"day_city_plans": []})
-    repository.fail_run(run.id, "결과를 저장하지 않음")
+    repository.fail_run(run.id, "결과를 저장하지 않음", korea_today())
 
     saved = repository.get_trip(trip.id)
     assert (saved.stage, saved.revision, saved.places) == ("input", 2, None)
@@ -140,7 +164,7 @@ def test_create_run_checks_revision_and_one_active_run(repository, created_trip_
     # 첫 실행(A)이 대기 중이라 같은 여행에 실행을 하나 더 만들 수 없다(여행당 실행 하나 인덱스)
     assert repository.create_run(trip.id, "routes", [2], 1, None) is None
 
-    repository.fail_run(first.id, "실패 이유")
+    repository.fail_run(first.id, "실패 이유", korea_today())
     # 문서 revision이 화면이 본 값과 다르면 만들지 않는다
     assert repository.create_run(trip.id, "routes", [2], 2, None) is None
 
@@ -267,7 +291,7 @@ def test_delete_trip_checks_owner_and_active_run(repository, created_trip_ids, o
 
     # 실행이 대기 중이거나 남의 여행이면 지우지 않는다
     assert not repository.delete_trip(trip.id, owner_id)
-    repository.fail_run(run.id, "실패")
+    repository.fail_run(run.id, "실패", korea_today())
     assert not repository.delete_trip(trip.id, uuid4())
 
     # 실행 기록은 여행과 함께 지워진다
@@ -276,52 +300,104 @@ def test_delete_trip_checks_owner_and_active_run(repository, created_trip_ids, o
     assert repository.get_run(trip.id, run.id) is None
 
 
-def test_ai_credits_use_refill_and_refund(engine, repository, created_trip_ids, owner_id):
-    # 처음 가입한 계정의 사용권을 비우고 시험한 뒤 원래대로 돌려놓는다
-    credits = AiCreditRepository(engine)
-    with engine.begin() as conn:
-        saved = conn.execute(
-            text("select balance, refilled_on from public.ai_credits where user_id = :user_id"), {"user_id": str(owner_id)},
-        ).one_or_none()
-        conn.execute(text("delete from public.ai_credits where user_id = :user_id"), {"user_id": str(owner_id)})
+def test_ai_credits_use_refill_and_refund(engine, repository, credits, created_trip_ids, owner_id):
     today, tomorrow = date(2027, 1, 15), date(2027, 1, 16)
 
-    try:
-        # 처음 쓰면 6회로 시작해 1회를 쓴다
-        assert credits.balance(owner_id, today) == 6
-        trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, AiCharge(owner_id, today))
+    def left(day: date) -> tuple[int, int]:
+        # 그날 남은 사용권과 무료 횟수
+        status = credits.status(owner_id, day)
+        return status.balance, status.free_left
+
+    # 처음 쓰면 6회로 시작해 1회를 쓴다
+    assert left(today) == (6, 3)
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, AiCharge(owner_id, today))
+    created_trip_ids.append(str(trip.id))
+    assert (run.charged, left(today)) == (True, (5, 3))
+
+    # 사용권을 쓴 실행이 실패로 끝나면 무료 1번을 쓰고 돌려준다. 이미 끝난 실행은 다시 돌려주지 않는다
+    repository.fail_run(run.id, "실패", today)
+    repository.fail_run(run.id, "실패", today)
+    assert (repository.get_run(trip.id, run.id).charged, left(today)) == (False, (6, 2))
+
+    # 남은 횟수가 없으면 실행을 만들지 않는다
+    with engine.begin() as conn:
+        conn.execute(text("update public.ai_credits set balance = 0 where user_id = :user_id"), {"user_id": str(owner_id)})
+    with pytest.raises(NoAiCredits):
+        repository.create_run(trip.id, "places", None, trip.revision, AiCharge(owner_id, today))
+    assert repository.get_latest_run(trip.id).id == run.id
+
+    # 다음 날에는 3회로 채운 뒤 쓰고, 무료 횟수도 다시 센다
+    assert left(tomorrow) == (3, 3)
+    second = repository.create_run(trip.id, "places", None, trip.revision, AiCharge(owner_id, tomorrow))
+    assert (second.charged, left(tomorrow)) == (True, (2, 3))
+
+    # 서버 문제로 끊긴 실행은 무료 횟수로 세지 않고 돌려준다
+    failed = repository.fail_run_if_active(second.id, "실패")
+    assert (failed.status, failed.charged, left(tomorrow)) == ("failed", False, (3, 3))
+    assert repository.fail_run_if_active(second.id, "실패") is None
+    third = repository.create_run(trip.id, "places", None, trip.revision, AiCharge(owner_id, tomorrow))
+    assert left(tomorrow) == (2, 3)
+    assert repository.fail_active_runs("서버가 다시 시작되어 중단되었습니다.") >= 1
+    assert (repository.get_run(trip.id, third.id).status, left(tomorrow)) == ("failed", (3, 3))
+
+
+def test_free_runs_are_limited_per_day(engine, repository, credits, created_trip_ids, owner_id):
+    today, tomorrow = date(2027, 1, 15), date(2027, 1, 16)
+    charge = AiCharge(owner_id, today)
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, charge)
+    created_trip_ids.append(str(trip.id))
+
+    def left(day: date) -> tuple[int, int]:
+        status = credits.status(owner_id, day)
+        return status.balance, status.free_left
+
+    def create(charge: AiCharge, failed_days_only: bool):
+        return repository.create_run(trip.id, "routes", [2], trip.revision, charge, failed_days_only)
+
+    # 실패한 실행 돌려주기와 실패한 날만 다시 만들기를 합쳐 세 번까지다
+    repository.fail_run(run.id, "실패", today)
+    assert left(today) == (6, 2)
+    for free_left in (1, 0):
+        free = create(charge, failed_days_only=True)
+        assert (free.charged, left(today)) == (False, (6, free_left))
+        # 사용권을 쓰지 않은 실행이 실패하면 돌려줄 것이 없다
+        repository.fail_run(free.id, "실패", today)
+        assert left(today) == (6, free_left)
+
+    # 다 쓰면 실패한 날만 다시 만들 때도 사용권을 쓰고, 실패해도 돌려주지 않는다
+    paid = create(charge, failed_days_only=True)
+    assert (paid.charged, left(today)) == (True, (5, 0))
+    repository.fail_run(paid.id, "실패", today)
+    assert (repository.get_run(trip.id, paid.id).charged, left(today)) == (True, (5, 0))
+
+    # 어제 마지막 1회로 만든 실행이 날짜가 바뀐 뒤 실패하면 오늘 무료로 세고, 돌려받아도 하루 횟수(3회)보다 많아지지 않는다
+    with engine.begin() as conn:
+        conn.execute(text("update public.ai_credits set balance = 1 where user_id = :user_id"), {"user_id": str(owner_id)})
+    overnight = create(charge, failed_days_only=False)
+    assert left(today) == (0, 0)
+    repository.fail_run(overnight.id, "실패", tomorrow)
+    assert left(tomorrow) == (3, 2)
+
+    # 무료로 만들던 실행이 서버 문제로 끊기면 무료 횟수를 되돌린다
+    interrupted = create(AiCharge(owner_id, tomorrow), failed_days_only=True)
+    assert (interrupted.charged, left(tomorrow)) == (False, (3, 1))
+    repository.fail_run_if_active(interrupted.id, "서버 오류")
+    assert left(tomorrow) == (3, 2)
+
+
+def test_free_runs_do_not_exceed_limit_when_requested_together(repository, credits, created_trip_ids, owner_id):
+    charge = AiCharge(owner_id, date(2027, 1, 15))
+    trips = []
+    for _ in range(5):
+        trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, charge)
         created_trip_ids.append(str(trip.id))
-        assert (run.charged, credits.balance(owner_id, today)) == (True, 5)
+        repository.fail_run_if_active(run.id, "서버 오류")
+        trips.append(trip)
 
-        # 사용권을 쓴 실행이 실패로 끝나면 돌려주고, 이미 끝난 실행은 다시 돌려주지 않는다
-        repository.fail_run(run.id, "실패")
-        repository.fail_run(run.id, "실패")
-        assert credits.balance(owner_id, today) == 6
+    # 여행 다섯 개에서 실패한 날 다시 만들기를 한꺼번에 요청한다
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        runs = list(pool.map(lambda trip: repository.create_run(trip.id, "routes", [2], trip.revision, charge, True), trips))
 
-        # 남은 횟수가 없으면 실행을 만들지 않는다
-        with engine.begin() as conn:
-            conn.execute(text("update public.ai_credits set balance = 0 where user_id = :user_id"), {"user_id": str(owner_id)})
-        with pytest.raises(NoAiCredits):
-            repository.create_run(trip.id, "places", None, trip.revision, AiCharge(owner_id, today))
-        assert repository.get_latest_run(trip.id).id == run.id
-
-        # 다음 날에는 3회로 채운 뒤 쓰고, 대기 중에 실패로 바꾸면(서버 재시작 등) 돌려준다
-        assert credits.balance(owner_id, tomorrow) == 3
-        second = repository.create_run(trip.id, "places", None, trip.revision, AiCharge(owner_id, tomorrow))
-        assert (second.charged, credits.balance(owner_id, tomorrow)) == (True, 2)
-        assert repository.fail_run_if_active(second.id, "실패").status == "failed"
-        assert credits.balance(owner_id, tomorrow) == 3
-
-        # 서버를 시작할 때 실패로 바꾸는 실행도 돌려준다
-        third = repository.create_run(trip.id, "places", None, trip.revision, AiCharge(owner_id, tomorrow))
-        assert credits.balance(owner_id, tomorrow) == 2
-        assert repository.fail_active_runs("서버가 다시 시작되어 중단되었습니다.") >= 1
-        assert (repository.get_run(trip.id, third.id).status, credits.balance(owner_id, tomorrow)) == ("failed", 3)
-    finally:
-        with engine.begin() as conn:
-            conn.execute(text("delete from public.ai_credits where user_id = :user_id"), {"user_id": str(owner_id)})
-            if saved is not None:
-                conn.execute(
-                    text("insert into public.ai_credits (user_id, balance, refilled_on) values (:user_id, :balance, :refilled_on)"),
-                    {"user_id": str(owner_id), "balance": saved.balance, "refilled_on": saved.refilled_on},
-                )
+    assert sorted(run.charged for run in runs) == [False, False, False, True, True]
+    status = credits.status(owner_id, charge.today)
+    assert (status.balance, status.free_left) == (4, 0)
