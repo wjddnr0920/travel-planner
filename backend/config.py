@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     supabase_url: str | None = None  # Supabase 프로젝트 주소(Storage 사진의 공개 주소·올리기)
     supabase_secret_key: str | None = None  # Supabase secret key(Storage에 사진 올리기)
     browser_use_api_key: str | None = None  # Browser Use
+    # AI 사용권을 세지 않는 계정 ID(마스터 계정). 쉼표로 나눈다. 저장소에는 적지 않고 .env에만 둔다
+    ai_unlimited_user_ids: str = ""
 
 
 @lru_cache
