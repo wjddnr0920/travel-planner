@@ -15,6 +15,7 @@ import {
   dayAnchorKinds,
   type CollectedKind
 } from "../../components/trip/TripStops";
+import { AI_CREDITS_EMPTY_NOTICE, aiCreditsEmpty, confirmUsesCredit, useAiCredits } from "../../lib/aiCredits";
 import {
   MEAL_NEARBY_MAX_M,
   canShiftMeal,
@@ -339,6 +340,7 @@ export default function RouteReviewPage({
   const { trip } = data;
   // 편집본. 고치는 사이 다른 탭에서 여행이 바뀌면 conflict(저장 대신 알림)
   const { draft, setDraft, conflict, ownSave } = useEditDraft(routes, isSameRouteEdits);
+  const credits = useAiCredits();
 
   // 동선 결과에는 모든 일차의 입력이 있다
   const lastDay = draft.daily_route_inputs.length;
@@ -402,6 +404,12 @@ export default function RouteReviewPage({
   }
 
   const reviewing = data.status === "review" && trip.stage === "routes";
+  // AI 플래닝 횟수를 다 썼으면 횟수를 쓰는 시간표 만들기·다시 최적화를 흐리게 둔다.
+  // 다시 최적화하는 날은 동선이 있는 날이라(실패한 날이 아니다) 늘 횟수를 쓴다
+  const creditsEmpty = aiCreditsEmpty(credits);
+  const confirmLocked =
+    creditsEmpty &&
+    confirmUsesCredit(dirty, data.changed_days, trip.schedule?.failed_schedule_days.map((item) => item.day) ?? []);
   const reviewMessage = dirty
     ? "저장하지 않은 편집이 있어요."
     : trip.schedule
@@ -422,12 +430,14 @@ export default function RouteReviewPage({
                 <TripReviewBar
                   message={reviewMessage}
                   notes={
-                    dirty
-                      ? [
-                          trip.schedule ? "저장하면 시간표를 다시 확정해야 해요. 확정할 때 바뀐 날만 다시 만들어요." : null,
-                          "다시 최적화는 저장한 뒤에 할 수 있어요."
-                        ]
-                      : [changedDaysText(data.changed_days, "시간표를")]
+                    confirmLocked
+                      ? [AI_CREDITS_EMPTY_NOTICE]
+                      : dirty
+                        ? [
+                            trip.schedule ? "저장하면 시간표를 다시 확정해야 해요. 확정할 때 바뀐 날만 다시 만들어요." : null,
+                            "다시 최적화는 저장한 뒤에 할 수 있어요."
+                          ]
+                        : [changedDaysText(data.changed_days, "시간표를")]
                   }
                 >
                   {dirty ? (
@@ -442,8 +452,8 @@ export default function RouteReviewPage({
                   ) : null}
                   <button
                     type="button"
-                    className="trip-primary-button"
-                    disabled={actionPending || orderError !== null}
+                    className={`trip-primary-button ${confirmLocked ? "is-locked" : ""}`.trim()}
+                    disabled={actionPending || orderError !== null || confirmLocked}
                     onClick={saveAndConfirm}
                   >
                     이 동선으로 시간표 만들기
@@ -476,7 +486,7 @@ export default function RouteReviewPage({
                       <button
                         type="button"
                         className="trip-day-reoptimize-button"
-                        disabled={actionPending || dirty}
+                        disabled={actionPending || dirty || creditsEmpty}
                         onClick={() => reoptimizeDay(day)}
                       >
                         이 날 다시 최적화
