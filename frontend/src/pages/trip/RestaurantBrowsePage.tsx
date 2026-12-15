@@ -8,6 +8,7 @@ import { RestaurantDetailView } from "../../components/restaurants/RestaurantDet
 import RestaurantList from "../../components/restaurants/RestaurantList";
 import RestaurantMap from "../../components/restaurants/RestaurantMap";
 import RestaurantScopeTabs from "../../components/restaurants/RestaurantScopeTabs";
+import { StickyReviewBar } from "../../components/trip/TripReviewBar";
 import { RESTAURANT_SCOPES, countCategories, sortRestaurants, type RestaurantSort } from "../../lib/restaurantBrowse";
 import type { RegionRestaurant, RestaurantDetail } from "../../types";
 
@@ -147,7 +148,8 @@ export default function RestaurantBrowsePage({
             <p className="trip-browse-help">
               찜한 식당은 장소 페이지의 '찜한 식당' 칸에 모이고, 식당 고르기 창 맨 위에 먼저 보여요.
             </p>
-            {savedError ? <p className="trip-action-error">{savedError}</p> : null}
+            {/* 목록을 내려 보다가 하트를 눌러도 이유가 보이게 위에 붙어 따라온다 */}
+            <StickyReviewBar errors={[savedError]} />
 
             {load.status === "loading" ? (
               <p className="restaurants-status" aria-busy="true">
