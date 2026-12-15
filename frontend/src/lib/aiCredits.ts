@@ -1,5 +1,5 @@
 // AI 플래닝 남은 횟수. 로그인한 계정의 횟수를 서버에서 받아 두고, 머리글·상단 메뉴 칩과 AI 버튼이 함께 본다.
-// AI로 만들 수 있는 최대 일수도 함께 받아 여행 정보 입력의 달력이 쓴다.
+// 실패했을 때 쓸 수 있는 무료 횟수와 AI로 만들 수 있는 최대 일수도 함께 받아, 실패한 날 안내와 여행 정보 입력의 달력이 쓴다.
 // 주기적으로 묻지 않고 로그인했을 때, AI 요청을 보낸 뒤, 실행이 실패로 끝났을 때(돌려받은 횟수), 탭이 다시 보일 때만 다시 받는다
 
 import { useEffect, useSyncExternalStore } from "react";
@@ -94,9 +94,34 @@ export function lastCreditNotice(credits: AiCredits | null, next: "동선은" | 
   return credits?.balance === 1 ? `남은 AI 플래닝 1회를 쓰면 ${next} 내일 만들 수 있어요.` : null;
 }
 
+// 실패한 날만 다시 만들 때 횟수를 쓰는지(서버와 같은 기준). 오늘 무료 횟수가 남아 있으면 쓰지 않는다
+export function failedDaysUseCredit(credits: AiCredits | null): boolean {
+  return credits !== null && !credits.unlimited && credits.free_left <= 0;
+}
+
+// 만들지 못한 날이 있을 때의 안내. 다시 만들면 횟수를 쓰는지 누르기 전에 알린다
+export function failedDaysNotice(credits: AiCredits | null): string {
+  const failed = "일정을 만들지 못한 날이 있어요.";
+  if (credits === null || credits.unlimited) {
+    return `${failed} 그날만 다시 만들 수 있어요.`;
+  }
+  if (!failedDaysUseCredit(credits)) {
+    return `${failed} 오늘 무료로 ${credits.free_left}번 다시 만들 수 있어요.`;
+  }
+  return aiCreditsEmpty(credits) ? `${failed} 횟수를 다 써서 내일 만들 수 있어요.` : `${failed} 다시 만들면 AI 플래닝 1회를 써요.`;
+}
+
 // 단계 확정이 횟수를 쓰는지(서버와 같은 기준). 다음 단계 결과가 없으면(changedDays가 null) 모든 날을 만들어 쓰고,
-// 바뀐 날이 없거나(다시 만들지 않고 넘어간다) 바뀐 날이 모두 실패한 날이면 쓰지 않는다.
+// 바뀐 날이 없으면 다시 만들지 않고 넘어가 쓰지 않는다. 바뀐 날이 모두 실패한 날이면 오늘 무료 횟수를 다 썼을 때만 쓴다.
 // 저장하지 않은 편집이 있으면 저장해야 바뀐 날을 알 수 있어 쓰는 것으로 본다
-export function confirmUsesCredit(dirty: boolean, changedDays: number[] | null, failedDays: number[]): boolean {
-  return dirty || changedDays === null || changedDays.some((day) => !failedDays.includes(day));
+export function confirmUsesCredit(
+  credits: AiCredits | null,
+  dirty: boolean,
+  changedDays: number[] | null,
+  failedDays: number[]
+): boolean {
+  if (dirty || changedDays === null || changedDays.some((day) => !failedDays.includes(day))) {
+    return true;
+  }
+  return changedDays.length > 0 && failedDaysUseCredit(credits);
 }
