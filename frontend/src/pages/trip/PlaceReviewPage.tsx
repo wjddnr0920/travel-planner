@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Check, HeartOff, Trash2 } from "lucide-react";
+import { BedDouble, CalendarDays, Check, HeartOff, Trash2 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { confirmTripStage, saveTripPlaces } from "../../api";
@@ -29,7 +29,7 @@ import {
   toFoodPlace,
   toTripPlace
 } from "../../lib/placesDraft";
-import { drinkKindFromTypes, foodKindOfPlace, restaurantKindFromTypes } from "../../lib/placeKinds";
+import { drinkKindFromTypes, foodKindOfPlace, isLodgingPlace, restaurantKindFromTypes } from "../../lib/placeKinds";
 import { hasShownPhoto } from "../../lib/placePhotos";
 import { savedFoodKind } from "../../lib/savedRestaurants";
 import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../../lib/selectedPlace";
@@ -41,6 +41,7 @@ import type {
   ManualAiSettings,
   RouteRunProblem,
   SavedRestaurant,
+  SelectedPlace,
   TripDates,
   TripDayPlaces,
   TripMealRestaurant,
@@ -62,11 +63,14 @@ const PLACE_NOTICE_MS = 4000;
 const UNDO_NOTICE_MS = 6000;
 
 // 사이드바 아래 알림: 먹고 마시는 곳을 식당·카페 칸에 넣음(그 카드에 "방금 넣음"), 장소를 지움(지우기 전 편집본으로 되돌리기),
-// 찜한 식당 칸에서 찜을 풂(다시 찜하기)
+// 찜한 식당 칸에서 찜을 풂(다시 찜하기), 관광지 추가로 고른 호텔을 숙소로 정함(고른 날 관광지 칸으로 옮기기),
+// 숙소가 있어 고른 호텔을 관광지 칸에 넣음(그 카드에 "방금 넣음", 숙소로 바꾸기)
 type PlaceNotice =
   | { kind: "added"; placeId: string; text: string }
   | { kind: "removed"; text: string; before: TripPlacesDocument }
-  | { kind: "unsaved"; text: string; restaurantId: string };
+  | { kind: "unsaved"; text: string; restaurantId: string }
+  | { kind: "hotelSet"; text: string; place: SelectedPlace; day: number }
+  | { kind: "hotelKept"; text: string; place: SelectedPlace };
 
 // AI 동선이 있는 직접 일정에서 날짜·일차 수를 바꾸면(저장할 때) 동선·시간표가 지워진다. 새 날짜로 AI 동선을 다시 만들 수 있다
 const AI_RESET_NOTICE =
@@ -320,6 +324,35 @@ function PlaceEditor({
     void onToggleSaved(restaurantId);
   }
 
+  // 숙소로 정한 호텔을 관광지로 옮긴다(알림의 [관광지로 넣기]): 숙소를 다시 비우고 고른 날 관광지 칸에 넣는다.
+  // 그사이 숙소 고르기 창으로 숙소를 바꿨으면 그 숙소는 그대로 둔다
+  function moveHotelToAttractions(place: SelectedPlace, day: number) {
+    const cleared = draft.hotel?.place_id === place.place_id ? { ...draft, hotel: null } : draft;
+    updateDraft(addPlace(cleared, day, toTripPlace(place, requestIdByPlaceId.get(place.place_id) ?? null)));
+    setNotice(null);
+  }
+
+  // 관광지 칸에 넣은 호텔을 숙소로 정한다(알림의 [숙소로 바꾸기]): 관광지 칸에서 빼고 숙소를 바꾼다
+  function makeHotel(place: SelectedPlace) {
+    const day = findPlaceDay(draft, place.place_id);
+    updateDraft({ ...(day === null ? draft : removePlace(draft, day, place.place_id)), hotel: place });
+    setNotice(null);
+  }
+
+  // 알림 오른쪽 버튼의 글과 할 일
+  function noticeAction(current: Exclude<PlaceNotice, { kind: "added" }>): { label: string; run: () => void } {
+    switch (current.kind) {
+      case "removed":
+        return { label: "되돌리기", run: () => undoDelete(current.before) };
+      case "unsaved":
+        return { label: "되돌리기", run: () => undoUnsave(current.restaurantId) };
+      case "hotelSet":
+        return { label: "관광지로 넣기", run: () => moveHotelToAttractions(current.place, current.day) };
+      case "hotelKept":
+        return { label: "숙소로 바꾸기", run: () => makeHotel(current.place) };
+    }
+  }
+
   const pickers = usePlaceAnchorPickers({
     prefecture: trip.input.prefecture,
     hotel: draft.hotel,
@@ -362,9 +395,9 @@ function PlaceEditor({
     });
   }
 
-  // 검색하거나 지도에서 고른 장소를 넣는다. 이미 여행에 있는 장소는 넣지 않는다.
+  // 검색하거나 지도에서 고른 장소를 넣는다. 이미 여행에 있는 장소(숙소 포함)는 넣지 않는다.
   // 관광지는 관광지 칸에 넣는다(동선 순서는 그날 맨 뒤). 먹고 마시는 곳(Google 대표 종류로 나누고, 없으면 종류 목록으로 나눈다)은
-  // 식당·카페 칸에 넣고 알린다
+  // 식당·카페 칸에 넣고 알린다. 호텔(숙박하는 곳)은 숙소가 비어 있으면 숙소로 정하고, 숙소가 있으면 바꾸지 않고 관광지 칸에 넣어 알린다
   function addSelectedPlace(day: number, selection: AutocompletePlace) {
     const selected = toSelectedPlace(selection);
     if (!selected) {
@@ -376,7 +409,12 @@ function PlaceEditor({
       setEditError(`이미 ${existingDay}일차에 있는 장소예요: ${selected.place_name}`);
       return;
     }
+    if (draft.hotel?.place_id === selected.place_id) {
+      setEditError(`이미 숙소로 정한 곳이에요: ${selected.place_name}`);
+      return;
+    }
     const foodKind = foodKindOfPlace(selection.primaryType, selection.types ?? []);
+    const lodging = isLodgingPlace(selection.primaryType, selection.types ?? []);
     if (foodKind !== null) {
       updateDraft(addPlace(draft, day, toTripPlace(selected, null, foodKind)));
       setNotice({
@@ -384,6 +422,12 @@ function PlaceEditor({
         placeId: selected.place_id,
         text: `먹고 마시는 곳이라 식당·카페 칸에 넣었어요: ${selected.place_name}`
       });
+    } else if (lodging && draft.hotel === null) {
+      updateDraft({ ...draft, hotel: selected });
+      setNotice({ kind: "hotelSet", text: `호텔이라 숙소로 정했어요: ${selected.place_name}`, place: selected, day });
+    } else if (lodging) {
+      updateDraft(addPlace(draft, day, toTripPlace(selected, requestIdByPlaceId.get(selected.place_id) ?? null)));
+      setNotice({ kind: "hotelKept", text: `숙소가 이미 있어 관광지로 넣었어요: ${selected.place_name}`, place: selected });
     } else {
       updateDraft(addPlace(draft, day, toTripPlace(selected, requestIdByPlaceId.get(selected.place_id) ?? null)));
     }
@@ -551,6 +595,8 @@ function PlaceEditor({
       ? [noPlaces ? null : "AI가 순서와 점심·저녁을 정하거나, 직접 순서를 정할 수 있어요."]
       : [changedDaysText(data.changed_days, "동선을")];
   const infoTitle = manual ? "날짜와 숙소·공항" : "숙소와 공항";
+  // 알림 오른쪽 버튼(먹고 마시는 곳을 넣었다는 알림에는 없다)
+  const noticeButton = notice && notice.kind !== "added" ? noticeAction(notice) : null;
   // AI 플래닝 횟수를 다 썼으면 횟수를 쓰는 동선 만들기를 흐리게 두고 안내 둘째 줄로 알린다.
   // 직접 일정의 AI 창은 설정을 바꾸면 다시 만들 날이 달라져 늘 쓰는 것으로 본다
   const aiLocked =
@@ -709,7 +755,9 @@ function PlaceEditor({
               const collectedStop = (place: TripPlace) => {
                 const stopKey = `${day}:${place.place_id}`;
                 const food = isFoodPlace(place);
-                const fresh = notice?.kind === "added" && notice.placeId === place.place_id;
+                const fresh =
+                  (notice?.kind === "added" && notice.placeId === place.place_id) ||
+                  (notice?.kind === "hotelKept" && notice.place.place_id === place.place_id);
                 return (
                   <CollectedStop
                     key={place.place_id}
@@ -852,19 +900,17 @@ function PlaceEditor({
                 <Check aria-hidden="true" />
               ) : notice.kind === "removed" ? (
                 <Trash2 aria-hidden="true" />
-              ) : (
+              ) : notice.kind === "unsaved" ? (
                 <HeartOff aria-hidden="true" />
+              ) : (
+                <BedDouble aria-hidden="true" />
               )}
               <p>{notice.text}</p>
-              {notice.kind === "added" ? null : (
-                <button
-                  type="button"
-                  className="trip-place-notice-action"
-                  onClick={() => (notice.kind === "removed" ? undoDelete(notice.before) : undoUnsave(notice.restaurantId))}
-                >
-                  되돌리기
+              {noticeButton ? (
+                <button type="button" className="trip-place-notice-action" onClick={noticeButton.run}>
+                  {noticeButton.label}
                 </button>
-              )}
+              ) : null}
             </div>
           ) : null}
         </>
