@@ -96,7 +96,7 @@ export default function HotelPickerDrawer({
     return null;
   }
 
-  const currentHotelLabel = (currentHotelName ?? "").trim() || "미선택";
+  const currentHotelLabel = (currentHotelName ?? "").trim() || "아직 없음";
   const selectedDraftHotelPlaceId = draftHotel?.placeId.trim() ?? "";
 
   function selectDraftHotel(hotel: HotelOption) {
@@ -141,7 +141,7 @@ export default function HotelPickerDrawer({
             className="place-autocomplete-shell--hotel"
             placeTypes={HOTEL_PLACE_TYPES}
             locationBiasQuery={locationBiasQuery}
-            placeholder="숙소 이름 또는 호텔명을 검색하세요"
+            placeholder="숙소를 검색해서 고르세요"
             onSelectPlace={({ placeName, placeId, lat, lng, address }) => {
               const nextHotel: HotelOption = {
                 placeId: placeId.trim(),
@@ -210,7 +210,7 @@ export default function HotelPickerDrawer({
             </section>
           ) : (
             <section className="airport-drawer-empty">
-              <p>검색 결과에서 숙소를 선택하면 아래 확인 버튼으로 반영됩니다.</p>
+              <p>숙소를 고른 다음 [숙소 반영하기]를 눌러 주세요.</p>
             </section>
           )}
         </div>
