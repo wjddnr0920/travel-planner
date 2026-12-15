@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useId, useState, type ReactNode } from "react";
 import { ExternalLink, X } from "lucide-react";
 
+import { useDrawerKeyboard } from "../lib/useDrawerKeyboard";
 import type { PlacePhoto } from "../types";
 
 // 장소 사진 크게 보기 창과 사진 출처.
@@ -58,24 +59,7 @@ export function PhotoViewerProvider({ children }: { children: ReactNode }) {
 
 function PhotoViewer({ title, photo, onClose }: ViewerPhoto & { onClose: () => void }) {
   const titleId = useId();
-  const closeRef = useRef<HTMLButtonElement>(null);
-
-  // 열면 닫기 버튼에 초점을 두고, 닫으면 사진을 누른 버튼으로 돌려준다
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    closeRef.current!.focus();
-    return () => opener?.focus();
-  }, []);
-
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  const { panelRef, closeButtonRef, onKeyDown } = useDrawerKeyboard({ open: true, onClose });
 
   return (
     <div
@@ -86,10 +70,25 @@ function PhotoViewer({ title, photo, onClose }: ViewerPhoto & { onClose: () => v
         }
       }}
     >
-      <div className="photo-viewer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      {/* 사진을 누르면 창이 초점을 받아, 그 뒤에도 Esc·Tab이 창에서 먹는다 */}
+      <section
+        ref={panelRef}
+        className="photo-viewer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+      >
         <div className="photo-viewer-head">
           <h2 id={titleId}>{title}</h2>
-          <button ref={closeRef} type="button" className="photo-viewer-close" aria-label="닫기" onClick={onClose}>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="photo-viewer-close"
+            aria-label="닫기"
+            onClick={onClose}
+          >
             <X aria-hidden="true" />
           </button>
         </div>
@@ -105,7 +104,7 @@ function PhotoViewer({ title, photo, onClose }: ViewerPhoto & { onClose: () => v
             </a>
           ) : null}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

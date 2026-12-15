@@ -21,9 +21,9 @@ interface DrawerKeyboardOptions {
   onEscape?: (event: KeyboardEvent<HTMLElement>) => boolean;
 }
 
-// 고르기 창(식당·숙소·공항)의 키보드. 창은 레일·사이드바를 덮어 마우스로는 뒤를 누를 수 없지만,
+// 창(식당·숙소·공항 고르기, 로그인, AI 창, 사진 크게 보기)의 키보드. 창이 뒤를 덮어 마우스로는 누를 수 없지만,
 // 키보드로는 가려진 버튼에 닿아 일정이 바뀌어서 초점을 창 안에 둔다.
-// 열면 닫기 버튼에 초점을 두고(사진 크게 보기 창과 같다), Tab·Shift+Tab은 창 안에서만 돌고, Esc로 닫는다.
+// 열면 닫기 버튼에 초점을 두고, Tab·Shift+Tab은 창 안에서만 돌고, Esc로 닫는다.
 // 창이 닫히면(Esc, 닫기 버튼, 바깥, 고른 뒤) 창을 연 버튼으로 초점을 돌려준다(그 버튼이 남아 있을 때)
 export function useDrawerKeyboard({ open, onClose, onEscape }: DrawerKeyboardOptions) {
   const panelRef = useRef<HTMLElement>(null);
@@ -62,7 +62,9 @@ export function useDrawerKeyboard({ open, onClose, onEscape }: DrawerKeyboardOpt
     );
     const first = items[0];
     const last = items[items.length - 1];
-    if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+    // 창 바탕을 눌러 창 자체에 초점이 있으면(tabIndex가 -1인 창) 처음에 있는 것으로 본다
+    const focused = document.activeElement;
+    if (event.shiftKey ? focused === first || focused === panelRef.current : focused === last) {
       event.preventDefault();
       (event.shiftKey ? last : first).focus();
     }
