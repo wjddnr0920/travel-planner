@@ -368,6 +368,11 @@ a.plan-sidebar-rail-item {
   min-width: 0;
 }
 
+/* 하트가 저장되지 않은 이유: 위아래 간격은 이 칸의 간격(gap)만 쓴다 */
+.trip-browse > .trip-edit-sticky {
+  margin-bottom: 0;
+}
+
 /* 맨 위 줄: 만드는 동안 진행 상태, 끝나면 결과 보기, 실패하면 내 일정 보기 */
 .trip-browse-strip {
   display: flex;
