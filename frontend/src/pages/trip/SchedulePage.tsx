@@ -5,6 +5,7 @@ import GooglePlanMap from "../../components/GooglePlanMap";
 import PlannerLayout from "../../components/planner/PlannerLayout";
 import TripAnchorStrip from "../../components/trip/TripAnchorStrip";
 import TripDaySection from "../../components/trip/TripDaySection";
+import { StickyReviewBar } from "../../components/trip/TripReviewBar";
 import { AnchorStop, MealStop, PlaceStop, StopGap, dayAnchorKinds } from "../../components/trip/TripStops";
 import { hasShownPhoto, mealPlaceIds, type StopPhoto } from "../../lib/placePhotos";
 import { isFoodPlace } from "../../lib/placesDraft";
@@ -263,6 +264,7 @@ export default function SchedulePage({
   mapFitRequestId,
   rail,
   head,
+  actionError,
   photoFor
 }: SchedulePageProps) {
   const navigate = useNavigate();
@@ -298,6 +300,7 @@ export default function SchedulePage({
       sidebar={
         <>
           {head}
+          <StickyReviewBar errors={[actionError]} />
           {staleNotice ? <p className="trip-day-notice">{staleNotice}</p> : null}
           {airportLateDays.length > 0 ? (
             <p className="trip-day-notice is-error">{formatDays(airportLateDays)}는 공항 도착 마감을 넘겨요.</p>
