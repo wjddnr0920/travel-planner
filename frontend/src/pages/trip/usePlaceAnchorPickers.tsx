@@ -43,7 +43,9 @@ export function usePlaceAnchorPickers({
   onError
 }: PlaceAnchorPickersOptions) {
   const [hotelPickerOpen, setHotelPickerOpen] = useState(false);
-  const [airportTarget, setAirportTarget] = useState<AirportSelectionTarget | null>(null);
+  const [airportPickerOpen, setAirportPickerOpen] = useState(false);
+  // 입국·출국 중 어느 공항을 고르는지. 창이 닫히는 동안 제목이 바뀌지 않게 닫아도 그대로 둔다
+  const [airportTarget, setAirportTarget] = useState<AirportSelectionTarget>("arrival");
   const [airportOptions, setAirportOptions] = useState<AirportOption[] | null>(null);
   const [airportLoading, setAirportLoading] = useState(false);
   const [airportLoadError, setAirportLoadError] = useState<string | null>(null);
@@ -58,7 +60,7 @@ export function usePlaceAnchorPickers({
 
   // 공항 선택 창을 처음 열 때 공항 목록을 불러온다. 여행 지역에 맞는 공항을 추천으로 표시한다
   useEffect(() => {
-    if (airportTarget === null || airportOptions !== null) {
+    if (!airportPickerOpen || airportOptions !== null) {
       return;
     }
 
@@ -80,7 +82,7 @@ export function usePlaceAnchorPickers({
       });
 
     return () => controller.abort();
-  }, [airportTarget, airportOptions, prefecture, airportLoadAttempt]);
+  }, [airportPickerOpen, airportOptions, prefecture, airportLoadAttempt]);
 
   // 지도에 찍는 공항: 자리와 구글 장소 ID(누르면 장소 카드)가 있는 공항
   const airportDirectoryPoints = useMemo<AirportDirectoryMapPoint[]>(
@@ -152,15 +154,11 @@ export function usePlaceAnchorPickers({
   }
 
   function closeAirportPicker() {
-    setAirportTarget(null);
+    setAirportPickerOpen(false);
     setMapSelectedAirport(null);
   }
 
   function confirmAirport(option: AirportOption, { syncBothAirports }: { syncBothAirports: boolean }) {
-    // 선택 창은 공항 종류를 정해 열 때만 보인다
-    if (airportTarget === null) {
-      return;
-    }
     const targets: AirportSelectionTarget[] = syncBothAirports ? ["arrival", "departure"] : [airportTarget];
     closeAirportPicker();
 
@@ -191,11 +189,12 @@ export function usePlaceAnchorPickers({
       setHotelPickerOpen(false);
       setMapSelectedAirport(null);
       setAirportTarget(target);
+      setAirportPickerOpen(true);
     },
     drawers: (
       <>
         <AirportPickerDrawer
-          open={airportTarget !== null}
+          open={airportPickerOpen}
           target={airportTarget}
           airports={airportOptions ?? []}
           loading={airportLoading}
@@ -222,7 +221,7 @@ export function usePlaceAnchorPickers({
     // 지도에 넘길 값: 공항 선택 창을 연 동안의 공항 목록, 숙소 선택 창을 연 동안의 숙소 후보
     mapProps: {
       airportDirectoryPoints,
-      showAirportDirectory: airportTarget !== null,
+      showAirportDirectory: airportPickerOpen,
       focusedAirport,
       onSelectAirportFromMap: (code: string) => setMapSelectedAirport({ requestId: nextMapRequestId(), code }),
       selectedHotelPoints: hotelPickerOpen ? previewHotels : NO_HOTEL_POINTS,
