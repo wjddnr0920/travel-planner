@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, RotateCcw, Search } from "lucide-react";
+import { ArrowLeft, Search } from "lucide-react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { listRegionRestaurants } from "../../api";
 import AiCreditChip from "../../components/AiCreditChip";
 import BrandLogo from "../../components/BrandLogo";
+import ReloadButton from "../../components/ReloadButton";
 import AccountSlot from "../../components/auth/AccountSlot";
 import CategoryChips from "../../components/restaurants/CategoryChips";
 import RestaurantDetailPanel from "../../components/restaurants/RestaurantDetailPanel";
@@ -105,15 +106,17 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
   const restaurants = useMemo(() => (load.status === "loaded" ? load.data : []), [load]);
   const inScope = useMemo(() => restaurants.filter((restaurant) => restaurant.scope === scope), [restaurants, scope]);
   const categories = useMemo(() => countCategories(inScope), [inScope]);
+  // 이름으로 찾는 동안은 탭·종류와 상관없이 지역 전체에서 찾는다. 이름만 아는 가게는 어느 탭에 있는지 모른다
+  const searching = query.trim() !== "";
   // 지도에도 넘기니 탭·칩·검색이 바뀔 때만 새로 만든다
   const visible = useMemo(
     () =>
-      inScope.filter(
-        (restaurant) =>
-          (selectedCategories.length === 0 || selectedCategories.includes(restaurant.category)) &&
-          matchesName(restaurant, query)
-      ),
-    [inScope, selectedCategories, query]
+      searching
+        ? restaurants.filter((restaurant) => matchesName(restaurant, query))
+        : inScope.filter(
+            (restaurant) => selectedCategories.length === 0 || selectedCategories.includes(restaurant.category)
+          ),
+    [searching, restaurants, query, inScope, selectedCategories]
   );
   const sorted = useMemo(() => sortRestaurants(visible, sort), [visible, sort]);
 
@@ -153,9 +156,12 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
 
   const isEmptyRegion = load.status === "loaded" && restaurants.length === 0;
   const hasRestaurants = load.status === "loaded" && !isEmptyRegion;
+  const pageClassName = ["restaurants-region", restaurantId !== null ? "is-detail" : null, searching ? "is-searching" : null]
+    .filter(Boolean)
+    .join(" ");
 
   return (
-    <main className={`restaurants-region ${restaurantId !== null ? "is-detail" : ""}`.trim()}>
+    <main className={pageClassName}>
       <div className="restaurants-panel">
         <div className="restaurants-panel-head">
           {/* 넓은 화면에는 위쪽 메뉴가 없어 패널 머리에 서비스 로고, 새 여행 만들기, 계정 자리를 둔다 */}
@@ -227,10 +233,7 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
           {load.status === "failed" ? (
             <div className="restaurants-status" role="alert">
               <p>{load.message}</p>
-              <button type="button" className="restaurants-retry" onClick={() => setAttempt((count) => count + 1)}>
-                <RotateCcw aria-hidden="true" />
-                다시 불러오기
-              </button>
+              <ReloadButton onClick={() => setAttempt((count) => count + 1)} />
             </div>
           ) : null}
           {isEmptyRegion ? (
@@ -244,7 +247,7 @@ function RegionView({ prefecture, slug, restaurantId }: RegionViewProps) {
           {hasRestaurants ? (
             <>
               <RestaurantList
-                title={`${scope} ${visible.length.toLocaleString("ko-KR")}곳`}
+                title={`${searching ? "찾은 식당" : scope} ${visible.length.toLocaleString("ko-KR")}곳`}
                 restaurants={sorted}
                 sort={sort}
                 onSortChange={setSort}
