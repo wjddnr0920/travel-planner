@@ -120,6 +120,12 @@ a.plan-sidebar-rail-item {
   transform: none;
 }
 
+/* 아직 할 수 없어 흐리게 둔 버튼(장소가 하나도 없는 직접 일정의 동선 버튼) */
+.trip-primary-button.is-locked:disabled,
+.trip-secondary-button.is-locked:disabled {
+  cursor: not-allowed;
+}
+
 /* 확인 대기 안내와 확정 버튼 */
 .trip-review-bar {
   border: 1px solid #cfe0ff;
