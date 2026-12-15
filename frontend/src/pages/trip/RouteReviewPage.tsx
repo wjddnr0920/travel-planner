@@ -433,7 +433,7 @@ export default function RouteReviewPage({
   const creditsEmpty = aiCreditsEmpty(credits);
   const confirmLocked =
     creditsEmpty &&
-    confirmUsesCredit(dirty, data.changed_days, trip.schedule?.failed_schedule_days.map((item) => item.day) ?? []);
+    confirmUsesCredit(credits, dirty, data.changed_days, trip.schedule?.failed_schedule_days.map((item) => item.day) ?? []);
   // 횟수를 다 써서 거절됐는데 막대 둘째 줄에 같은 안내가 보이면 이유를 또 보여 주지 않는다
   const shownActionError =
     showBar && confirmLocked && actionError === AI_CREDITS_EMPTY_NOTICE ? null : actionError;
