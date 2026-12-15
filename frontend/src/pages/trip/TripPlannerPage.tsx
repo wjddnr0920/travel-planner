@@ -17,6 +17,7 @@ import {
 import AiCreditChip from "../../components/AiCreditChip";
 import BrandLogo from "../../components/BrandLogo";
 import LoginDialog from "../../components/auth/LoginDialog";
+import { useLoginDialog } from "../../components/auth/useLoginDialog";
 import { PhotoViewerProvider } from "../../components/PhotoViewer";
 import { BrowseStrip, RunFailure, RunProgress, type BrowseRunState } from "../../components/trip/TripRunStatus";
 import TripStageRail from "../../components/trip/TripStageRail";
@@ -57,6 +58,7 @@ import type { TripStagePageProps } from "./tripStagePage";
 const TRIP_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const LEAVE_MESSAGE = "저장하지 않은 편집이 있어요. 이 페이지를 떠나면 편집한 내용이 사라져요. 떠날까요?";
+const SIGN_OUT_MESSAGE = "저장하지 않은 편집이 있어요. 로그아웃하면 편집한 내용이 사라져요. 로그아웃할까요?";
 // 다른 탭에서 먼저 저장해 저장·확정이 거절됐을 때, 최신 여행을 다시 불러온 뒤 보여 주는 안내
 const RELOADED_NOTICE = "다른 탭에서 바뀐 내용을 불러왔어요. 다시 눌러 주세요.";
 
@@ -84,7 +86,7 @@ export default function TripPlannerPage() {
   const credits = useAiCredits();
   // 로그인한 계정이 바뀌면(로그인·로그아웃) 여행과 찜한 식당을 다시 불러온다. 토큰만 새로 받았을 때는 그대로다
   const viewer = auth.status === "signedIn" ? auth.user.id : auth.status;
-  const [loginOpen, setLoginOpen] = useState(false);
+  const { loginDialog, openLoginDialog } = useLoginDialog();
   const [data, setData] = useState<TripWithRun | null>(null);
   const [loadError, setLoadError] = useState<LoadError | null>(null);
   // [다시 불러오기]를 누를 때마다 늘려 여행과 찜한 식당을 다시 불러온다
@@ -100,6 +102,11 @@ export default function TripPlannerPage() {
   const [mapFitRequestId, setMapFitRequestId] = useState(0);
   // 장소·동선 페이지에 저장하지 않은 편집이 있는지. 레일·홈·새 여행 만들기로 떠날 때와 브라우저 뒤로·앞으로 가기에 확인한다
   const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
+  // 진행 조회가 끝났을 때 저장하지 않은 편집이 있는지 보려고 둔다(조회는 편집이 바뀌어도 이어 간다)
+  const hasUnsavedEditsRef = useRef(hasUnsavedEdits);
+  useEffect(() => {
+    hasUnsavedEditsRef.current = hasUnsavedEdits;
+  }, [hasUnsavedEdits]);
   // 장소 페이지에서 고치는 직접 일정에 장소가 하나도 없는지. 그동안 레일의 ② 동선을 흐리게 둔다
   const [placesEmpty, setPlacesEmpty] = useState(false);
   const [photos, setPhotos] = useState<TripPhotosLoad>({ status: "loading" });
@@ -280,7 +287,8 @@ export default function TripPlannerPage() {
 
   // 실행이 끝날 때까지 진행 상태를 주기적으로 조회한다.
   // 끝나면 문서를 다시 불러오고, 성공했으면 문서의 지금 단계 페이지로 옮긴다(예: 장소 확정 → 동선 페이지).
-  // 식당을 둘러보는 중이면 보던 목록을 그대로 두고 둘러보기 맨 위 줄로 알린다
+  // 식당을 둘러보는 중이면 보던 목록을 그대로 두고 둘러보기 맨 위 줄로 알린다.
+  // 저장하지 않은 편집이 있으면(다른 탭에서 시작한 실행, 고친 채 다시 시도한 실행) 편집이 사라지지 않게 옮기지 않는다
   // 직접 일정은 AI로 동선을 만들기 전에는 실행 기록이 없다
   const runId = data?.run?.id;
   const runActive = data?.run ? isRunActive(data.run) : false;
@@ -319,7 +327,7 @@ export default function TripPlannerPage() {
           if (latest.status === "succeeded") {
             if (browsingRef.current) {
               setFinishedStage(latest.stage);
-            } else if (window.location.pathname !== stagePath) {
+            } else if (window.location.pathname !== stagePath && !hasUnsavedEditsRef.current) {
               navigate(stagePath);
             }
           }
@@ -419,6 +427,11 @@ export default function TripPlannerPage() {
     return !hasUnsavedEdits || window.confirm(LEAVE_MESSAGE);
   }
 
+  // 로그아웃하면 여행을 치우고 로그인 안내로 바뀌어 편집이 사라지므로 묻는다. 초안은 로그아웃해도 이 탭에 남아 묻지 않는다
+  function confirmSignOut(): boolean {
+    return isDraft || !hasUnsavedEdits || window.confirm(SIGN_OUT_MESSAGE);
+  }
+
   // 지금 단계 페이지 주소에 붙여 식당 둘러보기를 연다. 닫을 때 브라우저 뒤로 가기로 돌아가도록 표시해 둔다
   function openBrowse() {
     navigate({ search: "?browse=restaurants" }, { state: { browseFromTrip: true } });
@@ -512,7 +525,7 @@ export default function TripPlannerPage() {
         <section className="panel trip-page-panel">
           <p className="trip-message-title">로그인하면 볼 수 있어요.</p>
           <div className="trip-retry-actions">
-            <button type="button" className="trip-primary-button" onClick={() => setLoginOpen(true)}>
+            <button type="button" className="trip-primary-button" onClick={openLoginDialog}>
               로그인
             </button>
             <button type="button" className="trip-secondary-button" onClick={() => navigate("/trip-info")}>
@@ -520,7 +533,7 @@ export default function TripPlannerPage() {
             </button>
           </div>
         </section>
-        {loginOpen ? <LoginDialog onClose={() => setLoginOpen(false)} /> : null}
+        {loginDialog}
       </main>
     );
   }
@@ -701,6 +714,7 @@ export default function TripPlannerPage() {
       trip={trip}
       viewStage={viewStage}
       confirmLeave={confirmLeave}
+      confirmSignOut={confirmSignOut}
       onDraftRoutes={isDraft ? () => requestDraftSave({ kind: "routes" }) : undefined}
       routesLocked={trip.mode === "manual" && trip.routes === null && viewStage === "places" && placesEmpty}
     />
@@ -775,9 +789,16 @@ export default function TripPlannerPage() {
           : run && status === "failed"
             ? { kind: "failed", stage: run.stage }
             : { kind: "idle", page: viewStage };
-    // 결과 보기: 문서의 지금 단계 페이지로 옮긴다. 둘러보기를 연 페이지가 그 페이지면 둘러보기만 닫는다
+    // 결과 보기: 문서의 지금 단계 페이지로 옮긴다(저장하지 않은 편집이 있으면 묻는다).
+    // 둘러보기를 연 페이지가 그 페이지면 둘러보기만 닫는다
     const resultPath = `/trips/${tripId}/${currentPage}`;
-    const viewResult = () => (location.pathname === resultPath ? closeBrowse() : navigate(resultPath, { replace: true }));
+    const viewResult = () => {
+      if (location.pathname === resultPath) {
+        closeBrowse();
+      } else if (confirmLeave()) {
+        navigate(resultPath, { replace: true });
+      }
+    };
     browsePage = (
       <div className="trip-browse-view">
         <RestaurantBrowsePage
