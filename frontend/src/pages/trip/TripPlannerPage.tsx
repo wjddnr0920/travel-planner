@@ -491,8 +491,12 @@ export default function TripPlannerPage() {
     }
   }
 
-  // 초안에서 저장하는 동작을 누르면, 로그인했으면 바로 저장하고 이어서 하고 아니면 그 동작의 안내로 로그인 창을 띄운다
+  // 초안에서 저장하는 동작을 누르면, 로그인했으면 바로 저장하고 이어서 하고 아니면 그 동작의 안내로 로그인 창을 띄운다.
+  // 저장하는 동안 또 누르면(② 동선, 하트) 여행이 하나 더 생기므로 무시한다
   function requestDraftSave(next: DraftContinuation) {
+    if (actionPending) {
+      return;
+    }
     if (auth.status === "signedIn") {
       void saveDraft(next);
     } else {
