@@ -119,11 +119,15 @@
 }
 
 .plan-sidebar-head {
+  margin-bottom: 10px;
+}
+
+/* 로고와 오른쪽 칩·버튼. 제목과 기간은 그 아래에 온다 */
+.plan-sidebar-head-row {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 10px;
 }
 
 .plan-sidebar-head-actions {

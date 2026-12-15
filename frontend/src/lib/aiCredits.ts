@@ -87,6 +87,12 @@ export function aiCreditsEmpty(credits: AiCredits | null): boolean {
   return credits !== null && !credits.unlimited && credits.balance === 0;
 }
 
+// 마지막 1회를 쓰는 버튼 옆에 미리 알리는 한 줄. next는 그 뒤에 남은 단계다(예: 동선을 만들면 "시간표는").
+// 2회 이상 남았거나 횟수를 세지 않는 계정이면 없다
+export function lastCreditNotice(credits: AiCredits | null, next: "동선은" | "시간표는"): string | null {
+  return credits?.balance === 1 ? `남은 AI 플래닝 1회를 쓰면 ${next} 내일 만들 수 있어요.` : null;
+}
+
 // 단계 확정이 횟수를 쓰는지(서버와 같은 기준). 다음 단계 결과가 없으면(changedDays가 null) 모든 날을 만들어 쓰고,
 // 바뀐 날이 없거나(다시 만들지 않고 넘어간다) 바뀐 날이 모두 실패한 날이면 쓰지 않는다.
 // 저장하지 않은 편집이 있으면 저장해야 바뀐 날을 알 수 있어 쓰는 것으로 본다

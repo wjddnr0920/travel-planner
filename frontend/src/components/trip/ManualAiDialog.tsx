@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 
 import { checkAiRoute } from "../../api";
 import TimeSpinnerField from "../TimeSpinnerField";
+import { lastCreditNotice, useAiCredits } from "../../lib/aiCredits";
 import { formatTripDate } from "../../lib/tripFormat";
 import { useDrawerKeyboard } from "../../lib/useDrawerKeyboard";
 import type { ManualAiSettings, RouteRunProblem, TripDates, TripPace, TripPlace, TripPlacesDocument } from "../../types";
@@ -153,6 +154,7 @@ export default function ManualAiDialog({
 }: ManualAiDialogProps) {
   const [openTime, setOpenTime] = useState<"entry" | "departure" | "start" | null>(null);
   const [check, setCheck] = useState<CheckResult | null>(null);
+  const lastCredit = lastCreditNotice(useAiCredits(), "시간표는");
   const complete = completeSettings(settings);
   // 다 고르기 전에는 "null"(시각과 상관없는 이유만 확인)
   const checkKey = JSON.stringify(complete);
@@ -208,6 +210,8 @@ export default function ManualAiDialog({
       text: `${COUNT_WORDS[problems.length] ? `${COUNT_WORDS[problems.length]} 가지` : `${problems.length}가지`}를 고치면 동선을 만들 수 있어요.`,
       tone: "is-warning"
     };
+  } else if (lastCredit !== null) {
+    note = { text: lastCredit, tone: "" };
   }
 
   function changeTime(field: "entry_time" | "departure_time" | "daily_start_time", value: string) {

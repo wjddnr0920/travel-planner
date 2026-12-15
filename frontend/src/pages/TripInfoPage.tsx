@@ -25,7 +25,13 @@ import JapanDestinationPicker from "../components/JapanDestinationPicker";
 import PlaceAutocompleteInput from "../components/PlaceAutocompleteInput";
 import TimeSpinnerField from "../components/TimeSpinnerField";
 import LoginDialog from "../components/auth/LoginDialog";
-import { AI_CREDITS_EMPTY_NOTICE, aiCreditsEmpty, refreshAiCredits, useAiCredits } from "../lib/aiCredits";
+import {
+  AI_CREDITS_EMPTY_NOTICE,
+  aiCreditsEmpty,
+  lastCreditNotice,
+  refreshAiCredits,
+  useAiCredits
+} from "../lib/aiCredits";
 import { useAuth } from "../lib/auth";
 import { useBeforeUnloadWarning, useLeaveConfirm } from "../lib/leaveGuards";
 import {
@@ -174,7 +180,8 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   const navigate = useNavigate();
   const auth = useAuth();
   // AI 플래닝 횟수를 다 썼으면 AI 추천 일정 만들기를 흐리게 둔다(로그인하지 않았으면 횟수를 몰라 막지 않는다)
-  const creditsEmpty = aiCreditsEmpty(useAiCredits());
+  const credits = useAiCredits();
+  const creditsEmpty = aiCreditsEmpty(credits);
   // 로그인하지 않고 AI 추천 일정 버튼을 눌러 띄운 로그인 창에서, 로그인하면 이어서 할 일:
   // 지역 고르기의 버튼이면 입력 폼으로 넘어가기(details), 입력 폼 맨 아래 버튼이면 입력한 그대로 만들기(create)
   const [loginNext, setLoginNext] = useState<"details" | "create" | null>(null);
@@ -411,6 +418,9 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     details.paceOption ? null : "일정 밀도"
   ].filter((item): item is string => item !== null);
   const canCreate = missingItems.length === 0 && !isSubmitting;
+  // 남은 항목이 없으면 그 자리에 마지막 1회라는 안내를 둔다
+  const submitGuide =
+    missingItems.length > 0 ? `남은 항목: ${missingItems.join(", ")}` : lastCreditNotice(credits, "동선은");
 
   // 지역 고르기의 [AI 추천 일정 만들기]: AI는 로그인해야 써서, 로그인하지 않았으면 입력 폼으로 넘어가기 전에 로그인 창을 띄운다.
   // 로그인하면 입력 폼으로 넘어가고, 창을 닫으면 그 자리에서 직접 일정을 고를 수 있다
@@ -736,9 +746,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
                   <p className="trip-submit-guide">{AI_CREDITS_EMPTY_NOTICE}</p>
                 ) : (
                   <>
-                    {missingItems.length > 0 ? (
-                      <p className="trip-submit-guide">남은 항목: {missingItems.join(", ")}</p>
-                    ) : null}
+                    {submitGuide ? <p className="trip-submit-guide">{submitGuide}</p> : null}
                     {submitError ? <p className="trip-submit-error">{submitError}</p> : null}
                   </>
                 )}
