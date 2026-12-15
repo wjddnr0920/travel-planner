@@ -6,12 +6,14 @@
 중단된 실행 처리 테스트는 DB의 대기·실행 중 실행을 모두 실패로 바꾸므로, 서버로 여행을 만드는 중에는 실행하지 않는다.
 """
 
+from datetime import date
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
 
 from backend.config import get_settings
+from backend.repositories.ai_credits import AiCharge, AiCreditRepository, NoAiCredits
 from backend.repositories.db import create_db_engine
 from backend.repositories.trips import TripRepository
 
@@ -54,7 +56,7 @@ def created_trip_ids(engine):
 
 
 def test_trip_document_and_run_lifecycle(repository, created_trip_ids, owner_id):
-    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, None)
     created_trip_ids.append(str(trip.id))
 
     assert (trip.mode, trip.stage, trip.revision, trip.input, trip.places) == ("ai", "input", 1, {"prefecture": "오사카"}, None)
@@ -81,7 +83,7 @@ def test_trip_document_and_run_lifecycle(repository, created_trip_ids, owner_id)
 
 
 def test_unknown_trip_and_other_trips_run_are_not_found(repository, created_trip_ids, owner_id):
-    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, None)
     created_trip_ids.append(str(trip.id))
 
     assert repository.get_trip(uuid4()) is None
@@ -92,7 +94,7 @@ def test_unknown_trip_and_other_trips_run_are_not_found(repository, created_trip
 
 
 def test_run_result_is_not_saved_after_document_changed(engine, repository, created_trip_ids, owner_id):
-    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, None)
     created_trip_ids.append(str(trip.id))
 
     # 실행을 만든 뒤 편집 저장 등으로 문서 revision이 바뀐 경우
@@ -113,12 +115,12 @@ def test_run_result_is_not_saved_after_document_changed(engine, repository, crea
 
 
 def test_route_run_saves_filled_places_with_result(repository, created_trip_ids, owner_id):
-    trip, place_run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
+    trip, place_run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, None)
     created_trip_ids.append(str(trip.id))
     repository.save_run_result(place_run, {"days": [{"day": 1, "places": []}]})
 
     # 동선 단계가 빈 활동을 채웠으면 장소 문서도 같은 저장에서 바꾼다
-    route_run = repository.create_run(trip.id, "routes", None, 2)
+    route_run = repository.create_run(trip.id, "routes", None, 2, None)
     filled = {"days": [{"day": 1, "places": [{"planned_activity": "산책해요."}]}]}
     assert repository.save_run_result(route_run, {"daily_route_inputs": []}, filled)
 
@@ -126,29 +128,29 @@ def test_route_run_saves_filled_places_with_result(repository, created_trip_ids,
     assert (saved.stage, saved.revision, saved.places, saved.routes) == ("routes", 3, filled, {"daily_route_inputs": []})
 
     # 채우지 않았으면(None) 장소 문서는 그대로다
-    schedule_run = repository.create_run(trip.id, "schedule", None, 3)
+    schedule_run = repository.create_run(trip.id, "schedule", None, 3, None)
     assert repository.save_run_result(schedule_run, {"daily_routes": []}, None)
     assert repository.get_trip(trip.id).places == filled
 
 
 def test_create_run_checks_revision_and_one_active_run(repository, created_trip_ids, owner_id):
-    trip, first = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
+    trip, first = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, None)
     created_trip_ids.append(str(trip.id))
 
     # 첫 실행(A)이 대기 중이라 같은 여행에 실행을 하나 더 만들 수 없다(여행당 실행 하나 인덱스)
-    assert repository.create_run(trip.id, "routes", [2], 1) is None
+    assert repository.create_run(trip.id, "routes", [2], 1, None) is None
 
     repository.fail_run(first.id, "실패 이유")
     # 문서 revision이 화면이 본 값과 다르면 만들지 않는다
-    assert repository.create_run(trip.id, "routes", [2], 2) is None
+    assert repository.create_run(trip.id, "routes", [2], 2, None) is None
 
-    run = repository.create_run(trip.id, "routes", [2, 3], 1)
+    run = repository.create_run(trip.id, "routes", [2, 3], 1, None)
     assert (run.trip_id, run.status, run.stage, run.days, run.base_revision) == (trip.id, "queued", "routes", [2, 3], 1)
     assert repository.get_latest_run(trip.id).id == run.id
 
 
 def test_save_edit_checks_revision_and_active_run(repository, created_trip_ids, owner_id):
-    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, None)
     created_trip_ids.append(str(trip.id))
 
     # A가 대기 중이면 편집을 저장하지 않는다
@@ -203,7 +205,7 @@ def test_save_edit_can_clear_later_results(engine, repository, created_trip_ids,
 
 
 def test_advance_stage_checks_revision_and_active_run(repository, created_trip_ids, owner_id):
-    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, None)
     created_trip_ids.append(str(trip.id))
 
     # A가 대기 중이면 단계를 넘기지 않는다
@@ -220,7 +222,7 @@ def test_advance_stage_checks_revision_and_active_run(repository, created_trip_i
 
 
 def test_fail_active_runs(repository, created_trip_ids, owner_id):
-    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, None)
     created_trip_ids.append(str(trip.id))
     repository.start_run(run.id)
 
@@ -246,7 +248,7 @@ def test_owned_trip_is_found_only_by_owner(repository, created_trip_ids, owner_i
 def test_list_owned_trips_newest_first_with_latest_run(repository, created_trip_ids, owner_id):
     manual = repository.create_manual_trip({"prefecture": "오사카"}, {"days": []}, owner_id)
     created_trip_ids.append(str(manual.id))
-    planned, run = repository.create_trip_with_run("ai", {"prefecture": "교토"}, owner_id)
+    planned, run = repository.create_trip_with_run("ai", {"prefecture": "교토"}, owner_id, None)
     created_trip_ids.append(str(planned.id))
     # 직접 일정을 고치면 가장 최근에 고친 여행이 된다
     edited = repository.save_edit(manual.id, "places", {"days": [1]}, 1)
@@ -260,7 +262,7 @@ def test_list_owned_trips_newest_first_with_latest_run(repository, created_trip_
 
 
 def test_delete_trip_checks_owner_and_active_run(repository, created_trip_ids, owner_id):
-    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id)
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, None)
     created_trip_ids.append(str(trip.id))
 
     # 실행이 대기 중이거나 남의 여행이면 지우지 않는다
@@ -272,3 +274,54 @@ def test_delete_trip_checks_owner_and_active_run(repository, created_trip_ids, o
     assert repository.delete_trip(trip.id, owner_id)
     assert repository.get_trip(trip.id) is None
     assert repository.get_run(trip.id, run.id) is None
+
+
+def test_ai_credits_use_refill_and_refund(engine, repository, created_trip_ids, owner_id):
+    # 처음 가입한 계정의 사용권을 비우고 시험한 뒤 원래대로 돌려놓는다
+    credits = AiCreditRepository(engine)
+    with engine.begin() as conn:
+        saved = conn.execute(
+            text("select balance, refilled_on from public.ai_credits where user_id = :user_id"), {"user_id": str(owner_id)},
+        ).one_or_none()
+        conn.execute(text("delete from public.ai_credits where user_id = :user_id"), {"user_id": str(owner_id)})
+    today, tomorrow = date(2027, 1, 15), date(2027, 1, 16)
+
+    try:
+        # 처음 쓰면 6회로 시작해 1회를 쓴다
+        assert credits.balance(owner_id, today) == 6
+        trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, AiCharge(owner_id, today))
+        created_trip_ids.append(str(trip.id))
+        assert (run.charged, credits.balance(owner_id, today)) == (True, 5)
+
+        # 사용권을 쓴 실행이 실패로 끝나면 돌려주고, 이미 끝난 실행은 다시 돌려주지 않는다
+        repository.fail_run(run.id, "실패")
+        repository.fail_run(run.id, "실패")
+        assert credits.balance(owner_id, today) == 6
+
+        # 남은 횟수가 없으면 실행을 만들지 않는다
+        with engine.begin() as conn:
+            conn.execute(text("update public.ai_credits set balance = 0 where user_id = :user_id"), {"user_id": str(owner_id)})
+        with pytest.raises(NoAiCredits):
+            repository.create_run(trip.id, "places", None, trip.revision, AiCharge(owner_id, today))
+        assert repository.get_latest_run(trip.id).id == run.id
+
+        # 다음 날에는 3회로 채운 뒤 쓰고, 대기 중에 실패로 바꾸면(서버 재시작 등) 돌려준다
+        assert credits.balance(owner_id, tomorrow) == 3
+        second = repository.create_run(trip.id, "places", None, trip.revision, AiCharge(owner_id, tomorrow))
+        assert (second.charged, credits.balance(owner_id, tomorrow)) == (True, 2)
+        assert repository.fail_run_if_active(second.id, "실패").status == "failed"
+        assert credits.balance(owner_id, tomorrow) == 3
+
+        # 서버를 시작할 때 실패로 바꾸는 실행도 돌려준다
+        third = repository.create_run(trip.id, "places", None, trip.revision, AiCharge(owner_id, tomorrow))
+        assert credits.balance(owner_id, tomorrow) == 2
+        assert repository.fail_active_runs("서버가 다시 시작되어 중단되었습니다.") >= 1
+        assert (repository.get_run(trip.id, third.id).status, credits.balance(owner_id, tomorrow)) == ("failed", 3)
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("delete from public.ai_credits where user_id = :user_id"), {"user_id": str(owner_id)})
+            if saved is not None:
+                conn.execute(
+                    text("insert into public.ai_credits (user_id, balance, refilled_on) values (:user_id, :balance, :refilled_on)"),
+                    {"user_id": str(owner_id), "balance": saved.balance, "refilled_on": saved.refilled_on},
+                )
