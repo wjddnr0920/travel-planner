@@ -31,7 +31,7 @@ from backend.api.auth import AuthUser, CurrentUser
 from backend.api.route_edit import DayRouteEdit, apply_route_edit
 from backend.graphs.pipeline import STAGE_OUTPUT_ADAPTERS, find_changed_days, route_planning_input
 from backend.models.place_photos import TripPhotos
-from backend.models.places import PlaceAiNotes, PlacesDocument, TripPlace
+from backend.models.places import PlacesDocument, TripPlace
 from backend.models.trip_days import MealType, TripDay, required_meals
 from backend.models.trip_document import (
     RunStage,
@@ -41,10 +41,25 @@ from backend.models.trip_document import (
     TripStatus,
     trip_status,
 )
-from backend.models.trip_input import ManualAiSettings, ManualTripInput, RoutePlanningInput, TravelPlanningInput, TripPeriod
+from backend.models.trip_input import (
+    ManualAiSettings,
+    ManualTripInput,
+    Prefecture,
+    RoutePlanningInput,
+    TravelPlanningInput,
+    TripPeriod,
+)
 from backend.repositories.ai_credits import AiCharge, NoAiCredits, korea_today
 from backend.repositories.restaurants import RestaurantRepository
-from backend.rules import MAX_TRIP_DAYS, MEAL_MINUTES, MEAL_START_WINDOWS
+from backend.rules import (
+    MAX_ACTIVITY_LENGTH,
+    MAX_PLACE_ADDRESS_LENGTH,
+    MAX_PLACE_NAME_LENGTH,
+    MAX_PLACES_PER_DAY,
+    MAX_TRIP_DAYS,
+    MEAL_MINUTES,
+    MEAL_START_WINDOWS,
+)
 from backend.services.restaurant_candidates import load_restaurant_details
 
 router = APIRouter(tags=["trips"])
@@ -269,20 +284,32 @@ def check_places(
     request: Request,
     edited: PlacesDocument,
     mode: Literal["ai", "manual"],
-    ai_notes: PlaceAiNotes | None,
+    stored: PlacesDocument | None,
     day_numbers: list[int],
     move_only_days: set[int],
 ) -> PlacesDocument:
-    """저장할 장소 문서를 확인하고, A의 기록은 화면이 보낸 값 대신 ai_notes(저장된 값, 새 직접 일정은 None)로 둔다. 어긋나면 422.
+    """저장할 장소 문서를 확인하고, A의 기록은 화면이 보낸 값 대신 stored(저장된 문서, 새 직접 일정은 None)의 값으로 둔다. 어긋나면 422.
 
     day_numbers·move_only_days는 저장할 여행의 일차와 그중 이동만 하는 날이다(place_edit_days, manual_day_count).
     모든 일차가 순서대로 한 번씩 있어야 하고, 이동만 하는 날에는 관광지가 없어야 한다.
+    하루 장소 수와 장소 이름·주소, 활동의 길이는 상한을 넘을 수 없다(check_place_texts).
     같은 장소(관광지·식당·카페·바)는 여행에 한 번만 넣을 수 있다(B가 그날 관광지 정보를 장소 ID로 묶는다).
     요청 장소 번호는 그 번호로 요청한 장소에만 붙는다.
     AI 계획은 숙소·공항을 비울 수 없고(B가 쓴다), 정한 공항은 공항 목록에 있어야 한다.
     """
     if [day_places.day for day_places in edited.days] != day_numbers:
         raise HTTPException(status_code=422, detail="모든 일차의 관광지를 일차 순서대로 한 번씩 넣어 주세요.")
+
+    crowded_days = [day_places.day for day_places in edited.days if len(day_places.places) > MAX_PLACES_PER_DAY]
+    if crowded_days:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"하루에 장소는 {MAX_PLACES_PER_DAY}곳까지 넣을 수 있어요: "
+                f"{', '.join(f'{day}일차' for day in crowded_days)}"
+            ),
+        )
+    check_place_texts(edited, stored)
 
     places_on_move_only_days = [
         day_places.day for day_places in edited.days if day_places.day in move_only_days and day_places.places
@@ -302,7 +329,8 @@ def check_places(
     if duplicated:
         raise HTTPException(status_code=422, detail=f"같은 장소가 두 번 들어 있습니다: {', '.join(duplicated)}")
 
-    # 직접 일정 만들기에는 요청 장소가 없다
+    # 직접 일정 만들기에는 A의 기록과 요청 장소가 없다
+    ai_notes = stored.ai_notes if stored else None
     requested_place_ids = (
         {requested.request_id: requested.place_id for requested in ai_notes.requested_places} if ai_notes else {}
     )
@@ -330,6 +358,36 @@ def check_places(
             raise HTTPException(status_code=422, detail=f"공항 목록에 없는 공항입니다: {', '.join(unknown_airports)}")
 
     return edited.model_copy(update={"ai_notes": ai_notes})
+
+
+def check_place_texts(edited: PlacesDocument, stored: PlacesDocument | None) -> None:
+    """AI에게 보내는 글의 길이를 확인한다(장소 이름·주소·도시, 활동). 넘으면 422.
+
+    장소 이름·주소·도시는 화면에서 적는 글이 아니라 평소에는 걸리지 않는다.
+    AI가 쓴 활동은 상한보다 길 수 있어, 저장된 글 그대로면 두고 새로 적거나 고친 활동만 본다.
+    """
+    places = [place for day_places in edited.days for place in day_places.places]
+    anchors = [anchor for anchor in (edited.hotel, edited.arrival_airport, edited.departure_airport) if anchor is not None]
+    names = [place.place_name for place in [*places, *anchors]] + [place.city for place in places if place.city]
+    if (
+        any(len(name) > MAX_PLACE_NAME_LENGTH for name in names)
+        or any(len(place.address) > MAX_PLACE_ADDRESS_LENGTH for place in [*places, *anchors])
+    ):
+        raise HTTPException(status_code=422, detail="이름이나 주소가 너무 긴 장소가 있어요.")
+
+    stored_activities = (
+        {place.planned_activity for day_places in stored.days for place in day_places.places} if stored else set()
+    )
+    long_activity_places = [
+        place.place_name
+        for place in places
+        if len(place.planned_activity) > MAX_ACTIVITY_LENGTH and place.planned_activity not in stored_activities
+    ]
+    if long_activity_places:
+        raise HTTPException(
+            status_code=422,
+            detail=f"할 일은 {MAX_ACTIVITY_LENGTH}자까지 적을 수 있어요: {', '.join(long_activity_places)}",
+        )
 
 
 def can_eat_during(
@@ -690,7 +748,7 @@ def create_trip(trip_input: TravelPlanningInput, user: CurrentUser, request: Req
 
 class ManualTripCreate(BaseModel):
     # 직접 일정 만들기 요청: 화면의 초안(처음 저장하기 전의 직접 일정)을 그대로 받는다. AI 설정은 여행을 만든 뒤 AI 창에서 정한다
-    prefecture: str = Field(description="여행 지역(도도부현)")
+    prefecture: Prefecture = Field(description="여행 지역(도도부현)")
     entry_date: date | None = Field(default=None, description="입국일. 정하지 않았으면 None")
     departure_date: date | None = Field(default=None, description="출국일. 입국일과 함께 정한다")
     places: PlacesDocument = Field(description="초안의 장소 문서(일차별 장소, 숙소, 공항)")
@@ -705,7 +763,7 @@ def create_manual_trip(draft: ManualTripCreate, user: CurrentUser, request: Requ
     try:
         manual = ManualTripInput(prefecture=draft.prefecture, entry_date=draft.entry_date, departure_date=draft.departure_date)
     except ValidationError as error:
-        # 지역이 비었거나 날짜가 맞지 않는 이유(입국일만 정함, 출국일이 앞, 최대 기간)만 보여 준다
+        # 날짜가 맞지 않는 이유(입국일만 정함, 출국일이 앞, 최대 기간)만 보여 준다
         raise HTTPException(status_code=422, detail=validation_reason(error)) from error
 
     day_numbers = list(range(1, manual_day_count(manual, draft.places) + 1))
@@ -844,7 +902,7 @@ def edit_trip(trip_id: UUID, edit: TripEdit, user: CurrentUser, request: Request
         clear_later_results = days.clear_ai_results
         stored = STAGE_OUTPUT_ADAPTERS["places"].validate_python(trip.places)
         result = check_places(
-            request, edit.result, trip.mode, stored.ai_notes, days.day_numbers, days.move_only_days
+            request, edit.result, trip.mode, stored, days.day_numbers, days.move_only_days
         )
     else:
         result = apply_route_edit(
