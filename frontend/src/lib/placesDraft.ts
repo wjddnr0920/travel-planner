@@ -9,6 +9,9 @@ import type { FoodKind, SelectedPlace, TripDayPlaces, TripMealRestaurant, TripPl
 // 여행 최대 일수(7박 8일). 백엔드 backend/rules.py의 MAX_TRIP_DAYS와 같다.
 // AI로 만들 수 있는 일수는 서버 설정이 더 짧게 정한다(AiCredits의 max_trip_days)
 export const MAX_TRIP_DAYS = 8;
+// 활동(여기서 할 일)에 적을 수 있는 글자 수. 백엔드 backend/rules.py의 MAX_ACTIVITY_LENGTH와 같다.
+// AI가 쓴 활동은 더 길 수 있고, 그대로 두면 저장된다
+export const MAX_ACTIVITY_LENGTH = 150;
 
 // 먹고 마시는 곳(식당·카페·바)인지. 종류가 생기기 전에 저장한 문서는 장소에 kind가 없어, 식당이 아니면 관광지로 본다
 export function isFoodPlace(place: TripPlace): place is TripPlace & { kind: FoodKind } {
