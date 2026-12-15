@@ -880,9 +880,14 @@ def save_places(client, trip_id: str, revision: int, places: dict, **fields):
     )
 
 
+def manual_draft(day_count: int = 1, **fields) -> dict:
+    # 화면의 직접 일정 초안(오사카, 일차별 빈 장소). 날짜는 fields로 정한다
+    return {"prefecture": "오사카", "places": {"days": empty_days(day_count)}, **fields}
+
+
 def create_manual_trip(client) -> dict:
-    # 오사카 직접 일정. 날짜·숙소·공항을 정하지 않고 만든다
-    return client.post("/api/v2/trips/manual", json={"prefecture": "오사카"}).json()
+    # 오사카 직접 일정. 날짜·숙소·공항을 정하지 않은 1일차 하나짜리 초안을 저장해 만든다
+    return client.post("/api/v2/trips/manual", json=manual_draft()).json()
 
 
 def empty_days(count: int) -> list[dict]:
@@ -895,23 +900,28 @@ def airport_info(services, code: str) -> dict:
     return airport.model_dump(exclude={"airport_code"})
 
 
-def test_create_manual_trip_starts_with_one_empty_day_and_no_run(client, trips):
-    response = client.post("/api/v2/trips/manual", json={"prefecture": "오사카"})
+def test_create_manual_trip_saves_draft_without_run(client, trips, services):
+    # 초안: 날짜를 정하지 않은 2일, 1일차 도톤보리, 숙소와 입국 공항
+    draft = manual_draft(2)
+    draft["places"]["days"][0]["places"].append(attraction("Dotonbori, Osaka"))
+    draft["places"]["hotel"] = PLACES["난바역 주변 호텔"]
+    draft["places"]["arrival_airport"] = airport_info(services, "KIX")
+
+    response = client.post("/api/v2/trips/manual", json=draft)
 
     assert response.status_code == 201
     created = response.json()
     trip = created["trip"]
-    # 실행 없이 장소 단계로 시작하고, 1일차 하나만 있는 빈 장소 문서다. 숙소·공항은 아직 정하지 않았다
+    # 실행 없이 장소 단계로 시작하고, 초안의 장소 문서를 그대로 저장한다
     assert (trip["mode"], trip["stage"], trip["revision"], created["run"], created["status"]) == (
         "manual", "places", 1, None, "review",
     )
-    assert trip["places"] == {
-        "days": [{"day": 1, "places": [], "custom_order": False}],
-        "hotel": None,
-        "arrival_airport": None,
-        "departure_airport": None,
-        "ai_notes": None,
-    }
+    places = trip["places"]
+    assert [[place["place_id"] for place in day["places"]] for day in places["days"]] == [["pid-dotonbori"], []]
+    assert (places["hotel"]["place_id"], places["arrival_airport"]["place_id"], places["departure_airport"]) == (
+        "pid-hotel", "pid-kix", None,
+    )
+    assert places["ai_notes"] is None
     # 날짜도 정하지 않았고, 입출국 시각(AI 설정)이 없어 일차 정보를 계산하지 않는다
     assert trip["input"] == {
         "prefecture": "오사카", "entry_date": None, "departure_date": None, "ai_settings": None,
@@ -925,18 +935,38 @@ def test_create_manual_trip_starts_with_one_empty_day_and_no_run(client, trips):
     )
 
 
-def test_create_manual_trip_checks_dates(client, trips):
-    # 날짜를 정해 만들면 기간만큼 빈 날이 생긴다
-    dated = client.post(
-        "/api/v2/trips/manual",
-        json={"prefecture": "오사카", "entry_date": "2027-01-15", "departure_date": "2027-01-17"},
-    )
+def test_create_manual_trip_checks_draft(client, trips, services):
+    def rejected(draft: dict) -> str:
+        # 초안으로 만들기를 요청하고 거절 이유를 돌려준다
+        response = client.post("/api/v2/trips/manual", json=draft)
+        assert response.status_code == 422
+        return response.json()["detail"]
+
+    # 날짜를 정했으면 그 기간만큼 일차가 있어야 한다
+    dated = client.post("/api/v2/trips/manual", json=manual_draft(3, entry_date="2027-01-15", departure_date="2027-01-17"))
     assert [day["day"] for day in dated.json()["trip"]["places"]["days"]] == [1, 2, 3]
+    assert rejected(manual_draft(2, entry_date="2027-01-15", departure_date="2027-01-17")) == (
+        "모든 일차의 관광지를 일차 순서대로 한 번씩 넣어 주세요."
+    )
 
     # 입국일만 정했거나 지역이 비어 있으면 받지 않는다
-    only_entry = client.post("/api/v2/trips/manual", json={"prefecture": "오사카", "entry_date": "2027-01-15"})
-    assert only_entry.status_code == 422
-    assert client.post("/api/v2/trips/manual", json={"prefecture": ""}).status_code == 422
+    assert rejected(manual_draft(entry_date="2027-01-15")) == "입국일과 출국일은 함께 정해야 합니다."
+    rejected(manual_draft(prefecture=""))
+    # 날짜를 정하지 않았으면 1일부터 최대 8일까지다
+    for day_count in (0, 9):
+        assert rejected(manual_draft(day_count)) == "직접 일정은 1일부터 최대 8일까지 만들 수 있습니다."
+
+    # 같은 장소를 두 번 넣었거나, 요청 장소 번호를 붙였거나, 공항 목록에 없는 공항이면 받지 않는다(장소 저장과 같은 규칙)
+    twice = manual_draft(2)
+    for day in twice["places"]["days"]:
+        day["places"].append(attraction("Dotonbori, Osaka"))
+    assert rejected(twice) == "같은 장소가 두 번 들어 있습니다: 도톤보리"
+    requested = manual_draft()
+    requested["places"]["days"][0]["places"].append({**attraction("Dotonbori, Osaka"), "request_id": "R1"})
+    assert rejected(requested) == "요청 장소 번호가 요청한 장소와 맞지 않습니다: 도톤보리"
+    unknown = manual_draft()
+    unknown["places"]["arrival_airport"] = {**airport_info(services, "ITM"), "place_id": "pid-unknown", "place_name": "없는 공항"}
+    assert rejected(unknown) == "공항 목록에 없는 공항입니다: 없는 공항"
     assert len(trips.trips) == 1
 
 
@@ -1074,8 +1104,7 @@ def manual_ai_days() -> list[list[dict]]:
 def ready_manual_trip(client, services, days: list[list[dict]], ai_settings: dict | None = None) -> dict:
     # 날짜(2027-01-15~17)·난바 호텔·간사이 공항을 정한 오사카 직접 일정에 일차별 장소(와 AI 설정)를 넣고 복원한 결과
     created = client.post(
-        "/api/v2/trips/manual",
-        json={"prefecture": "오사카", "entry_date": "2027-01-15", "departure_date": "2027-01-17"},
+        "/api/v2/trips/manual", json=manual_draft(3, entry_date="2027-01-15", departure_date="2027-01-17"),
     ).json()
     trip_id, places = created["trip"]["id"], created["trip"]["places"]
     places["hotel"] = PLACES["난바역 주변 호텔"]
@@ -1102,7 +1131,7 @@ def test_manual_trip_saves_ai_settings(client, services):
 
     # 당일 여행에서 시각이 기간과 맞지 않으면 받지 않는다
     day_trip = client.post(
-        "/api/v2/trips/manual", json={"prefecture": "오사카", "entry_date": "2027-01-15", "departure_date": "2027-01-15"},
+        "/api/v2/trips/manual", json=manual_draft(entry_date="2027-01-15", departure_date="2027-01-15"),
     ).json()
     for settings, reason in (
         (manual_ai_settings(entry_time="15:00", departure_time="09:00"), "출국 일시는 입국 일시보다 늦어야 합니다."),
@@ -1229,7 +1258,7 @@ def test_manual_trip_ai_route_check_lists_every_problem_without_saving(client, s
     ]
     # 시각이 기간과 맞지 않으면 일차를 정할 수 없어 그 뒤 조건은 보지 않는다
     day_trip = client.post(
-        "/api/v2/trips/manual", json={"prefecture": "오사카", "entry_date": "2027-01-15", "departure_date": "2027-01-15"},
+        "/api/v2/trips/manual", json=manual_draft(entry_date="2027-01-15", departure_date="2027-01-15"),
     ).json()
     assert check(day_trip, manual_ai_settings(entry_time="15:00", departure_time="16:00"))[-1] == {
         "kind": "invalid_times",
@@ -1766,7 +1795,7 @@ def test_trip_apis_need_login_but_trip_days_and_restaurants_do_not(client):
     revision = {"revision": trip["trip"]["revision"]}
     for method, url, body in (
         ("post", "/api/v2/trips", trip_payload()),
-        ("post", "/api/v2/trips/manual", {"prefecture": "오사카"}),
+        ("post", "/api/v2/trips/manual", manual_draft()),
         ("get", "/api/v2/trips?limit=6", None),
         ("get", f"/api/v2/trips/{trip_id}", None),
         ("delete", f"/api/v2/trips/{trip_id}", None),
