@@ -22,11 +22,11 @@ def runner(services, trips):
 
 
 def test_runs_stage_of_each_run_and_saves_result(trips, runner, trip_input):
-    trip, place_run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4())
+    trip, place_run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4(), None)
     runner.submit(place_run)
-    route_run = trips.create_run(trip.id, "routes", None, 2)
+    route_run = trips.create_run(trip.id, "routes", None, 2, None)
     runner.submit(route_run)
-    schedule_run = trips.create_run(trip.id, "schedule", [1, 3], 3)
+    schedule_run = trips.create_run(trip.id, "schedule", [1, 3], 3, None)
     runner.submit(schedule_run)
 
     saved = trips.get_trip(trip.id)
@@ -49,9 +49,9 @@ def test_route_run_with_failed_day_still_succeeds(trips, runner, trip_input, ser
         return route_optimization_response(prompt)
 
     services.llm.responses["route_optimization"] = respond
-    trip, place_run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4())
+    trip, place_run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4(), None)
     runner.submit(place_run)
-    route_run = trips.create_run(trip.id, "routes", None, 2)
+    route_run = trips.create_run(trip.id, "routes", None, 2, None)
 
     runner.submit(route_run)
 
@@ -60,7 +60,7 @@ def test_route_run_with_failed_day_still_succeeds(trips, runner, trip_input, ser
 
 
 def test_result_is_not_saved_when_document_changed(trips, runner, trip_input):
-    trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4())
+    trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4(), None)
     # 실행을 만든 뒤 편집 저장 등으로 문서 revision이 바뀐 경우
     trips.trips[trip.id] = trip.model_copy(update={"revision": 2})
 
@@ -73,7 +73,7 @@ def test_result_is_not_saved_when_document_changed(trips, runner, trip_input):
 
 def test_fail_interrupted_runs(trips, runner, trip_input):
     # 서버가 꺼질 때 대기 중이던 실행(작업 스레드에 넣기 전에 멈춤)
-    trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4())
+    trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4(), None)
 
     assert runner.fail_interrupted_runs() == 1
 
@@ -99,7 +99,7 @@ def test_run_left_active_by_record_error_fails_when_read(
         raise RuntimeError("DB 연결 끊김")
 
     monkeypatch.setattr(trips, broken, raise_db_error)
-    trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4())
+    trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4(), None)
 
     runner.submit(run)
 
@@ -114,7 +114,7 @@ def test_run_left_active_by_record_error_fails_when_read(
 
 
 def test_fail_if_orphaned_keeps_runs_not_ended_by_error(trips, runner, trip_input):
-    trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4())
+    trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4(), None)
     # 막 만들어 아직 작업 스레드에 넘기지 않은 실행
     assert runner.fail_if_orphaned(run) == run
 
@@ -135,7 +135,7 @@ def test_run_names_trace_and_attaches_trip_ids(trips, runner, trip_input, monkey
         return StageRunResult({"day_city_plans": []}, None)
 
     monkeypatch.setattr("backend.api.runner.run_stage", record_run_stage)
-    trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4())
+    trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4(), None)
 
     runner.submit(run)
 
