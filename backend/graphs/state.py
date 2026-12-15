@@ -236,6 +236,7 @@ class DailyScheduleState(TypedDict, total=False):
     optimized_route: RouteOptimizationResult
     selected_meals: list[SelectedMeal]
 
+    # 구간별 교통 조회 결과. 고른 경로와 함께 조회한 경로 전체(transit.routes)도 들어 있다
     transit_legs: list[TransitLeg]
     daily_schedule: list[ScheduleBlock]
 

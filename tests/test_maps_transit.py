@@ -23,7 +23,7 @@ def route(departure: str, arrival: str, steps: str, fare: str = "JP¥240 도보 
 
 
 def screen(*rows: list[str]) -> dict:
-    return {"departure": "12월 18일 (금) 오전 10:00", "rows": [{"selected": True, "lines": row} for row in rows]}
+    return {"departure": "12월 18일 (금) 오전 10:00", "rows": list(rows)}
 
 
 class FakeWindow:
@@ -90,6 +90,10 @@ def test_picks_earliest_arrival_leaving_after_request(browser):
 
     assert (result.route_summary, result.fare_yen, result.is_estimated) == ("오사카 순환선", 190, False)
     assert result.arrival_at == DEPARTURE + timedelta(minutes=30)
+    # 고르지 않은 경로도 화면 순서대로 모두 남긴다
+    assert [(item.route_summary, item.fare_yen, item.walk_minutes) for item in result.routes] == [
+        ("미도스지선", 240, 5), ("오사카 순환선", 190, 3), ("버스 12", 240, 5),
+    ]
     # 하루가 끝나면 창을, 단계가 끝나면 브라우저를 닫는다
     assert [window.closed for window in browser.windows] == [True]
     assert browser.closed == 1
@@ -116,7 +120,7 @@ def test_estimates_by_straight_distance_after_three_failures(browser, caplog):
 
     # 직선거리 약 3.3km
     assert failed.arrival_at == DEPARTURE + timedelta(minutes=22)
-    assert (failed.success, failed.is_estimated, failed.fare_yen) == (False, True, None)
+    assert (failed.success, failed.is_estimated, failed.fare_yen, failed.routes) == (False, True, None, [])
     # 실패한 구간만 추정하고 다음 구간은 다시 조회한다
     assert read.route_summary == "버스 12"
     assert "하나도 읽지 못했습니다" not in caplog.text

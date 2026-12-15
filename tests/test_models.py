@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from pydantic import ValidationError
 
-from backend.models.schedule import RouteVisit, TransitLeg, TransitResult
+from backend.models.schedule import RouteVisit, TransitLeg, TransitResult, TransitRoute
 from backend.models.trip_input import SelectedPlace, TravelPlanningInput
 from tests.fakes import PLACES, route_place
 
@@ -102,6 +102,25 @@ def make_leg(destination_type: str, next_departure_at: datetime | None) -> Trans
         travel_minutes=20,
         next_departure_at=next_departure_at,
     )
+
+
+def test_transit_result_keeps_every_route_and_reads_results_saved_before_it():
+    departure, arrival = datetime(2027, 1, 15, 10, 5, tzinfo=TOKYO), datetime(2027, 1, 15, 10, 25, tzinfo=TOKYO)
+    result = TransitResult(
+        success=True, departure_at=departure, arrival_at=arrival, route_summary="미도스지선", fare_yen=240,
+        routes=[
+            TransitRoute(
+                departure_at=departure, arrival_at=arrival, route_summary="미도스지선",
+                fare_yen=240, walk_minutes=5, boarding_place="난바", boarding_at=departure,
+            ),
+            TransitRoute(departure_at=departure, arrival_at=arrival, route_summary="도보", walk_minutes=20),
+        ],
+    )
+
+    # 여행 문서와 교통 구간 캐시는 JSON으로 저장했다가 읽는다
+    assert TransitResult.model_validate_json(result.model_dump_json()) == result
+    # 전체 경로를 남기기 전에 저장한 결과에는 routes가 없다
+    assert TransitResult.model_validate(result.model_dump(mode="json", exclude={"routes"})).routes == []
 
 
 def test_next_departure_is_empty_only_at_final_destination():

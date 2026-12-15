@@ -9,7 +9,8 @@ import pytest
 from playwright.async_api import Error as PlaywrightError
 
 import backend.services.google_maps as google_maps
-from backend.services.google_maps import MAX_WINDOWS, MapRoute, MapsBrowser, build_map_url, parse_routes
+from backend.models.schedule import TransitRoute
+from backend.services.google_maps import MAX_WINDOWS, MapsBrowser, build_map_url, parse_routes
 from tests.fakes import route_place
 
 JAPAN = ZoneInfo("Asia/Tokyo")
@@ -18,8 +19,8 @@ TODAIJI = route_place("ChIJ3XYIepA5AWARjzzVnT-skPg", place_name="도다이지")
 DEPARTURE = datetime(2026, 12, 18, 10, 0, tzinfo=JAPAN)
 
 
-def screen(*rows: list[str], departure: str = "12월 18일 (금) 오전 10:00", selected: bool = True) -> dict:
-    return {"departure": departure, "rows": [{"selected": selected, "lines": list(row)} for row in rows]}
+def screen(*rows: list[str], departure: str = "12월 18일 (금) 오전 10:00") -> dict:
+    return {"departure": departure, "rows": list(rows)}
 
 
 def at(hour: int, minute: int, day: int = 18) -> datetime:
@@ -56,8 +57,15 @@ def test_parses_lines_read_from_the_screen():
     ), DEPARTURE)
 
     assert routes == [
-        MapRoute(at(10, 6), at(11, 13), "갓켄도시선 → 나라선", 590, True),
-        MapRoute(at(10, 0), at(11, 3), "버스 １０１系統［新田辺］ → 긴테쓰 교토선 → 버스 宇治大久保淀線２１", 1790, True),
+        TransitRoute(
+            departure_at=at(10, 6), arrival_at=at(11, 13), route_summary="갓켄도시선 → 나라선",
+            fare_yen=590, walk_minutes=13, boarding_place="도시샤마에 역", boarding_at=at(10, 6),
+        ),
+        TransitRoute(
+            departure_at=at(10, 0), arrival_at=at(11, 3),
+            route_summary="버스 １０１系統［新田辺］ → 긴테쓰 교토선 → 버스 宇治大久保淀線２１",
+            fare_yen=1790, walk_minutes=19, boarding_place="Doshishajoshidaigakuseimon Bus Stop", boarding_at=at(10, 4),
+        ),
     ]
 
 
@@ -69,16 +77,48 @@ def test_parses_walk_and_route_without_fare():
         departure="12월 24일 (목) 오후 12:10",
     ), datetime(2026, 12, 24, 12, 10, tzinfo=JAPAN))
 
-    assert walk == MapRoute(at(12, 10, 24), at(12, 31, 24), "도보", None, True)
-    assert (bus.summary, bus.fare_yen, bus.selected) == ("버스 めいぷる～ぷ", None, True)
+    assert walk == TransitRoute(
+        departure_at=at(12, 10, 24), arrival_at=at(12, 31, 24), route_summary="도보", walk_minutes=21,
+    )
+    assert (bus.route_summary, bus.fare_yen, bus.walk_minutes, bus.boarding_place, bus.boarding_at) == (
+        "버스 めいぷる～ぷ", None, 4, "広島城", at(12, 21, 24),
+    )
 
 
-def test_unselected_route_has_no_fare():
+def test_route_that_was_not_selected_has_only_times_and_lines():
+    # 여러 번 눌러도 선택되지 않은 경로에는 승차 역, 요금, 걷는 시간이 나오지 않는다
+    route, = parse_routes(
+        screen(["대중교통", "8분", "오전 10:27 ~ 오전 10:35", "도보 다음 기차 도부 스카이트리 라인"]), DEPARTURE,
+    )
+
+    assert route == TransitRoute(departure_at=at(10, 27), arrival_at=at(10, 35), route_summary="도부 스카이트리 라인")
+
+
+def test_reads_long_walk_and_boarding_after_midnight():
+    long_walk, after_midnight = parse_routes(screen(
+        # 빌린 브라우저가 실제로 읽은 글(가류 산장 → 마쓰야마 공항)
+        ["대중교통", "3시간 2분", "오후 5:48 (토요일) ~ 오후 8:50",
+         "도보 다음 기차 우치코선 다음 도보 다음 버스 電車連絡余戸ループ線 다음 도보", "이요오즈 역 부터 오후 6:14", "JP¥1,330 도보 1시간 24분"],
+        ["대중교통", "40분", "오후 11:50 (토요일) ~ 오전 12:30 (일요일)", "도보 다음 지하철 미도스지선", "난바 부터 오전 12:05", "JP¥240 도보 1시간"],
+        departure="12월 19일 (토) 오후 5:30",
+    ), at(17, 30, 19))
+
+    assert (long_walk.fare_yen, long_walk.walk_minutes, long_walk.boarding_at) == (1330, 84, at(18, 14, 19))
+    assert (after_midnight.walk_minutes, after_midnight.boarding_at) == (60, at(0, 5, 20))
+
+
+def test_reads_screen_opened_for_today():
+    # 오늘 출발로 연 화면에서 실제로 읽은 글(도시샤마에 역 → 뵤도인). 요일이 없고 띄어쓰기가 다르다
     route, = parse_routes(screen(
-        ["대중교통", "8분", "오전 10:27 ~ 오전 10:35", "도보 다음 기차 도부 스카이트리 라인"], selected=False,
-    ), DEPARTURE)
+        ["대중교통", "48분", "오후 2:00~오후 2:48", "지하철 가라스마선 다음 도보 다음 기차 나라선 다음 도보",
+         "이마데가와 역부터 오후 2:02", "JP¥500 도보 16분"],
+        departure="12월 15일 (화) 오후 1:40",
+    ), at(13, 40, 15))
 
-    assert (route.fare_yen, route.selected) == (None, False)
+    assert route == TransitRoute(
+        departure_at=at(14, 0, 15), arrival_at=at(14, 48, 15), route_summary="가라스마선 → 나라선",
+        fare_yen=500, walk_minutes=16, boarding_place="이마데가와 역", boarding_at=at(14, 2, 15),
+    )
 
 
 def test_joins_alternative_lines_with_or():
@@ -87,7 +127,7 @@ def test_joins_alternative_lines_with_or():
          "도보 다음 트램 히로시마전철 2호선 또는 트램 히로시마전철 1호선 다음 도보", "紙屋町東駅 부터 오전 10:05", "JP¥240 도보 12분"],
     ), DEPARTURE)
 
-    assert route.summary == "트램 히로시마전철 2호선 또는 트램 히로시마전철 1호선"
+    assert route.route_summary == "트램 히로시마전철 2호선 또는 트램 히로시마전철 1호선"
 
 
 @pytest.mark.parametrize(

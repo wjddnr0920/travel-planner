@@ -14,7 +14,6 @@ import re
 import struct
 import sys
 from collections.abc import Callable, Coroutine
-from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from threading import Lock, Semaphore, Thread
 from typing import Any
@@ -26,6 +25,7 @@ from playwright.async_api import Browser, Page, Playwright, async_playwright
 from playwright.async_api import Error as PlaywrightError
 
 from backend.models.routes import RoutePlace
+from backend.models.schedule import TransitRoute
 from backend.rules import TIMEZONE_NAME
 
 logger = logging.getLogger(__name__)
@@ -51,7 +51,7 @@ DISCONNECT_LIMIT_SECONDS = 30
 LIST_SHOWN = "() => document.querySelector('[role][data-trip-index]')"
 
 # 경로마다 화면 글을 줄 단위로 읽어 window.routeRows에 담는다.
-# - 요금은 선택한 경로에만 나오므로 위에서부터 하나씩 눌러 읽는다. 처음부터 선택된 경로를 또 누르면
+# - 승차 역, 요금, 걷는 시간은 선택한 경로에만 나오므로 위에서부터 하나씩 눌러 읽는다. 처음부터 선택된 경로를 또 누르면
 #   상세 화면으로 넘어가 목록이 사라지므로, 선택되지 않은 경로(role이 link가 아닌 것)만 누른다
 # - 구글맵이 누르기를 가끔 무시해서, 선택되지 않으면 1초마다 다시 누른다(최대 3초)
 # - 버스·지하철 같은 교통수단 종류는 아이콘에만 있어 아이콘의 설명 글을 읽는다
@@ -73,14 +73,13 @@ READ_ROUTES = r"""() => {
       if (i % 20 === 0) row.click();
       await new Promise(done => setTimeout(done, 50));
     }
-    return row.getAttribute('role') === 'link';
   };
 
   (async () => {
     const rows = [];
     for (const row of document.querySelectorAll('[role][data-trip-index]')) {
-      const selected = await select(row);
-      rows.push({ selected, lines: linesOf(row) });
+      await select(row);
+      rows.push(linesOf(row));
     }
     const day = [...document.querySelectorAll('button')].map(b => b.innerText.trim()).find(t => /^\d+월 \d+일 \(.\)$/.test(t));
     const time = document.querySelector('input[name="transit-time"]').value;
@@ -120,21 +119,11 @@ def build_map_url(origin: RoutePlace, destination: RoutePlace, departure_at: dat
     return f"https://www.google.com/maps/dir/A/B/data={data}?hl=ko"
 
 
-@dataclass(frozen=True)
-class MapRoute:
-    """구글맵 경로 목록의 한 줄."""
-
-    departure_at: datetime
-    arrival_at: datetime
-    # 이동 순서(예: "난카이 특급 → 미도스지선"). 전 구간 도보면 "도보"
-    summary: str
-    # 1인 요금(엔). 화면에 요금이 없거나 읽지 못했으면 None
-    fare_yen: int | None
-    # 경로를 선택해 요금 자리를 봤으면 True. 여러 번 눌러도 선택되지 않았으면 False
-    selected: bool
-
-
 SCREEN_TIME = re.compile(r"(오전|오후) (\d+):(\d\d)")
+# 선택한 경로에만 나오는 글. 예) "난바 부터 오전 10:05"(오늘 출발이면 "난바부터"), "JP¥1,790 도보 1시간 19분"
+BOARDING = re.compile(r"(.+?) ?부터 " + SCREEN_TIME.pattern)
+FARE = re.compile(r"JP¥([\d,]+)")
+WALK = re.compile(r"도보 (\d+시간(?: \d+분)?|\d+분)$")
 
 
 def _minutes(text: str) -> int:
@@ -167,29 +156,38 @@ def _summary(steps: str) -> str:
     return " → ".join(parts)
 
 
-def _route(row: dict[str, Any], requested_at: datetime) -> MapRoute:
-    # 줄 순서: 종류, 걸린 시간, 출발~도착 시각, 이동 순서, (선택한 경로만) 승차 역, 요금과 도보 시간
-    kind, duration, *rest = row["lines"]
+def _route(lines: list[str], requested_at: datetime) -> TransitRoute:
+    # 줄 순서: 종류, 걸린 시간, 출발~도착 시각, 이동 순서, (선택한 경로만) 승차 역과 시각, 요금과 걷는 시간
+    kind, duration, *rest = lines
 
     # 전 구간 도보에는 시각이 없어 요청 시각에 걸린 시간을 더한다
     if kind == "도보":
-        arrival_at = requested_at + timedelta(minutes=_minutes(duration))
-        return MapRoute(requested_at, arrival_at, "도보", None, row["selected"])
+        walk_minutes = _minutes(duration)
+        return TransitRoute(
+            departure_at=requested_at,
+            arrival_at=requested_at + timedelta(minutes=walk_minutes),
+            route_summary="도보",
+            walk_minutes=walk_minutes,
+        )
 
     times, steps, *details = rest
     # 시각 앞에는 "경고"·"정보" 같은 표시가 붙기도 한다
     departure_at, arrival_at = (_screen_datetime(*time, requested_at) for time in SCREEN_TIME.findall(times))
-    fare = re.search(r"JP¥([\d,]+)", " ".join(details))
-    return MapRoute(
-        departure_at,
-        arrival_at,
-        _summary(steps),
-        int(fare[1].replace(",", "")) if fare else None,
-        row["selected"],
+    # 선택한 경로에만 나오는 글은 찾지 못해도 경로는 쓴다
+    detail = " ".join(details)
+    boarding, fare, walk = BOARDING.match(detail), FARE.search(detail), WALK.search(detail)
+    return TransitRoute(
+        departure_at=departure_at,
+        arrival_at=arrival_at,
+        route_summary=_summary(steps),
+        fare_yen=int(fare[1].replace(",", "")) if fare else None,
+        walk_minutes=_minutes(walk[1]) if walk else None,
+        boarding_place=boarding[1] if boarding else None,
+        boarding_at=_screen_datetime(*boarding.groups()[1:], requested_at) if boarding else None,
     )
 
 
-def parse_routes(result: dict[str, Any], departure_at: datetime) -> list[MapRoute]:
+def parse_routes(result: dict[str, Any], departure_at: datetime) -> list[TransitRoute]:
     """READ_ROUTES가 읽은 결과를 경로 목록으로 바꾼다. 읽다가 오류가 났거나 화면의 출발 일시가 요청과 다르면 ValueError."""
     if "error" in result:
         raise ValueError(f"페이지를 읽는 중 오류: {result['error']}")
@@ -204,7 +202,7 @@ def parse_routes(result: dict[str, Any], departure_at: datetime) -> list[MapRout
     if result["departure"] != expected:
         raise ValueError(f"화면의 출발 일시가 요청과 다릅니다: {result['departure']!r} (요청 {expected!r})")
 
-    return [_route(row, requested_at) for row in result["rows"]]
+    return [_route(lines, requested_at) for lines in result["rows"]]
 
 
 class _LoopThread:

@@ -14,8 +14,8 @@ from time import sleep
 from playwright.async_api import Error as PlaywrightError
 
 from backend.models.routes import RoutePlace
-from backend.models.schedule import TransitResult
-from backend.services.google_maps import MapRoute, MapsBrowser, MapsWindow, build_map_url, parse_routes
+from backend.models.schedule import TransitResult, TransitRoute
+from backend.services.google_maps import MapsBrowser, MapsWindow, build_map_url, parse_routes
 from backend.services.transit import estimate_transit
 
 logger = logging.getLogger(__name__)
@@ -25,7 +25,7 @@ MAX_LOOKUP_ATTEMPTS = 3
 RETRY_DELAY_SECONDS = 2
 
 
-def pick_route(routes: list[MapRoute], departure_at: datetime) -> MapRoute:
+def pick_route(routes: list[TransitRoute], departure_at: datetime) -> TransitRoute:
     """요청 시각 이후에 출발하는 경로 중 가장 일찍 도착하는 경로를 고른다."""
     leaving = [route for route in routes if route.departure_at >= departure_at]
     if not leaving:
@@ -87,7 +87,7 @@ class MapsTransitDay:
         self._window: MapsWindow | None = None
 
     def lookup(self, origin: RoutePlace, destination: RoutePlace, departure_at: datetime) -> TransitResult:
-        """가장 일찍 도착하는 경로를 찾는다. 3번 읽지 못하면 직선거리로 추정한다."""
+        """가장 일찍 도착하는 경로를 고르고, 읽은 경로 전체도 결과에 남긴다. 3번 읽지 못하면 직선거리로 추정한다."""
         url = build_map_url(origin, destination, departure_at)
         if url is None:
             logger.warning("[장소 번호 없음] %s → %s", origin.place_name, destination.place_name)
@@ -98,7 +98,8 @@ class MapsTransitDay:
 
         for attempt in range(1, MAX_LOOKUP_ATTEMPTS + 1):
             try:
-                route = pick_route(parse_routes(self._window.read(url), departure_at), departure_at)
+                routes = parse_routes(self._window.read(url), departure_at)
+                route = pick_route(routes, departure_at)
 
             # 페이지가 늦거나 멈춘 경우(시간 초과)와 화면 글의 형식이 다른 경우만 다시 읽는다
             except (PlaywrightError, TimeoutError, ValueError) as error:
@@ -114,14 +115,18 @@ class MapsTransitDay:
                 continue
 
             self._read_legs.append(True)
-            if not route.selected:
-                logger.warning("[요금 확인 실패] %s → %s: %s", origin.place_name, destination.place_name, route.summary)
+            # 선택한 경로에는 늘 걷는 시간이 나온다. 없으면 선택하지 못해 요금도 읽지 못한 것이다
+            if route.walk_minutes is None:
+                logger.warning(
+                    "[요금 확인 실패] %s → %s: %s", origin.place_name, destination.place_name, route.route_summary,
+                )
             return TransitResult(
                 success=True,
                 departure_at=route.departure_at,
                 arrival_at=route.arrival_at,
-                route_summary=route.summary,
+                route_summary=route.route_summary,
                 fare_yen=route.fare_yen,
+                routes=routes,
             )
 
         self._read_legs.append(False)

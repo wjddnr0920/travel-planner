@@ -25,7 +25,7 @@ from backend.models.restaurants import (
     SavedRestaurant,
 )
 from backend.models.routes import DailyRouteInput, RoutePlace
-from backend.models.schedule import TransitResult
+from backend.models.schedule import TransitResult, TransitRoute
 from backend.models.trip_document import TripDocument, TripRun
 from backend.repositories.ai_credits import AiCharge, NoAiCredits
 from backend.rules import AI_CREDITS_DAILY, AI_CREDITS_ON_SIGNUP
@@ -462,11 +462,18 @@ class FakeTransit:
 
     def lookup(self, origin, destination, departure_at) -> TransitResult:
         self.calls.append((origin.place_id, destination.place_id, departure_at))
+        arrival_at = departure_at + timedelta(minutes=self.minutes)
+        summary = f"{origin.place_name} → {destination.place_name}"
         return TransitResult(
             success=True,
             departure_at=departure_at,
-            arrival_at=departure_at + timedelta(minutes=self.minutes),
-            route_summary=f"{origin.place_name} → {destination.place_name}",
+            arrival_at=arrival_at,
+            route_summary=summary,
+            # 고른 경로와 10분 늦게 떠나는 경로
+            routes=[
+                TransitRoute(departure_at=departure_at + delay, arrival_at=arrival_at + delay, route_summary=summary)
+                for delay in (timedelta(0), timedelta(minutes=10))
+            ],
         )
 
 
