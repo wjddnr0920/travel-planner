@@ -274,11 +274,6 @@ export default function JapanDestinationPicker({
 
   function handleSelectPrefecture(prefecture: PrefectureOption) {
     setOpenedRegionId(prefecture.regionId);
-    if (selectedCode === prefecture.code) {
-      const region = REGION_BY_ID.get(prefecture.regionId);
-      onChange(region?.label ?? "");
-      return;
-    }
     onChange(prefecture.value);
   }
 
