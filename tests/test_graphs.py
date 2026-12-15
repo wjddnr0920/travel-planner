@@ -103,6 +103,9 @@ def test_runs_each_stage_from_document(trip_input, services):
     for route in schedule["daily_routes"]:
         assert [item.meal_type for item in route.selected_meals] == ["lunch", "dinner"]
         assert route.daily_schedule[0].type == "move"
+    # 조회한 구간에는 고르지 않은 경로까지 모두 남는다. 이동을 생략한 구간은 조회하지 않아 없다
+    legs = [leg for route in schedule["daily_routes"] for leg in route.transit_legs]
+    assert {(leg.move_skipped, len(leg.transit.routes)) for leg in legs} == {(False, 2), (True, 0)}
 
 
 def test_place_stage_returns_only_place_results(trip_input, services):
