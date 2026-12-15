@@ -233,27 +233,6 @@
   margin: 0;
 }
 
-.restaurants-retry {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid #cfd8e8;
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--ink-strong);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.restaurants-retry svg {
-  width: 16px;
-  height: 16px;
-}
-
 .restaurants-region-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -499,6 +478,12 @@ a.restaurants-prefecture-chip:hover {
 .restaurants-tab:disabled {
   cursor: default;
   opacity: 0.5;
+}
+
+/* 이름으로 찾는 동안은 탭·종류와 상관없이 지역 전체에서 찾아 감춘다. 검색어를 지우면 보던 그대로 나온다 */
+.restaurants-region.is-searching .restaurants-tabs,
+.restaurants-region.is-searching .restaurants-category-row {
+  display: none;
 }
 
 .restaurants-category-chip {
