@@ -234,7 +234,7 @@ function PlaceEditor({
     saved,
     isSamePlaceEdits,
     onEditConflict,
-    tripDraft ? { places: tripDraft.places, dates: tripDraft.dates } : saved
+    tripDraft ? { places: tripDraft.places, dates: tripDraft.dates } : null
   );
   const { places: draft, dates: tripDates } = edits;
   const [dateFormOpen, setDateFormOpen] = useState(false);
@@ -243,14 +243,14 @@ function PlaceEditor({
   const [editError, setEditError] = useState<string | null>(null);
   // 사이드바 아래에 잠깐 보여 주는 알림
   const [notice, setNotice] = useState<PlaceNotice | null>(null);
-  // 직접 일정의 AI 창. 넣고 있는 값은 창을 닫았다 열어도(날짜·숙소를 고치러 갔다 와도) 남긴다.
-  // 초안에서 [AI로 동선 만들기]를 눌러 저장하고 넘어왔으면(주소에 표시) 처음부터 열어 둔다
-  const [aiOpen, setAiOpen] = useState(() => (location.state as AiDialogRequest | null)?.openAiDialog === true);
+  // 직접 일정의 AI 창. 넣고 있는 값은 창을 닫았다 열어도(날짜·숙소를 고치러 갔다 와도) 남긴다
+  const [aiOpen, setAiOpen] = useState(false);
   const [aiSettings, setAiSettings] = useState(() => aiSettingsDraft(trip.mode === "manual" ? trip.input.ai_settings : null));
 
-  // AI 창을 이어서 열었으면 새로고침해도 다시 열리지 않게 주소에 남은 표시를 지운다
+  // 초안에서 [AI로 동선 만들기]를 눌러 저장했으면(주소에 표시) AI 창을 이어서 연다. 새로고침해도 다시 열리지 않게 표시는 지운다
   useEffect(() => {
     if ((location.state as AiDialogRequest | null)?.openAiDialog) {
+      setAiOpen(true);
       navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
     }
   }, [location, navigate]);
