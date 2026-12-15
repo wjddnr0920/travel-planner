@@ -9,18 +9,25 @@ import BrandLogo from "../BrandLogo";
 
 const BUTTON_LOAD_ERROR = "구글 로그인을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
 const SIGN_IN_ERROR = "로그인하지 못했어요. 잠시 후 다시 시도해 주세요.";
+const DEFAULT_MESSAGE = "로그인하면 일정을 저장하고 AI로 만들 수 있어요.";
 
 interface LoginDialogProps {
+  // 안내 한 줄. 누른 동작이 있으면 그 동작에 맞춘 말이고, 없으면 기본 안내다
+  message?: string;
   onClose: () => void;
+  // 로그인하면 부른다(누르던 동작을 이어서 한다). 없으면 창만 닫는다
+  onSignedIn?: () => void;
 }
 
-// 로그인 창. 구글이 그려 주는 로그인 버튼을 두고, 계정을 고르면 Supabase로 로그인한 뒤 닫는다.
+// 로그인 창. 구글이 그려 주는 로그인 버튼을 두고, 계정을 고르면 Supabase로 로그인한 뒤 닫거나 누르던 동작을 이어서 한다.
 // 열면 닫기 버튼에 초점, Tab은 창 안에서, Esc·닫기 버튼·바깥으로 닫는다(고르기 창과 같은 키보드)
-export default function LoginDialog({ onClose }: LoginDialogProps) {
+export default function LoginDialog({ message = DEFAULT_MESSAGE, onClose, onSignedIn }: LoginDialogProps) {
   const buttonRef = useRef<HTMLDivElement>(null);
-  // 버튼은 한 번만 그리므로, 그사이 바뀐 닫기 함수는 여기서 읽는다
+  // 버튼은 한 번만 그리므로, 그사이 바뀐 닫기·이어서 하기 함수는 여기서 읽는다
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onSignedInRef = useRef(onSignedIn);
+  onSignedInRef.current = onSignedIn;
   const [error, setError] = useState<string | null>(null);
   const { panelRef, closeButtonRef, onKeyDown } = useDrawerKeyboard({ open: true, onClose });
 
@@ -31,7 +38,7 @@ export default function LoginDialog({ onClose }: LoginDialogProps) {
       signInWithGoogle(idToken, nonce).then(
         () => {
           if (active) {
-            onCloseRef.current();
+            (onSignedInRef.current ?? onCloseRef.current)();
           }
         },
         () => {
@@ -72,7 +79,7 @@ export default function LoginDialog({ onClose }: LoginDialogProps) {
         </button>
         <BrandLogo />
         <h2 id="login-title">plate에 로그인</h2>
-        <p className="login-dialog-help">로그인하면 일정을 저장하고 AI로 만들 수 있어요.</p>
+        <p className="login-dialog-help">{message}</p>
         <div ref={buttonRef} className="login-google-button" />
         {error ? (
           <p className="login-dialog-error" role="alert">
