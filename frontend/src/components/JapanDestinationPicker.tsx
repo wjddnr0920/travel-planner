@@ -194,6 +194,62 @@ function updateOkinawaInsetPosition(mapSvg: SVGSVGElement, board: HTMLDivElement
   }
 }
 
+// 고른 지방의 사진과 소개, 도도부현
+function RegionPreview({ region }: { region: (typeof REGION_DATA)[number] }) {
+  const intro = REGION_INTRO_DATA[region.id];
+  return (
+    <>
+      <div className="jp-region-preview-hero">
+        <img className="jp-region-preview-image" src={intro.imageSrc} alt={intro.imageAlt} />
+        <div className="jp-region-preview-overlay">
+          <p className="jp-region-preview-en">
+            <span className={`jp-region-preview-dot jp-region-preview-dot--${region.id.replace("_", "-")}`} aria-hidden="true" />
+            {REGION_ENGLISH_LABEL[region.id]}
+          </p>
+          <p className="jp-region-preview-title">{region.label}</p>
+        </div>
+      </div>
+
+      <div className="jp-region-preview-body">
+        <p className="jp-region-intro-heading">{intro.heading}</p>
+
+        <div className="jp-region-intro-tags" role="list" aria-label="여행 키워드">
+          {intro.tags.map((tag) => (
+            <span key={tag} className="jp-region-intro-tag" role="listitem">
+              <Check className="jp-region-intro-tag-icon" aria-hidden="true" />
+              {tag}
+            </span>
+          ))}
+        </div>
+
+        <div className="jp-region-step-prefectures">
+          <p className="jp-region-include-title">
+            <span className="jp-region-include-icon" aria-hidden="true">
+              <PinIcon />
+            </span>
+            도도부현
+          </p>
+          <div className="jp-region-step-prefecture-list" role="list" aria-label="도도부현 목록">
+            {region.prefectures.map((prefecture) => (
+              <span key={prefecture.code} className="jp-prefecture-chip jp-prefecture-chip--static" role="listitem">
+                {prefecture.label}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function PinIcon() {
+  return (
+    <svg viewBox="0 0 24 24" role="presentation" focusable="false">
+      <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Zm0-7.8a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z" />
+    </svg>
+  );
+}
+
 export default function JapanDestinationPicker({
   value,
   onChange,
@@ -240,14 +296,6 @@ export default function JapanDestinationPicker({
   const selectedCode = selectedPrefecture?.code ?? null;
   const focusedRegion = hoveredRegionId ? REGION_BY_ID.get(hoveredRegionId) ?? null : null;
   const focusedRegionPosition = focusedRegion ? REGION_BADGE_POSITION[focusedRegion.id] : null;
-  const previewRegion = activeRegion ?? REGION_BY_ID.get("hokkaido") ?? null;
-  const previewIntro = previewRegion ? REGION_INTRO_DATA[previewRegion.id] : null;
-  const regionPreviewTitle = activeRegion?.label ?? "지방을 선택해 주세요";
-  const regionPreviewEnglish = previewRegion ? REGION_ENGLISH_LABEL[previewRegion.id] : "Japan Region";
-  const regionPreviewDotClass = previewRegion ? `jp-region-preview-dot--${previewRegion.id.replace("_", "-")}` : "";
-  const regionDescriptionHeading = previewIntro?.heading ?? "지방 정보를 불러오지 못했습니다.";
-  const regionTags = previewIntro?.tags ?? [];
-  const canProceedToPrefectureStep = activeRegion !== null;
   const activePrefectures = activeRegion?.prefectures ?? [];
   const hasPrefectureSelection = selectedPrefecture !== null;
   const selectedPrefectureCardData = selectedPrefecture ? toPrefectureCardData(selectedPrefecture) : null;
@@ -502,9 +550,7 @@ export default function JapanDestinationPicker({
               <>
                 <header className="jp-prefecture-summary-head">
                   <span className="jp-prefecture-summary-pin" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" role="presentation" focusable="false">
-                      <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Zm0-7.8a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z" />
-                    </svg>
+                    <PinIcon />
                   </span>
                   <p className="jp-prefecture-summary-title">선택한 도도부현</p>
                 </header>
@@ -526,9 +572,7 @@ export default function JapanDestinationPicker({
                   ) : (
                     <div className="jp-prefecture-summary-empty">
                       <span className="jp-prefecture-summary-empty-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" role="presentation" focusable="false">
-                          <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Zm0-7.8a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z" />
-                        </svg>
+                        <PinIcon />
                       </span>
                       <p className="jp-prefecture-summary-empty-title">아직 선택된 도도부현이 없습니다</p>
                       <p className="jp-prefecture-summary-empty-description">카드를 클릭하여 선택하세요</p>
@@ -598,60 +642,21 @@ export default function JapanDestinationPicker({
 
       <div className="jp-right-column">
         <section className="jp-selector-card jp-selector-card--region-preview">
-          <div className="jp-region-preview-hero">
-            <img
-              className="jp-region-preview-image"
-              src={previewIntro?.imageSrc}
-              alt={previewIntro?.imageAlt ?? "Region"}
-            />
-            <div className="jp-region-preview-overlay">
-              <p className="jp-region-preview-en">
-                <span className={`jp-region-preview-dot ${regionPreviewDotClass}`} aria-hidden="true" />
-                {regionPreviewEnglish}
-              </p>
-              <p className={`jp-region-preview-title ${activeRegion ? "is-selected" : ""}`}>{regionPreviewTitle}</p>
+          {activeRegion ? (
+            <RegionPreview region={activeRegion} />
+          ) : (
+            <div className="jp-prefecture-summary-empty jp-region-preview-empty">
+              <span className="jp-prefecture-summary-empty-icon" aria-hidden="true">
+                <PinIcon />
+              </span>
+              <p className="jp-prefecture-summary-empty-title">지도에서 지방을 골라 주세요.</p>
             </div>
-          </div>
-
-          <div className="jp-region-preview-body">
-            <p className="jp-region-intro-heading">{regionDescriptionHeading}</p>
-
-            <div className="jp-region-intro-tags" role="list" aria-label="여행 키워드">
-              {regionTags.map((tag) => (
-                <span key={tag} className="jp-region-intro-tag" role="listitem">
-                  <Check className="jp-region-intro-tag-icon" aria-hidden="true" />
-                  {tag}
-                </span>
-              ))}
-            </div>
-
-            <div className="jp-region-step-prefectures">
-              <p className="jp-region-include-title">
-                <span className="jp-region-include-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" role="presentation" focusable="false">
-                    <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Zm0-7.8a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z" />
-                  </svg>
-                </span>
-                {"\ub3c4\ub3c4\ubd80\ud604"}
-              </p>
-              {activeRegion ? (
-                <div className="jp-region-step-prefecture-list" role="list" aria-label="도도부현 목록">
-                  {activeRegion.prefectures.map((prefecture) => (
-                    <span key={prefecture.code} className="jp-prefecture-chip jp-prefecture-chip--static" role="listitem">
-                      {prefecture.label}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <p className="jp-empty-text">{"\uba3c\uc800 \uc9c0\ub3c4\uc5d0\uc11c \uad8c\uc5ed\uc744 \uc120\ud0dd\ud574 \uc8fc\uc138\uc694."}</p>
-              )}
-            </div>
-          </div>
+          )}
 
           <button
             type="button"
             className="primary-button jp-region-step-next"
-            disabled={!canProceedToPrefectureStep}
+            disabled={activeRegion === null}
             onClick={onProceedToPrefectureStep}
           >
             <span>{"\ub2e4\uc74c: \ub3c4\ub3c4\ubd80\ud604 \uc120\ud0dd"}</span>
