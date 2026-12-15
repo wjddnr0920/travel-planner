@@ -92,6 +92,8 @@ export default function TripPlannerPage() {
   const [mapFitRequestId, setMapFitRequestId] = useState(0);
   // 장소·동선 페이지에 저장하지 않은 편집이 있는지. 레일·홈·새 여행 만들기로 떠날 때와 브라우저 뒤로·앞으로 가기에 확인한다
   const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
+  // 장소 페이지에서 고치는 직접 일정에 장소가 하나도 없는지. 그동안 레일의 ② 동선을 흐리게 둔다
+  const [placesEmpty, setPlacesEmpty] = useState(false);
   const [photos, setPhotos] = useState<TripPhotosLoad>({ status: "loading" });
   // 여행 지역에 식당이 있는지. 있어야 진행 카드에 식당 둘러보기 단추를 둔다(모르는 동안은 숨긴다)
   const [regionHasRestaurants, setRegionHasRestaurants] = useState(false);
@@ -648,6 +650,7 @@ export default function TripPlannerPage() {
       viewStage={viewStage}
       confirmLeave={confirmLeave}
       onDraftRoutes={isDraft ? () => requestDraftSave({ kind: "routes" }) : undefined}
+      routesLocked={trip.mode === "manual" && trip.routes === null && viewStage === "places" && placesEmpty}
     />
   );
 
@@ -678,7 +681,13 @@ export default function TripPlannerPage() {
   let page: ReactNode;
   if (viewStage === "places") {
     page = (
-      <PlaceReviewPage {...pageProps} places={trip.places} onDirtyChange={setHasUnsavedEdits} tripDraft={placeDraft} />
+      <PlaceReviewPage
+        {...pageProps}
+        places={trip.places}
+        onDirtyChange={setHasUnsavedEdits}
+        tripDraft={placeDraft}
+        onEmptyChange={setPlacesEmpty}
+      />
     );
   } else if (viewStage === "routes") {
     page = trip.routes ? (
