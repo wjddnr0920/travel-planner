@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import DateRangeCalendar, { rangePickHint } from "../DateRangeCalendar";
 import DateRangeField from "../DateRangeField";
+import { MAX_TRIP_DAYS } from "../../lib/placesDraft";
 import { countTripDays } from "../../lib/tripFormat";
 import type { TripDates } from "../../types";
 
@@ -27,7 +28,7 @@ export default function TripDatesForm({ notice, dates, dayCount, disabled, onApp
   const pickingDeparture = entryDate !== "" && departureDate === "";
   const length = entryDate && departureDate ? countTripDays(entryDate, departureDate) : null;
 
-  let message = rangePickHint(pickingDeparture);
+  let message = rangePickHint(pickingDeparture, MAX_TRIP_DAYS);
   let messageTone = "";
   if (length !== null && length > dayCount) {
     message = `맨 뒤에 빈 날 ${length - dayCount}일을 더해요.`;
@@ -44,6 +45,7 @@ export default function TripDatesForm({ notice, dates, dayCount, disabled, onApp
       <div className="date-range-panel">
         <DateRangeCalendar
           months={1}
+          maxDays={MAX_TRIP_DAYS}
           entryDate={entryDate}
           departureDate={departureDate}
           onChange={(nextEntryDate, nextDepartureDate) => {
