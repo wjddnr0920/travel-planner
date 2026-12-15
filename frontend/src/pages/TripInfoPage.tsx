@@ -211,9 +211,14 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     }
   }, [requestedStage]);
 
+  // 고른 여행지가 없으면(새로고침하면 고른 지방·도도부현이 사라진다) 지방 선택으로 돌아간다.
+  // 방문 기록의 단계도 지방 선택으로 바꿔 둔다. 그대로 두면 [다음]이 같은 단계(도도부현 선택)를 다시 적어 단계가 바뀌지 않는다
   useEffect(() => {
     if (!destination.trim()) {
       setStage("destination");
+      if (requestedStage !== "destination") {
+        navigate("/trip-info", { replace: true, state: { stage: "destination" } });
+      }
     }
   }, [destination]);
 
