@@ -15,7 +15,9 @@ export interface TripStagePageProps {
   head: ReactNode;
   // 저장·확정 요청이 처리 중인지
   actionPending: boolean;
-  // 저장·확정 요청을 보낸다. 받아들이면 새 문서·실행을, 거절되면 이유를 보여 주고 null을 돌려준다
+  // 저장·확정·다시 시도를 하지 못한 이유. 사이드바를 내려도 따라오는 확정 막대 아래에 보여 준다. 없으면 null
+  actionError: string | null;
+  // 저장·확정 요청을 보낸다. 받아들이면 새 문서·실행을, 거절되면 이유(actionError)를 남기고 null을 돌려준다
   runAction: (request: () => Promise<TripWithRun>) => Promise<TripWithRun | null>;
   // 장소 ID로 카드 오른쪽 사진을 찾는다
   photoFor: (placeId: string) => StopPhoto;
