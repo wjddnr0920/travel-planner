@@ -1434,6 +1434,18 @@ a.plan-sidebar-rail-item {
   font-weight: 700;
 }
 
+/* 칸 이름과 적은 글자 수 */
+.trip-activity-field-head {
+  display: flex;
+  justify-content: space-between;
+}
+
+.trip-activity-field-count {
+  color: #7a879f;
+  font-size: 12px;
+  font-weight: 500;
+}
+
 .trip-activity-field textarea {
   width: 100%;
   resize: vertical;
