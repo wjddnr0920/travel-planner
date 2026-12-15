@@ -611,9 +611,10 @@ export default function TripPlannerPage() {
   const confirm = (confirmedStage: "places" | "routes", days: number[] | null = null) =>
     runAction(() => confirmTripStage(tripId, confirmedStage, trip.revision, days));
 
+  // 제목과 기간은 로고·버튼 아래 줄을 혼자 쓴다. 옆에 두면 AI 횟수 칩이 있을 때 자리가 모자라 줄이 꺾인다
   const headTop = (
     <div className="plan-sidebar-head">
-      <div>
+      <div className="plan-sidebar-head-row">
         <Link
           to="/"
           className="plan-sidebar-brand"
@@ -625,38 +626,38 @@ export default function TripPlannerPage() {
         >
           <BrandLogo />
         </Link>
-        {/* 직접 일정의 날짜는 장소 페이지에서 정하고 고치므로 거기서 보여 준다 */}
-        {trip.mode === "manual" ? (
+        <div className="plan-sidebar-head-actions">
+          <AiCreditChip />
+          <button
+            type="button"
+            className="trip-secondary-button"
+            onClick={() => {
+              if (confirmLeave()) {
+                navigate("/trip-info");
+              }
+            }}
+          >
+            새 여행 만들기
+          </button>
+        </div>
+      </div>
+      {/* 직접 일정의 날짜는 장소 페이지에서 정하고 고치므로 거기서 보여 준다 */}
+      {trip.mode === "manual" ? (
+        <h2 className="trip-planner-title">
+          {trip.input.prefecture}
+          <span className="trip-badge">직접 만든 일정</span>
+        </h2>
+      ) : (
+        <>
           <h2 className="trip-planner-title">
-            {trip.input.prefecture}
-            <span className="trip-badge">직접 만든 일정</span>
+            {trip.input.prefecture} {formatTripLength(countTripDays(trip.input.entry_date, trip.input.departure_date))}
           </h2>
-        ) : (
-          <>
-            <h2 className="trip-planner-title">
-              {trip.input.prefecture} {formatTripLength(countTripDays(trip.input.entry_date, trip.input.departure_date))}
-            </h2>
-            <p className="trip-planner-period">
-              {formatTripDate(trip.input.entry_date)} {formatTime(trip.input.entry_time)} 입국 ~{" "}
-              {formatTripDate(trip.input.departure_date)} {formatTime(trip.input.departure_time)} 출국
-            </p>
-          </>
-        )}
-      </div>
-      <div className="plan-sidebar-head-actions">
-        <AiCreditChip />
-        <button
-          type="button"
-          className="trip-secondary-button"
-          onClick={() => {
-            if (confirmLeave()) {
-              navigate("/trip-info");
-            }
-          }}
-        >
-          새 여행 만들기
-        </button>
-      </div>
+          <p className="trip-planner-period">
+            {formatTripDate(trip.input.entry_date)} {formatTime(trip.input.entry_time)} 입국 ~{" "}
+            {formatTripDate(trip.input.departure_date)} {formatTime(trip.input.departure_time)} 출국
+          </p>
+        </>
+      )}
     </div>
   );
 
