@@ -58,6 +58,8 @@ export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
   const [sort, setSort] = useState<CandidateSort>("distance");
   const [status, setStatus] = useState<RestaurantSearchStatus>("loading");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // 후보를 불러오지 못해 다시 불러올 때마다 늘린다
+  const [attempt, setAttempt] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusRequest, setFocusRequest] = useState<RestaurantFocusRequest | null>(null);
   // 목록에서 마우스를 올린 후보. 지도에서 그 핀을 맨 위로 올리고 이름표를 띄운다
@@ -107,7 +109,7 @@ export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
         setStatus("error");
       });
     return () => controller.abort();
-  }, [query]);
+  }, [query, attempt]);
 
   // 고른 종류들의 후보. 목록과 지도에 이 후보만 보여 준다
   const filteredCandidates = useMemo(
@@ -246,6 +248,7 @@ export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
       savedIds={savedIds}
       selectedId={selectedId}
       pickError={pickError}
+      onReload={() => setAttempt((count) => count + 1)}
       onRadiusChange={(nextRadiusM) => {
         setRadiusM(nextRadiusM);
         setSelectedId(null);

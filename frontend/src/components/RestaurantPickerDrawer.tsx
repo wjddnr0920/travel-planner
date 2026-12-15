@@ -1,15 +1,15 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, Coffee, Heart, Utensils } from "lucide-react";
 
-import { getRestaurantDetail } from "../api";
 import rightArrowIcon from "../assets/right-arrow.svg";
 import type { CandidateSort } from "../lib/restaurantBrowse";
 import { useDrawerKeyboard } from "../lib/useDrawerKeyboard";
-import type { RestaurantDetail, TripMealFit, TripMealRestaurant, TripRestaurantCandidate } from "../types";
+import type { TripMealFit, TripMealRestaurant, TripRestaurantCandidate } from "../types";
+import ReloadButton from "./ReloadButton";
 import RestaurantCandidateCard from "./RestaurantCandidateCard";
 import RestaurantSortDropdown from "./RestaurantSortDropdown";
 import CategoryChips from "./restaurants/CategoryChips";
-import { RestaurantDetailView } from "./restaurants/RestaurantDetailPanel";
+import { RestaurantDetailContent, useRestaurantDetail } from "./restaurants/RestaurantDetailPanel";
 
 const CLOSE_ANIMATION_MS = 220;
 
@@ -47,12 +47,6 @@ const TARGET_TEXT = {
 };
 
 export type RestaurantSearchStatus = "loading" | "error" | "done";
-
-// 창 안에서 연 식당 정보
-type DetailLoad =
-  | { status: "loading" }
-  | { status: "loaded"; data: RestaurantDetail }
-  | { status: "failed"; message: string };
 
 // 후보의 음식 종류별 곳 수(많은 순, 같으면 이름순). 종류 칩에 쓴다
 function countCategories(candidates: TripRestaurantCandidate[]): Array<{ category: string; count: number }> {
@@ -101,6 +95,8 @@ interface RestaurantPickerDrawerProps {
   selectedId: string | null;
   // 고른 식당을 넣지 못한 이유(지도에서 고른 장소 정보를 못 받음, 이미 넣은 장소 등)
   pickError: string | null;
+  // 후보를 불러오지 못했을 때(status가 error) 다시 불러온다
+  onReload: () => void;
   onRadiusChange: (radiusM: number) => void;
   onCategoriesChange: (selected: string[]) => void;
   onSortChange: (sort: CandidateSort) => void;
@@ -137,6 +133,7 @@ export default function RestaurantPickerDrawer({
   savedIds,
   selectedId,
   pickError,
+  onReload,
   onRadiusChange,
   onCategoriesChange,
   onSortChange,
@@ -149,7 +146,7 @@ export default function RestaurantPickerDrawer({
   const [isClosing, setIsClosing] = useState(false);
   // 창 안에서 연 식당 정보의 음식점 ID. null이면 목록이다
   const [detailId, setDetailId] = useState<string | null>(null);
-  const [detailLoad, setDetailLoad] = useState<DetailLoad>({ status: "loading" });
+  const detail = useRestaurantDetail(detailId);
   const selectedItemRef = useRef<HTMLLIElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const backButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -193,23 +190,6 @@ export default function RestaurantPickerDrawer({
   useEffect(() => {
     selectedItemRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [selectedId]);
-
-  useEffect(() => {
-    if (detailId === null) {
-      return;
-    }
-    const controller = new AbortController();
-    setDetailLoad({ status: "loading" });
-    getRestaurantDetail(detailId, controller.signal)
-      .then((data) => setDetailLoad({ status: "loaded", data }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) {
-          return;
-        }
-        setDetailLoad({ status: "failed", message: error instanceof Error ? error.message : "식당 정보를 불러오지 못했어요." });
-      });
-    return () => controller.abort();
-  }, [detailId]);
 
   // 식당 정보는 맨 위부터 보여 주고, 목록으로 돌아오면 보던 위치로 되돌린다.
   // 식당 정보를 열면 누른 "후기 보기"가 목록과 함께 사라지므로 초점을 "목록으로"에 둔다(Esc·Tab이 창 안에서 이어지게)
@@ -259,6 +239,17 @@ export default function RestaurantPickerDrawer({
   function backToList() {
     setDetailId(null);
     keyboard.closeButtonRef.current!.focus();
+  }
+
+  // [다시 불러오기]는 누르면 사라진다. 초점을 남는 단추로 옮긴 뒤 다시 불러온다(다음 Esc·Tab이 창 안에서 이어지게)
+  function reloadDetail() {
+    backButtonRef.current!.focus();
+    detail.reload();
+  }
+
+  function reloadCandidates() {
+    keyboard.closeButtonRef.current!.focus();
+    onReload();
   }
 
   // 정렬을 바꾸면 새 순서의 맨 위부터 보여 준다
@@ -348,17 +339,7 @@ export default function RestaurantPickerDrawer({
                 <ArrowLeft aria-hidden="true" />
                 목록으로
               </button>
-              {detailLoad.status === "loading" ? (
-                <p className="restaurants-status" aria-busy="true">
-                  식당 정보를 불러오고 있어요.
-                </p>
-              ) : null}
-              {detailLoad.status === "failed" ? (
-                <p className="restaurants-status" role="alert">
-                  {detailLoad.message}
-                </p>
-              ) : null}
-              {detailLoad.status === "loaded" ? <RestaurantDetailView detail={detailLoad.data} compact /> : null}
+              <RestaurantDetailContent load={detail.load} onReload={reloadDetail} compact />
             </div>
           ) : (
             <>
@@ -368,8 +349,9 @@ export default function RestaurantPickerDrawer({
                 </section>
               ) : null}
               {status === "error" ? (
-                <section className="airport-drawer-empty">
+                <section className="airport-drawer-empty" role="alert">
                   <p>{errorMessage}</p>
+                  <ReloadButton onClick={reloadCandidates} />
                 </section>
               ) : null}
               {status === "done" && candidates.length === 0 ? (
