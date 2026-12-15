@@ -53,6 +53,7 @@ class TripRun(BaseModel):
     total_days: int | None = Field(description="B·C에서 이번 실행이 계산하는 일차 수")
     error: str | None = Field(description="실패 이유")
     base_revision: int = Field(description="실행을 만들 때의 문서 revision. 결과는 이 revision이 그대로일 때만 저장한다")
+    charged: bool = Field(description="이 실행에 AI 사용권을 썼는지. 실패로 끝나면 돌려준다")
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None

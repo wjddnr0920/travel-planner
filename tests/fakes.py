@@ -26,6 +26,8 @@ from backend.models.restaurants import (
 from backend.models.routes import DailyRouteInput, RoutePlace
 from backend.models.schedule import TransitResult
 from backend.models.trip_document import TripDocument, TripRun
+from backend.repositories.ai_credits import AiCharge, NoAiCredits
+from backend.rules import AI_CREDITS_DAILY, AI_CREDITS_ON_SIGNUP
 from backend.services.container import Services
 
 # 도톤보리 부근. 가짜 장소는 모두 이 근처에 둔다
@@ -502,6 +504,35 @@ def new_trip_document(trip_input: dict, mode: str = "ai") -> TripDocument:
     )
 
 
+class FakeAiCredits:
+    """ai_credits 표와 AiCreditRepository 대신 쓰는 메모리 저장소. 계정마다 (남은 횟수, 마지막으로 채운 날짜)."""
+
+    def __init__(self):
+        self.rows: dict[UUID, tuple[int, date]] = {}
+
+    def _refilled(self, owner_id, today) -> int | None:
+        # 날짜가 바뀌었으면 채운 뒤의 남은 횟수. 아직 쓴 적이 없으면 None
+        if owner_id not in self.rows:
+            return None
+        balance, refilled_on = self.rows[owner_id]
+        return max(balance, AI_CREDITS_DAILY) if refilled_on < today else balance
+
+    def use(self, charge: AiCharge) -> None:
+        balance = self._refilled(charge.owner_id, charge.today)
+        balance = AI_CREDITS_ON_SIGNUP if balance is None else balance
+        if balance <= 0:
+            raise NoAiCredits
+        self.rows[charge.owner_id] = (balance - 1, charge.today)
+
+    def refund(self, owner_id) -> None:
+        balance, refilled_on = self.rows[owner_id]
+        self.rows[owner_id] = (balance + 1, refilled_on)
+
+    def balance(self, owner_id, today) -> int:
+        balance = self._refilled(owner_id, today)
+        return AI_CREDITS_ON_SIGNUP if balance is None else balance
+
+
 class FakeTripRepository:
     """TripRepository 대신 쓰는 메모리 저장소. 실행 진행 갱신을 순서대로 기록한다."""
 
@@ -513,12 +544,16 @@ class FakeTripRepository:
         self.saved_restaurants: dict[UUID, list[str]] = {}
         # 여행별 주인(만든 계정)
         self.owners: dict[UUID, UUID] = {}
+        # AI 사용권(실행을 만들 때 쓰고, 사용권을 쓴 실행이 실패하면 돌려준다)
+        self.credits = FakeAiCredits()
 
-    def create_trip_with_run(self, mode, trip_input, owner_id) -> tuple[TripDocument, TripRun]:
+    def create_trip_with_run(self, mode, trip_input, owner_id, charge) -> tuple[TripDocument, TripRun]:
+        if charge is not None:
+            self.credits.use(charge)
         trip = new_trip_document(trip_input, mode)
         self.trips[trip.id] = trip
         self.owners[trip.id] = owner_id
-        return trip, self.create_run(trip.id, "places", None, trip.revision)
+        return trip, self._new_run(trip.id, "places", None, trip.revision, charge is not None)
 
     def create_manual_trip(self, trip_input, places, owner_id) -> TripDocument:
         trip = new_trip_document(trip_input, "manual").model_copy(update={"stage": "places", "places": places})
@@ -529,14 +564,18 @@ class FakeTripRepository:
     def _has_active_run(self, trip_id) -> bool:
         return any(run.trip_id == trip_id and run.status in ("queued", "running") for run in self.runs.values())
 
-    def create_run(self, trip_id, stage, days, base_revision) -> TripRun | None:
-        # 문서 revision이 바뀌었거나 대기·실행 중인 실행이 있으면 만들지 않는다
+    def create_run(self, trip_id, stage, days, base_revision, charge) -> TripRun | None:
+        # 문서 revision이 바뀌었거나 대기·실행 중인 실행이 있으면 만들지 않는다. 사용권이 없으면 NoAiCredits
         if self.trips[trip_id].revision != base_revision or self._has_active_run(trip_id):
             return None
+        if charge is not None:
+            self.credits.use(charge)
+        return self._new_run(trip_id, stage, days, base_revision, charge is not None)
 
+    def _new_run(self, trip_id, stage, days, base_revision, charged) -> TripRun:
         run = TripRun(
             id=uuid4(), trip_id=trip_id, status="queued", stage=stage, days=days, done_days=None,
-            total_days=None, error=None, base_revision=base_revision,
+            total_days=None, error=None, base_revision=base_revision, charged=charged,
             created_at=datetime.now(timezone.utc), started_at=None, finished_at=None,
         )
         self.runs[run.id] = run
@@ -638,7 +677,13 @@ class FakeTripRepository:
         return True
 
     def fail_run(self, run_id, error) -> None:
+        # 대기·실행 중인 실행만 실패로 바꾸고, 사용권을 쓴 실행이면 주인에게 돌려준다
+        run = self.runs[run_id]
+        if run.status not in ("queued", "running"):
+            return
         self._update_run(run_id, status="failed", error=error, finished_at=datetime.now(timezone.utc))
+        if run.charged:
+            self.credits.refund(self.owners[run.trip_id])
 
     def fail_run_if_active(self, run_id, error) -> TripRun | None:
         if self.runs[run_id].status not in ("queued", "running"):

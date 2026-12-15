@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from backend.api.app import create_app
 from backend.api.auth import LOGIN_REQUIRED_ERROR, AuthUser, current_user
 from backend.api.runner import INTERRUPTED_RUN_ERROR, RUN_RECORD_ERROR, TripRunner
-from backend.api.trips import ACTIVE_RUN_ERROR, STALE_REVISION_ERROR
+from backend.api.trips import ACTIVE_RUN_ERROR, NO_AI_CREDITS_ERROR, STALE_REVISION_ERROR
 from tests.fakes import (
     BASE_LAT,
     BASE_LNG,
@@ -40,6 +40,8 @@ def client(services, trips):
     app = create_app()
     app.state.services = services
     app.state.trips = trips
+    app.state.ai_credits = trips.credits
+    app.state.unlimited_ai_users = frozenset()
     app.state.runner = TripRunner(services, trips, ImmediateExecutor())
     login_as(app, OWNER)
     return TestClient(app)
@@ -457,7 +459,7 @@ def test_confirm_rejects_stale_revision_and_active_run(client, trips):
     assert (stale.status_code, stale.json()["detail"]) == (409, STALE_REVISION_ERROR)
 
     # 다른 탭에서 먼저 확정해 대기 중인 실행이 있는 경우
-    trips.create_run(UUID(trip_id), "routes", None, 2)
+    trips.create_run(UUID(trip_id), "routes", None, 2, None)
     active = confirm(client, trip, "places")
     assert (active.status_code, active.json()["detail"]) == (409, ACTIVE_RUN_ERROR)
 
@@ -521,7 +523,7 @@ def test_edit_rejects_later_stage_stale_revision_invalid_result_and_active_run(c
     # 장소 문서 형식이 아니면 받지 않는다
     assert edit(client, trip_id, 2, "places", {"hotel_info": {}}).status_code == 422
 
-    trips.create_run(UUID(trip_id), "routes", None, 2)
+    trips.create_run(UUID(trip_id), "routes", None, 2, None)
     active = edit(client, trip_id, 2, "places", places)
     assert (active.status_code, active.json()["detail"]) == (409, ACTIVE_RUN_ERROR)
     # 거절한 요청은 문서를 바꾸지 않는다
@@ -817,7 +819,7 @@ def test_retry_reruns_interrupted_route_run(client, trips):
     trip = create_trip(client)
     trip_id = trip["trip"]["id"]
     # 확정한 B 실행이 서버 재시작으로 멈춘 경우
-    run = trips.create_run(UUID(trip_id), "routes", None, 2)
+    run = trips.create_run(UUID(trip_id), "routes", None, 2, None)
     trips.fail_run(run.id, INTERRUPTED_RUN_ERROR)
     assert restore(client, trip_id)["status"] == "failed"
 
@@ -865,7 +867,7 @@ def test_retry_rejects_runs_that_cannot_be_retried(client, trips):
     assert client.post(f"{runs_url}/{uuid4()}/retry", json={"revision": 2}).status_code == 404
 
     # 실패한 뒤 장소를 고쳤으면 그 실패는 지난 일이라 확인 대기가 되고, 다시 시도 대신 확정한다
-    run = trips.create_run(UUID(trip_id), "routes", None, 2)
+    run = trips.create_run(UUID(trip_id), "routes", None, 2, None)
     trips.fail_run(run.id, INTERRUPTED_RUN_ERROR)
     edit(client, trip_id, 2, "places", trip["trip"]["places"])
 
@@ -1796,6 +1798,7 @@ def test_trip_apis_need_login_but_trip_days_and_restaurants_do_not(client):
     for method, url, body in (
         ("post", "/api/v2/trips", trip_payload()),
         ("post", "/api/v2/trips/manual", manual_draft()),
+        ("get", "/api/v2/ai-credits", None),
         ("get", "/api/v2/trips?limit=6", None),
         ("get", f"/api/v2/trips/{trip_id}", None),
         ("delete", f"/api/v2/trips/{trip_id}", None),
@@ -1888,8 +1891,111 @@ def test_delete_trip_waits_for_running_ai(client, trips):
     trip = create_trip(client)
     trip_id = UUID(trip["trip"]["id"])
     # AI가 만드는 중인 여행은 지우지 않는다
-    trips.create_run(trip_id, "routes", None, trip["trip"]["revision"])
+    trips.create_run(trip_id, "routes", None, trip["trip"]["revision"], None)
 
     response = client.delete(f"/api/v2/trips/{trip_id}")
     assert (response.status_code, response.json()["detail"]) == (409, ACTIVE_RUN_ERROR)
     assert client.get(f"/api/v2/trips/{trip_id}").status_code == 200
+
+
+def credits(client) -> dict:
+    # 로그인한 계정의 AI 사용권(제한 없음 여부, 남은 횟수)
+    return client.get("/api/v2/ai-credits").json()
+
+
+def on_day(monkeypatch, day: dict) -> None:
+    # 사용권을 채우는 기준 날짜(한국 시간)를 day["today"]로 바꿔 둔다
+    monkeypatch.setattr("backend.api.trips.korea_today", lambda: day["today"])
+    monkeypatch.setattr("backend.api.ai_credits.korea_today", lambda: day["today"])
+
+
+def test_ai_credits_start_with_signup_and_each_run_uses_one(client):
+    # 아직 쓴 적이 없으면 가입 횟수 6회다
+    assert credits(client) == {"unlimited": False, "balance": 6}
+
+    # AI 일정 만들기(장소 계획)에 1회, 동선 만들기에 1회를 쓴다
+    trip = create_trip(client)
+    assert (trip["run"]["charged"], credits(client)["balance"]) == (True, 5)
+    assert confirm(client, trip, "places").status_code == 202
+    assert credits(client)["balance"] == 4
+
+
+def test_ai_credits_run_out(client, trips, monkeypatch):
+    day = {"today": date(2027, 1, 15)}
+    on_day(monkeypatch, day)
+    trip = create_trip(client)
+    trips.credits.rows[OWNER.id] = (0, day["today"])
+    trip_count, run_count = len(trips.trips), len(trips.runs)
+
+    # 남은 횟수가 없으면 여행도 실행도 만들지 않는다
+    for response in (client.post("/api/v2/trips", json=trip_payload()), confirm(client, trip, "places")):
+        assert (response.status_code, response.json()["detail"]) == (429, NO_AI_CREDITS_ERROR)
+    assert (len(trips.trips), len(trips.runs)) == (trip_count, run_count)
+
+
+def test_ai_credits_refill_up_to_three_on_next_day(client, trips, monkeypatch):
+    day = {"today": date(2027, 1, 15)}
+    on_day(monkeypatch, day)
+
+    # 날짜가 바뀌면 3회보다 적을 때만 3회로 채우고, 더 많이 남아 있으면 그대로다
+    for left, next_day in ((0, 3), (1, 3), (4, 4)):
+        trips.credits.rows[OWNER.id] = (left, date(2027, 1, 15))
+        day["today"] = date(2027, 1, 15)
+        assert credits(client)["balance"] == left
+        day["today"] = date(2027, 1, 16)
+        assert credits(client)["balance"] == next_day
+
+    # 채운 날에 쓰면 채운 횟수에서 줄어든다
+    trips.credits.rows[OWNER.id] = (0, date(2027, 1, 15))
+    create_trip(client)
+    assert credits(client)["balance"] == 2
+
+
+def test_failed_run_gives_credit_back_and_retry_uses_it_again(client, services):
+    # 실패로 끝난 실행에 쓴 사용권은 돌려준다
+    services.llm.responses["city_planning"] = fail
+    failed = create_trip(client)
+    assert (failed["status"], credits(client)["balance"]) == ("failed", 6)
+
+    # 다시 시도는 다시 1회를 쓴다
+    services.llm.responses["city_planning"] = city_planning_response
+    trip_id, run_id = failed["trip"]["id"], failed["run"]["id"]
+    response = client.post(f"/api/v2/trips/{trip_id}/runs/{run_id}/retry", json={"revision": 1})
+    assert (response.status_code, credits(client)["balance"]) == (202, 5)
+
+
+def test_rerunning_only_failed_days_does_not_use_credit(client, services):
+    # 장소 계획과 2일차만 실패한 동선 만들기에 2회를 썼다(일부 날만 실패한 실행도 1회다)
+    trip = route_failed_trip(client, services)
+    assert credits(client)["balance"] == 4
+
+    # 실패한 날만 다시 만드는 실행은 세지 않는다
+    assert confirm(client, trip, "places", days=[2]).status_code == 202
+    assert credits(client)["balance"] == 4
+
+    # 잘 만든 날을 다시 최적화하면 1회를 쓴다
+    trip = restore(client, trip["trip"]["id"])
+    assert confirm(client, trip, "places", days=[1]).status_code == 202
+    assert credits(client)["balance"] == 3
+
+
+def test_confirm_without_changed_days_does_not_use_credit(client):
+    trip = create_trip(client)
+    confirm(client, trip, "places")
+    trip = restore(client, trip["trip"]["id"])
+    edited = edit(client, trip["trip"]["id"], 3, "places", trip["trip"]["places"]).json()
+    before = credits(client)["balance"]
+
+    # 바뀐 날이 없어 AI 없이 넘어가는 확정은 세지 않는다
+    assert confirm(client, edited, "places").status_code == 200
+    assert credits(client)["balance"] == before
+
+
+def test_unlimited_account_does_not_use_credits(client, trips):
+    client.app.state.unlimited_ai_users = frozenset({OWNER.id})
+    assert credits(client) == {"unlimited": True, "balance": None}
+
+    # 마스터 계정은 사용권을 쓰지 않는다
+    trip = create_trip(client)
+    assert confirm(client, trip, "places").status_code == 202
+    assert (trip["run"]["charged"], trips.credits.rows) == (False, {})
