@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { listMyTrips } from "../api";
-import LoginDialog from "../components/auth/LoginDialog";
+import { useLoginDialog } from "../components/auth/useLoginDialog";
 import MainFooter from "../components/main/MainFooter";
 import TripCard, { TripCardSkeleton } from "../components/myTrips/TripCard";
 import TripPagination, { myTripsPath } from "../components/myTrips/TripPagination";
@@ -30,7 +30,7 @@ export default function MyTripsPage() {
   const [load, setLoad] = useState<ListLoad>({ status: "loading" });
   // 여행을 지우거나 [다시 불러오기]를 누를 때마다 늘려 지금 쪽을 다시 불러온다
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [loginOpen, setLoginOpen] = useState(false);
+  const { loginDialog, openLoginDialog } = useLoginDialog();
   // 로그인한 계정이 바뀌면(로그인·로그아웃) 다시 불러온다. 토큰만 새로 받았을 때는 그대로다
   const viewer = auth.status === "signedIn" ? auth.user.id : auth.status;
 
@@ -73,12 +73,12 @@ export default function MyTripsPage() {
           <section className="panel trip-page-panel">
             <p className="trip-message-title">로그인하면 볼 수 있어요.</p>
             <div className="trip-retry-actions">
-              <button type="button" className="trip-primary-button" onClick={() => setLoginOpen(true)}>
+              <button type="button" className="trip-primary-button" onClick={openLoginDialog}>
                 로그인
               </button>
             </div>
           </section>
-          {loginOpen ? <LoginDialog onClose={() => setLoginOpen(false)} /> : null}
+          {loginDialog}
         </div>
       );
     }
