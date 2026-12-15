@@ -82,6 +82,7 @@ export type ManualTripInput = {
 export interface RouteRunProblem {
   kind:
     | "missing_dates"
+    | "too_many_days"
     | "missing_hotel"
     | "missing_arrival_airport"
     | "missing_departure_airport"
@@ -420,8 +421,11 @@ export interface MyTrips {
   total: number;
 }
 
-// AI 플래닝 남은 횟수. 횟수를 세지 않는 계정(마스터)은 unlimited이고 남은 횟수가 없다
-export type AiCredits = { unlimited: true; balance: null } | { unlimited: false; balance: number };
+// AI 플래닝 남은 횟수와 AI로 만들 수 있는 여행의 최대 일수.
+// 횟수를 세지 않는 계정(마스터)은 unlimited이고 남은 횟수가 없다. 최대 일수는 모든 계정이 같다
+export type AiCredits = ({ unlimited: true; balance: null } | { unlimited: false; balance: number }) & {
+  max_trip_days: number;
+};
 
 // 식당 둘러보기 첫 화면(지역 고르기)의 곳 수. 영업 중이고 종류가 정해진 식당만 센다
 export interface RestaurantRegionCounts {
