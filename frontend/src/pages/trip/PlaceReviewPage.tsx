@@ -98,6 +98,8 @@ interface PlaceReviewPageProps extends TripStagePageProps {
   onDirtyChange: (dirty: boolean) => void;
   // 초안일 때만 있다. 이때 places는 아무것도 넣지 않은 빈 문서라, 고친 것이 있으면 저장하지 않은 편집으로 보인다
   tripDraft?: PlaceDraftHandlers;
+  // 직접 일정에서 지금 고치는 장소가 여행 전체에 하나도 없는지 알린다. 단계 막대의 ② 동선을 흐리게 하는 데 쓴다
+  onEmptyChange: (empty: boolean) => void;
 }
 
 // 그날 관광지들의 도시를 처음 나온 순서대로 중복 없이 모은다. 도시가 없는 관광지는 건너뛴다
@@ -193,7 +195,8 @@ function PlaceEditor({
   onToggleSaved,
   onOpenBrowse,
   onDirtyChange,
-  tripDraft
+  tripDraft,
+  onEmptyChange
 }: PlaceEditorProps) {
   const { trip } = data;
   const navigate = useNavigate();
@@ -242,10 +245,17 @@ function PlaceEditor({
   const dirty = dateChange !== null || !isSameDocument(draft, places);
   // 실행 중에는 고칠 수 없다(서버도 실행 중인 여행의 저장을 거절한다)
   const canEdit = data.status !== "running";
+  // AI 동선을 만들기 전의 직접 일정에 장소가 하나도 없으면(일차마다가 아니라 여행 전체) 동선을 정할 수 없다.
+  // 동선 버튼과 단계 막대의 ② 동선을 흐리게 하고 무엇을 하면 되는지 알린다
+  const noPlaces = manual && trip.routes === null && draft.days.every((dayPlaces) => dayPlaces.places.length === 0);
   // AI 동선이 있으면 날짜·일차 수를 바꿀 때 지워진다고 알린다(AI는 날짜를 정해야 쓸 수 있다)
   const aiResultsExist = manual && trip.routes !== null;
 
   useUnsavedEdits(dirty, onDirtyChange);
+
+  useEffect(() => {
+    onEmptyChange(noPlaces);
+  }, [noPlaces, onEmptyChange]);
 
   // 일차별 날짜와 이동만 하는 날. AI 계획은 여행 입력으로 계산한 일차 정보를 쓴다.
   // 직접 일정은 입출국 시각이 없어 일차 정보가 없으므로, 정한 입국일부터 하루씩 세고(날짜를 정하지 않았으면 없음)
@@ -524,17 +534,19 @@ function PlaceEditor({
   // AI 계획은 장소 계획을 확인할 때 확정 안내를 보여 주고, 직접 일정은 늘 동선 페이지로 가는 막대를 보여 준다
   const reviewing = !manual && data.status === "review" && trip.stage === "places";
   const laterResultsExist = trip.stage === "routes" || trip.stage === "schedule";
-  const reviewMessage = dirty
-    ? "저장하지 않은 편집이 있어요."
-    : manual
-      ? "장소를 다 모았으면 동선을 정해요."
-      : trip.routes
-        ? "저장한 장소로 동선을 다시 만들어요."
-        : "장소 계획이 끝났어요. 도시와 관광지를 확인한 뒤 동선을 만들어요.";
+  const reviewMessage = noPlaces
+    ? "관광지를 넣으면 동선을 정할 수 있어요."
+    : dirty
+      ? "저장하지 않은 편집이 있어요."
+      : manual
+        ? "장소를 다 모았으면 동선을 정해요."
+        : trip.routes
+          ? "저장한 장소로 동선을 다시 만들어요."
+          : "장소 계획이 끝났어요. 도시와 관광지를 확인한 뒤 동선을 만들어요.";
   const reviewNotes = dirty
     ? [laterResultsExist ? "저장하면 동선·시간표를 다시 확정해야 해요. 확정할 때 바뀐 날만 다시 만들어요." : null]
     : manual
-      ? ["AI가 순서와 점심·저녁을 정하거나, 직접 순서를 정할 수 있어요."]
+      ? [noPlaces ? null : "AI가 순서와 점심·저녁을 정하거나, 직접 순서를 정할 수 있어요."]
       : [changedDaysText(data.changed_days, "동선을")];
   const infoTitle = manual ? "날짜와 숙소·공항" : "숙소와 공항";
 
@@ -559,14 +571,19 @@ function PlaceEditor({
                     <>
                       <button
                         type="button"
-                        className="trip-primary-button"
-                        disabled={actionPending}
+                        className={`trip-primary-button ${noPlaces ? "is-locked" : ""}`.trim()}
+                        disabled={actionPending || noPlaces}
                         onClick={saveAndOpenAiDialog}
                       >
                         AI로 동선 만들기
                       </button>
                       {/* AI 동선이 생긴 뒤에는 동선 페이지가 AI 동선 화면이다(거기서도 순서를 옮길 수 있다) */}
-                      <button type="button" className="trip-secondary-button" disabled={actionPending} onClick={saveAndOpenRoutes}>
+                      <button
+                        type="button"
+                        className={`trip-secondary-button ${noPlaces ? "is-locked" : ""}`.trim()}
+                        disabled={actionPending || noPlaces}
+                        onClick={saveAndOpenRoutes}
+                      >
                         {trip.routes ? "동선 보기" : "직접 순서 정하기"}
                       </button>
                     </>
