@@ -1,5 +1,6 @@
 """사용자 여행 입력 모델.
 
+- `Prefecture`: 여행 지역으로 고를 수 있는 도도부현
 - `SelectedPlace`: 자동완성으로 고른 장소(요청 장소·예약한 숙소)
 - `TripPeriod`: 입국·출국 일시와 하루 활동 시간. 입력 화면의 이동만 하는 날 안내도 이 모델로 판정한다
 - `RoutePlanningInput`: 동선·시간표 계획에 쓰는 입력(기간·하루 활동 시간·페이스). AI 계획과 직접 일정이 같은 형식으로 넘긴다
@@ -18,19 +19,34 @@ from backend.rules import (
     DEPARTURE_AIRPORT_ARRIVAL_HOURS,
     ENTRY_AIRPORT_EXIT_HOURS,
     MANUAL_DAILY_END_TIME,
+    MAX_PLACE_ADDRESS_LENGTH,
+    MAX_PLACE_NAME_LENGTH,
     MAX_TRIP_DAYS,
+    MAX_VISIT_PLACES,
 )
 
 # 여행 페이스. '널널'은 관람 시간을 평균 시간으로·식사를 1시간 반으로, '빼곡'은 관람 시간을 최소 시간으로·식사를 1시간으로 잡는다
 Pace = Literal["널널", "빼곡"]
 
+# 여행 지역. 화면의 도도부현 목록(frontend/src/lib/prefectures.ts)과 같다
+Prefecture = Literal[
+    "홋카이도",
+    "아오모리", "이와테", "미야기", "아키타", "야마가타", "후쿠시마",
+    "이바라키", "도치기", "군마", "사이타마", "지바", "도쿄", "가나가와",
+    "니가타", "도야마", "이시카와", "후쿠이", "야마나시", "나가노", "기후", "시즈오카", "아이치",
+    "미에", "시가", "교토", "오사카", "효고", "나라", "와카야마",
+    "돗토리", "시마네", "오카야마", "히로시마", "야마구치",
+    "도쿠시마", "가가와", "에히메", "고치",
+    "후쿠오카", "사가", "나가사키", "구마모토", "오이타", "미야자키", "가고시마", "오키나와",
+]
+
 
 class SelectedPlace(BaseModel):
-    place_name: str = Field(min_length=1, description="Google Maps 기준 장소명")
+    place_name: str = Field(min_length=1, max_length=MAX_PLACE_NAME_LENGTH, description="Google Maps 기준 장소명")
     place_id: str = Field(min_length=1, description="Google Maps Place ID")
     latitude: float = Field(ge=-90, le=90, description="위도")
     longitude: float = Field(ge=-180, le=180, description="경도")
-    address: str = Field(min_length=1, description="Google Maps 기준 주소")
+    address: str = Field(min_length=1, max_length=MAX_PLACE_ADDRESS_LENGTH, description="Google Maps 기준 주소")
 
 
 class TripPeriod(BaseModel):
@@ -89,7 +105,7 @@ class RoutePlanningInput(TripPeriod):
 
 
 class TravelPlanningInput(TripPeriod):
-    prefecture: str = Field(description="여행 지역(도도부현)")
+    prefecture: Prefecture = Field(description="여행 지역(도도부현)")
     pace: Pace = Field(
         description=("사용자가 원하는 여행 페이스"
                      "'널널'은 관광지 관람 시간을 평균 시간으로, 점심/저녁 식사를 1시간 반으로"
@@ -105,9 +121,12 @@ class TravelPlanningInput(TripPeriod):
     entry_airport_code: str | None = Field(default=None, description="입국 공항 코드. 출국 공항 코드와 함께 지정한다")
     departure_airport_code: str | None = Field(default=None, description="출국 공항 코드. 입국 공항 코드와 함께 지정한다")
 
-    # 같은 장소를 여러 번 요청하거나, 입국·출국 공항 중 하나만 지정한 입력 검증
+    # 장소를 너무 많이 요청하거나, 같은 장소를 여러 번 요청하거나, 입국·출국 공항 중 하나만 지정한 입력 검증
     @model_validator(mode="after")
     def validate_selections(self):
+        if len(self.visit_places) > MAX_VISIT_PLACES:
+            raise ValueError(f"원하는 장소는 {MAX_VISIT_PLACES}곳까지 넣을 수 있어요.")
+
         place_ids = [place.place_id for place in self.visit_places]
         if len(place_ids) != len(set(place_ids)):
             raise ValueError("같은 장소를 여러 번 요청할 수 없습니다.")
@@ -129,7 +148,7 @@ class ManualAiSettings(BaseModel):
 class ManualTripInput(BaseModel):
     # 직접 일정은 기간을 정하지 않고도 만든다. 날짜를 정하면 입국일·출국일만 받고,
     # 입출국 시각과 일정 밀도 같은 AI 계획 입력은 AI로 동선을 만들 때 받는다
-    prefecture: str = Field(min_length=1, description="여행 지역(도도부현)")
+    prefecture: Prefecture = Field(description="여행 지역(도도부현)")
     entry_date: date | None = Field(default=None, description="입국일. 정하지 않았으면 None")
     departure_date: date | None = Field(default=None, description="출국일. 입국일과 함께 정한다")
     ai_settings: ManualAiSettings | None = Field(
