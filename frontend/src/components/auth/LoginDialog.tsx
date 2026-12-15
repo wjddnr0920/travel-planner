@@ -6,8 +6,9 @@ import { signInWithGoogle } from "../../lib/auth";
 import { renderGoogleButton } from "../../lib/googleSignIn";
 import { useDrawerKeyboard } from "../../lib/useDrawerKeyboard";
 import BrandLogo from "../BrandLogo";
+import ReloadButton from "../ReloadButton";
 
-const BUTTON_LOAD_ERROR = "구글 로그인을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
+const BUTTON_LOAD_ERROR = "구글 로그인을 불러오지 못했어요.";
 const SIGN_IN_ERROR = "로그인하지 못했어요. 잠시 후 다시 시도해 주세요.";
 const DEFAULT_MESSAGE = "로그인하면 일정을 저장하고 AI로 만들 수 있어요.";
 
@@ -20,15 +21,19 @@ interface LoginDialogProps {
 }
 
 // 로그인 창. 구글이 그려 주는 로그인 버튼을 두고, 계정을 고르면 Supabase로 로그인한 뒤 닫거나 누르던 동작을 이어서 한다.
+// 구글 버튼을 불러오지 못하면 그 자리에 [다시 불러오기]를 둔다.
 // 열면 닫기 버튼에 초점, Tab은 창 안에서, Esc·닫기 버튼·바깥으로 닫는다(고르기 창과 같은 키보드)
 export default function LoginDialog({ message = DEFAULT_MESSAGE, onClose, onSignedIn }: LoginDialogProps) {
   const buttonRef = useRef<HTMLDivElement>(null);
-  // 버튼은 한 번만 그리므로, 그사이 바뀐 닫기·이어서 하기 함수는 여기서 읽는다
+  // 버튼은 다시 불러올 때만 그리므로, 그사이 바뀐 닫기·이어서 하기 함수는 여기서 읽는다
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const onSignedInRef = useRef(onSignedIn);
   onSignedInRef.current = onSignedIn;
   const [error, setError] = useState<string | null>(null);
+  // 구글 버튼을 불러오지 못했는지와, 다시 불러올 때마다 늘리는 수
+  const [buttonFailed, setButtonFailed] = useState(false);
+  const [buttonAttempt, setButtonAttempt] = useState(0);
   const { panelRef, closeButtonRef, onKeyDown } = useDrawerKeyboard({ open: true, onClose });
 
   useEffect(() => {
@@ -49,13 +54,22 @@ export default function LoginDialog({ message = DEFAULT_MESSAGE, onClose, onSign
       );
     }).catch(() => {
       if (active) {
+        setButtonFailed(true);
         setError(BUTTON_LOAD_ERROR);
       }
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [buttonAttempt]);
+
+  // [다시 불러오기]는 누르면 사라지니 초점을 닫기 버튼으로 옮긴다(다음 Esc·Tab이 창 안에서 이어지게)
+  function reloadButton() {
+    closeButtonRef.current!.focus();
+    setButtonFailed(false);
+    setError(null);
+    setButtonAttempt((count) => count + 1);
+  }
 
   return createPortal(
     <div
@@ -80,7 +94,13 @@ export default function LoginDialog({ message = DEFAULT_MESSAGE, onClose, onSign
         <BrandLogo />
         <h2 id="login-title">plate에 로그인</h2>
         <p className="login-dialog-help">{message}</p>
-        <div ref={buttonRef} className="login-google-button" />
+        {/* 구글이 버튼을 그려 넣는 칸. 불러오지 못하면 감추고 그 자리에 단추를 둔다 */}
+        <div ref={buttonRef} className="login-google-button" hidden={buttonFailed} />
+        {buttonFailed ? (
+          <div className="login-google-button">
+            <ReloadButton onClick={reloadButton} />
+          </div>
+        ) : null}
         {error ? (
           <p className="login-dialog-error" role="alert">
             {error}
