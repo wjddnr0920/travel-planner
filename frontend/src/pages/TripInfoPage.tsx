@@ -25,6 +25,7 @@ import JapanDestinationPicker from "../components/JapanDestinationPicker";
 import PlaceAutocompleteInput from "../components/PlaceAutocompleteInput";
 import TimeSpinnerField from "../components/TimeSpinnerField";
 import LoginDialog from "../components/auth/LoginDialog";
+import { AI_CREDITS_EMPTY_NOTICE, aiCreditsEmpty, refreshAiCredits, useAiCredits } from "../lib/aiCredits";
 import { useAuth } from "../lib/auth";
 import { useBeforeUnloadWarning, useLeaveConfirm } from "../lib/leaveGuards";
 import {
@@ -158,6 +159,8 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   const location = useLocation();
   const navigate = useNavigate();
   const auth = useAuth();
+  // AI 플래닝 횟수를 다 썼으면 AI 추천 일정 만들기를 흐리게 둔다(로그인하지 않았으면 횟수를 몰라 막지 않는다)
+  const creditsEmpty = aiCreditsEmpty(useAiCredits());
   // 로그인하지 않고 AI 추천 일정 버튼을 눌러 띄운 로그인 창에서, 로그인하면 이어서 할 일:
   // 지역 고르기의 버튼이면 입력 폼으로 넘어가기(details), 입력 폼 맨 아래 버튼이면 입력한 그대로 만들기(create)
   const [loginNext, setLoginNext] = useState<"details" | "create" | null>(null);
@@ -435,6 +438,8 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
       setSubmitError(error instanceof Error ? error.message : "여행을 만들지 못했어요.");
       setIsSubmitting(false);
     }
+    // 받아들여졌으면 횟수가 줄었고, 다 써서 거절됐으면 0회를 따라가게 다시 받는다
+    void refreshAiCredits();
   }
 
   // 직접 일정은 여행 정보 입력 없이 고른 지역으로 초안을 시작해 장소 페이지로 간다. 로그인하지 않아도 되고,
@@ -520,6 +525,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
                 onBackToRegionStep={() => goToStage("destination")}
                 onProceedToDetailsStep={startAiPlan}
                 onStartManualPlan={startManualPlan}
+                aiCreditsEmpty={creditsEmpty}
               />
             </div>
           ) : null}
@@ -716,15 +722,22 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
               </section>
 
               <div className="trip-submit-panel">
-                <button type="button" className="trip-submit-button" disabled={!canCreate} onClick={handleCreate}>
+                <button type="button" className="trip-submit-button" disabled={!canCreate || creditsEmpty} onClick={handleCreate}>
                   <Sparkles className="trip-submit-button-icon" aria-hidden="true" />
                   <span>{isSubmitting ? "여행을 만드는 중..." : "AI 추천 일정 만들기"}</span>
                   <ChevronRight className="trip-submit-button-arrow" aria-hidden="true" />
                 </button>
-                {missingItems.length > 0 ? (
-                  <p className="trip-submit-guide">남은 항목: {missingItems.join(", ")}</p>
-                ) : null}
-                {submitError ? <p className="trip-submit-error">{submitError}</p> : null}
+                {/* 횟수를 다 썼으면 남은 항목·실패 문구 대신 안내 한 줄만 둔다(다 써서 거절된 문구와 겹치지 않게) */}
+                {creditsEmpty ? (
+                  <p className="trip-submit-guide">{AI_CREDITS_EMPTY_NOTICE}</p>
+                ) : (
+                  <>
+                    {missingItems.length > 0 ? (
+                      <p className="trip-submit-guide">남은 항목: {missingItems.join(", ")}</p>
+                    ) : null}
+                    {submitError ? <p className="trip-submit-error">{submitError}</p> : null}
+                  </>
+                )}
               </div>
             </>
           ) : null}
