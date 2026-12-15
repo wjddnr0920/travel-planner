@@ -47,6 +47,8 @@ export function usePlaceAnchorPickers({
   const [airportOptions, setAirportOptions] = useState<AirportOption[] | null>(null);
   const [airportLoading, setAirportLoading] = useState(false);
   const [airportLoadError, setAirportLoadError] = useState<string | null>(null);
+  // 공항 목록을 불러오지 못해 다시 불러올 때마다 늘린다
+  const [airportLoadAttempt, setAirportLoadAttempt] = useState(0);
   const [previewHotels, setPreviewHotels] = useState<SelectedHotelMapPoint[]>([]);
   const [focusedHotel, setFocusedHotel] = useState<FocusedHotelRequest | null>(null);
   const [focusedAirport, setFocusedAirport] = useState<AirportDirectoryFocusRequest | null>(null);
@@ -78,7 +80,7 @@ export function usePlaceAnchorPickers({
       });
 
     return () => controller.abort();
-  }, [airportTarget, airportOptions, prefecture]);
+  }, [airportTarget, airportOptions, prefecture, airportLoadAttempt]);
 
   // 지도에 찍는 공항: 자리와 구글 장소 ID(누르면 장소 카드)가 있는 공항
   const airportDirectoryPoints = useMemo<AirportDirectoryMapPoint[]>(
@@ -198,6 +200,7 @@ export function usePlaceAnchorPickers({
           airports={airportOptions ?? []}
           loading={airportLoading}
           errorMessage={airportLoadError}
+          onReload={() => setAirportLoadAttempt((attempt) => attempt + 1)}
           selectedAirportCode={airportOptions?.find((option) => option.googlePlaceId === currentAirport?.place_id)?.code}
           mapSelectedAirport={mapSelectedAirport}
           currentAirportName={currentAirport?.place_name}

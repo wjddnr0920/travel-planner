@@ -16,6 +16,7 @@ import markerMapIcon from "../assets/marker/marker-map.svg";
 import rightArrowIcon from "../assets/right-arrow.svg";
 import { matchesAirportKeyword } from "../lib/plannerHelpers";
 import { useDrawerKeyboard } from "../lib/useDrawerKeyboard";
+import ReloadButton from "./ReloadButton";
 
 export type AirportSelectionTarget = "arrival" | "departure";
 
@@ -38,6 +39,8 @@ interface AirportPickerDrawerProps {
   airports: AirportOption[];
   loading?: boolean;
   errorMessage?: string | null;
+  // 공항 목록을 불러오지 못했을 때 다시 불러온다
+  onReload: () => void;
   selectedAirportCode?: string;
   mapSelectedAirport?: { requestId: number; code: string } | null;
   currentAirportName?: string;
@@ -109,6 +112,7 @@ export default function AirportPickerDrawer({
   airports,
   loading = false,
   errorMessage = null,
+  onReload,
   selectedAirportCode,
   mapSelectedAirport = null,
   currentAirportName,
@@ -238,6 +242,12 @@ export default function AirportPickerDrawer({
     if (typeof airport.lat === "number" && typeof airport.lng === "number") {
       onFocusAirportOnMap?.(airport);
     }
+  }
+
+  // [다시 불러오기]는 누르면 사라지니 초점을 닫기 버튼으로 옮긴다(다음 Esc·Tab이 창 안에서 이어지게)
+  function reloadAirports() {
+    keyboard.closeButtonRef.current!.focus();
+    onReload();
   }
 
   function handleOptionKeyDown(event: ReactKeyboardEvent<HTMLElement>, airport: AirportOption) {
@@ -427,8 +437,9 @@ export default function AirportPickerDrawer({
           ) : null}
 
           {!loading && errorMessage ? (
-            <section className="airport-drawer-empty">
+            <section className="airport-drawer-empty" role="alert">
               <p>{errorMessage}</p>
+              <ReloadButton onClick={reloadAirports} />
             </section>
           ) : null}
 

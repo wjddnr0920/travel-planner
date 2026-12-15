@@ -507,6 +507,11 @@
   font-size: 13px;
 }
 
+/* 아래 여백을 위쪽 글의 여백과 맞춘다 */
+.airport-drawer-empty .reload-button {
+  margin-bottom: 13px;
+}
+
 .airport-drawer-footer {
   border-top: 1px solid #dfe2e7;
   background: #eceff4;
