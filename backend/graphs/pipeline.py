@@ -10,6 +10,7 @@ B가 빈 활동을 채우면 채운 장소 문서도 함께 돌려줘, 실행기
 """
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any, Literal, NamedTuple, TypeVar
 
 from langchain_core.runnables import RunnableConfig
@@ -303,15 +304,17 @@ def run_schedule_stage(
 
     plans = [plan for plan in routes["assigned_daily_plans"] if plan.daily_input.day in run_days]
     on_progress(0, len(plans))
-    result = stream_stage(
-        schedule_stage_graph,
-        {"assigned_daily_plans": plans},
-        context,
-        config,
-        list(ScheduleStageOutput.__annotations__),
-        "run_daily_schedule",
-        lambda done_days: on_progress(done_days, len(plans)),
-    )
+    # 날짜별 작업이 교통 조회 하나(빌린 브라우저 하나)를 함께 쓰고, 단계가 끝나면 닫는다
+    with context.services.transit.open_session() as transit:
+        result = stream_stage(
+            schedule_stage_graph,
+            {"assigned_daily_plans": plans},
+            replace(context, transit=transit),
+            config,
+            list(ScheduleStageOutput.__annotations__),
+            "run_daily_schedule",
+            lambda done_days: on_progress(done_days, len(plans)),
+        )
 
     return {
         "daily_routes": replace_days(
