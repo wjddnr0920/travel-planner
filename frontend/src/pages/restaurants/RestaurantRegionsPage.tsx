@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Coffee, RotateCcw, Utensils, Wine } from "lucide-react";
+import { Coffee, Utensils, Wine } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { getRestaurantRegionCounts } from "../../api";
+import ReloadButton from "../../components/ReloadButton";
 import DestinationSearch from "../../components/main/DestinationSearch";
 import MainFooter from "../../components/main/MainFooter";
 import { PREFECTURE_BY_VALUE, PREFECTURE_ENGLISH_BY_CODE, REGION_DATA, toPrefectureSlug } from "../../lib/prefectures";
@@ -197,10 +198,7 @@ export default function RestaurantRegionsPage() {
           {load.status === "failed" ? (
             <div className="restaurants-status" role="alert">
               <p>{load.message}</p>
-              <button type="button" className="restaurants-retry" onClick={() => setAttempt((count) => count + 1)}>
-                <RotateCcw aria-hidden="true" />
-                다시 불러오기
-              </button>
+              <ReloadButton onClick={() => setAttempt((count) => count + 1)} />
             </div>
           ) : null}
           {counts ? (
