@@ -36,6 +36,7 @@ import {
 import { useAuth } from "../lib/auth";
 import { useBeforeUnloadWarning, useLeaveConfirm } from "../lib/leaveGuards";
 import { usePageTitle } from "../lib/pageTitle";
+import { MAX_TRIP_DAYS } from "../lib/placesDraft";
 import {
   HOTEL_PLACE_TYPES,
   PACE_OPTIONS,
@@ -186,6 +187,9 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   // AI 플래닝 횟수를 다 썼으면 AI 추천 일정 만들기를 흐리게 둔다(로그인하지 않았으면 횟수를 몰라 막지 않는다)
   const credits = useAiCredits();
   const creditsEmpty = aiCreditsEmpty(credits);
+  // 달력에서 고를 수 있는 최대 일수. AI로 만들 수 있는 일수는 서버가 횟수와 함께 알려 준다.
+  // 받지 못했으면 여행 최대 일수까지 고르게 두고, 만들 때 서버가 넘는 기간을 이유와 함께 거절한다
+  const maxTripDays = credits?.max_trip_days ?? MAX_TRIP_DAYS;
   // 로그인하지 않고 AI 추천 일정 버튼을 눌러 띄운 로그인 창에서, 로그인하면 이어서 할 일:
   // 지역 고르기의 버튼이면 입력 폼으로 넘어가기(details), 입력 폼 맨 아래 버튼이면 입력한 그대로 만들기(create)
   const [loginNext, setLoginNext] = useState<"details" | "create" | null>(null);
@@ -585,12 +589,13 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
                   <div className="date-range-panel">
                     <DateRangeCalendar
                       months={2}
+                      maxDays={maxTripDays}
                       entryDate={details.entryDate}
                       departureDate={details.departureDate}
                       onChange={(entryDate, departureDate) => updateDetails({ entryDate, departureDate })}
                     />
                     <div className="date-range-panel-footer">
-                      <p className="date-range-panel-message">{rangePickHint(pickingDeparture)}</p>
+                      <p className="date-range-panel-message">{rangePickHint(pickingDeparture, maxTripDays)}</p>
                       <button
                         type="button"
                         className="trip-primary-button"
