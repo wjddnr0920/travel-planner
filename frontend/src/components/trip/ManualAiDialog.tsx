@@ -3,6 +3,7 @@ import { Check, CircleAlert, Info, PlaneLanding, PlaneTakeoff, Sparkles, Sun, X 
 import { createPortal } from "react-dom";
 
 import { checkAiRoute } from "../../api";
+import ReloadButton from "../ReloadButton";
 import TimeSpinnerField from "../TimeSpinnerField";
 import { lastCreditNotice, useAiCredits } from "../../lib/aiCredits";
 import { formatTripDate } from "../../lib/tripFormat";
@@ -135,7 +136,8 @@ interface ManualAiDialogProps {
   onFix: (kind: RouteRunProblem["kind"]) => void;
 }
 
-type CheckResult = { key: string; problems: RouteRunProblem[] } | { key: string; error: string };
+// 어떤 값(key)의 몇 번째 확인(attempt)에 받은 답인지
+type CheckResult = { key: string; attempt: number } & ({ problems: RouteRunProblem[] } | { error: string });
 
 // 직접 일정의 AI 창: 입출국 시각·하루 시작 시각·페이스를 받고, 모아 둔 장소를 어떻게 다룰지와
 // 지금은 만들 수 없는 이유(서버가 미리 확인)를 보여 준다. 열자마자 시각과 상관없는 이유(날짜·숙소·공항·장소 0곳)를 확인하고,
@@ -154,6 +156,8 @@ export default function ManualAiDialog({
 }: ManualAiDialogProps) {
   const [openTime, setOpenTime] = useState<"entry" | "departure" | "start" | null>(null);
   const [check, setCheck] = useState<CheckResult | null>(null);
+  // 확인하지 못해 같은 값으로 다시 확인할 때마다 늘린다
+  const [checkAttempt, setCheckAttempt] = useState(0);
   const lastCredit = lastCreditNotice(useAiCredits(), "시간표는");
   const complete = completeSettings(settings);
   // 다 고르기 전에는 "null"(시각과 상관없는 이유만 확인)
@@ -165,10 +169,14 @@ export default function ManualAiDialog({
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       checkAiRoute(tripId, JSON.parse(checkKey) as ManualAiSettings | null, controller.signal).then(
-        (problems) => setCheck({ key: checkKey, problems }),
+        (problems) => setCheck({ key: checkKey, attempt: checkAttempt, problems }),
         (error: unknown) => {
           if (!controller.signal.aborted) {
-            setCheck({ key: checkKey, error: error instanceof Error ? error.message : "확인하지 못했어요." });
+            setCheck({
+              key: checkKey,
+              attempt: checkAttempt,
+              error: error instanceof Error ? error.message : "확인하지 못했어요."
+            });
           }
         }
       );
@@ -177,7 +185,7 @@ export default function ManualAiDialog({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [tripId, checkKey]);
+  }, [tripId, checkKey, checkAttempt]);
 
   // 시각 창이 열려 있으면 Esc는 시각 창이 먼저 닫는다
   const { panelRef, closeButtonRef, onKeyDown } = useDrawerKeyboard({
@@ -187,7 +195,7 @@ export default function ManualAiDialog({
   });
 
   // 지금 값으로 받은 확인 결과. 다시 확인하는 동안 확인 줄(문제·제목·체크 색)은 앞 결과(check)를 그대로 보여 준다
-  const result = check !== null && check.key === checkKey ? check : null;
+  const result = check !== null && check.key === checkKey && check.attempt === checkAttempt ? check : null;
   const problems = check !== null && "problems" in check ? check.problems : [];
   // 시각·페이스를 다 고른 설정으로 확인해 통과했다("null"은 다 고르기 전의 확인)
   const passed = check !== null && check.key !== "null" && "problems" in check && check.problems.length === 0;
@@ -197,6 +205,9 @@ export default function ManualAiDialog({
   const bars = dayPlaceNames(places, (place) => place.kind === "bar");
   // 만들기는 지금 값의 확인이 통과했을 때만
   const canCreate = passed && result !== null && !pending;
+
+  // 다 고른 값을 확인하지 못했다. 그대로 다시 확인할 수 있게 한다
+  const checkFailed = complete !== null && result !== null && "error" in result;
 
   let note: { text: string; tone: string } | null = null;
   if (complete === null) {
@@ -212,6 +223,12 @@ export default function ManualAiDialog({
     };
   } else if (lastCredit !== null) {
     note = { text: lastCredit, tone: "" };
+  }
+
+  // [다시 확인하기]는 누르면 사라지니 초점을 닫기 버튼으로 옮긴다(다음 Esc·Tab이 창 안에서 이어지게)
+  function recheck() {
+    closeButtonRef.current!.focus();
+    setCheckAttempt((attempt) => attempt + 1);
   }
 
   function changeTime(field: "entry_time" | "departure_time" | "daily_start_time", value: string) {
@@ -366,7 +383,14 @@ export default function ManualAiDialog({
         ) : null}
 
         <div className="manual-ai-footer">
-          {note ? <p className={`manual-ai-note ${note.tone}`.trim()}>{note.text}</p> : <span />}
+          {note ? (
+            <div className={`manual-ai-note ${note.tone}`.trim()}>
+              <p>{note.text}</p>
+              {checkFailed ? <ReloadButton compact label="다시 확인하기" onClick={recheck} /> : null}
+            </div>
+          ) : (
+            <span />
+          )}
           <div className="manual-ai-actions">
             <button type="button" className="trip-secondary-button" onClick={onClose}>
               취소
