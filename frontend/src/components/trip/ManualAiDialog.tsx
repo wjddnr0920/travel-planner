@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, CircleAlert, Info, PlaneLanding, PlaneTakeoff, Sparkles, Sun, X } from "lucide-react";
+import { createPortal } from "react-dom";
 
 import { checkAiRoute } from "../../api";
 import TimeSpinnerField from "../TimeSpinnerField";
 import { formatTripDate } from "../../lib/tripFormat";
+import { useDrawerKeyboard } from "../../lib/useDrawerKeyboard";
 import type { ManualAiSettings, RouteRunProblem, TripDates, TripPace, TripPlace, TripPlacesDocument } from "../../types";
 
 // 시각·페이스를 바꾼 뒤 서버에 확인하기까지 기다리는 시간(ms). 스피너를 돌리는 동안 요청을 줄인다(창을 열 때는 바로 확인한다)
@@ -136,7 +138,8 @@ type CheckResult = { key: string; problems: RouteRunProblem[] } | { key: string;
 
 // 직접 일정의 AI 창: 입출국 시각·하루 시작 시각·페이스를 받고, 모아 둔 장소를 어떻게 다룰지와
 // 지금은 만들 수 없는 이유(서버가 미리 확인)를 보여 준다. 열자마자 시각과 상관없는 이유(날짜·숙소·공항·장소 0곳)를 확인하고,
-// 시각·페이스를 다 고르면 모든 이유를 확인한다. 다 고르고 고칠 것이 없을 때만 [동선 만들기]를 누를 수 있다
+// 시각·페이스를 다 고르면 모든 이유를 확인한다. 다 고르고 고칠 것이 없을 때만 [동선 만들기]를 누를 수 있다.
+// 사이드바 안에 그리면 화면 전체를 덮지 못해(사이드바의 흐림 효과가 fixed의 기준이 된다) body에 그려 화면 가운데에 띄운다
 export default function ManualAiDialog({
   tripId,
   places,
@@ -175,15 +178,11 @@ export default function ManualAiDialog({
   }, [tripId, checkKey]);
 
   // 시각 창이 열려 있으면 Esc는 시각 창이 먼저 닫는다
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && openTime === null) {
-        onClose();
-      }
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [openTime, onClose]);
+  const { panelRef, closeButtonRef, onKeyDown } = useDrawerKeyboard({
+    open: true,
+    onClose,
+    onEscape: () => openTime !== null
+  });
 
   // 지금 값으로 받은 확인 결과. 다시 확인하는 동안 확인 줄(문제·제목·체크 색)은 앞 결과(check)를 그대로 보여 준다
   const result = check !== null && check.key === checkKey ? check : null;
@@ -217,7 +216,7 @@ export default function ManualAiDialog({
 
   const airportName = (airport: TripPlacesDocument["arrival_airport"]) => airport?.place_name ?? "공항 미정";
 
-  return (
+  return createPortal(
     <div
       className="trip-modal-backdrop"
       onClick={(event) => {
@@ -226,7 +225,16 @@ export default function ManualAiDialog({
         }
       }}
     >
-      <div className="manual-ai-dialog" role="dialog" aria-modal="true" aria-labelledby="manual-ai-title">
+      {/* 창 바탕을 누르면 창이 초점을 받아, 그 뒤에도 Esc·Tab이 창에서 먹는다 */}
+      <section
+        ref={panelRef}
+        className="manual-ai-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="manual-ai-title"
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+      >
         <div className="manual-ai-head">
           <div>
             <h2 id="manual-ai-title">
@@ -235,7 +243,7 @@ export default function ManualAiDialog({
             </h2>
             <p>모아 둔 장소로 날짜별 방문 순서와 점심·저녁 자리를 정해요.</p>
           </div>
-          <button type="button" className="manual-ai-close" aria-label="닫기" onClick={onClose}>
+          <button ref={closeButtonRef} type="button" className="manual-ai-close" aria-label="닫기" onClick={onClose}>
             <X aria-hidden="true" />
           </button>
         </div>
@@ -364,7 +372,8 @@ export default function ManualAiDialog({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </section>
+    </div>,
+    document.body
   );
 }
