@@ -58,7 +58,7 @@ STALE_REVISION_ERROR = "다른 곳에서 여행이 바뀌었습니다. 새로고
 OVERLAPPED_REQUEST_ERROR = "다른 요청과 겹쳐 처리하지 못했습니다. 새로고침한 뒤 다시 시도해 주세요."
 # 내 여행을 한 번에 받는 최대 수(내 여행 페이지 한 쪽)
 MY_TRIPS_MAX_LIMIT = 6
-NO_AI_CREDITS_ERROR = "오늘 AI 사용권을 다 썼어요. 내일 3회가 채워져요."
+NO_AI_CREDITS_ERROR = "오늘 AI 플래닝 횟수를 다 썼어요. 내일 3회가 채워져요."
 
 
 class TripWithRun(BaseModel):
