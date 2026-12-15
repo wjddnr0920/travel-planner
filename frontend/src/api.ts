@@ -1,4 +1,5 @@
 import { accessToken } from "./lib/auth";
+import type { TripDraft } from "./lib/tripDraft";
 import type {
   AirportDirectoryItem,
   ManualAiSettings,
@@ -119,12 +120,21 @@ export function createTrip(payload: TripCreateRequest): Promise<TripWithRun> {
   );
 }
 
-// 직접 일정 만들기: 지역만으로 1일차 하나가 빈 장소 문서의 여행을 만든다. 날짜·숙소·공항은 장소 화면에서 정한다. 실행은 없다
-export function createManualTrip(prefecture: string): Promise<TripWithRun> {
+// 직접 일정 만들기: 초안(지역·날짜·장소 문서)을 처음 저장할 때 그 내용으로 여행을 만든다. 실행은 없다
+export function createManualTrip(draft: TripDraft): Promise<TripWithRun> {
   return requestJson<TripWithRun>(
     "/api/v2/trips/manual",
-    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ prefecture }) },
-    "일정을 만들지 못했어요. 잠시 후 다시 시도해 주세요."
+    {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        prefecture: draft.prefecture,
+        entry_date: draft.dates?.entry_date ?? null,
+        departure_date: draft.dates?.departure_date ?? null,
+        places: draft.places
+      })
+    },
+    "일정을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
   );
 }
 

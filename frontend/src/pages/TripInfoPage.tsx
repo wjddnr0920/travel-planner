@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { NavigationType, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 
-import { checkTripDays, createManualTrip, createTrip, listAirportDirectory } from "../api";
+import { checkTripDays, createTrip, listAirportDirectory } from "../api";
 import AirportDropdownField from "../components/AirportDropdownField";
 import type { AirportOption, AirportSelectionTarget } from "../components/AirportPickerDrawer";
 import DateRangeCalendar, { rangePickHint } from "../components/DateRangeCalendar";
@@ -36,6 +36,7 @@ import {
   toAirportOptions
 } from "../lib/plannerHelpers";
 import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../lib/selectedPlace";
+import { DRAFT_TRIP_ID, startTripDraft } from "../lib/tripDraft";
 import { formatMonthDay } from "../lib/tripFormat";
 import type { SelectedPlace, TripCreateRequest, TripDay } from "../types";
 
@@ -190,9 +191,6 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   const [airportLoadError, setAirportLoadError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  // 직접 일정 만들기 요청 중인지와 실패 이유
-  const [isStartingManualPlan, setIsStartingManualPlan] = useState(false);
-  const [manualPlanError, setManualPlanError] = useState<string | null>(null);
   const currentStepIndex = TRIP_INFO_STEPS.findIndex((item) => item.stage === stage);
 
   // 화면의 단추로 단계를 옮기거나 이 페이지로 들어오면(PUSH) 맨 위에서 시작한다.
@@ -423,23 +421,12 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     }
   }
 
-  // 직접 일정은 여행 정보 입력 없이 고른 지역만으로 바로 만들고 장소 페이지로 간다.
-  // 날짜·숙소·공항은 장소 페이지에서 정한다
-  async function startManualPlan() {
-    if (auth.status !== "signedIn") {
-      setLoginOpen(true);
-      return;
-    }
-    setIsStartingManualPlan(true);
-    setManualPlanError(null);
-    try {
-      const { trip } = await createManualTrip(destination);
-      leavingToTripRef.current = true;
-      navigate(`/trips/${trip.id}`);
-    } catch (error) {
-      setManualPlanError(error instanceof Error ? error.message : "일정을 만들지 못했어요.");
-      setIsStartingManualPlan(false);
-    }
+  // 직접 일정은 여행 정보 입력 없이 고른 지역으로 초안을 시작해 장소 페이지로 간다. 로그인하지 않아도 되고,
+  // 처음 저장할 때 내 여행에 생긴다. 날짜·숙소·공항은 장소 페이지에서 정한다
+  function startManualPlan() {
+    startTripDraft(destination);
+    leavingToTripRef.current = true;
+    navigate(`/trips/${DRAFT_TRIP_ID}/places`);
   }
 
   return (
@@ -517,8 +504,6 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
                 onBackToRegionStep={() => goToStage("destination")}
                 onProceedToDetailsStep={() => goToStage("details")}
                 onStartManualPlan={startManualPlan}
-                manualPlanPending={isStartingManualPlan}
-                manualPlanError={manualPlanError}
               />
             </div>
           ) : null}

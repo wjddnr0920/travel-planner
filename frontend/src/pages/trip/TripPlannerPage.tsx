@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, NavigationType, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import {
   ApiError,
   confirmTripStage,
+  createManualTrip,
   getRestaurantRegionCounts,
   getTrip,
   getTripPhotos,
@@ -29,12 +30,22 @@ import {
   withSavedId,
   type SavedState
 } from "../../lib/savedRestaurants";
+import {
+  DRAFT_LOGIN_MESSAGES,
+  DRAFT_TRIP_ID,
+  clearTripDraft,
+  draftTripView,
+  readTripDraft,
+  saveTripDraft,
+  type DraftContinuation,
+  type TripDraft
+} from "../../lib/tripDraft";
 import { countTripDays, formatDays, formatTime, formatTripDate, formatTripLength } from "../../lib/tripFormat";
 import { RUN_POLL_INTERVAL_MS, isRunActive } from "../../lib/tripRuns";
 import { STAGES, canOpenStage, currentStagePage } from "../../lib/tripStages";
-import type { RunStage, TripWithRun } from "../../types";
+import type { RunStage, TripDates, TripPlacesDocument, TripWithRun } from "../../types";
 import ManualRoutePage from "./ManualRoutePage";
-import PlaceReviewPage from "./PlaceReviewPage";
+import PlaceReviewPage, { type AiDialogRequest, type PlaceDraftHandlers } from "./PlaceReviewPage";
 import RestaurantBrowsePage from "./RestaurantBrowsePage";
 import RouteReviewPage from "./RouteReviewPage";
 import SchedulePage from "./SchedulePage";
@@ -58,7 +69,9 @@ function restaurantRegionOf(prefecture: string): string | null {
 // 여행 단계 페이지(/trips/:tripId/:stage): 문서·실행 상태와 찜한 식당을 불러오고 진행 조회·저장·확정·다시 시도·찜을 맡는다.
 // 레일과 사이드바 위쪽은 여기서 만들고, 사이드바 내용·확정 안내와 지도는 단계 페이지가 그린다.
 // 주소에 ?browse=restaurants가 붙으면 여행 지역의 식당 둘러보기를 단계 페이지 위에 띄운다. 단계 페이지는 숨겨만 두어
-// 고치던 내용·보던 위치·지도가 그대로 남고, 둘러보기를 닫으면 다시 보인다
+// 고치던 내용·보던 위치·지도가 그대로 남고, 둘러보기를 닫으면 다시 보인다.
+// 여행 자리가 new(/trips/new/places)면 직접 일정 초안(처음 저장하기 전, 이 탭에만 있음)의 장소 화면이다. 로그인하지 않아도 쓰고,
+// 저장하는 동작([저장]·순서·AI·하트)을 누르면 로그인한 뒤 초안을 내 여행에 저장하고 그 동작을 이어서 한다
 export default function TripPlannerPage() {
   const { tripId = "", stage } = useParams();
   const navigate = useNavigate();
@@ -91,6 +104,12 @@ export default function TripPlannerPage() {
   const [savedToggleError, setSavedToggleError] = useState<string | null>(null);
   const savedIds = useMemo<ReadonlySet<string>>(() => new Set(saved?.ids ?? []), [saved]);
   const savedRestaurants = useMemo(() => (saved ? savedRestaurantList(saved) : null), [saved]);
+  // 초안: 장소 화면에서 고친 것(이 탭에도 남긴다). 저장하는 동작을 누르면 이것으로 여행을 만든다
+  const draftRef = useRef<TripDraft | null>(null);
+  // 비회원이 초안에서 누른 저장하는 동작. 로그인 창을 띄우고, 로그인하면 이어서 한다
+  const [draftLogin, setDraftLogin] = useState<DraftContinuation | null>(null);
+  // 보고 있는 여행이 초안인지
+  const isDraft = data?.trip.id === DRAFT_TRIP_ID;
 
   const region = data ? restaurantRegionOf(data.trip.input.prefecture) : null;
   const browsing = new URLSearchParams(location.search).get("browse") === "restaurants" && region !== null;
@@ -112,9 +131,28 @@ export default function TripPlannerPage() {
     LEAVE_MESSAGE
   );
 
+  // 초안 주소면 이 탭에 둔 초안을 그린다. 서버에 묻지 않고, 로그인하거나 로그아웃해도 다시 읽지 않는다.
+  // 초안이 없으면(주소만 열었거나 저장해 지운 뒤) 새 여행 만들기로 간다
+  useEffect(() => {
+    if (tripId !== DRAFT_TRIP_ID) {
+      return;
+    }
+    const draft = readTripDraft();
+    if (draft === null) {
+      navigate("/trip-info", { replace: true });
+      return;
+    }
+    draftRef.current = draft;
+    setLoadError(null);
+    setData(draftTripView(draft.prefecture));
+  }, [tripId, navigate]);
+
   // 링크의 여행 ID로 문서·최근 실행·화면 상태를 불러온다. 링크가 잘려 ID가 UUID 모양이 아니면 서버에 묻지 않고 없는 여행으로 알린다.
   // 로그인한 계정이 바뀌면 앞 계정으로 불러온 여행을 치우고 다시 불러온다(로그아웃하면 로그인 안내로 바뀐다)
   useEffect(() => {
+    if (tripId === DRAFT_TRIP_ID) {
+      return;
+    }
     if (!TRIP_ID_PATTERN.test(tripId)) {
       setLoadError({ kind: "notFound" });
       return;
@@ -149,14 +187,20 @@ export default function TripPlannerPage() {
   }, [tripId, loadAttempt, viewer]);
 
   // 카드 사진은 문서를 불러오거나 저장해 문서가 바뀔 때마다 다시 불러온다(새로 넣은 장소는 저장한 뒤 사진을 받는다).
-  // 다시 불러오는 동안은 앞의 사진을 그대로 두고, 불러오지 못하면 사진 없이 보여 준다
+  // 다시 불러오는 동안은 앞의 사진을 그대로 두고, 불러오지 못하면 사진 없이 보여 준다.
+  // 초안(저장하기 전)의 장소 카드에는 사진을 보여 주지 않는다
+  const loadedTripId = data?.trip.id;
   const revision = data?.trip.revision;
   useEffect(() => {
-    if (revision === undefined) {
+    if (loadedTripId === undefined || revision === undefined) {
+      return;
+    }
+    if (loadedTripId === DRAFT_TRIP_ID) {
+      setPhotos({ status: "loaded", photos: {} });
       return;
     }
     const controller = new AbortController();
-    getTripPhotos(tripId, controller.signal).then(
+    getTripPhotos(loadedTripId, controller.signal).then(
       (loaded) => setPhotos({ status: "loaded", photos: loaded.photos }),
       () => {
         if (!controller.signal.aborted) {
@@ -165,13 +209,18 @@ export default function TripPlannerPage() {
       }
     );
     return () => controller.abort();
-  }, [tripId, revision]);
+  }, [loadedTripId, revision]);
 
   // 찜한 식당은 여행 문서와 따로 불러온다(장소 페이지의 찜한 식당 칸, 식당 고르기 창, 식당 둘러보기가 함께 쓴다).
-  // 로그인한 계정이 바뀌면 앞 계정으로 불러온 찜을 치우고 다시 불러온다
+  // 로그인한 계정이 바뀌면 앞 계정으로 불러온 찜을 치우고 다시 불러온다.
+  // 초안에는 찜한 식당이 없다(하트를 누르면 초안을 저장한 뒤 찜한다)
   useEffect(() => {
     setSaved(null);
     setSavedLoadError(null);
+    if (tripId === DRAFT_TRIP_ID) {
+      setSaved(savedStateFrom([]));
+      return;
+    }
     if (!TRIP_ID_PATTERN.test(tripId) || viewer === "loading" || viewer === "signedOut") {
       return;
     }
@@ -186,6 +235,12 @@ export default function TripPlannerPage() {
     );
     return () => controller.abort();
   }, [tripId, loadAttempt, viewer]);
+
+  // 초안의 장소 화면에서 고칠 때마다 이 탭에 남긴다(새로고침해도 남는다)
+  const changeDraft = useCallback((places: TripPlacesDocument, dates: TripDates | null) => {
+    draftRef.current = { ...draftRef.current!, places, dates };
+    saveTripDraft(draftRef.current);
+  }, []);
 
   // 식당이 없는 지역(도도부현별 곳 수에서 빠진다)이면 둘러보기 단추를 숨긴다. 곳 수를 불러오지 못해도 숨긴 채 둔다
   useEffect(() => {
@@ -316,6 +371,50 @@ export default function TripPlannerPage() {
     );
   }
 
+  // 초안을 내 여행에 저장하고(여행을 한 번 만든다) 누른 동작을 이어서 한다. 저장한 여행 주소로 바꾸어 옮겨,
+  // 뒤로 가기로 초안에 돌아오지 않는다. 저장하지 못하면 초안을 그대로 두고 이유를 보여 준다(하트는 둘러보기에, 나머지는 사이드바 위에)
+  async function saveDraft(next: DraftContinuation) {
+    setActionPending(true);
+    setActionError(null);
+    setSavedToggleError(null);
+    try {
+      const { trip: created } = await createManualTrip(draftRef.current!);
+      clearTripDraft();
+      if (next.kind === "heart") {
+        // 찜하지 못해도 여행은 저장했으니, 둘러보기에서 다시 누를 수 있게 이유만 보여 준다
+        await saveRestaurant(created.id, next.restaurantId).catch((error: unknown) =>
+          setSavedToggleError(error instanceof Error ? error.message : "찜을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.")
+        );
+      }
+      const aiRequest: AiDialogRequest = { openAiDialog: true };
+      navigate(
+        {
+          pathname: `/trips/${created.id}/${next.kind === "routes" ? "routes" : "places"}`,
+          search: next.kind === "heart" ? "?browse=restaurants" : ""
+        },
+        { replace: true, state: next.kind === "ai" ? aiRequest : null }
+      );
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "일정을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.";
+      if (next.kind === "heart") {
+        setSavedToggleError(message);
+      } else {
+        setActionError(message);
+      }
+    } finally {
+      setActionPending(false);
+    }
+  }
+
+  // 초안에서 저장하는 동작을 누르면, 로그인했으면 바로 저장하고 이어서 하고 아니면 그 동작의 안내로 로그인 창을 띄운다
+  function requestDraftSave(next: DraftContinuation) {
+    if (auth.status === "signedIn") {
+      void saveDraft(next);
+    } else {
+      setDraftLogin(next);
+    }
+  }
+
   // 둘러보기를 닫고 연 단계 페이지로 돌아간다. 주소로 바로 들어왔으면 뒤로 가지 않고 주소에서 둘러보기만 뗀다
   function closeBrowse() {
     if ((location.state as { browseFromTrip?: boolean } | null)?.browseFromTrip) {
@@ -386,7 +485,8 @@ export default function TripPlannerPage() {
     );
   }
 
-  if (!data) {
+  // 주소의 여행을 불러오는 동안 기다린다. 초안을 저장해 주소를 저장한 여행으로 바꾼 직후에도 남은 초안은 그리지 않는다
+  if (!data || data.trip.id !== tripId) {
     return (
       <main className="trip-planner-message">
         <section className="panel trip-page-panel">
@@ -400,8 +500,8 @@ export default function TripPlannerPage() {
   const currentPage = currentStagePage(trip);
   const viewStage = STAGES.find((item) => item === stage);
 
-  // 단계가 없거나 아직 열 수 없는 단계 주소는 문서의 지금 단계 페이지로 옮긴다
-  if (!viewStage || !canOpenStage(trip, viewStage)) {
+  // 단계가 없거나 아직 열 수 없는 단계 주소는 문서의 지금 단계 페이지로 옮긴다. 초안은 장소 화면만 연다
+  if (!viewStage || !canOpenStage(trip, viewStage) || (isDraft && viewStage !== "places")) {
     return <Navigate to={`/trips/${tripId}/${currentPage}`} replace />;
   }
 
@@ -523,7 +623,14 @@ export default function TripPlannerPage() {
     </>
   );
 
-  const rail = <TripStageRail trip={trip} viewStage={viewStage} confirmLeave={confirmLeave} />;
+  const rail = (
+    <TripStageRail
+      trip={trip}
+      viewStage={viewStage}
+      confirmLeave={confirmLeave}
+      onDraftRoutes={isDraft ? () => requestDraftSave({ kind: "routes" }) : undefined}
+    />
+  );
 
   const pageProps: TripStagePageProps = {
     data,
@@ -542,11 +649,18 @@ export default function TripPlannerPage() {
     onOpenBrowse: regionHasRestaurants ? openBrowse : undefined
   };
 
+  // 초안의 장소 화면이 하는 일. 처음 그릴 편집본은 이 탭에 둔 초안이다
+  const placeDraft: PlaceDraftHandlers | undefined = isDraft
+    ? { places: draftRef.current!.places, dates: draftRef.current!.dates, onChange: changeDraft, onSave: requestDraftSave }
+    : undefined;
+
   // 위의 주소 확인을 거치면 동선·시간표 페이지는 그 단계 결과가 있다(지금 단계여도 결과를 저장한 뒤에 그 단계가 된다).
   // 직접 일정만 동선 결과 없이 동선 페이지를 열어, 장소 문서의 순서를 직접 정한다(직접 일정은 장소 문서가 늘 있다)
   let page: ReactNode;
   if (viewStage === "places") {
-    page = <PlaceReviewPage {...pageProps} places={trip.places} onDirtyChange={setHasUnsavedEdits} />;
+    page = (
+      <PlaceReviewPage {...pageProps} places={trip.places} onDirtyChange={setHasUnsavedEdits} tripDraft={placeDraft} />
+    );
   } else if (viewStage === "routes") {
     page = trip.routes ? (
       <RouteReviewPage {...pageProps} routes={trip.routes} onDirtyChange={setHasUnsavedEdits} />
@@ -581,7 +695,7 @@ export default function TripPlannerPage() {
           region={region!}
           savedIds={saved ? savedIds : null}
           savedError={savedLoadError ?? savedToggleError}
-          onToggleSaved={toggleSaved}
+          onToggleSaved={isDraft ? (restaurantId) => requestDraftSave({ kind: "heart", restaurantId }) : toggleSaved}
         />
       </div>
     );
@@ -592,6 +706,16 @@ export default function TripPlannerPage() {
     <PhotoViewerProvider>
       <div className={`trip-stage-view ${browsing ? "is-behind" : ""}`.trim()}>{page}</div>
       {browsePage}
+      {draftLogin ? (
+        <LoginDialog
+          message={DRAFT_LOGIN_MESSAGES[draftLogin.kind]}
+          onClose={() => setDraftLogin(null)}
+          onSignedIn={() => {
+            setDraftLogin(null);
+            void saveDraft(draftLogin);
+          }}
+        />
+      ) : null}
     </PhotoViewerProvider>
   );
 }
