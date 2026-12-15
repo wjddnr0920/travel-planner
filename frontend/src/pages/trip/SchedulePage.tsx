@@ -9,7 +9,7 @@ import { AnchorStop, MealStop, PlaceStop, StopGap, dayAnchorKinds } from "../../
 import { hasShownPhoto, mealPlaceIds, type StopPhoto } from "../../lib/placePhotos";
 import { isFoodPlace } from "../../lib/placesDraft";
 import { AIRPORT_DEADLINE_GRACE_MINUTES, airportDeadlineNotice, missedAirportDeadline } from "../../lib/scheduleNotices";
-import { MEAL_LABELS, formatClock, formatDays, formatDistance, minutesBetween } from "../../lib/tripFormat";
+import { MEAL_LABELS, formatClock, formatDays, formatDistance, formatFare, minutesBetween } from "../../lib/tripFormat";
 import { mapFallbackQuery, toMapPoint } from "../../lib/tripMap";
 import type {
   PlanRoutePoint,
@@ -188,6 +188,7 @@ function DaySchedule({ dailyRoute, lastDay, openStops, foodPlaceIds, photoFor, e
               lead={`${block.minutes}분 이동`}
               badge={block.is_estimated ? "추정" : undefined}
               text={block.is_estimated ? undefined : block.description}
+              fare={block.fare_yen != null ? formatFare(block.fare_yen) : undefined}
               directions={{ url: block.directions_url, label: `${block.title} Google 지도 길찾기(새 탭)` }}
             >
               {noticeLines(block.notices)}
@@ -277,6 +278,10 @@ export default function SchedulePage({
   const airportLateDays = schedule.daily_routes
     .filter((route) => missedAirportDeadline(route.daily_schedule))
     .map((route) => route.day);
+  // 요금이 하나도 없는 시간표(요금을 저장하기 전에 만든 여행, 에이전트로 조회한 여행)에는 요금 안내를 보여 주지 않는다
+  const hasFare = schedule.daily_routes.some((route) =>
+    route.daily_schedule.some((block) => block.type === "move" && block.fare_yen != null)
+  );
   const lastDay = routes.daily_route_inputs.length;
   // 시간표가 있으면 장소 문서도 있다
   const foodPlaceIds = useMemo(
@@ -299,6 +304,7 @@ export default function SchedulePage({
           ) : null}
           {/* 시간표가 있으면 장소 문서도 있다 */}
           <TripAnchorStrip label="숙소와 공항" places={data.trip.places!} />
+          {hasFare ? <p className="trip-fare-note">교통비는 1인 요금이에요.</p> : null}
           <div className="itinerary-stack">
             {routes.daily_route_inputs.map((dayInput) => {
               const dailyRoute = schedule.daily_routes.find((route) => route.day === dayInput.day);
