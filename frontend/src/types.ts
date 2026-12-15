@@ -177,8 +177,7 @@ export interface TripMoveBlock {
   minutes: number;
   description: string;
   is_estimated: boolean;
-  source_duration_minutes: number | null;
-  // Google 지도 대중교통 길찾기 주소(교통 조회가 여는 주소와 같다)
+  // Google 지도 대중교통 길찾기 주소
   directions_url: string;
   // 안내를 붙이기 전에 만든 시간표에는 없다
   notices?: TripScheduleNotice[];
