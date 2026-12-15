@@ -1,18 +1,22 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Heart, RotateCcw, Utensils } from "lucide-react";
+import { ArrowLeft, Heart, Utensils } from "lucide-react";
 
-import { getRestaurantDetail, listRegionRestaurants } from "../../api";
+import { listRegionRestaurants } from "../../api";
+import ReloadButton from "../../components/ReloadButton";
 import PlannerLayout from "../../components/planner/PlannerLayout";
 import CategoryChips from "../../components/restaurants/CategoryChips";
-import { RestaurantDetailView } from "../../components/restaurants/RestaurantDetailPanel";
+import { RestaurantDetailContent, useRestaurantDetail } from "../../components/restaurants/RestaurantDetailPanel";
 import RestaurantList from "../../components/restaurants/RestaurantList";
 import RestaurantMap from "../../components/restaurants/RestaurantMap";
 import RestaurantScopeTabs from "../../components/restaurants/RestaurantScopeTabs";
 import { StickyReviewBar } from "../../components/trip/TripReviewBar";
 import { RESTAURANT_SCOPES, countCategories, sortRestaurants, type RestaurantSort } from "../../lib/restaurantBrowse";
-import type { RegionRestaurant, RestaurantDetail } from "../../types";
+import type { RegionRestaurant } from "../../types";
 
-type Load<T> = { status: "loading" } | { status: "loaded"; data: T } | { status: "failed"; message: string };
+type RestaurantsLoad =
+  | { status: "loading" }
+  | { status: "loaded"; data: RegionRestaurant[] }
+  | { status: "failed"; message: string };
 
 interface RestaurantBrowsePageProps {
   rail: ReactNode;
@@ -27,6 +31,8 @@ interface RestaurantBrowsePageProps {
   savedIds: ReadonlySet<string> | null;
   // 찜한 식당을 불러오지 못했거나 하트를 눌러 저장하지 못한 이유
   savedError: string | null;
+  // 찜한 식당을 불러오지 못했으면 다시 불러온다
+  onReloadSaved?: () => void;
   // 하트: 찜하거나 해제한다(여행 화면이 바로 바꿔 보여 주고 서버에 저장한다)
   onToggleSaved: (restaurantId: string) => void;
 }
@@ -42,9 +48,10 @@ export default function RestaurantBrowsePage({
   region,
   savedIds,
   savedError,
+  onReloadSaved,
   onToggleSaved
 }: RestaurantBrowsePageProps) {
-  const [load, setLoad] = useState<Load<RegionRestaurant[]>>({ status: "loading" });
+  const [load, setLoad] = useState<RestaurantsLoad>({ status: "loading" });
   // 다시 시도할 때 늘려서 다시 불러온다
   const [attempt, setAttempt] = useState(0);
   const [scope, setScope] = useState(RESTAURANT_SCOPES[0]);
@@ -53,9 +60,9 @@ export default function RestaurantBrowsePage({
   const [sort, setSort] = useState<RestaurantSort>("posts");
   // 패널 안에서 연 식당 정보의 음식점 ID. null이면 목록이다
   const [detailId, setDetailId] = useState<string | null>(null);
+  const detail = useRestaurantDetail(detailId);
   // 목록에서 마우스를 올린 식당. 지도에 그 식당 이름을 띄운다
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [detailLoad, setDetailLoad] = useState<Load<RestaurantDetail>>({ status: "loading" });
   const browseRef = useRef<HTMLDivElement>(null);
   // 식당 정보를 열기 전 목록을 보던 사이드바 스크롤 위치
   const listScrollRef = useRef(0);
@@ -78,23 +85,6 @@ export default function RestaurantBrowsePage({
       });
     return () => controller.abort();
   }, [region, attempt]);
-
-  useEffect(() => {
-    if (detailId === null) {
-      return;
-    }
-    const controller = new AbortController();
-    setDetailLoad({ status: "loading" });
-    getRestaurantDetail(detailId, controller.signal)
-      .then((data) => setDetailLoad({ status: "loaded", data }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) {
-          return;
-        }
-        setDetailLoad({ status: "failed", message: error instanceof Error ? error.message : "식당 정보를 불러오지 못했어요." });
-      });
-    return () => controller.abort();
-  }, [detailId]);
 
   // 식당 정보는 사이드바 맨 위부터 보여 주고, 목록으로 돌아오면 보던 위치로 되돌린다
   useLayoutEffect(() => {
@@ -149,7 +139,7 @@ export default function RestaurantBrowsePage({
               찜한 식당은 장소 페이지의 '찜한 식당' 칸에 모이고, 식당 고르기 창 맨 위에 먼저 보여요.
             </p>
             {/* 목록을 내려 보다가 하트를 눌러도 이유가 보이게 위에 붙어 따라온다 */}
-            <StickyReviewBar errors={[savedError]} />
+            <StickyReviewBar errors={[savedError]} onReload={onReloadSaved} />
 
             {load.status === "loading" ? (
               <p className="restaurants-status" aria-busy="true">
@@ -159,10 +149,7 @@ export default function RestaurantBrowsePage({
             {load.status === "failed" ? (
               <div className="restaurants-status" role="alert">
                 <p>{load.message}</p>
-                <button type="button" className="restaurants-retry" onClick={() => setAttempt((count) => count + 1)}>
-                  <RotateCcw aria-hidden="true" />
-                  다시 불러오기
-                </button>
+                <ReloadButton onClick={() => setAttempt((count) => count + 1)} />
               </div>
             ) : null}
             {load.status === "loaded" && restaurants.length === 0 ? (
@@ -214,17 +201,7 @@ export default function RestaurantBrowsePage({
                         </button>
                       ) : null}
                     </div>
-                    {detailLoad.status === "loading" ? (
-                      <p className="restaurants-status" aria-busy="true">
-                        식당 정보를 불러오고 있어요.
-                      </p>
-                    ) : null}
-                    {detailLoad.status === "failed" ? (
-                      <p className="restaurants-status" role="alert">
-                        {detailLoad.message}
-                      </p>
-                    ) : null}
-                    {detailLoad.status === "loaded" ? <RestaurantDetailView detail={detailLoad.data} compact /> : null}
+                    <RestaurantDetailContent load={detail.load} onReload={detail.reload} compact />
                   </section>
                 ) : null}
               </>
