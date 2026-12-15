@@ -21,6 +21,7 @@ const PACE_CHOICES: { pace: TripPace; title: string; detail: string }[] = [
 // 고칠 곳을 여는 버튼(날짜·숙소·공항 고르기). 다른 이유는 장소를 옮기거나 빼서 고친다
 const FIX_LABELS: Partial<Record<RouteRunProblem["kind"], string>> = {
   missing_dates: "날짜 정하기",
+  too_many_days: "날짜 바꾸기",
   missing_hotel: "숙소 고르기",
   missing_arrival_airport: "입국 공항 고르기",
   missing_departure_airport: "출국 공항 고르기"
@@ -140,7 +141,7 @@ interface ManualAiDialogProps {
 type CheckResult = { key: string; attempt: number } & ({ problems: RouteRunProblem[] } | { error: string });
 
 // 직접 일정의 AI 창: 입출국 시각·하루 시작 시각·페이스를 받고, 모아 둔 장소를 어떻게 다룰지와
-// 지금은 만들 수 없는 이유(서버가 미리 확인)를 보여 준다. 열자마자 시각과 상관없는 이유(날짜·숙소·공항·장소 0곳)를 확인하고,
+// 지금은 만들 수 없는 이유(서버가 미리 확인)를 보여 준다. 열자마자 시각과 상관없는 이유(날짜·일수·숙소·공항·장소 0곳)를 확인하고,
 // 시각·페이스를 다 고르면 모든 이유를 확인한다. 다 고르고 고칠 것이 없을 때만 [동선 만들기]를 누를 수 있다.
 // 사이드바 안에 그리면 화면 전체를 덮지 못해(사이드바의 흐림 효과가 fixed의 기준이 된다) body에 그려 화면 가운데에 띄운다
 export default function ManualAiDialog({
@@ -338,7 +339,9 @@ export default function ManualAiDialog({
             <ul>
               {problems.length > 0 ? (
                 problems.map((problem) => {
-                  const fixLabel = FIX_LABELS[problem.kind];
+                  // 날짜를 정하기 전에는 [날짜 정하기]가 같은 날짜 칸을 열어, 일수를 줄이는 버튼을 또 두지 않는다
+                  const fixLabel =
+                    problem.kind === "too_many_days" && tripDates === null ? undefined : FIX_LABELS[problem.kind];
                   return (
                     <CheckRow
                       key={problem.message}
