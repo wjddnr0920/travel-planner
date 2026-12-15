@@ -1,0 +1,155 @@
+"""빌린 브라우저 조회의 경로 선택·재시도·추정(가짜 창 사용)."""
+
+import logging
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+from playwright.async_api import Error as PlaywrightError
+from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+
+import backend.services.maps_transit as maps_transit
+from backend.services.maps_transit import MapsTransitProvider
+from tests.fakes import route_place
+
+DEPARTURE = datetime(2026, 12, 18, 10, 0, tzinfo=ZoneInfo("Asia/Tokyo"))
+ORIGIN = route_place("ChIJs-w9sog5AWARk0WDN0cPgxE", latitude=34.6663, longitude=135.5003)
+DESTINATION = route_place("ChIJ3XYIepA5AWARjzzVnT-skPg", latitude=34.6873, longitude=135.5262)
+TIMEOUT = PlaywrightTimeoutError("Timeout 15000ms exceeded.")
+
+
+def route(departure: str, arrival: str, steps: str, fare: str = "JP¥240 도보 5분") -> list[str]:
+    return ["대중교통", "20분", f"{departure} ~ {arrival}", steps, "난바 부터 오전 10:05", fare]
+
+
+def screen(*rows: list[str]) -> dict:
+    return {"departure": "12월 18일 (금) 오전 10:00", "rows": [{"selected": True, "lines": row} for row in rows]}
+
+
+class FakeWindow:
+    """정해 둔 결과를 순서대로 돌려주거나 오류를 낸다."""
+
+    def __init__(self, script: list, connected: bool):
+        self.script = script
+        self.connected = connected
+        self.urls: list[str] = []
+        self.closed = False
+
+    def read(self, url: str) -> dict:
+        self.urls.append(url)
+        result = self.script.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def is_connected(self) -> bool:
+        return self.connected
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class FakeMapsBrowser:
+    script: list = []
+    connected = True
+    windows: list[FakeWindow] = []
+    closed = 0
+
+    def __init__(self, api_key: str):
+        pass
+
+    def open_window(self) -> FakeWindow:
+        window = FakeWindow(self.script, self.connected)
+        self.windows.append(window)
+        return window
+
+    def close(self) -> None:
+        FakeMapsBrowser.closed += 1
+
+
+@pytest.fixture
+def browser(monkeypatch):
+    monkeypatch.setattr(FakeMapsBrowser, "script", [])
+    monkeypatch.setattr(FakeMapsBrowser, "windows", [])
+    monkeypatch.setattr(FakeMapsBrowser, "closed", 0)
+    monkeypatch.setattr(maps_transit, "MapsBrowser", FakeMapsBrowser)
+    monkeypatch.setattr(maps_transit, "sleep", lambda seconds: None)
+    return FakeMapsBrowser
+
+
+def test_picks_earliest_arrival_leaving_after_request(browser):
+    browser.script.extend([screen(
+        route("오전 10:05", "오전 10:40", "지하철 미도스지선"),
+        route("오전 10:10", "오전 10:30", "기차 오사카 순환선", "JP¥190 도보 3분"),
+        # 요청보다 먼저 떠나면 일찍 도착해도 탈 수 없다
+        route("오전 9:58", "오전 10:20", "버스 12"),
+    )])
+
+    with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
+        result = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+
+    assert (result.route_summary, result.fare_yen, result.is_estimated) == ("오사카 순환선", 190, False)
+    assert result.arrival_at == DEPARTURE + timedelta(minutes=30)
+    # 하루가 끝나면 창을, 단계가 끝나면 브라우저를 닫는다
+    assert [window.closed for window in browser.windows] == [True]
+    assert browser.closed == 1
+
+
+def test_reads_again_in_the_same_window_after_failures(browser):
+    browser.script.extend([TIMEOUT, TimeoutError(), screen(route("오전 10:05", "오전 10:20", "버스 12"))])
+
+    with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
+        result = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+
+    assert result.route_summary == "버스 12"
+    assert len(browser.windows) == 1
+    assert len(browser.windows[0].urls) == 3
+
+
+def test_estimates_by_straight_distance_after_three_failures(browser, caplog):
+    wrong_day = {**screen(), "departure": "12월 15일 (화) 오전 10:00"}
+    browser.script.extend([TIMEOUT, wrong_day, {"error": "TypeError"}] + [screen(route("오전 10:05", "오전 10:20", "버스 12"))])
+
+    with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
+        failed = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+        read = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+
+    # 직선거리 약 3.3km
+    assert failed.arrival_at == DEPARTURE + timedelta(minutes=22)
+    assert (failed.success, failed.is_estimated, failed.fare_yen) == (False, True, None)
+    # 실패한 구간만 추정하고 다음 구간은 다시 조회한다
+    assert read.route_summary == "버스 12"
+    assert "하나도 읽지 못했습니다" not in caplog.text
+
+
+def test_tells_to_switch_when_no_leg_could_be_read(browser, caplog):
+    browser.script.extend([TIMEOUT] * 6)
+
+    with caplog.at_level(logging.ERROR), MapsTransitProvider("TEST-KEY").open_session() as session:
+        for _ in range(2):
+            with session.open_day() as day:
+                assert day.lookup(ORIGIN, DESTINATION, DEPARTURE).is_estimated
+
+    assert "구간 2개를 하나도 읽지 못했습니다" in caplog.text
+    assert "TRANSIT_LOOKUP=agent" in caplog.text
+
+
+def test_fails_the_day_when_the_browser_is_disconnected(browser, monkeypatch):
+    monkeypatch.setattr(FakeMapsBrowser, "connected", False)
+    browser.script.append(PlaywrightError("Target page, context or browser has been closed"))
+
+    with pytest.raises(PlaywrightError), MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
+        day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+
+    # 다시 시도하지 않고, 빌린 브라우저는 닫는다
+    assert len(browser.windows[0].urls) == 1
+    assert browser.closed == 1
+
+
+def test_estimates_without_opening_a_window_when_place_number_is_unknown(browser):
+    unknown = route_place("GhIJ4qlHGtziREAR0raroV6XYUA")
+
+    with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
+        assert day.lookup(unknown, DESTINATION, DEPARTURE).is_estimated
+
+    assert browser.windows == []

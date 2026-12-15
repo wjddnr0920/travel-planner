@@ -15,10 +15,11 @@ from backend.repositories.transit_cache import TransitCacheRepository
 from backend.services.cached_transit import CachedTransitProvider
 from backend.services.google_places import GooglePlacesClient
 from backend.services.llm import LlmFactory
+from backend.services.maps_transit import MapsTransitProvider
 from backend.services.photo_storage import PhotoStorage
 from backend.services.place_photos import PlacePhotoService
 from backend.services.stay_time import StayTimeResearcher
-from backend.services.transit import BrowserUseTransitProvider
+from backend.services.transit import AgentTransitProvider
 
 
 @dataclass(frozen=True)
@@ -39,16 +40,18 @@ def build_services(settings: Settings, engine: Engine) -> Services:
     """
     llm = LlmFactory(settings.google_api_key)
     places = GooglePlacesClient(settings.google_maps_api_key)
+    transit = (
+        AgentTransitProvider(settings.browser_use_api_key, llm)
+        if settings.transit_lookup == "agent"
+        else MapsTransitProvider(settings.browser_use_api_key)
+    )
 
     return Services(
         places=places,
         llm=llm,
         stay_time=StayTimeResearcher(settings.google_api_key),
         # 같은 구간·출발 일시의 실제 조회 결과는 교통 구간 캐시에서 다시 쓴다
-        transit=CachedTransitProvider(
-            BrowserUseTransitProvider(settings.browser_use_api_key, llm),
-            TransitCacheRepository(engine),
-        ),
+        transit=CachedTransitProvider(transit, TransitCacheRepository(engine)),
         airports=AirportRepository(engine),
         restaurants=RestaurantRepository(engine),
         place_photos=PlacePhotoService(

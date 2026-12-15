@@ -1,4 +1,4 @@
-"""Browser Use 교통 조회 작업 지시와 경로 해석 프롬프트."""
+"""에이전트 교통 조회(대비책)의 작업 지시와 경로 해석 프롬프트."""
 
 from datetime import datetime
 
@@ -52,35 +52,4 @@ def build_transit_parse_prompt(requested_at: datetime, raw_result: str) -> str:
 
 조회 결과:
 {raw_result}
-"""
-
-
-def build_transit_duration_fallback_task(url: str) -> str:
-    # 날짜·시간 설정을 바꾸지 않고 표시된 경로 중 최단 소요 시간을 읽게 하는 Browser Use 작업
-    return f"""
-다음 Google Maps URL을 열고, 화면에 표시된 경로 중
-전체 소요 시간이 가장 짧은 경로의 소요 시간을 읽어라.
-
-URL: {url}
-
-[작업]
-1. URL을 열고 경로 목록이 로드될 때까지 기다린다.
-2. 날짜, 시간, 출발시간, 출발지, 도착지, 교통수단 설정은 변경하지 않는다.
-3. 표시된 경로들의 출발지부터 목적지까지 전체 소요 시간을 비교한다.
-4. 도보 경로든 대중교통 경로든 가장 짧은 소요 시간을 선택한다.
-
-[소요 시간 기준]
-- 경로 전체의 소요 시간을 사용한다.
-- 개별 도보 구간, 개별 탑승 구간, '몇 분 뒤 출발' 표시는 사용하지 않는다.
-- 시간·분 표기를 총 분으로 변환한다.
-  예: 1시간 25분 → 85분
-- 10분 단위 올림이나 임의의 여유 시간을 추가하지 않는다.
-- 날짜나 출발·도착 시각을 설정하거나 계산하지 않는다.
-- 소요 시간이 명확히 표시되지 않으면 추측하지 않고 실패로 반환한다.
-
-[반환]
-- 성공: success=true, duration_minutes=총 분,
-  route_summary=선택 경로의 교통수단과 화면에 표시된 소요 시간
-- 실패: success=false, duration_minutes=null,
-  route_summary=실패 이유
 """

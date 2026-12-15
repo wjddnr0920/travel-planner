@@ -6,7 +6,7 @@
 - 관람 시간 조사: `StayTimeResult`
 - 동선 최적화(번호 기반): `RouteOrderResponse`, `MealPlanResponse`, `ExcludedPlaceResponse`,
   고정 끼니가 있는 날의 `FixedRouteOrderResponse`, `FixedMealPlanResponse`
-- 교통 조회 해석: `TransitCandidate`, `TransitCandidates`, `TransitDurationResult`
+- 에이전트 교통 조회 해석: `TransitCandidate`, `TransitCandidates`
 - 식당 후기 다듬기: `PolishedReview`, `PolishedReviewsResult`
 """
 
@@ -164,20 +164,6 @@ class TransitCandidate(BaseModel):
 class TransitCandidates(BaseModel):
     routes: list[TransitCandidate] = Field(
         description="화면에 표시된 순서대로 정리한 전체 경로. 조회 실패 시 빈 목록"
-    )
-
-
-class TransitDurationResult(BaseModel):
-    success: bool = Field(
-        description="화면에서 경로 전체 소요 시간을 확인했으면 true"
-    )
-    duration_minutes: int | None = Field(
-        default=None,
-        gt=0,
-        description="표시된 경로 중 가장 짧은 전체 소요 시간(분)"
-    )
-    route_summary: str = Field(
-        description="선택한 경로와 화면의 소요 시간 또는 실패 이유"
     )
 
 

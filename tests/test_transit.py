@@ -1,4 +1,4 @@
-"""Browser Use 대중교통 조회의 경로 선택·재시도·fallback(가짜 Browser Use 사용)."""
+"""에이전트 대중교통 조회(대비책)의 경로 선택·재시도·추정(가짜 Browser Use 사용)."""
 
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -7,7 +7,7 @@ import pytest
 from browser_use_sdk.v4 import BrowserUseError
 
 import backend.services.transit as transit_module
-from backend.services.transit import BrowserUseTransitProvider, build_directions_url, estimate_travel
+from backend.services.transit import AgentTransitProvider, build_directions_url, estimate_travel
 from tests.fakes import FakeLlm, route_place
 
 DEPARTURE = datetime(2027, 1, 15, 10, 0, tzinfo=ZoneInfo("Asia/Tokyo"))
@@ -79,7 +79,7 @@ def make_provider(monkeypatch, script: list, parsed_routes: list, cancel_error: 
     record = BrowserUseRecord()
     monkeypatch.setattr(transit_module, "BrowserUse", make_fake_browser_use(list(script), record, cancel_error))
     llm = FakeLlm({"transit_parsing": lambda prompt: {"routes": parsed_routes}})
-    return BrowserUseTransitProvider("TEST-KEY", llm), record
+    return AgentTransitProvider("TEST-KEY", llm), record
 
 
 def route(departure, arrival, minutes, walking_only, summary):
@@ -119,30 +119,15 @@ def test_walking_only_route_adds_duration_to_requested_time(monkeypatch):
     assert result.route_summary == "도보"
 
 
-def test_falls_back_to_duration_after_three_failures(monkeypatch, no_sleep):
-    fallback = '{"success": true, "duration_minutes": 32, "route_summary": "JR 32분"}'
-    provider, browser = make_provider(monkeypatch, [("failed", None)] * 3 + [("completed", fallback)], [])
-
-    result = provider.lookup(route_place("a"), route_place("b"), DEPARTURE)
-
-    assert result.is_estimated
-    assert result.source_duration_minutes == 32
-    assert result.arrival_at == DEPARTURE + timedelta(minutes=32)
-    assert len(browser.calls) == 4
-    # fallback 실행만 출력 스키마를 지정한다
-    assert "output_schema" not in browser.calls[0][1]
-    assert "output_schema" in browser.calls[-1][1]
-
-
-def test_estimates_by_straight_distance_when_fallback_also_fails(monkeypatch, no_sleep):
-    provider, browser = make_provider(monkeypatch, [("failed", None)] * 4, [])
+def test_estimates_by_straight_distance_after_three_failures(monkeypatch, no_sleep):
+    provider, browser = make_provider(monkeypatch, [("failed", None)] * 3, [])
     # 난바역 → 오사카성, 직선거리 약 3.3km
     origin = route_place("a", latitude=34.6663, longitude=135.5003)
     destination = route_place("b", latitude=34.6873, longitude=135.5262)
 
     result = provider.lookup(origin, destination, DEPARTURE)
 
-    assert len(browser.calls) == 4
+    assert len(browser.calls) == 3
     assert not result.success
     assert result.is_estimated
     assert result.arrival_at == DEPARTURE + timedelta(minutes=22)
@@ -163,16 +148,16 @@ def test_cancels_timed_out_run_and_retries(monkeypatch, no_sleep):
 
 
 def test_estimates_by_straight_distance_when_every_run_times_out(monkeypatch, no_sleep, caplog):
-    # 조회 3번과 fallback이 모두 제한 시간을 넘기고, 취소 요청도 실패한다
+    # 조회 3번이 모두 제한 시간을 넘기고, 취소 요청도 실패한다
     provider, browser = make_provider(
-        monkeypatch, [("timeout", None)] * 4, [], cancel_error=BrowserUseError(503, "busy"),
+        monkeypatch, [("timeout", None)] * 3, [], cancel_error=BrowserUseError(503, "busy"),
     )
 
     result = provider.lookup(route_place("a"), route_place("b"), DEPARTURE)
 
     # 취소하지 못해도 시간 초과로 처리해 다음 조회로 넘어가고, 마지막에는 직선거리로 추정한다
-    assert browser.cancelled == ["run-1", "run-2", "run-3", "run-4"]
-    assert "[실행 취소 실패] Run ID: run-4" in caplog.text
+    assert browser.cancelled == ["run-1", "run-2", "run-3"]
+    assert "[실행 취소 실패] Run ID: run-3" in caplog.text
     assert (result.success, result.is_estimated) == (False, True)
     assert result.route_summary.startswith("[직선거리 기반 추정]")
 

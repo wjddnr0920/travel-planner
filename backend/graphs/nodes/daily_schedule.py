@@ -37,6 +37,7 @@ from backend.rules import (
     MEAL_WAIT_MAX_MINUTES,
     TIMEZONE_NAME,
 )
+from backend.services.cached_transit import CachedTransitDay
 from backend.services.transit import build_directions_url, estimate_travel, straight_distance_km
 
 logger = logging.getLogger(__name__)
@@ -209,18 +210,26 @@ def get_wait_minutes(state: DailyScheduleState, destination: RouteVisit, arrival
     return int((start_at - arrival).total_seconds() // 60)
 
 
-# 교통 조회와 활동 시간 누적: 생략 구간은 조회 없이 0분, 나머지는 재시도·fallback을 포함해 조회한다.
-# 일반 조회의 일정상 도착은 10분 단위로 올리고, 이동 생략 시 이전 활동 종료 직후 도착한다.
-# 일찍 도착하면 기다린 뒤 관람·식사를 시작한다(get_wait_minutes).
-# 출국일에 이동만 하면 공항 도착 마감에서 직선거리로 추정한 이동 시간과 여유 시간을 빼 숙소 출발 시각으로 삼는다.
+# 그날 조회를 열어 구간을 순서대로 조회하고, 끝나면 닫는다(빌린 브라우저 조회는 그날 창 하나를 쓴다)
 def collect_transit_times_node(
     state: DailyScheduleState,
     runtime: Runtime[GraphContext],
 ) -> dict:
+    with runtime.context.transit.open_day() as transit_day:
+        return {"transit_legs": collect_transit_legs(state, transit_day)}
+
+
+# 교통 조회와 활동 시간 누적: 생략 구간은 조회 없이 0분, 나머지는 재시도·추정을 포함해 조회한다.
+# 일반 조회의 일정상 도착은 10분 단위로 올리고, 이동 생략 시 이전 활동 종료 직후 도착한다.
+# 일찍 도착하면 기다린 뒤 관람·식사를 시작한다(get_wait_minutes).
+# 출국일에 이동만 하면 공항 도착 마감에서 직선거리로 추정한 이동 시간과 여유 시간을 빼 숙소 출발 시각으로 삼는다.
+def collect_transit_legs(
+    state: DailyScheduleState,
+    transit_day: CachedTransitDay,
+) -> list[TransitLeg]:
     daily_input = state["daily_input"]
     visits = build_route_visits(state)
     japan_tz = ZoneInfo(TIMEZONE_NAME)
-    transit_provider = runtime.context.services.transit
 
     # 종료 시각이 필수 마감인 날이 출국일
     if daily_input.move_only and daily_input.end_time_is_strict:
@@ -264,7 +273,7 @@ def collect_transit_times_node(
             scheduled_arrival = current_time
 
         else:
-            transit = transit_provider.lookup(
+            transit = transit_day.lookup(
                 origin=origin_place,
                 destination=destination_place,
                 departure_at=current_time,
@@ -305,7 +314,7 @@ def collect_transit_times_node(
 
         current_time = activity_end
 
-    return {"transit_legs": transit_legs}
+    return transit_legs
 
 
 # 표시용 시간표 구성: 교통 구간을 이동·여유 시간·관람·식사 블록으로 바꾼다.
@@ -328,8 +337,8 @@ def build_daily_schedule_node(
                     end_at=leg.scheduled_arrival_at,
                     minutes=leg.travel_minutes,
                     description=leg.transit.route_summary,
+                    fare_yen=leg.transit.fare_yen,
                     is_estimated=leg.transit.is_estimated,
-                    source_duration_minutes=leg.transit.source_duration_minutes,
                     directions_url=build_directions_url(leg.origin.place, place),
                 )
             )

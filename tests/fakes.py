@@ -8,6 +8,7 @@ import re
 import threading
 from collections import defaultdict
 from concurrent.futures import Executor, Future
+from contextlib import contextmanager
 from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID, uuid4
 
@@ -445,11 +446,19 @@ class FakeRestaurants:
 
 
 class FakeTransit:
-    """BrowserUseTransitProvider 대신 쓰는 가짜. 모든 구간을 정해진 시간(분)으로 응답한다."""
+    """CachedTransitProvider 대신 쓰는 가짜. 단계·날짜를 열어도 자신을 돌려주고, 모든 구간을 정해진 시간(분)으로 응답한다."""
 
     def __init__(self, minutes: int = 15):
         self.minutes = minutes
         self.calls: list[tuple] = []
+
+    @contextmanager
+    def open_session(self):
+        yield self
+
+    @contextmanager
+    def open_day(self):
+        yield self
 
     def lookup(self, origin, destination, departure_at) -> TransitResult:
         self.calls.append((origin.place_id, destination.place_id, departure_at))

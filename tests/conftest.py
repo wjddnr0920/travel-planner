@@ -17,8 +17,8 @@ def services():
 
 @pytest.fixture
 def runtime(services):
-    # 노드는 runtime.context.services만 쓰므로 실행 컨텍스트만 흉내 낸다
-    return SimpleNamespace(context=GraphContext(services=services))
+    # 노드는 runtime.context만 쓰므로 실행 컨텍스트만 흉내 낸다. 시간표 노드가 쓰는 교통 조회도 넣는다
+    return SimpleNamespace(context=GraphContext(services=services, transit=services.transit))
 
 
 @pytest.fixture
