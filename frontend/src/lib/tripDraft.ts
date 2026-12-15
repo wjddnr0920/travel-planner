@@ -1,0 +1,77 @@
+// 직접 일정 초안: 처음 저장하기 전의 직접 일정(지역·날짜·장소 문서). 서버에는 없고 이 탭에만 잠시 둔다(sessionStorage).
+// 새로고침해도 남고 탭을 닫으면 사라진다. 처음 저장할 때(비회원은 로그인한 뒤) 그 내용으로 여행을 만들고 지운다
+
+import type { TripDates, TripPlacesDocument, TripWithRun } from "../types";
+
+export interface TripDraft {
+  prefecture: string;
+  // 정한 여행 날짜. 정하지 않았으면 null
+  dates: TripDates | null;
+  places: TripPlacesDocument;
+}
+
+// 초안을 저장한 뒤 이어서 할 동작: 장소 화면에 그대로(save), 순서 화면(routes), AI 창(ai), 식당 찜(heart)
+export type DraftContinuation =
+  | { kind: "save" }
+  | { kind: "routes" }
+  | { kind: "ai" }
+  | { kind: "heart"; restaurantId: string };
+
+// 비회원이 누르면 뜨는 로그인 창의 안내 한 줄
+export const DRAFT_LOGIN_MESSAGES: Record<DraftContinuation["kind"], string> = {
+  save: "로그인하면 이 일정을 내 여행에 저장해요.",
+  routes: "로그인하면 이 일정을 저장하고 순서를 정할 수 있어요.",
+  ai: "로그인하면 이 일정을 저장하고 AI로 동선을 만들 수 있어요.",
+  heart: "로그인하면 이 일정을 저장하고 식당을 찜할 수 있어요."
+};
+
+// 초안 화면 주소의 여행 자리(/trips/new/places)
+export const DRAFT_TRIP_ID = "new";
+
+const DRAFT_KEY = "plate:manual-draft";
+
+// 1일차 하나가 빈 장소 문서. 날짜·숙소·공항은 장소 화면에서 정한다
+function emptyPlaces(): TripPlacesDocument {
+  return { days: [{ day: 1, places: [] }], hotel: null, arrival_airport: null, departure_airport: null, ai_notes: null };
+}
+
+// 고른 지역으로 새 초안을 시작한다. 만들던 초안이 있으면 바꾼다
+export function startTripDraft(prefecture: string) {
+  saveTripDraft({ prefecture, dates: null, places: emptyPlaces() });
+}
+
+export function readTripDraft(): TripDraft | null {
+  const saved = sessionStorage.getItem(DRAFT_KEY);
+  return saved === null ? null : (JSON.parse(saved) as TripDraft);
+}
+
+export function saveTripDraft(draft: TripDraft) {
+  sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+}
+
+export function clearTripDraft() {
+  sessionStorage.removeItem(DRAFT_KEY);
+}
+
+// 여행 화면이 그리는 초안의 여행. 저장된 것이 없으므로 장소 문서는 빈 문서이고, 초안의 장소·날짜는 장소 화면의 편집본으로 넘긴다
+// (고친 것이 있으면 저장하지 않은 편집으로 보인다). 실행 기록이 없다
+export function draftTripView(prefecture: string): TripWithRun {
+  return {
+    trip: {
+      id: DRAFT_TRIP_ID,
+      mode: "manual",
+      stage: "places",
+      revision: 0,
+      input: { prefecture, ai_settings: null, entry_date: null, departure_date: null },
+      places: emptyPlaces(),
+      routes: null,
+      schedule: null,
+      created_at: "",
+      updated_at: ""
+    },
+    run: null,
+    status: "review",
+    trip_days: null,
+    changed_days: null
+  };
+}
