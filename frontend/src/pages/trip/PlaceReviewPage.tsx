@@ -567,7 +567,7 @@ function PlaceEditor({
   // AI 창에서 고칠 곳(날짜·숙소·공항 고르기)을 연다. 날짜 칸은 사이드바 맨 위에 있어 위로 올려 보여 준다
   function fixAiProblem(kind: RouteRunProblem["kind"]) {
     setAiOpen(false);
-    if (kind === "missing_dates") {
+    if (kind === "missing_dates" || kind === "too_many_days") {
       setDateFormOpen(true);
       onScrollToTop();
     } else if (kind === "missing_hotel") {
