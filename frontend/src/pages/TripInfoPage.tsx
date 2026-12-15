@@ -35,6 +35,7 @@ import {
 } from "../lib/aiCredits";
 import { useAuth } from "../lib/auth";
 import { useBeforeUnloadWarning, useLeaveConfirm } from "../lib/leaveGuards";
+import { usePageTitle } from "../lib/pageTitle";
 import {
   HOTEL_PLACE_TYPES,
   PACE_OPTIONS,
@@ -181,6 +182,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   const location = useLocation();
   const navigate = useNavigate();
   const auth = useAuth();
+  usePageTitle("새 여행 만들기");
   // AI 플래닝 횟수를 다 썼으면 AI 추천 일정 만들기를 흐리게 둔다(로그인하지 않았으면 횟수를 몰라 막지 않는다)
   const credits = useAiCredits();
   const creditsEmpty = aiCreditsEmpty(credits);
@@ -191,7 +193,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   const requestedStage = (location.state as { stage?: TripInfoStage } | null)?.stage;
   const stage = openableStage(requestedStage, destination);
   const [details, setDetails] = useState<TripDetails>(INITIAL_DETAILS);
-  // 입력한 게 있는지(날짜·시각, 장소, 숙소, 공항, 스타일, 일정 밀도 중 하나라도 바꿨는지). 있으면 입력 폼에서 나갈 때 묻는다
+  // 입력한 게 있는지(날짜·시각, 장소, 숙소, 공항, 스타일, 페이스 중 하나라도 바꿨는지). 있으면 입력 폼에서 나갈 때 묻는다
   const formDirty = JSON.stringify(details) !== JSON.stringify(INITIAL_DETAILS);
   // 만든 여행 화면으로 옮겨 갈 때는 묻지 않는다
   const leavingToTripRef = useRef(false);
@@ -423,7 +425,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     tripDaysCheck.status === "idle" ? "입국·출국 날짜와 시각" : null,
     hasAnyAirport && !hasBothAirports ? (details.airports.arrival ? "출국 공항" : "입국 공항") : null,
     details.styleOption ? null : "여행 스타일",
-    details.paceOption ? null : "일정 밀도"
+    details.paceOption ? null : "여행 페이스"
   ].filter((item): item is string => item !== null);
   const canCreate = missingItems.length === 0 && tripDaysCheck.status === "ready" && !isSubmitting;
   // 남은 항목이 없으면 그 자리에 날짜를 확인하는 중이라는 말이나 마지막 1회라는 안내를 둔다
@@ -738,7 +740,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
                   <span className="trip-info-section-icon" aria-hidden="true">
                     <Gauge className="trip-info-section-icon-svg" />
                   </span>
-                  <p className="trip-info-section-title">일정 밀도</p>
+                  <p className="trip-info-section-title">여행 페이스</p>
                 </div>
                 <div className="trip-option-grid trip-option-grid--pace">
                   {PACE_OPTIONS.map((pace) => (
