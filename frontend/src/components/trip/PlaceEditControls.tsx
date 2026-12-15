@@ -1,4 +1,4 @@
-import { isFoodPlace } from "../../lib/placesDraft";
+import { isFoodPlace, MAX_ACTIVITY_LENGTH } from "../../lib/placesDraft";
 import type { TripPlace } from "../../types";
 import MoveDayMenu from "./MoveDayMenu";
 
@@ -35,9 +35,15 @@ export default function PlaceEditControls({
       {isFoodPlace(place) ? null : (
         <>
           <label className="trip-activity-field">
-            <span>여기서 할 일</span>
+            <span className="trip-activity-field-head">
+              여기서 할 일
+              <span className="trip-activity-field-count" aria-hidden="true">
+                {place.planned_activity.length}/{MAX_ACTIVITY_LENGTH}
+              </span>
+            </span>
             <textarea
               rows={3}
+              maxLength={MAX_ACTIVITY_LENGTH}
               value={place.planned_activity}
               placeholder="비워 두면 동선을 만들 때 AI가 채워요"
               disabled={disabled}
