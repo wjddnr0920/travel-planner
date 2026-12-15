@@ -1,13 +1,15 @@
-"""Browser Use로 Google Maps 대중교통 경로를 조회한다.
+"""대중교통 구간 조회가 함께 쓰는 것(길찾기 링크, 직선거리 추정)과, 대비책인 에이전트 조회.
 
-요청 출발 일시 기준 조회를 최대 3회 시도한다. 모두 실패하면 날짜·시간 설정을 바꾸지 않은
-화면의 최단 소요 시간을 요청 출발 시각에 더하는 fallback을 한 번 호출하고, 결과를 추정값으로 표시한다.
-fallback까지 실패하면 출발지·도착지의 직선거리로 이동 시간을 추정한다.
-Browser Use 실행 한 번이 3분 안에 끝나지 않으면 그 실행을 취소하고 실패로 본다(재시도·fallback 대상).
+평소에는 빌린 브라우저 조회(backend/services/maps_transit.py)를 쓴다. 구글맵의 주소 형식이나 화면 구조가 바뀌어
+그 방식이 먹통이 되면 .env의 TRANSIT_LOOKUP=agent로 에이전트 조회로 바꾼다.
+에이전트 조회는 구간마다 Browser Use 에이전트가 화면에서 출발 일시를 설정해 경로 목록을 읽고 Gemini가 정리한다(요금은 읽지 않음).
+최대 3회 시도하고, 모두 실패하면 직선거리로 추정한다. 실행 한 번이 3분 안에 끝나지 않으면 취소하고 실패로 본다(재시도 대상).
 """
 
 import logging
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from time import sleep
 from urllib.parse import urlencode
@@ -18,14 +20,10 @@ import httpx
 from browser_use_sdk.v4 import BrowserUse, BrowserUseError, RunSummary
 
 from backend.config import BROWSER_USE_MODEL
-from backend.models.llm_outputs import TransitCandidates, TransitDurationResult
+from backend.models.llm_outputs import TransitCandidates
 from backend.models.routes import RoutePlace
 from backend.models.schedule import TransitResult
-from backend.prompts.transit import (
-    build_transit_duration_fallback_task,
-    build_transit_lookup_task,
-    build_transit_parse_prompt,
-)
+from backend.prompts.transit import build_transit_lookup_task, build_transit_parse_prompt
 from backend.rules import TIMEZONE_NAME
 from backend.services.llm import LlmFactory
 
@@ -77,9 +75,27 @@ def estimate_travel(distance_km: float) -> tuple[int, str]:
     return math.ceil(minutes), "대중교통"
 
 
+def estimate_transit(origin: RoutePlace, destination: RoutePlace, departure_at: datetime) -> TransitResult:
+    """경로를 조회하지 못한 구간의 이동 시간을 직선거리로 추정한다."""
+    distance_km = straight_distance_km(origin, destination)
+    minutes, mode = estimate_travel(distance_km)
+    logger.warning("[직선거리 추정] %s → %s: %s %d분", origin.place_name, destination.place_name, mode, minutes)
+
+    return TransitResult(
+        success=False,
+        departure_at=departure_at,
+        arrival_at=departure_at + timedelta(minutes=minutes),
+        route_summary=(
+            "[직선거리 기반 추정] 경로 조회에 실패해 "
+            f"직선거리 {distance_km:.1f}km를 {mode} {minutes}분으로 추정."
+        ),
+        is_estimated=True,
+    )
+
+
 def build_directions_url(origin: RoutePlace, destination: RoutePlace) -> str:
-    # 출발지·도착지 Place ID를 지정한 Google Maps 대중교통 길찾기 URL
-    # 작업 지시와 경로 설명이 한국어 화면 기준이므로 한국어 화면으로 연다
+    # 출발지·도착지 Place ID를 지정한 Google Maps 대중교통 길찾기 URL(시간표의 길찾기 링크, 에이전트 조회)
+    # 에이전트의 작업 지시가 한국어 화면 기준이므로 한국어 화면으로 연다
     return "https://www.google.com/maps/dir/?" + urlencode({
         "api": 1,
         "origin": origin.place_name,
@@ -106,7 +122,9 @@ def wait_for_run(client: BrowserUse, run_id: UUID) -> RunSummary:
         raise
 
 
-class BrowserUseTransitProvider:
+class AgentTransitProvider:
+    """에이전트로 구간을 조회한다. 구간마다 따로 실행하므로 단계·날짜를 열고 닫을 것은 없다."""
+
     def __init__(self, api_key: str | None, llm_factory: LlmFactory):
         if not api_key:
             raise RuntimeError("BROWSER_USE_API_KEY 환경 변수가 설정되지 않았습니다.")
@@ -114,13 +132,21 @@ class BrowserUseTransitProvider:
         self._api_key = api_key
         self._llm_factory = llm_factory
 
+    @contextmanager
+    def open_session(self) -> Iterator["AgentTransitProvider"]:
+        yield self
+
+    @contextmanager
+    def open_day(self) -> Iterator["AgentTransitProvider"]:
+        yield self
+
     def lookup(
         self,
         origin: RoutePlace,
         destination: RoutePlace,
         departure_at: datetime,
     ) -> TransitResult:
-        """요청 일시 기준 조회를 재시도하고, 모두 실패하면 소요 시간 fallback을, 그것도 실패하면 직선거리 추정을 쓴다."""
+        """요청 일시 기준 조회를 재시도하고, 모두 실패하면 직선거리 추정을 쓴다."""
         for attempt in range(1, MAX_LOOKUP_ATTEMPTS + 1):
             try:
                 return self._lookup_at_departure(origin, destination, departure_at)
@@ -142,36 +168,7 @@ class BrowserUseTransitProvider:
                 if attempt < MAX_LOOKUP_ATTEMPTS:
                     sleep(RETRY_DELAY_SECONDS)
 
-        logger.warning(
-            "[Fallback] 날짜·시간 변경 없이 최단 소요 시간 조회: %s → %s",
-            origin.place_name,
-            destination.place_name,
-        )
-
-        try:
-            return self._lookup_duration_fallback(origin, destination, departure_at)
-
-        except Exception as error:
-            logger.warning(
-                "[직선거리 추정] 교통 조회 3회와 소요 시간 fallback이 모두 실패: %s → %s\n%s",
-                origin.place_name,
-                destination.place_name,
-                error,
-            )
-
-        distance_km = straight_distance_km(origin, destination)
-        minutes, mode = estimate_travel(distance_km)
-
-        return TransitResult(
-            success=False,
-            departure_at=departure_at,
-            arrival_at=departure_at + timedelta(minutes=minutes),
-            route_summary=(
-                "[직선거리 기반 추정] 경로 조회에 실패해 "
-                f"직선거리 {distance_km:.1f}km를 {mode} {minutes}분으로 추정."
-            ),
-            is_estimated=True,
-        )
+        return estimate_transit(origin, destination, departure_at)
 
     def _lookup_at_departure(
         self,
@@ -253,66 +250,4 @@ class BrowserUseTransitProvider:
             departure_at=departure,
             arrival_at=arrival,
             route_summary=summary,
-        )
-
-    def _lookup_duration_fallback(
-        self,
-        origin: RoutePlace,
-        destination: RoutePlace,
-        departure_at: datetime,
-    ) -> TransitResult:
-        """화면 설정을 바꾸지 않고 읽은 최단 소요 시간을 요청 출발 시각에 더한다."""
-        url = build_directions_url(origin, destination)
-        task = build_transit_duration_fallback_task(url)
-
-        # 이전 실행의 세션을 전달하지 않고 새 실행 생성
-        with BrowserUse(api_key=self._api_key) as client:
-            run = client.runs.create(
-                task,
-                model=BROWSER_USE_MODEL,
-                output_schema=TransitDurationResult.model_json_schema(),
-            )
-
-            logger.info("Fallback Run ID: %s", run.id)
-
-            result = wait_for_run(client, run.id)
-
-            if result.status.value != "completed" or not result.result:
-                raise RuntimeError(
-                    "소요 시간 fallback 실행 실패: "
-                    f"{origin.place_name} → {destination.place_name}"
-                )
-
-            duration_result = TransitDurationResult.model_validate_json(
-                result.result
-            )
-
-        if not duration_result.success:
-            raise RuntimeError(
-                "소요 시간 fallback 조회 실패: "
-                f"{duration_result.route_summary}"
-            )
-
-        if duration_result.duration_minutes is None:
-            raise ValueError(
-                "fallback 성공 응답에 소요 시간이 없습니다."
-            )
-
-        # 화면의 출발 시각이 아니라 원래 요청 출발 시각에 더함
-        estimated_arrival = departure_at + timedelta(
-            minutes=duration_result.duration_minutes
-        )
-
-        return TransitResult(
-            success=True,
-            departure_at=departure_at,
-            arrival_at=estimated_arrival,
-            route_summary=(
-                "[소요 시간 기반 추정] "
-                f"{duration_result.route_summary}. "
-                "날짜·시간 설정 없이 표시된 소요 시간을 "
-                "요청 출발 시각에 더해 도착 시각 계산."
-            ),
-            is_estimated=True,
-            source_duration_minutes=duration_result.duration_minutes,
         )
