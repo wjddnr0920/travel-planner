@@ -5,7 +5,9 @@
 남의 여행은 없는 여행과 똑같이 404로 답한다.
 
 AI 실행(장소 계획·동선·시간표)을 만들 때마다 AI 사용권 1회를 쓰고, 남은 횟수가 없으면 실행을 만들지 않는다(429).
-실패한 날만 다시 만드는 실행과 제한 없는 계정(마스터)은 세지 않고, 사용권을 쓴 실행이 실패로 끝나면 돌려준다.
+제한 없는 계정(마스터)은 세지 않는다.
+실패한 날만 다시 만드는 실행은 사용권을 쓰지 않고, 사용권을 쓴 실행이 실패로 끝나면 돌려준다. 둘을 합쳐 하루 AI_FREE_RUNS_DAILY번까지이고,
+다 쓰면 다시 만들 때 사용권을 쓰고 실패해도 돌려주지 않는다(서버 문제로 끊긴 실행은 늘 돌려준다).
 AI 최대 일수(설정 ai_max_trip_days)는 AI 계획을 새로 만들 때와 직접 일정으로 AI 동선을 만들 때만 확인한다.
 입력 모델의 검증은 저장된 여행을 읽을 때도 돌아서, 거기서 막으면 이미 만든 더 긴 여행이 열리지 않는다.
 
@@ -657,8 +659,8 @@ def ai_charge(request: Request, user: AuthUser) -> AiCharge | None:
     return AiCharge(owner_id=user.id, today=korea_today())
 
 
-def failed_stage_days(trip: TripDocument, stage: Literal["routes", "schedule"]) -> set[int]:
-    """그 단계 결과에서 실패한 날. 결과가 없으면 비어 있다."""
+def failed_stage_days(trip: TripDocument, stage: RunStage) -> set[int]:
+    """날짜별로 만드는 단계(동선·시간표) 결과에서 실패한 날. 결과가 없으면 비어 있다."""
     result = getattr(trip, stage)
     if result is None:
         return set()
@@ -671,16 +673,21 @@ def submit_run(
     trip: TripDocument,
     stage: RunStage,
     days: list[int] | None,
-    charge: AiCharge | None,
+    user: AuthUser,
 ) -> TripWithRun:
     """화면이 본 문서 revision으로 실행을 만들고 백그라운드 실행을 시작한다. 실행 결과는 기다리지 않는다.
 
-    charge가 있으면 실행을 만들 때 사용권 1회를 쓰고, 남은 횟수가 없으면 실행을 만들지 않는다(429).
+    실행을 만들 때 사용권 1회를 쓰고, 남은 횟수가 없으면 실행을 만들지 않는다(429).
+    실패한 날만 다시 만드는 실행은 오늘 무료 횟수가 남아 있으면 사용권 대신 무료 1번을 쓴다.
     """
     state = request.app.state
+    # 날짜를 고르지 않은 실행(장소 계획, 처음 만드는 동선·시간표)은 모든 날을 만든다
+    failed_days_only = days is not None and set(days) <= failed_stage_days(trip, stage)
 
     try:
-        run = state.trips.create_run(trip.id, stage, days, trip.revision, charge)
+        run = state.trips.create_run(
+            trip.id, stage, days, trip.revision, ai_charge(request, user), failed_days_only
+        )
     except NoAiCredits as error:
         raise HTTPException(status_code=429, detail=NO_AI_CREDITS_ERROR) from error
     if run is None:
@@ -974,9 +981,7 @@ def confirm_stage(
             response.status_code = 200
             return keep_next_stage(request, trip, run, next_stage)
 
-    # 실패한 날만 다시 만드는 실행은 사용권을 쓰지 않는다(실패는 사용자 탓이 아니다)
-    failed_only = days is not None and set(days) <= failed_stage_days(trip, next_stage)
-    return submit_run(request, trip, next_stage, days, None if failed_only else ai_charge(request, user))
+    return submit_run(request, trip, next_stage, days, user)
 
 
 @router.get("/trips/{trip_id}/runs/{run_id}")
@@ -1004,8 +1009,7 @@ def retry_run(trip_id: UUID, run_id: UUID, retry: RevisionRequest, user: Current
     if latest.id != run_id or trip_status(trip, latest) != "failed":
         raise HTTPException(status_code=409, detail="다시 시도할 수 있는 실행이 아닙니다.")
 
-    # 실패한 실행에 쓴 사용권은 이미 돌려줬으니 다시 쓴다. 세지 않은 실행(실패한 날만, 마스터)이었으면 이번에도 세지 않는다
-    return submit_run(request, trip, latest.stage, latest.days, ai_charge(request, user) if latest.charged else None)
+    return submit_run(request, trip, latest.stage, latest.days, user)
 
 
 @router.post("/trip-days")
