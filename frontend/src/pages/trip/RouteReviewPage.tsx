@@ -15,7 +15,13 @@ import {
   dayAnchorKinds,
   type CollectedKind
 } from "../../components/trip/TripStops";
-import { AI_CREDITS_EMPTY_NOTICE, aiCreditsEmpty, confirmUsesCredit, useAiCredits } from "../../lib/aiCredits";
+import {
+  AI_CREDITS_EMPTY_NOTICE,
+  aiCreditsEmpty,
+  confirmUsesCredit,
+  lastCreditNotice,
+  useAiCredits
+} from "../../lib/aiCredits";
 import {
   MEAL_NEARBY_MAX_M,
   canShiftMeal,
@@ -396,14 +402,18 @@ export default function RouteReviewPage({
     await runAction(() => confirmTripStage(trip.id, "routes", revision));
   }
 
-  // 그날 동선을 B로 다시 만든다(실패한 날 다시 만들기와 같은 확정). AI를 부르므로 확인을 받는다
+  // 그날 동선을 B로 다시 만든다(실패한 날 다시 만들기와 같은 확정). AI를 부르므로 확인을 받는다.
+  // 하루만 다시 짜도 AI 플래닝 1회를 써서, 횟수를 세는 계정에는 함께 알린다
   async function reoptimizeDay(day: number) {
-    if (
-      !window.confirm(
-        `${day}일차 동선을 AI가 다시 짜요. 관람 시간과 동선을 다시 계산해 1~3분쯤 걸려요.\n` +
-          "이 날 손으로 고친 순서와 식사 위치는 사라지고, 고른 식당은 조건이 맞으면 그대로 둬요. 다시 최적화할까요?"
-      )
-    ) {
+    const question = [
+      `${day}일차 동선을 AI가 다시 짜요. 관람 시간과 동선을 다시 계산해 1~3분쯤 걸려요.`,
+      "이 날 손으로 고친 순서와 식사 위치는 사라지고, 고른 식당은 조건이 맞으면 그대로 둬요."
+    ];
+    if (credits !== null && !credits.unlimited) {
+      question.push(lastCreditNotice(credits, "시간표는") ?? "AI 플래닝 1회를 써요.");
+    }
+    question.push("다시 최적화할까요?");
+    if (!window.confirm(question.join("\n"))) {
       return;
     }
     const result = await runAction(() => confirmTripStage(trip.id, "places", trip.revision, [day]));
