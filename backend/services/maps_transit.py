@@ -11,11 +11,9 @@ from contextlib import contextmanager
 from datetime import datetime
 from time import sleep
 
-from playwright.async_api import Error as PlaywrightError
-
 from backend.models.routes import RoutePlace
 from backend.models.schedule import TransitResult, TransitRoute
-from backend.services.google_maps import MapsBrowser, MapsWindow, build_map_url, parse_routes
+from backend.services.google_maps import BrowserCommandError, MapsBrowser, MapsWindow, build_map_url, parse_routes
 from backend.services.transit import estimate_transit
 
 logger = logging.getLogger(__name__)
@@ -101,11 +99,9 @@ class MapsTransitDay:
                 routes = parse_routes(self._window.read(url), departure_at)
                 route = pick_route(routes, departure_at)
 
-            # 페이지가 늦거나 멈춘 경우(시간 초과)와 화면 글의 형식이 다른 경우만 다시 읽는다
-            except (PlaywrightError, TimeoutError, ValueError) as error:
-                # 빌린 브라우저와 연결이 끊겼으면 다시 열어도 읽을 수 없다
-                if not self._window.is_connected():
-                    raise
+            # 페이지가 늦거나 열리지 않은 경우와 화면 글의 형식이 다른 경우만 다시 읽는다.
+            # 빌린 브라우저와 연결이 끊긴 오류(ConnectionClosed)는 다시 열어도 읽을 수 없어 그대로 낸다
+            except (BrowserCommandError, TimeoutError, ValueError) as error:
                 logger.warning(
                     "[조회 실패 %d/%d] %s → %s\n%s",
                     attempt, MAX_LOOKUP_ATTEMPTS, origin.place_name, destination.place_name, error,
