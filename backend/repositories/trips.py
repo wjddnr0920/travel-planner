@@ -1,5 +1,6 @@
 """여행 문서와 실행 기록 저장·조회(trips, trip_runs)와 여행의 찜한 식당(trip_saved_restaurants).
 
+여행에는 만든 계정(주인)이 있다. API는 주인이 맞는지 확인하고 여행을 읽고 쓰며, 내 여행 목록과 지우기도 주인 기준이다.
 문서의 입력과 A·B·C 결과는 JSON으로 다룬다. 그래프 결과를 JSON으로 바꾸는 일은 실행 코드가 한다.
 실행 만들기·편집 저장·단계 넘기기·실행 결과 저장은 문서 revision이 기대한 값 그대로일 때만 한다.
 요청이 겹쳐도 확인과 쓰기가 SQL 한 문장 안에서 일어나게 하고, 여행당 대기·실행 중인 실행 하나는 DB 인덱스가 보장한다.
@@ -29,18 +30,19 @@ class TripRepository:
         self,
         mode: Literal["ai", "manual"],
         trip_input: dict[str, Any],
+        owner_id: UUID,
     ) -> tuple[TripDocument, TripRun]:
         """여행 문서와 첫 실행(A 장소 계획, 대기)을 한 트랜잭션으로 만든다."""
         with self._engine.begin() as conn:
             trip = conn.execute(
                 text(
                     f"""
-                    insert into public.trips (mode, input)
-                    values (:mode, cast(:input as jsonb))
+                    insert into public.trips (mode, input, owner_id)
+                    values (:mode, cast(:input as jsonb), :owner_id)
                     returning {TRIP_COLUMNS}
                     """
                 ),
-                {"mode": mode, "input": json.dumps(trip_input, ensure_ascii=False)},
+                {"mode": mode, "input": json.dumps(trip_input, ensure_ascii=False), "owner_id": str(owner_id)},
             ).mappings().one()
 
             run = conn.execute(
@@ -56,26 +58,28 @@ class TripRepository:
 
         return TripDocument(**trip), TripRun(**run)
 
-    def create_manual_trip(self, trip_input: dict[str, Any], places: dict[str, Any]) -> TripDocument:
+    def create_manual_trip(self, trip_input: dict[str, Any], places: dict[str, Any], owner_id: UUID) -> TripDocument:
         """직접 일정 만들기의 여행 문서를 장소 단계로 만든다. 실행할 단계가 없어 실행 기록은 만들지 않는다."""
         with self._engine.begin() as conn:
             row = conn.execute(
                 text(
                     f"""
-                    insert into public.trips (mode, stage, input, places)
-                    values ('manual', 'places', cast(:input as jsonb), cast(:places as jsonb))
+                    insert into public.trips (mode, stage, input, places, owner_id)
+                    values ('manual', 'places', cast(:input as jsonb), cast(:places as jsonb), :owner_id)
                     returning {TRIP_COLUMNS}
                     """
                 ),
                 {
                     "input": json.dumps(trip_input, ensure_ascii=False),
                     "places": json.dumps(places, ensure_ascii=False),
+                    "owner_id": str(owner_id),
                 },
             ).mappings().one()
 
         return TripDocument(**row)
 
     def get_trip(self, trip_id: UUID) -> TripDocument | None:
+        """실행기가 실행할 여행 문서를 읽는다. 주인은 보지 않는다(API는 get_owned_trip을 쓴다)."""
         with self._engine.connect() as conn:
             row = conn.execute(
                 text(f"select {TRIP_COLUMNS} from public.trips where id = :trip_id"),
@@ -83,6 +87,97 @@ class TripRepository:
             ).mappings().one_or_none()
 
         return TripDocument(**row) if row else None
+
+    def get_owned_trip(self, trip_id: UUID, owner_id: UUID) -> TripDocument | None:
+        """주인이 맞을 때만 여행 문서를 읽는다. 없는 여행과 남의 여행은 똑같이 None이다."""
+        with self._engine.connect() as conn:
+            row = conn.execute(
+                text(f"select {TRIP_COLUMNS} from public.trips where id = :trip_id and owner_id = :owner_id"),
+                {"trip_id": str(trip_id), "owner_id": str(owner_id)},
+            ).mappings().one_or_none()
+
+        return TripDocument(**row) if row else None
+
+    def owns_trip(self, trip_id: UUID, owner_id: UUID) -> bool:
+        """문서를 읽지 않고 주인인지만 본다(진행 조회·찜처럼 문서가 필요 없는 요청). 없는 여행이면 False다."""
+        with self._engine.connect() as conn:
+            return conn.execute(
+                text("select exists (select 1 from public.trips where id = :trip_id and owner_id = :owner_id)"),
+                {"trip_id": str(trip_id), "owner_id": str(owner_id)},
+            ).scalar_one()
+
+    def list_owned_trips(
+        self,
+        owner_id: UUID,
+        offset: int,
+        limit: int,
+    ) -> tuple[list[tuple[TripDocument, TripRun | None]], int]:
+        """내 여행: 최근에 고친 순으로 offset부터 limit개를 여행마다 가장 최근 실행과 함께 읽고, 주인의 여행 수도 돌려준다.
+
+        실행 기록이 없는 여행(직접 일정)은 실행이 None이다.
+        """
+        with self._engine.connect() as conn:
+            total = conn.execute(
+                text("select count(*) from public.trips where owner_id = :owner_id"),
+                {"owner_id": str(owner_id)},
+            ).scalar_one()
+            trips = [
+                TripDocument(**row)
+                for row in conn.execute(
+                    text(
+                        f"""
+                        select {TRIP_COLUMNS}
+                        from public.trips
+                        where owner_id = :owner_id
+                        order by updated_at desc, id
+                        limit :limit offset :offset
+                        """
+                    ),
+                    {"owner_id": str(owner_id), "limit": limit, "offset": offset},
+                ).mappings()
+            ]
+            runs = {
+                run.trip_id: run
+                for run in (
+                    TripRun(**row)
+                    for row in conn.execute(
+                        text(
+                            f"""
+                            select distinct on (trip_id) {RUN_COLUMNS}
+                            from public.trip_runs
+                            where trip_id = any(cast(:trip_ids as uuid[]))
+                            order by trip_id, created_at desc
+                            """
+                        ),
+                        {"trip_ids": [str(trip.id) for trip in trips]},
+                    ).mappings()
+                )
+            }
+
+        return [(trip, runs.get(trip.id)) for trip in trips], total
+
+    def delete_trip(self, trip_id: UUID, owner_id: UUID) -> bool:
+        """주인의 여행을 지운다. 찜한 식당과 실행 기록은 여행과 함께 지워진다.
+
+        대기·실행 중인 실행이 있으면(확인한 뒤 다른 요청이 실행을 시작한 경우) 지우지 않고 False를 돌려준다.
+        """
+        with self._engine.begin() as conn:
+            row = conn.execute(
+                text(
+                    """
+                    delete from public.trips t
+                    where t.id = :trip_id and t.owner_id = :owner_id
+                      and not exists (
+                        select 1 from public.trip_runs r
+                        where r.trip_id = t.id and r.status in ('queued', 'running')
+                      )
+                    returning t.id
+                    """
+                ),
+                {"trip_id": str(trip_id), "owner_id": str(owner_id)},
+            ).one_or_none()
+
+        return row is not None
 
     def get_latest_run(self, trip_id: UUID) -> TripRun | None:
         """새로고침 때 화면이 아는 여행 ID로 가장 최근 실행을 찾는다."""

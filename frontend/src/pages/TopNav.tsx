@@ -2,10 +2,10 @@ import { Link } from "react-router-dom";
 
 import BrandLogo from "../components/BrandLogo";
 import AccountSlot from "../components/auth/AccountSlot";
-import { useRecentTripIds } from "../lib/recentTrips";
+import { useAuth } from "../lib/auth";
 
 export default function TopNav() {
-  const recentTripIds = useRecentTripIds();
+  const auth = useAuth();
 
   return (
     <header className="top-nav">
@@ -13,8 +13,8 @@ export default function TopNav() {
         <BrandLogo />
       </Link>
       <nav className="top-links" aria-label="주요 메뉴">
-        {/* 내 여행은 이 브라우저에서 연 여행이 있을 때만 메인 화면에 보인다 */}
-        {recentTripIds.length > 0 ? <Link to="/#my-trips">내 여행</Link> : null}
+        {/* 내 여행은 계정의 여행이라 로그인했을 때만 보인다 */}
+        {auth.status === "signedIn" ? <Link to="/my-trips">내 여행</Link> : null}
         {/* 좁은 화면에서는 메뉴가 한 줄에 들어가도록 "식당"으로 줄여 보여 준다 */}
         <Link to="/restaurants" aria-label="식당 둘러보기">
           <span className="top-links-full">식당 둘러보기</span>

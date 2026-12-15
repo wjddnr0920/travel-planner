@@ -1,0 +1,57 @@
+/* 내 여행 페이지(/my-trips). 제목·카드는 메인의 내 여행과 같은 클래스(main.css)를 쓴다 */
+.my-trips {
+  padding-top: 24px;
+  min-height: 520px;
+}
+
+/* 로그인 안내·여행 없음·불러오지 못함: 목록 자리 가운데 안내 칸 */
+.my-trips-message {
+  display: grid;
+  place-items: center;
+  padding: 40px 0 24px;
+}
+
+.my-trips-message .trip-page-panel {
+  width: min(480px, 100%);
+}
+
+/* 쪽 번호: 지금 쪽은 검은 칸, 넘길 수 없는 이전·다음은 흐리게 */
+.my-trips-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.my-trips-pagination-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #dde4ef;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #3a4558;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+a.my-trips-pagination-item:hover {
+  background: #f5f8ff;
+}
+
+.my-trips-pagination-item.is-current {
+  border-color: var(--ink-strong);
+  background: var(--ink-strong);
+  color: #ffffff;
+}
+
+.my-trips-pagination-item.is-disabled {
+  opacity: 0.4;
+}
+
+.my-trips-pagination-item svg {
+  width: 18px;
+  height: 18px;
+}

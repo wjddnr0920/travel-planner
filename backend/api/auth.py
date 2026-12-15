@@ -5,7 +5,7 @@
 """
 
 from collections.abc import Callable
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 import jwt
@@ -74,7 +74,11 @@ def current_user(request: Request) -> AuthUser:
     return request.app.state.token_verifier.verify(token)
 
 
+# 로그인한 사용자를 받는 요청 인자. 로그인하지 않았으면 요청을 처리하기 전에 401로 끝난다
+CurrentUser = Annotated[AuthUser, Depends(current_user)]
+
+
 @router.get("/me")
-def get_me(user: AuthUser = Depends(current_user)) -> AuthUser:
+def get_me(user: CurrentUser) -> AuthUser:
     """로그인한 사용자 정보. 화면의 로그인이 서버에서도 통하는지 확인할 때 쓴다."""
     return user

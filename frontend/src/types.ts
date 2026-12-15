@@ -411,6 +411,12 @@ export interface TripWithRun {
   changed_days: number[] | null;
 }
 
+// 내 여행 목록의 한 쪽: 최근에 고친 순의 여행과 내 여행 전체 수(쪽 수를 계산한다)
+export interface MyTrips {
+  trips: TripWithRun[];
+  total: number;
+}
+
 // 식당 둘러보기 첫 화면(지역 고르기)의 곳 수. 영업 중이고 종류가 정해진 식당만 센다
 export interface RestaurantRegionCounts {
   // 큰 범위(식당, 이자카야·바, 카페·디저트)별 곳 수

@@ -511,15 +511,19 @@ class FakeTripRepository:
         self.progress: list[tuple] = []
         # 여행별 찜한 식당 ID(찜한 순서)
         self.saved_restaurants: dict[UUID, list[str]] = {}
+        # 여행별 주인(만든 계정)
+        self.owners: dict[UUID, UUID] = {}
 
-    def create_trip_with_run(self, mode, trip_input) -> tuple[TripDocument, TripRun]:
+    def create_trip_with_run(self, mode, trip_input, owner_id) -> tuple[TripDocument, TripRun]:
         trip = new_trip_document(trip_input, mode)
         self.trips[trip.id] = trip
+        self.owners[trip.id] = owner_id
         return trip, self.create_run(trip.id, "places", None, trip.revision)
 
-    def create_manual_trip(self, trip_input, places) -> TripDocument:
+    def create_manual_trip(self, trip_input, places, owner_id) -> TripDocument:
         trip = new_trip_document(trip_input, "manual").model_copy(update={"stage": "places", "places": places})
         self.trips[trip.id] = trip
+        self.owners[trip.id] = owner_id
         return trip
 
     def _has_active_run(self, trip_id) -> bool:
@@ -563,6 +567,30 @@ class FakeTripRepository:
 
     def get_trip(self, trip_id) -> TripDocument | None:
         return self.trips.get(trip_id)
+
+    def get_owned_trip(self, trip_id, owner_id) -> TripDocument | None:
+        return self.trips.get(trip_id) if self.owns_trip(trip_id, owner_id) else None
+
+    def owns_trip(self, trip_id, owner_id) -> bool:
+        return self.owners.get(trip_id) == owner_id
+
+    def list_owned_trips(self, owner_id, offset, limit) -> tuple[list[tuple[TripDocument, TripRun | None]], int]:
+        # 최근에 고친 순(같은 시각이면 ID 순)
+        owned = sorted(
+            (trip for trip in self.trips.values() if self.owners[trip.id] == owner_id),
+            key=lambda trip: str(trip.id),
+        )
+        owned.sort(key=lambda trip: trip.updated_at, reverse=True)
+        return [(trip, self.get_latest_run(trip.id)) for trip in owned[offset:offset + limit]], len(owned)
+
+    def delete_trip(self, trip_id, owner_id) -> bool:
+        # 대기·실행 중인 실행이 있으면 지우지 않는다. 찜과 실행 기록은 여행과 함께 지운다
+        if not self.owns_trip(trip_id, owner_id) or self._has_active_run(trip_id):
+            return False
+        del self.trips[trip_id], self.owners[trip_id]
+        self.saved_restaurants.pop(trip_id, None)
+        self.runs = {run_id: run for run_id, run in self.runs.items() if run.trip_id != trip_id}
+        return True
 
     def list_saved_restaurants(self, trip_id) -> list[str]:
         return list(self.saved_restaurants.get(trip_id, []))

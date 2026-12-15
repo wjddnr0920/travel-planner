@@ -2,6 +2,7 @@ import { accessToken } from "./lib/auth";
 import type {
   AirportDirectoryItem,
   ManualAiSettings,
+  MyTrips,
   RegionRestaurants,
   RestaurantDetail,
   RestaurantRegionCounts,
@@ -78,7 +79,8 @@ async function toApiError(response: Response, fallbackMessage: string): Promise<
   return new ApiError(fallbackMessage, response.status);
 }
 
-async function requestJson<T>(path: string, init: RequestInit, fallbackMessage: string): Promise<T> {
+// 서버에 요청을 보낸다. 서버가 실패로 답하면 화면에 보여 줄 문구로 ApiError를 던진다
+async function request(path: string, init: RequestInit, fallbackMessage: string): Promise<Response> {
   // 로그인했으면 서버가 누구의 요청인지 알 수 있게 로그인 토큰을 함께 보낸다
   const headers = new Headers(init.headers);
   const token = await accessToken();
@@ -101,6 +103,11 @@ async function requestJson<T>(path: string, init: RequestInit, fallbackMessage: 
     throw await toApiError(response, fallbackMessage);
   }
 
+  return response;
+}
+
+async function requestJson<T>(path: string, init: RequestInit, fallbackMessage: string): Promise<T> {
+  const response = await request(path, init, fallbackMessage);
   return (await response.json()) as T;
 }
 
@@ -118,6 +125,21 @@ export function createManualTrip(prefecture: string): Promise<TripWithRun> {
     "/api/v2/trips/manual",
     { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ prefecture }) },
     "일정을 만들지 못했어요. 잠시 후 다시 시도해 주세요."
+  );
+}
+
+// 내 여행: 로그인한 계정의 여행을 최근에 고친 순으로 offset부터 limit개와 전체 수
+export function listMyTrips(offset: number, limit: number, signal?: AbortSignal): Promise<MyTrips> {
+  const query = new URLSearchParams({ offset: String(offset), limit: String(limit) });
+  return requestJson<MyTrips>(`/api/v2/trips?${query}`, { method: "GET", signal }, "내 여행을 불러오지 못했어요.");
+}
+
+// 여행을 지운다. 찜한 식당과 실행 기록도 함께 지워진다. AI가 만드는 중이면 서버가 거절한다
+export async function deleteTrip(tripId: string): Promise<void> {
+  await request(
+    `/api/v2/trips/${encodeURIComponent(tripId)}`,
+    { method: "DELETE" },
+    "여행을 지우지 못했어요. 잠시 후 다시 시도해 주세요."
   );
 }
 

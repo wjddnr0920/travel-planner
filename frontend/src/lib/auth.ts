@@ -10,6 +10,8 @@ const supabase = createClient(
 );
 
 export interface AccountUser {
+  // 계정 ID. 로그인한 계정이 바뀌었는지 볼 때 쓴다(토큰을 새로 받아도 그대로다)
+  id: string;
   name: string;
   email: string | null;
   // 구글 프로필 사진. 없으면 이름 첫 글자를 보여 준다
@@ -32,6 +34,7 @@ function toState(session: Session | null): AuthState {
   return {
     status: "signedIn",
     user: {
+      id: user.id,
       name: metadata.full_name ?? metadata.name ?? user.email ?? "",
       email: user.email ?? null,
       avatarUrl: metadata.avatar_url ?? metadata.picture ?? null
