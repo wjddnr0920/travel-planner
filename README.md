@@ -47,7 +47,7 @@ flowchart LR
 | LLM | Gemini(구조화 출력, Google 검색 연동) |
 | 데이터 | Supabase(Postgres·PostGIS, Storage) |
 | 로그인 | Supabase Auth(구글 로그인) |
-| 장소·교통 | Google Places API(New), Playwright, Browser Use(빌린 브라우저) |
+| 장소·교통 | Google Places API(New), Browser Use(빌린 브라우저), Chrome DevTools Protocol |
 | 프론트엔드 | React, TypeScript, Vite, Google Maps JavaScript API |
 | 도구 | uv, pytest, LangSmith |
 
