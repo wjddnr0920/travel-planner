@@ -418,17 +418,24 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   const pickingDeparture = details.entryDate !== "" && details.departureDate === "";
   const moveOnlyNotice = tripDaysCheck.status === "ready" ? describeMoveOnlyDays(tripDaysCheck.days) : null;
 
-  // 생성 버튼 아래에 안내할 남은 항목
+  // 생성 버튼 아래에 안내할 남은 항목. 날짜·시각은 다 넣지 않았을 때만 남은 항목이고, 넣은 것이 잘못됐으면 그 이유를 따로 보여 준다
   const missingItems = [
-    tripDaysCheck.status !== "ready" ? "입국·출국 날짜와 시각" : null,
+    tripDaysCheck.status === "idle" ? "입국·출국 날짜와 시각" : null,
     hasAnyAirport && !hasBothAirports ? (details.airports.arrival ? "출국 공항" : "입국 공항") : null,
     details.styleOption ? null : "여행 스타일",
     details.paceOption ? null : "일정 밀도"
   ].filter((item): item is string => item !== null);
-  const canCreate = missingItems.length === 0 && !isSubmitting;
-  // 남은 항목이 없으면 그 자리에 마지막 1회라는 안내를 둔다
-  const submitGuide =
-    missingItems.length > 0 ? `남은 항목: ${missingItems.join(", ")}` : lastCreditNotice(credits, "동선은");
+  const canCreate = missingItems.length === 0 && tripDaysCheck.status === "ready" && !isSubmitting;
+  // 남은 항목이 없으면 그 자리에 날짜를 확인하는 중이라는 말이나 마지막 1회라는 안내를 둔다
+  let submitGuide: string | null = null;
+  if (missingItems.length > 0) {
+    submitGuide = `남은 항목: ${missingItems.join(", ")}`;
+  } else if (tripDaysCheck.status === "checking") {
+    submitGuide = "날짜와 시각을 확인하고 있어요.";
+  } else if (tripDaysCheck.status === "ready") {
+    submitGuide = lastCreditNotice(credits, "동선은");
+  }
+  const recheckTripDays = () => setTripDaysAttempt((attempt) => attempt + 1);
 
   // 지역 고르기의 [AI 추천 일정 만들기]: AI는 로그인해야 써서, 로그인하지 않았으면 입력 폼으로 넘어가기 전에 로그인 창을 띄운다.
   // 로그인하면 입력 폼으로 넘어가고, 창을 닫으면 그 자리에서 직접 일정을 고를 수 있다
@@ -606,7 +613,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
                   <div className={`trip-days-status is-error ${tripDaysCheck.canRetry ? "has-reload" : ""}`.trim()}>
                     <span>{tripDaysCheck.message}</span>
                     {tripDaysCheck.canRetry ? (
-                      <ReloadButton compact label="다시 확인하기" onClick={() => setTripDaysAttempt((attempt) => attempt + 1)} />
+                      <ReloadButton compact label="다시 확인하기" onClick={recheckTripDays} />
                     ) : null}
                   </div>
                 ) : null}
@@ -759,6 +766,15 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
                   <p className="trip-submit-guide">{AI_CREDITS_EMPTY_NOTICE}</p>
                 ) : (
                   <>
+                    {/* 날짜 칸 아래와 같은 이유. 맨 아래에서도 왜 만들 수 없는지 보이게 한다 */}
+                    {tripDaysCheck.status === "error" ? (
+                      <>
+                        <p className="trip-submit-error">{tripDaysCheck.message}</p>
+                        {tripDaysCheck.canRetry ? (
+                          <ReloadButton compact label="다시 확인하기" onClick={recheckTripDays} />
+                        ) : null}
+                      </>
+                    ) : null}
                     {submitGuide ? <p className="trip-submit-guide">{submitGuide}</p> : null}
                     {submitError ? <p className="trip-submit-error">{submitError}</p> : null}
                   </>
