@@ -94,7 +94,7 @@ export default function ManualRoutePage({
             ) : (
               <TripReviewBar
                 message={dirty ? "저장하지 않은 편집이 있어요." : "직접 정한 순서예요."}
-                notes={["시간표는 AI로 동선을 만들면 만들 수 있어요."]}
+                notes={["시간표를 만들려면 ① 장소에서 [AI로 동선 만들기]를 눌러 주세요."]}
               >
                 {canEdit && dirty ? (
                   <button type="button" className="trip-secondary-button" disabled={actionPending} onClick={save}>
