@@ -10,6 +10,8 @@ import {
   useNavigate
 } from "react-router-dom";
 
+import { keptBeforeSignIn } from "./lib/auth";
+import { TRIP_INFO_KEPT } from "./lib/googleSignIn";
 import MainPage from "./pages/MainPage";
 import MyTripsPage from "./pages/MyTripsPage";
 import RestaurantRegionPage from "./pages/restaurants/RestaurantRegionPage";
@@ -28,8 +30,10 @@ function AppShell() {
   const usesPlannerLayout = location.pathname.startsWith("/trips/");
   // 식당 지역 화면은 넓은 화면에서만 지도를 화면 끝까지 채우고 위쪽 메뉴를 숨긴다. 화면 폭은 CSS가 가린다(page--region)
   const usesRegionLayout = matchPath(RESTAURANT_REGION_PATH, location.pathname) !== null;
-  // 고른 여행지(도도부현). 여행 정보 입력 화면을 떠났다 와도 남긴다
-  const [destination, setDestination] = useState("");
+  // 고른 여행지(도도부현). 여행 정보 입력 화면을 떠났다 와도 남기고, 구글에 로그인하러 다녀와도 되살린다
+  const [destination, setDestination] = useState(
+    () => keptBeforeSignIn<{ destination: string }>(TRIP_INFO_KEPT)?.destination ?? ""
+  );
 
   // 메인에서 고른 도도부현으로 여행 정보 입력을 시작한다. 도도부현 단계에서 지역 정보를 보고 만들 방법을 고른다
   function selectDestination(prefecture: string) {

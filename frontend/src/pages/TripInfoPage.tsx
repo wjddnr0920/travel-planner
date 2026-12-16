@@ -33,7 +33,8 @@ import {
   refreshAiCredits,
   useAiCredits
 } from "../lib/aiCredits";
-import { useAuth } from "../lib/auth";
+import { dropKeptBeforeSignIn, keptBeforeSignIn, takeSignInOutcome, useAuth } from "../lib/auth";
+import { keepForSignIn, TRIP_INFO_KEPT } from "../lib/googleSignIn";
 import { useBeforeUnloadWarning, useLeaveConfirm } from "../lib/leaveGuards";
 import { usePageTitle } from "../lib/pageTitle";
 import { MAX_TRIP_DAYS } from "../lib/placesDraft";
@@ -110,6 +111,13 @@ const INITIAL_DETAILS: TripDetails = {
   styleOption: "",
   paceOption: ""
 };
+
+// 구글에 로그인하러 떠날 때 적어 두는 것: 고른 여행지, 보던 단계, 입력 폼
+interface KeptTripInfo {
+  destination: string;
+  stage: TripInfoStage;
+  details: TripDetails;
+}
 
 // 일차 판정: 날짜·시각 입력 전, 확인 중, 판정 완료, 입력 오류
 type TripDaysCheck =
@@ -193,10 +201,16 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   // 로그인하지 않고 AI 추천 일정 버튼을 눌러 띄운 로그인 창에서, 로그인하면 이어서 할 일:
   // 지역 고르기의 버튼이면 입력 폼으로 넘어가기(details), 입력 폼 맨 아래 버튼이면 입력한 그대로 만들기(create)
   const [loginNext, setLoginNext] = useState<"details" | "create" | null>(null);
+  // 구글에 다녀왔지만 로그인하지 못해 다시 연 로그인 창인지
+  const [loginFailed, setLoginFailed] = useState(false);
   const navigationType = useNavigationType();
-  const requestedStage = (location.state as { stage?: TripInfoStage } | null)?.stage;
+  // 구글에 로그인하러 다녀온 화면이면 떠나기 전의 단계와 입력을 되살린다(돌아온 주소에는 단계가 적혀 있지 않다)
+  const [kept] = useState(() => keptBeforeSignIn<KeptTripInfo>(TRIP_INFO_KEPT));
+  const [keptStage, setKeptStage] = useState(kept?.stage);
+  const locationStage = (location.state as { stage?: TripInfoStage } | null)?.stage;
+  const requestedStage = locationStage ?? keptStage;
   const stage = openableStage(requestedStage, destination);
-  const [details, setDetails] = useState<TripDetails>(INITIAL_DETAILS);
+  const [details, setDetails] = useState<TripDetails>(kept?.details ?? INITIAL_DETAILS);
   // 입력한 게 있는지(날짜·시각, 장소, 숙소, 공항, 스타일, 페이스 중 하나라도 바꿨는지). 있으면 입력 폼에서 나갈 때 묻는다
   const formDirty = JSON.stringify(details) !== JSON.stringify(INITIAL_DETAILS);
   // 만든 여행 화면으로 옮겨 갈 때는 묻지 않는다
@@ -235,10 +249,23 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
 
   // 열 수 없어 앞 단계를 보여 주면 방문 기록의 단계도 바꿔 둔다. 그대로 두면 여행지를 고르는 사이 적혀 있던 단계로 넘어간다
   useEffect(() => {
-    if (requestedStage !== stage) {
+    if (locationStage !== stage) {
       navigate("/trip-info", { replace: true, state: { stage } });
     }
-  }, [requestedStage, stage, navigate]);
+  }, [locationStage, stage, navigate]);
+
+  // 구글로 떠나면 고른 여행지·단계·입력을 함께 적어 둔다
+  const keepRef = useRef<KeptTripInfo>({ destination, stage, details });
+  keepRef.current = { destination, stage, details };
+  useEffect(() => keepForSignIn(TRIP_INFO_KEPT, () => keepRef.current), []);
+
+  // 되살렸으면 적어 둔 것은 지운다. 되살린 단계는 주소에 적힌 뒤부터 쓰지 않는다(이 화면을 새로 열면 처음부터 시작한다)
+  useEffect(() => dropKeptBeforeSignIn(TRIP_INFO_KEPT), []);
+  useEffect(() => {
+    if (locationStage !== undefined) {
+      setKeptStage(undefined);
+    }
+  }, [locationStage]);
 
   // 앞 단계로 나가도 다른 페이지로 나갈 때처럼 입력한 것을 모두 비운다
   useEffect(() => {
@@ -453,8 +480,21 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     goToStage("details");
   }
 
+  // 구글에 다녀왔으면 떠나기 전에 누른 것을 이어서 한다. 로그인하지 못했으면 로그인 창을 이유와 함께 다시 연다
+  useEffect(() => {
+    const outcome = auth.status === "loading" ? null : takeSignInOutcome("tripInfo");
+    if (outcome?.status === "failed") {
+      setLoginFailed(true);
+      setLoginNext(outcome.next.action);
+    } else if (outcome?.status === "signedIn" && outcome.next.action === "details") {
+      goToStage("details");
+    } else if (outcome?.status === "signedIn") {
+      void createAiTrip();
+    }
+  }, [auth.status]);
+
   // 생성은 버튼으로만 한다. 자동완성 입력칸의 Enter가 폼 제출로 이어져 생성 요청이 나가지 않게 한다.
-  // 입력하는 사이 로그아웃했으면 로그인 창을 띄우고, 로그인하면 입력한 그대로 만든다
+  // 입력하는 사이 로그아웃했으면 로그인 창을 띄우고, 로그인하고 돌아오면 입력한 그대로 만든다
   function handleCreate() {
     if (auth.status !== "signedIn") {
       setLoginNext("create");
@@ -794,14 +834,11 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
       {loginNext ? (
         <LoginDialog
           message="로그인하면 AI 추천 일정을 만들 수 있어요."
-          onClose={() => setLoginNext(null)}
-          onSignedIn={() => {
+          next={{ kind: "tripInfo", action: loginNext }}
+          failed={loginFailed}
+          onClose={() => {
             setLoginNext(null);
-            if (loginNext === "details") {
-              goToStage("details");
-            } else {
-              void createAiTrip();
-            }
+            setLoginFailed(false);
           }}
         />
       ) : null}
