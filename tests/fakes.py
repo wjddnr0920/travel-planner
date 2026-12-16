@@ -567,14 +567,14 @@ class FakeAiCredits:
         self._save(charge, balance, free_used + 1)
         return True
 
-    def refund_interrupted(self, owner_id, charged: bool) -> None:
+    def refund_interrupted(self, owner_id, charged: bool, free: bool) -> None:
         # 서버 문제로 끊긴 실행에 쓴 사용권이나 무료 횟수를 그대로 돌려준다. 세지 않는 계정은 기록이 없다
         if owner_id not in self.rows:
             return
         balance, refilled_on = self.rows[owner_id]
         if charged:
             self.rows[owner_id] = (balance + 1, refilled_on)
-        else:
+        elif free:
             self.free_used[owner_id] = max(self.free_used[owner_id] - 1, 0)
 
     def status(self, owner_id, today) -> AiCreditStatus:
@@ -745,7 +745,11 @@ class FakeTripRepository:
         run = self.runs[run_id]
         if run.status not in ("queued", "running"):
             return None
-        self.credits.refund_interrupted(self.owners[run.trip_id], run.charged)
+        # 시간표가 실패한 날이 없는 시간표 실행은 동선이 실패해 빠졌던 날만 만들던 것이라 무료 횟수도 쓰지 않았다
+        schedule = self.trips[run.trip_id].schedule or {"failed_schedule_days": []}
+        failed_days = {failure["day"] for failure in schedule["failed_schedule_days"]}
+        free = not run.charged and (run.stage != "schedule" or not failed_days.isdisjoint(run.days or []))
+        self.credits.refund_interrupted(self.owners[run.trip_id], run.charged, free)
         self._update_run(run_id, status="failed", error=error, finished_at=datetime.now(timezone.utc), charged=False)
         return self.runs[run_id]
 
