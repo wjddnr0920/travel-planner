@@ -26,6 +26,7 @@ import {
   confirmUsesCredit,
   failedDaysNotice,
   failedDaysUseCredit,
+  missedScheduleDays,
   refreshAiCredits,
   useAiCredits
 } from "../../lib/aiCredits";
@@ -741,10 +742,13 @@ export default function TripPlannerPage() {
           <RunFailure
             run={run}
             pending={actionPending}
-            // 실패한 날만 다시 만들던 실행은 오늘 무료 횟수부터 쓴다. 장소 계획은 날짜를 고르지 않아 늘 횟수를 쓴다
+            // 실패한 날만 다시 만들던 실행은 오늘 무료 횟수부터 쓰고, 동선이 실패해 빠졌던 날의 시간표는 횟수를 쓰지 않는다.
+            // 장소 계획은 날짜를 고르지 않아 늘 횟수를 쓴다
             retryLocked={
               aiCreditsEmpty(credits) &&
-              confirmUsesCredit(credits, false, run.days, run.stage === "routes" ? failedRouteDays : failedScheduleDays)
+              (run.stage === "schedule"
+                ? confirmUsesCredit(credits, false, run.days, failedScheduleDays, missedScheduleDays(trip))
+                : confirmUsesCredit(credits, false, run.days, failedRouteDays))
             }
             onRetry={() => runAction(() => retryTripRun(tripId, run.id, trip.revision))}
           />
