@@ -1,4 +1,4 @@
-"""단계별 LLM 생성과 응답 검증 재질문."""
+"""단계별 LLM 생성과 응답 검증 재질문. 연결이 끊긴 질문은 다시 보낸다."""
 
 import logging
 from collections.abc import Callable
@@ -11,6 +11,7 @@ from pydantic import BaseModel, ValidationError
 
 from backend.config import LLM_SETTINGS
 from backend.prompts.retry import build_retry_prompt
+from backend.services.connection_retry import retry_on_disconnect
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +57,8 @@ def invoke_validated(
         response_text = ""
 
         try:
-            response = structured_model.invoke(current_prompt)
+            # 연결이 끊겨 다시 보내는 것은 같은 질문이라 재질문 횟수에 세지 않는다
+            response = retry_on_disconnect(stage_label, structured_model.invoke, current_prompt)
 
         # 응답이 출력 스키마와 맞지 않는 경우도 같은 방식으로 다시 묻는다
         except (OutputParserException, ValidationError) as error:
