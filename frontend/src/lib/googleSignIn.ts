@@ -1,76 +1,77 @@
-// 구글 로그인 버튼(Google Identity Services). 버튼은 구글이 그려 주는 표준 버튼(iframe)이고, 누르면 구글 계정을 고르는 창이 뜬다.
-// 받은 ID 토큰을 Supabase로 넘겨 로그인하므로, 구글 화면에는 Supabase 주소 대신 plate와 우리 주소가 보인다
+// 구글 로그인은 같은 화면에서 구글로 넘어갔다가 돌아온다. 서버가 구글과 로그인을 확인하고, 화면은 그 결과로 Supabase에 로그인한다.
+// 넘어가면 이 화면이 사라지므로, 돌아와 이어서 할 일과 입력하던 여행 정보를 이 탭에 적어 둔다(sessionStorage)
 
-const SCRIPT_URL = "https://accounts.google.com/gsi/client";
-const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string;
+import type { DraftContinuation } from "./tripDraft";
 
-interface GoogleAccountsId {
-  initialize(config: { client_id: string; nonce: string; callback: (response: { credential: string }) => void }): void;
-  renderButton(
-    parent: HTMLElement,
-    options: {
-      type: "standard";
-      theme: "outline";
-      size: "large";
-      shape: "pill";
-      text: "signin_with";
-      logo_alignment: "left";
-      width: number;
-      locale: string;
-    }
-  ): void;
+// 로그인하고 돌아와 이어서 할 일: 보던 화면으로 돌아오기만(stay), 직접 일정 초안에서 누른 저장하는 동작(draft),
+// AI 추천 일정의 입력 화면으로 가기(details)·입력한 그대로 만들기(create)
+export type SignInNext =
+  | { kind: "stay" }
+  | { kind: "draft"; action: DraftContinuation }
+  | { kind: "tripInfo"; action: "details" | "create" };
+
+// 떠나기 전에 적어 둔 것. path는 떠난 화면의 주소이고, kept는 화면마다 자기 이름으로 적어 둔 입력이다
+export interface SignInReturn {
+  path: string;
+  next: SignInNext;
+  kept: Record<string, unknown>;
 }
 
-// 스크립트는 처음 쓸 때 한 번만 불러온다. 못 불러오면 다음에 다시 시도한다
-let scriptLoad: Promise<GoogleAccountsId> | null = null;
+// 서버가 확인한 결과. 구글 화면에서 취소했으면 cancelled, 다녀온 결과가 없으면(구글 화면에서 뒤로 가기) none
+export type GoogleSignInResult =
+  | { status: "ok"; id_token: string; nonce: string }
+  | { status: "cancelled" | "failed" | "none" };
 
-function loadGoogleAccounts(): Promise<GoogleAccountsId> {
-  scriptLoad ??= new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = SCRIPT_URL;
-    script.async = true;
-    script.onload = () => resolve((window as unknown as { google: { accounts: { id: GoogleAccountsId } } }).google.accounts.id);
-    script.onerror = () => {
-      scriptLoad = null;
-      script.remove();
-      reject(new Error("구글 로그인 스크립트를 불러오지 못했어요."));
-    };
-    document.head.append(script);
-  });
-  return scriptLoad;
+const RETURN_KEY = "plate:google-sign-in";
+// 여행 정보 입력 화면이 적어 두는 이름(고른 여행지는 앱이, 나머지는 그 화면이 되살린다)
+export const TRIP_INFO_KEPT = "trip-info";
+
+// 화면이 떠 있는 동안 구글로 떠나면 함께 적어 둘 입력
+const keepers = new Map<string, () => unknown>();
+
+export function keepForSignIn(name: string, read: () => unknown): () => void {
+  keepers.set(name, read);
+  return () => {
+    keepers.delete(name);
+  };
 }
 
-function toHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+// 구글로 떠나는 중인지. 입력하던 것은 적어 두었으므로 나가기 전에 묻는 화면도 이때는 묻지 않는다
+let leaving = false;
+
+export function isLeavingToGoogle(): boolean {
+  return leaving;
 }
 
-// 로그인할 때마다 새로 만드는 일회용 값. 구글에는 해시를 넘기고 Supabase에는 원래 값을 넘겨,
-// 받은 토큰이 이번 로그인에서 나온 것인지 Supabase가 확인한다
-async function createNonce(): Promise<{ raw: string; hashed: string }> {
-  const raw = toHex(crypto.getRandomValues(new Uint8Array(32)));
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
-  return { raw, hashed: toHex(new Uint8Array(digest)) };
+// 이어서 할 일과 입력을 적어 두고 구글로 떠난다
+export function goToGoogleSignIn(next: SignInNext) {
+  const kept = Object.fromEntries([...keepers].map(([name, read]) => [name, read()]));
+  const signInReturn: SignInReturn = { path: window.location.pathname, next, kept };
+  sessionStorage.setItem(RETURN_KEY, JSON.stringify(signInReturn));
+  leaving = true;
+  // 구글 화면에서 뒤로 가기로 돌아오면 브라우저가 이 화면을 떠날 때 그대로 되살린다
+  window.addEventListener(
+    "pageshow",
+    () => {
+      leaving = false;
+    },
+    { once: true }
+  );
+  const returnTo = window.location.pathname + window.location.search;
+  window.location.assign(`/api/v2/auth/google/start?${new URLSearchParams({ return_to: returnTo })}`);
 }
 
-// container에 구글 로그인 버튼(테두리형·알약 모양)을 그린다. 사용자가 계정을 고르면 ID 토큰과 원래 nonce를 넘긴다
-export async function renderGoogleButton(
-  container: HTMLElement,
-  onCredential: (idToken: string, nonce: string) => void
-): Promise<void> {
-  const [accounts, nonce] = await Promise.all([loadGoogleAccounts(), createNonce()]);
-  accounts.initialize({
-    client_id: CLIENT_ID,
-    nonce: nonce.hashed,
-    callback: (response) => onCredential(response.credential, nonce.raw)
-  });
-  accounts.renderButton(container, {
-    type: "standard",
-    theme: "outline",
-    size: "large",
-    shape: "pill",
-    text: "signin_with",
-    logo_alignment: "left",
-    width: 300,
-    locale: "ko"
-  });
+// 구글에 다녀온 화면이면 적어 둔 것을 꺼낸다. 새로고침할 때 다시 쓰지 않게 바로 지운다
+export function takeSignInReturn(): SignInReturn | null {
+  const saved = sessionStorage.getItem(RETURN_KEY);
+  sessionStorage.removeItem(RETURN_KEY);
+  return saved === null ? null : (JSON.parse(saved) as SignInReturn);
+}
+
+export async function fetchSignInResult(): Promise<GoogleSignInResult> {
+  const response = await fetch("/api/v2/auth/google/result", { method: "POST" });
+  if (!response.ok) {
+    throw new Error(`로그인 결과를 받지 못함: ${response.status}`);
+  }
+  return response.json() as Promise<GoogleSignInResult>;
 }
