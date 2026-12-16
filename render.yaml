@@ -1,0 +1,52 @@
+# 서비스용 백엔드(Render) 설정.
+# Render에서 이 저장소의 production 브랜치로 Blueprint를 만들면 이 파일대로 서버가 생기고,
+# production에 병합할 때마다 새 버전을 올린다. 화면은 Vercel에 따로 올린다.
+services:
+  - type: web
+    name: plate-api
+    runtime: python
+    # 서비스용 Supabase와 같은 지역. 떨어져 있으면 요청마다 DB를 여러 번 오가느라 느려진다
+    region: singapore
+    # 메모리 512MB, CPU 0.5개
+    plan: 0.5c-512mb
+    branch: production
+    # 바이트코드를 미리 만들어 두면 배포한 뒤 서버가 절반쯤의 시간에 켜진다. 켜지는 동안은 접속이 끊긴다
+    buildCommand: uv sync --frozen --no-dev --compile-bytecode
+    # --workers 1: Render가 CPU 수에 맞춰 넣는 WEB_CONCURRENCY를 따르지 않게 한다. 서버 프로그램이 둘이면 AI 동시 실행 수가
+    #   두 배가 되고, 하나가 다시 켜질 때 다른 하나가 만들던 일정까지 실패로 바꾼다
+    # --timeout-keep-alive: 기본값(5초)이면 Render가 다시 쓰려는 연결을 서버가 먼저 끊어 요청이 가끔 실패할 수 있다
+    startCommand: uv run --no-sync uvicorn backend.api.app:app --host 0.0.0.0 --port $PORT --workers 1 --timeout-keep-alive 120
+    # 파일을 저장하려는 것이 아니라, 새 버전을 올릴 때 두 서버가 겹치지 않게 하려고 붙인다.
+    # 디스크가 있으면 Render가 옛 서버를 먼저 끄고 새 서버를 켠다. 서버는 켜질 때 만드는 중인 일정을 모두 실패로 바꾸므로,
+    # 겹치면 그 뒤 옛 서버에서 시작한 일정이 '만드는 중'으로 남는다
+    disk:
+      name: no-overlap
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: AI_MAX_TRIP_DAYS
+        value: "5"
+      - key: AI_MAX_CONCURRENT_RUNS
+        value: "10"
+      # 아래는 저장소에 적지 않고 서버를 만들 때 Render 화면에서 입력한다(설명은 .env.example)
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false
+      - key: BROWSER_USE_API_KEY
+        sync: false
+      # 서비스용 DB에서 처음 로그인한 뒤에 정해지는 값이라 처음에는 비워 둔다
+      - key: AI_UNLIMITED_USER_IDS
+        sync: false
+      - key: LANGSMITH_TRACING
+        sync: false
+      - key: LANGSMITH_API_KEY
+        sync: false
+      - key: LANGSMITH_PROJECT
+        sync: false

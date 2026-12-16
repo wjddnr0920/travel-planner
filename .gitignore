@@ -34,6 +34,9 @@ dev-debug.log
 # Dependency directories
 node_modules/
 # Environment variables
+# 서비스용 키 파일(.env.service 등)도 올리지 않는다. 예시 파일만 올린다
+.env.*
+!.env.example
 # Editor directories and files
 .idea
 .vscode
