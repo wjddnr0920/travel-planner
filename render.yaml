@@ -10,6 +10,13 @@ services:
     # 메모리 512MB, CPU 0.5개
     plan: 0.5c-512mb
     branch: production
+    # 서버가 쓰는 파일이 바뀔 때만 다시 올린다. 화면만 고쳤을 때도 다시 올리면 접속이 끊기고, 그때 만들던 일정이 실패로 끝난다
+    buildFilter:
+      paths:
+        - backend/**
+        - pyproject.toml
+        - uv.lock
+        - .python-version
     # 바이트코드를 미리 만들어 두면 배포한 뒤 서버가 절반쯤의 시간에 켜진다. 켜지는 동안은 접속이 끊긴다
     buildCommand: uv sync --frozen --no-dev --compile-bytecode
     # --workers 1: Render가 CPU 수에 맞춰 넣는 WEB_CONCURRENCY를 따르지 않게 한다. 서버 프로그램이 둘이면 AI 동시 실행 수가
