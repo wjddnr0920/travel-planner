@@ -668,6 +668,16 @@ def failed_stage_days(trip: TripDocument, stage: RunStage) -> set[int]:
     return {failure["day"] for failure in result[key]}
 
 
+def missed_schedule_days(trip: TripDocument) -> set[int]:
+    """동선이 실패해 시간표를 만들지 못한 날. 시간표 결과가 있는 문서에만 쓴다.
+
+    시간표를 처음 만들 때 동선이 있는 날은 모두 만들고 예전 시간표는 동선이 실패한 날만 지우므로,
+    시간표도 실패 기록도 없는 날은 동선이 실패했던 날뿐이다.
+    """
+    days = {daily_input["day"] for daily_input in trip.routes["daily_route_inputs"]}
+    return days - {route["day"] for route in trip.schedule["daily_routes"]} - failed_stage_days(trip, "schedule")
+
+
 def submit_run(
     request: Request,
     trip: TripDocument,
@@ -679,15 +689,21 @@ def submit_run(
 
     실행을 만들 때 사용권 1회를 쓰고, 남은 횟수가 없으면 실행을 만들지 않는다(429).
     실패한 날만 다시 만드는 실행은 오늘 무료 횟수가 남아 있으면 사용권 대신 무료 1번을 쓴다.
+    동선이 실패해 시간표를 만들지 못한 날만 만드는 실행은 사용권도 무료 횟수도 쓰지 않는다
+    (시간표를 처음 만들 때 이미 1회를 썼고, 한 번 만들면 시간표가 생겨 되풀이할 수 없다).
     """
     state = request.app.state
-    # 날짜를 고르지 않은 실행(장소 계획, 처음 만드는 동선·시간표)은 모든 날을 만든다
-    failed_days_only = days is not None and set(days) <= failed_stage_days(trip, stage)
+    charge = ai_charge(request, user)
+    failed_days_only = False
+    # 날짜를 고르지 않은 실행(장소 계획, 처음 만드는 동선·시간표)은 모든 날을 만들어 늘 사용권을 쓴다
+    if days is not None:
+        missed_days = missed_schedule_days(trip) if stage == "schedule" else set()
+        if missed_days.issuperset(days):
+            charge = None
+        failed_days_only = (failed_stage_days(trip, stage) | missed_days).issuperset(days)
 
     try:
-        run = state.trips.create_run(
-            trip.id, stage, days, trip.revision, ai_charge(request, user), failed_days_only
-        )
+        run = state.trips.create_run(trip.id, stage, days, trip.revision, charge, failed_days_only)
     except NoAiCredits as error:
         raise HTTPException(status_code=429, detail=NO_AI_CREDITS_ERROR) from error
     if run is None:
