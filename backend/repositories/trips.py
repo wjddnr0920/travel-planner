@@ -245,6 +245,7 @@ class TripRepository:
         revision이 바뀌었거나 같은 여행에 대기·실행 중인 실행이 이미 있으면 만들지 않고 None을 돌려준다.
         charge가 있으면 실행을 만든 트랜잭션에서 사용권 1회를 쓰고, 남은 횟수가 없으면 NoAiCredits로 실행을 만들지 않는다.
         실패한 날만 다시 만드는 실행(failed_days_only)은 오늘 무료 횟수가 남아 있으면 사용권 대신 무료 1번을 쓴다.
+        charge가 없으면(제한 없는 계정, 동선이 실패해 빠졌던 날의 시간표) 세지 않는다.
         """
         try:
             with self._engine.begin() as conn:
@@ -479,7 +480,7 @@ class TripRepository:
                 text(
                     f"""
                     with active as (
-                        select id, trip_id, charged
+                        select id, trip_id, stage, days, charged
                         from public.trip_runs
                         where status in ('queued', 'running') and id = coalesce(cast(:run_id as uuid), id)
                         for update
