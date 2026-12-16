@@ -385,6 +385,37 @@ def test_free_runs_are_limited_per_day(engine, repository, credits, created_trip
     assert left(tomorrow) == (3, 2)
 
 
+def test_interrupted_schedule_run_gives_back_only_what_it_used(repository, credits, created_trip_ids, owner_id):
+    today = date(2027, 1, 15)
+    charge = AiCharge(owner_id, today)
+    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, charge)
+    created_trip_ids.append(str(trip.id))
+    repository.save_run_result(run, {"days": []})
+    # 2일차는 동선이 실패해 시간표가 없고, 3일차는 시간표가 실패한 여행
+    scheduled = repository.create_run(trip.id, "schedule", None, 2, charge)
+    repository.save_run_result(scheduled, {"daily_routes": [{"day": 1}], "failed_schedule_days": [{"day": 3}]})
+
+    def left() -> tuple[int, int]:
+        status = credits.status(owner_id, today)
+        return status.balance, status.free_left
+
+    # 무료 1번을 쓴 뒤의 상태
+    repository.fail_run(repository.create_run(trip.id, "schedule", [3], 3, charge, True).id, "실패", today)
+    assert left() == (4, 2)
+
+    # 2일차만 만들던 실행은 무료 횟수를 쓰지 않아 끊겨도 돌려주지 않는다
+    uncounted = repository.create_run(trip.id, "schedule", [2], 3, None, True)
+    assert (uncounted.charged, left()) == (False, (4, 2))
+    assert repository.fail_run_if_active(uncounted.id, "서버 오류").status == "failed"
+    assert left() == (4, 2)
+
+    # 시간표가 실패한 3일차가 들어 있으면 무료 1번을 썼으므로 돌려준다
+    free = repository.create_run(trip.id, "schedule", [2, 3], 3, charge, True)
+    assert (free.charged, left()) == (False, (4, 1))
+    repository.fail_run_if_active(free.id, "서버 오류")
+    assert left() == (4, 2)
+
+
 def test_free_runs_do_not_exceed_limit_when_requested_together(repository, credits, created_trip_ids, owner_id):
     charge = AiCharge(owner_id, date(2027, 1, 15))
     trips = []
