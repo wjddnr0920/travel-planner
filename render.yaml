@@ -10,8 +10,12 @@ services:
     # 메모리 512MB, CPU 0.5개
     plan: 0.5c-512mb
     branch: production
-    buildCommand: uv sync --frozen --no-dev
-    startCommand: uv run --no-sync uvicorn backend.api.app:app --host 0.0.0.0 --port $PORT
+    # 바이트코드를 미리 만들어 두면 배포한 뒤 서버가 절반쯤의 시간에 켜진다. 켜지는 동안은 접속이 끊긴다
+    buildCommand: uv sync --frozen --no-dev --compile-bytecode
+    # --workers 1: Render가 CPU 수에 맞춰 넣는 WEB_CONCURRENCY를 따르지 않게 한다. 서버 프로그램이 둘이면 AI 동시 실행 수가
+    #   두 배가 되고, 하나가 다시 켜질 때 다른 하나가 만들던 일정까지 실패로 바꾼다
+    # --timeout-keep-alive: 기본값(5초)이면 Render가 다시 쓰려는 연결을 서버가 먼저 끊어 요청이 가끔 실패할 수 있다
+    startCommand: uv run --no-sync uvicorn backend.api.app:app --host 0.0.0.0 --port $PORT --workers 1 --timeout-keep-alive 120
     # 파일을 저장하려는 것이 아니라, 새 버전을 올릴 때 두 서버가 겹치지 않게 하려고 붙인다.
     # 디스크가 있으면 Render가 옛 서버를 먼저 끄고 새 서버를 켠다. 서버는 켜질 때 만드는 중인 일정을 모두 실패로 바꾸므로,
     # 겹치면 그 뒤 옛 서버에서 시작한 일정이 '만드는 중'으로 남는다
