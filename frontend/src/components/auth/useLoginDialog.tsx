@@ -1,22 +1,22 @@
 import { useEffect, useState, type ReactNode } from "react";
 
-import { useAuth } from "../../lib/auth";
+import { takeSignInOutcome, useAuth } from "../../lib/auth";
 import LoginDialog from "./LoginDialog";
 
-// [로그인] 버튼으로 여닫는 로그인 창. 로그인하면 창을 둔 화면이 바뀌며 창이 먼저 사라져 닫기가 불리지 않으므로,
-// 로그인되면 여기서 닫는다. 열린 채로 두면 로그아웃했을 때 창이 다시 뜬다
+// [로그인] 버튼으로 여닫는 로그인 창. 로그인하면 보던 화면으로 돌아온다.
+// 구글에 다녀왔지만 로그인하지 못했으면 이유와 함께 다시 연다(취소했으면 그대로 둔다)
 export function useLoginDialog(): { loginDialog: ReactNode; openLoginDialog: () => void } {
   const auth = useAuth();
-  const [open, setOpen] = useState(false);
+  const [dialog, setDialog] = useState<{ failed: boolean } | null>(null);
 
   useEffect(() => {
-    if (auth.status === "signedIn") {
-      setOpen(false);
+    if (auth.status !== "loading" && takeSignInOutcome("stay")?.status === "failed") {
+      setDialog({ failed: true });
     }
   }, [auth.status]);
 
   return {
-    loginDialog: open ? <LoginDialog onClose={() => setOpen(false)} /> : null,
-    openLoginDialog: () => setOpen(true)
+    loginDialog: dialog ? <LoginDialog failed={dialog.failed} onClose={() => setDialog(null)} /> : null,
+    openLoginDialog: () => setDialog({ failed: false })
   };
 }

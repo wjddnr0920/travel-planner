@@ -35,6 +35,12 @@ services:
         value: "5"
       - key: AI_MAX_CONCURRENT_RUNS
         value: "10"
+      # 구글에서 로그인하고 돌아올 주소를 만든다. 구글 클라이언트의 '승인된 리디렉션 URI'에도 이 주소로 등록한다
+      - key: SITE_URL
+        value: https://plate-japan.vercel.app
+      # 서비스용 구글 로그인 클라이언트. ID는 공개 값이고, 보안 비밀번호(GOOGLE_CLIENT_SECRET)만 아래처럼 화면에서 입력한다
+      - key: GOOGLE_CLIENT_ID
+        value: 637053717774-qc507nrgefa37gi0jbnvd49r1im2jm1g.apps.googleusercontent.com
       # 아래는 저장소에 적지 않고 서버를 만들 때 Render 화면에서 입력한다(설명은 .env.example)
       - key: DATABASE_URL
         sync: false
@@ -45,6 +51,8 @@ services:
       - key: GOOGLE_API_KEY
         sync: false
       - key: GOOGLE_MAPS_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
         sync: false
       - key: BROWSER_USE_API_KEY
         sync: false

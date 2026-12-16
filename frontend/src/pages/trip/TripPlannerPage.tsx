@@ -30,7 +30,7 @@ import {
   refreshAiCredits,
   useAiCredits
 } from "../../lib/aiCredits";
-import { useAuth } from "../../lib/auth";
+import { takeSignInOutcome, useAuth } from "../../lib/auth";
 import { useLeaveConfirm } from "../../lib/leaveGuards";
 import { usePageTitle } from "../../lib/pageTitle";
 import { stopPhotoLookup, type TripPhotosLoad } from "../../lib/placePhotos";
@@ -163,8 +163,9 @@ export default function TripPlannerPage() {
   const savedRestaurants = useMemo(() => (saved ? savedRestaurantList(saved) : null), [saved]);
   // 초안: 장소 화면에서 고친 것(이 탭에도 남긴다). 저장하는 동작을 누르면 이것으로 여행을 만든다
   const draftRef = useRef<TripDraft | null>(null);
-  // 비회원이 초안에서 누른 저장하는 동작. 로그인 창을 띄우고, 로그인하면 이어서 한다
-  const [draftLogin, setDraftLogin] = useState<DraftContinuation | null>(null);
+  // 비회원이 초안에서 누른 저장하는 동작. 로그인 창을 띄우고, 구글에 다녀와 로그인하면 이어서 한다.
+  // failed면 구글에 다녀왔지만 로그인하지 못해 다시 연 창이다
+  const [draftLogin, setDraftLogin] = useState<{ action: DraftContinuation; failed: boolean } | null>(null);
   // 방금 저장한 초안: 만든 여행 ID와 누른 동작. 아래 효과들이 주소를 바꾸고 여행·찜을 다시 불러오지 않는 데 쓴 뒤 지운다
   const justSavedRef = useRef<{ tripId: string; next: DraftContinuation["kind"] } | null>(null);
   // 보고 있는 여행이 초안인지
@@ -557,6 +558,17 @@ export default function TripPlannerPage() {
     }
   }
 
+  // 초안에서 구글에 다녀왔으면 떠나기 전에 누른 동작을 이어서 한다. 초안과 찜한 식당 칸(비어 있다)을 다 그린 뒤에 한다
+  const draftReady = isDraft && saved !== null;
+  useEffect(() => {
+    const outcome = draftReady && auth.status !== "loading" ? takeSignInOutcome("draft") : null;
+    if (outcome?.status === "signedIn") {
+      void saveDraft(outcome.next.action);
+    } else if (outcome?.status === "failed") {
+      setDraftLogin({ action: outcome.next.action, failed: true });
+    }
+  }, [draftReady, auth.status]);
+
   // 초안에서 저장하는 동작을 누르면, 로그인했으면 바로 저장하고 이어서 하고 아니면 그 동작의 안내로 로그인 창을 띄운다.
   // 저장하는 동안 또 누르면(② 동선, 하트) 여행이 하나 더 생기므로 무시한다
   function requestDraftSave(next: DraftContinuation) {
@@ -566,7 +578,7 @@ export default function TripPlannerPage() {
     if (auth.status === "signedIn") {
       void saveDraft(next);
     } else {
-      setDraftLogin(next);
+      setDraftLogin({ action: next, failed: false });
     }
   }
 
@@ -906,12 +918,10 @@ export default function TripPlannerPage() {
       {browsePage}
       {draftLogin ? (
         <LoginDialog
-          message={DRAFT_LOGIN_MESSAGES[draftLogin.kind]}
+          message={DRAFT_LOGIN_MESSAGES[draftLogin.action.kind]}
+          next={{ kind: "draft", action: draftLogin.action }}
+          failed={draftLogin.failed}
           onClose={() => setDraftLogin(null)}
-          onSignedIn={() => {
-            setDraftLogin(null);
-            void saveDraft(draftLogin);
-          }}
         />
       ) : null}
     </PhotoViewerProvider>

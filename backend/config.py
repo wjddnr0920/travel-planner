@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     supabase_url: str | None = None  # Supabase 프로젝트 주소(Storage 사진의 공개 주소·올리기)
     supabase_secret_key: str | None = None  # Supabase secret key(Storage에 사진 올리기)
     browser_use_api_key: str | None = None  # Browser Use(교통 조회 브라우저 빌리기)
+    # 구글 로그인(OAuth): 클라이언트 ID·보안 비밀번호와 사이트 주소(구글에서 돌아올 주소를 만든다)
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
+    site_url: str | None = None
     # 교통 조회 방식. browser: 빌린 브라우저(평소), agent: 구글맵이 바뀌어 browser가 먹통일 때 쓰는 에이전트 조회
     transit_lookup: Literal["browser", "agent"] = "browser"
     # AI 사용권을 세지 않는 계정 ID(마스터 계정). 쉼표로 나눈다. 저장소에는 적지 않고 .env에만 둔다
