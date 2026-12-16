@@ -3,11 +3,15 @@
 - 장소 검색(Text Search): 검색어로 장소 하나의 Place ID·이름·좌표·주소를 조회
 - 장소 상세(Place Details): 정규 영업시간(regularOpeningHours), 사진 목록(photos) 조회
 - 장소 사진(Place Photos): 사진 한 장 내려받기
+
+장소 검색과 영업시간은 실패하면 장소 계획이나 그날 동선 전체가 실패하므로, 연결이 끊기면 다시 보낸다.
 """
 
 import threading
 
 import requests
+
+from backend.services.connection_retry import retry_on_disconnect
 
 PLACES_TEXT_SEARCH_URL = "https://places.googleapis.com/v1/places:searchText"
 PLACE_DETAILS_URL = "https://places.googleapis.com/v1/places/{place_id}"
@@ -36,7 +40,9 @@ class GooglePlacesClient:
 
     def search_place(self, search_name: str) -> dict | None:
         """검색어로 장소 하나를 찾는다. 검색 결과가 없으면 None."""
-        response = self._session().post(
+        response = retry_on_disconnect(
+            "장소 검색",
+            self._session().post,
             PLACES_TEXT_SEARCH_URL,
             headers={
                 "Content-Type": "application/json",
@@ -81,7 +87,9 @@ class GooglePlacesClient:
 
     def get_regular_opening_hours(self, place_id: str) -> dict:
         """장소의 정규 영업시간(regularOpeningHours). 정보가 없으면 빈 dict."""
-        response = self._session().get(
+        response = retry_on_disconnect(
+            "영업시간 조회",
+            self._session().get,
             PLACE_DETAILS_URL.format(place_id=place_id),
             headers={
                 "X-Goog-Api-Key": self._api_key,
