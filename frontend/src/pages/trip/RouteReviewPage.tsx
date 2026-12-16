@@ -20,6 +20,7 @@ import {
   aiCreditsEmpty,
   confirmUsesCredit,
   lastCreditNotice,
+  missedScheduleDays,
   useAiCredits
 } from "../../lib/aiCredits";
 import {
@@ -357,6 +358,15 @@ export default function RouteReviewPage({
   // 동선 결과에는 모든 일차의 입력이 있다
   const lastDay = draft.daily_route_inputs.length;
   const dirty = !isSameRouteEdits(draft, routes);
+  // 이 날들의 시간표를 만들 때 AI 플래닝 횟수를 쓰는지
+  const scheduleUsesCredit = (days: number[] | null) =>
+    confirmUsesCredit(
+      credits,
+      dirty,
+      days,
+      trip.schedule?.failed_schedule_days.map((item) => item.day) ?? [],
+      missedScheduleDays(trip)
+    );
   // 동선이 있으면 장소 문서도 있다. 동선에서 뺀 곳의 종류 그림에 쓴다(두 일정 모두 식당·카페·바가 있을 수 있다)
   const placeKinds = useMemo(
     () =>
@@ -410,7 +420,10 @@ export default function RouteReviewPage({
       "이 날 손으로 고친 순서와 식사 위치는 사라지고, 고른 식당은 조건이 맞으면 그대로 둬요."
     ];
     if (credits !== null && !credits.unlimited) {
-      question.push(lastCreditNotice(credits, "시간표는") ?? "AI 플래닝 1회를 써요.");
+      // 시간표는 이 날과 이미 바뀐 날을 함께 만든다. 거기에 횟수를 쓰지 않으면 마지막 1회여도 시간표를 만들 수 있다
+      const scheduleDays = data.changed_days && [...data.changed_days, day];
+      const lastCredit = scheduleUsesCredit(scheduleDays) ? lastCreditNotice(credits, "시간표는") : null;
+      question.push(lastCredit ?? "AI 플래닝 1회를 써요.");
     }
     question.push("다시 최적화할까요?");
     if (!window.confirm(question.join("\n"))) {
@@ -431,9 +444,7 @@ export default function RouteReviewPage({
   // AI 플래닝 횟수를 다 썼으면 횟수를 쓰는 시간표 만들기·다시 최적화를 흐리게 둔다.
   // 다시 최적화하는 날은 동선이 있는 날이라(실패한 날이 아니다) 늘 횟수를 쓴다
   const creditsEmpty = aiCreditsEmpty(credits);
-  const confirmLocked =
-    creditsEmpty &&
-    confirmUsesCredit(credits, dirty, data.changed_days, trip.schedule?.failed_schedule_days.map((item) => item.day) ?? []);
+  const confirmLocked = creditsEmpty && scheduleUsesCredit(data.changed_days);
   // 횟수를 다 써서 거절됐는데 막대 둘째 줄에 같은 안내가 보이면 이유를 또 보여 주지 않는다
   const shownActionError =
     showBar && confirmLocked && actionError === AI_CREDITS_EMPTY_NOTICE ? null : actionError;

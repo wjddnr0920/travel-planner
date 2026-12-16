@@ -5,7 +5,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import { getAiCredits } from "../api";
-import type { AiCredits } from "../types";
+import type { AiCredits, TripDocument } from "../types";
 import { useAuth } from "./auth";
 
 // 칩에 마우스를 올리면 보여 주는 안내
@@ -111,17 +111,33 @@ export function failedDaysNotice(credits: AiCredits | null): string {
   return aiCreditsEmpty(credits) ? `${failed} 횟수를 다 써서 내일 만들 수 있어요.` : `${failed} 다시 만들면 AI 플래닝 1회를 써요.`;
 }
 
+// 동선이 실패해 시간표를 만들지 못한 날(서버와 같은 기준): 시간표 결과에 시간표도 실패 기록도 없는 날이다.
+// 시간표를 처음 만들 때 이미 1회를 써서, 이 날만 만들면 횟수도 무료 횟수도 쓰지 않는다
+export function missedScheduleDays({ routes, schedule }: TripDocument): number[] {
+  if (!routes || !schedule) {
+    return [];
+  }
+  const triedDays = [...schedule.daily_routes, ...schedule.failed_schedule_days].map((item) => item.day);
+  return routes.daily_route_inputs.map((item) => item.day).filter((day) => !triedDays.includes(day));
+}
+
 // 단계 확정이 횟수를 쓰는지(서버와 같은 기준). 다음 단계 결과가 없으면(changedDays가 null) 모든 날을 만들어 쓰고,
 // 바뀐 날이 없으면 다시 만들지 않고 넘어가 쓰지 않는다. 바뀐 날이 모두 실패한 날이면 오늘 무료 횟수를 다 썼을 때만 쓴다.
+// 동선이 실패해 시간표를 만들지 못한 날(missedDays)만 만들면 쓰지 않고, 실패한 날과 섞이면 실패한 날처럼 본다.
 // 저장하지 않은 편집이 있으면 저장해야 바뀐 날을 알 수 있어 쓰는 것으로 본다
 export function confirmUsesCredit(
   credits: AiCredits | null,
   dirty: boolean,
   changedDays: number[] | null,
-  failedDays: number[]
+  failedDays: number[],
+  missedDays: number[] = []
 ): boolean {
-  if (dirty || changedDays === null || changedDays.some((day) => !failedDays.includes(day))) {
+  if (
+    dirty ||
+    changedDays === null ||
+    changedDays.some((day) => !failedDays.includes(day) && !missedDays.includes(day))
+  ) {
     return true;
   }
-  return changedDays.length > 0 && failedDaysUseCredit(credits);
+  return changedDays.some((day) => failedDays.includes(day)) && failedDaysUseCredit(credits);
 }

@@ -2151,6 +2151,82 @@ def test_free_runs_count_failed_runs_and_failed_days_together(client, services):
     assert (create_trip(client)["run"]["charged"], left(client)) == (True, (3, 0))
 
 
+def route_recovered_trip(client, services) -> dict:
+    # 2일차 동선이 실패한 채 시간표까지 만든 뒤 2일차 동선을 무료로 다시 만든 여행(revision 5, 사용권 3회·무료 2번 남음)
+    trip = route_failed_trip(client, services)
+    trip_id = trip["trip"]["id"]
+    confirm(client, trip, "routes")
+    confirm(client, restore(client, trip_id), "places", days=[2])
+    trip = restore(client, trip_id)
+    assert (trip["trip"]["revision"], left(client)) == (5, (3, 2))
+    return trip
+
+
+def test_schedule_missed_by_failed_route_is_not_counted(client, services, trips):
+    trip = route_recovered_trip(client, services)
+    trip_id = trip["trip"]["id"]
+
+    # 사용권이 없어도 2일차 시간표를 만들고, 무료 횟수도 줄지 않는다
+    trips.credits.rows[OWNER.id] = (0, korea_today())
+    response = confirm(client, trip, "routes")
+    run = response.json()["run"]
+    assert (response.status_code, run["days"], run["charged"], left(client)) == (202, [2], False, (0, 2))
+    trip = restore(client, trip_id)
+    assert [route["day"] for route in trip["trip"]["schedule"]["daily_routes"]] == [1, 2, 3]
+
+    # 이제 시간표가 있는 날이라 다시 만들면 사용권을 쓴다
+    assert confirm(client, trip, "routes", days=[2]).status_code == 429
+    trips.credits.rows[OWNER.id] = (3, korea_today())
+    run = confirm(client, trip, "routes", days=[2]).json()["run"]
+    assert (run["charged"], left(client)) == (True, (2, 2))
+
+
+def test_schedule_missed_by_failed_route_with_scheduled_day_uses_credit(client, services):
+    trip = route_recovered_trip(client, services)
+
+    # 시간표가 있는 1일차도 함께 만들면 사용권 1회를 쓴다
+    run = confirm(client, trip, "routes", days=[1]).json()["run"]
+    assert (run["days"], run["charged"], left(client)) == ([1, 2], True, (2, 2))
+
+
+def test_schedule_missed_by_failed_route_with_failed_day_uses_free_run(client, services, monkeypatch):
+    # 2일차는 동선이, 3일차는 시간표가 실패한 여행
+    lookup = services.transit.lookup
+
+    def failing_lookup(origin, destination, departure_at):
+        if departure_at.date() == date(2027, 1, 17):
+            raise RuntimeError("교통 조회 오류")
+        return lookup(origin, destination, departure_at)
+
+    with monkeypatch.context() as broken:
+        broken.setattr(services.transit, "lookup", failing_lookup)
+        trip = route_recovered_trip(client, services)
+    assert [failure["day"] for failure in trip["trip"]["schedule"]["failed_schedule_days"]] == [3]
+
+    # 둘 다 실패 때문에 만드는 날이라 무료 1번을 쓴다
+    run = confirm(client, trip, "routes").json()["run"]
+    assert (run["days"], run["charged"], left(client)) == ([2, 3], False, (3, 1))
+
+
+def test_uncounted_schedule_stays_uncounted_after_server_error(client, services, trips, monkeypatch):
+    trip = route_recovered_trip(client, services)
+    trip_id = trip["trip"]["id"]
+
+    # 세지 않은 시간표 실행이 DB 오류로 끊기면 돌려줄 것이 없다
+    def raise_db_error(*args):
+        raise RuntimeError("DB 연결 끊김")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(trips, "save_run_result", raise_db_error)
+        run_id = confirm(client, trip, "routes").json()["run"]["id"]
+    polled = client.get(f"/api/v2/trips/{trip_id}/runs/{run_id}").json()
+    assert (polled["status"], polled["charged"], left(client)) == ("failed", False, (3, 2))
+
+    # 다시 시도도 세지 않는다
+    retry = client.post(f"/api/v2/trips/{trip_id}/runs/{run_id}/retry", json={"revision": 5})
+    assert (retry.status_code, retry.json()["run"]["charged"], left(client)) == (202, False, (3, 2))
+
+
 def test_server_errors_give_credit_back_without_free_run(client, trips, monkeypatch):
     trip = create_trip(client)
     trip_id = trip["trip"]["id"]

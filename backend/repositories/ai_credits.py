@@ -6,6 +6,7 @@
 
 실패 때문에 사용권 없이 넘어가는 것은 하루 AI_FREE_RUNS_DAILY번까지다. 실패로 끝난 실행의 사용권 돌려주기(refund_ai_credit)와
 실패한 날만 다시 만들기(use_free_run)를 합쳐 세고(free_used), 날짜가 바뀌면 0부터 다시 센다.
+동선이 실패해 시간표를 만들지 못한 날의 시간표는 사용권도 무료 횟수도 쓰지 않는다(판단은 여행 API가 한다).
 서버가 꺼지는 등 서버 문제로 끊긴 실행은 세지 않고 늘 돌려준다(REFUND_INTERRUPTED_RUNS).
 
 쓰기와 돌려주기는 모두 TripRepository가 실행을 만들거나 실패로 바꾸는 트랜잭션 안에서 부른다.
@@ -50,13 +51,26 @@ REFILLED_BALANCE = "case when refilled_on < :today then greatest(balance, :daily
 # 오늘 쓴 무료 횟수. 날짜가 바뀌었으면 0
 FREE_USED_TODAY = "case when refilled_on < :today then 0 else free_used end"
 
-# 서버 문제로 끊긴 실행(앞선 CTE active의 trip_id·charged)에 쓴 사용권과 무료 횟수를 여행 주인에게 모두 돌려준다.
-# 사용권을 쓰지 않은 실행은 무료로 실패한 날만 다시 만들던 실행이다(세지 않는 계정은 이 횟수를 보지 않는다)
+# 서버 문제로 끊긴 실행(앞선 CTE active의 trip_id·stage·days·charged)에 쓴 사용권과 무료 횟수를 여행 주인에게 모두 돌려준다.
+# 사용권을 쓰지 않은 실행은 무료로 실패한 날만 다시 만들던 실행이다(세지 않는 계정은 이 횟수를 보지 않는다).
+# 다만 시간표가 실패한 날이 없는 시간표 실행은 동선이 실패해 빠졌던 날만 만들던 것이라 무료 횟수도 쓰지 않았다
 REFUND_INTERRUPTED_RUNS = """
     update public.ai_credits c
     set balance = c.balance + runs.charged, free_used = greatest(c.free_used - runs.free, 0)
     from (
-        select t.owner_id, count(*) filter (where a.charged) as charged, count(*) filter (where not a.charged) as free
+        select
+            t.owner_id,
+            count(*) filter (where a.charged) as charged,
+            count(*) filter (
+                where not a.charged and (
+                    a.stage <> 'schedule'
+                    or exists (
+                        select 1
+                        from jsonb_array_elements(t.schedule->'failed_schedule_days') failure
+                        where (failure->>'day')::int = any(a.days)
+                    )
+                )
+            ) as free
         from active a
         join public.trips t on t.id = a.trip_id
         group by t.owner_id
