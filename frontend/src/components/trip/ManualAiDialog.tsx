@@ -5,7 +5,6 @@ import { createPortal } from "react-dom";
 import { checkAiRoute } from "../../api";
 import ReloadButton from "../ReloadButton";
 import TimeSpinnerField from "../TimeSpinnerField";
-import { lastCreditNotice, useAiCredits } from "../../lib/aiCredits";
 import { formatTripDate } from "../../lib/tripFormat";
 import { useDrawerKeyboard } from "../../lib/useDrawerKeyboard";
 import type { ManualAiSettings, RouteRunProblem, TripDates, TripPace, TripPlace, TripPlacesDocument } from "../../types";
@@ -159,7 +158,6 @@ export default function ManualAiDialog({
   const [check, setCheck] = useState<CheckResult | null>(null);
   // 확인하지 못해 같은 값으로 다시 확인할 때마다 늘린다
   const [checkAttempt, setCheckAttempt] = useState(0);
-  const lastCredit = lastCreditNotice(useAiCredits(), "시간표는");
   const complete = completeSettings(settings);
   // 다 고르기 전에는 "null"(시각과 상관없는 이유만 확인)
   const checkKey = JSON.stringify(complete);
@@ -222,8 +220,6 @@ export default function ManualAiDialog({
       text: `${COUNT_WORDS[problems.length] ? `${COUNT_WORDS[problems.length]} 가지` : `${problems.length}가지`}를 고치면 동선을 만들 수 있어요.`,
       tone: "is-warning"
     };
-  } else if (lastCredit !== null) {
-    note = { text: lastCredit, tone: "" };
   }
 
   // [다시 확인하기]는 누르면 사라지니 초점을 닫기 버튼으로 옮긴다(다음 Esc·Tab이 창 안에서 이어지게)
