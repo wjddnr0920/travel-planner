@@ -1,10 +1,11 @@
-import { useLayoutEffect, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { Check } from "lucide-react";
 
 import travelSelectIllust from "../assets/travel_select_illust.png";
 import { AI_CREDITS_EMPTY_NOTICE } from "../lib/aiCredits";
 import {
   PREFECTURE_BY_VALUE,
+  PREFECTURE_ENGLISH_BY_CODE,
   PREFECTURE_FEATURE_BY_CODE,
   REGION_BY_ID,
   REGION_DATA,
@@ -13,9 +14,6 @@ import {
   type RegionId
 } from "../lib/prefectures";
 import JapanMap from "./JapanMap";
-
-// 도도부현이 이보다 많은 지방(주부 9곳)은 낮은 창에서 카드를 더 촘촘히 놓는다
-const DENSE_CARDS_OVER = 8;
 
 // 만들 방법을 고르면 할 일
 interface StartPlanActions {
@@ -42,6 +40,56 @@ function RegionDot({ regionId }: { regionId: RegionId }) {
   );
 }
 
+// 도도부현 카드. 홈·검색·지도에서 골라 카드가 목록 밖에 있으면 보이게 내린다
+function PrefectureCard({
+  prefecture,
+  isPicked,
+  onPick
+}: {
+  prefecture: PrefectureOption;
+  isPicked: boolean;
+  onPick: () => void;
+}) {
+  const { description, highlights } = PREFECTURE_FEATURE_BY_CODE[prefecture.code];
+  const cardRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (isPicked) {
+      cardRef.current!.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [isPicked]);
+
+  return (
+    <button
+      ref={cardRef}
+      type="button"
+      className={`jp-prefecture-card ${isPicked ? "is-picked" : ""}`.trim()}
+      aria-pressed={isPicked}
+      onClick={onPick}
+    >
+      <span className="jp-prefecture-card-photo">
+        <img src={toPrefectureImageSrc(prefecture)} alt="" />
+        <span className="jp-prefecture-card-check" aria-hidden="true">
+          {isPicked ? <Check /> : null}
+        </span>
+        <span className="jp-prefecture-card-name">
+          <strong>{prefecture.label}</strong>
+          {PREFECTURE_ENGLISH_BY_CODE[prefecture.code]}
+        </span>
+      </span>
+      <span className="jp-prefecture-card-body">
+        <span className="jp-prefecture-card-description">{description}</span>
+        <span className="jp-prefecture-card-tags">
+          {highlights.map((highlight) => (
+            <span key={highlight} className="jp-prefecture-card-tag">
+              {highlight}
+            </span>
+          ))}
+        </span>
+      </span>
+    </button>
+  );
+}
+
 // 만들 방법 고르기: AI 추천 일정이나 직접 일정
 function StartPanel({
   prefecture,
@@ -51,7 +99,7 @@ function StartPanel({
   onBack
 }: StartPlanActions & { prefecture: PrefectureOption; onBack: () => void }) {
   return (
-    <section className="jp-side jp-start" aria-label="만들 방법 고르기">
+    <section className="jp-start" aria-label="만들 방법 고르기">
       <div className="jp-prefecture-start-panel">
         <div className="jp-prefecture-start-main">
           <div className="jp-prefecture-start-copy">
@@ -176,57 +224,40 @@ export default function JapanDestinationPicker({ value, onChange, ...startPlan }
         </ul>
       </section>
 
-      {picked && isStarting ? (
-        <StartPanel prefecture={picked} {...startPlan} onBack={() => setIsStarting(false)} />
-      ) : region ? (
-        <section key={region.id} className="jp-side jp-prefectures" aria-label={`${region.label} 도도부현`}>
-          <h3 className="jp-prefectures-title">
-            <RegionDot regionId={region.id} />
-            {region.label}
-          </h3>
-          <div className={`jp-prefecture-cards ${region.prefectures.length > DENSE_CARDS_OVER ? "is-dense" : ""}`.trim()}>
-            {region.prefectures.map((prefecture) => (
-              <button
-                key={prefecture.code}
-                type="button"
-                className={`jp-prefecture-card ${prefecture === picked ? "is-picked" : ""}`.trim()}
-                aria-pressed={prefecture === picked}
-                onClick={() => onChange(prefecture.value)}
-              >
-                <span className="jp-prefecture-card-photo">
-                  <img src={toPrefectureImageSrc(prefecture)} alt="" />
-                  <strong>{prefecture.label}</strong>
-                </span>
-                <span className="jp-prefecture-card-spots">
-                  {PREFECTURE_FEATURE_BY_CODE[prefecture.code].highlights.join(" · ")}
-                </span>
-                {prefecture === picked ? (
-                  <span className="jp-prefecture-card-check" aria-hidden="true">
-                    <Check />
-                  </span>
-                ) : null}
-              </button>
-            ))}
-          </div>
-          <div className="jp-prefectures-foot">
-            {picked ? (
-              <p className="jp-prefectures-picked">
-                <strong>{picked.label}</strong>
-                {PREFECTURE_FEATURE_BY_CODE[picked.code].description}
-              </p>
-            ) : (
-              <p className="jp-prefectures-guide">가고 싶은 곳을 골라 주세요</p>
-            )}
-            <button
-              type="button"
-              className="primary-button jp-prefectures-start"
-              disabled={picked === null}
-              onClick={() => setIsStarting(true)}
-            >
-              일정 만들기
-            </button>
-          </div>
-        </section>
+      {region ? (
+        <div className="jp-side">
+          {picked && isStarting ? (
+            <StartPanel prefecture={picked} {...startPlan} onBack={() => setIsStarting(false)} />
+          ) : (
+            <section className="jp-prefectures" aria-label={`${region.label} 도도부현`}>
+              <div className="jp-prefectures-head">
+                <h3>
+                  <RegionDot regionId={region.id} />
+                  {region.label}
+                </h3>
+                <button
+                  type="button"
+                  className="primary-button jp-prefectures-start"
+                  disabled={picked === null}
+                  onClick={() => setIsStarting(true)}
+                >
+                  {picked ? `${picked.label} 일정 만들기` : "일정 만들기"}
+                </button>
+              </div>
+              {/* 지방을 바꾸면 목록을 새로 그려 맨 위부터 보여 준다 */}
+              <div key={region.id} className="jp-prefecture-cards">
+                {region.prefectures.map((prefecture) => (
+                  <PrefectureCard
+                    key={prefecture.code}
+                    prefecture={prefecture}
+                    isPicked={prefecture === picked}
+                    onPick={() => onChange(prefecture.value)}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
       ) : null}
     </div>
   );
