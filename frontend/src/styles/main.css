@@ -246,6 +246,53 @@
   padding: 10px 12px 8px;
 }
 
+/* 여행지 선택 화면의 제목 줄: 입력칸만 두고 이름은 화면 낭독기만 읽는다 */
+.main-search--picker {
+  --main-accent: #2760e2;
+  position: relative;
+  flex: 0 1 440px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.main-search--picker .main-search-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.main-search--picker .main-search-field {
+  min-height: 48px;
+  border-radius: 14px;
+}
+
+.main-search--picker .main-search-field input {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* 찾지 못했다는 안내는 제목 줄이 밀리지 않게 후보 목록처럼 겹쳐 띄우고, 입력칸을 떠나면 감춘다 */
+.main-search--picker > .main-search-notice {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  padding: 14px 16px;
+  border: 1px solid #cfd8e8;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 18px 40px rgba(17, 24, 39, 0.16);
+}
+
+.main-search--picker:not(:focus-within) > .main-search-notice {
+  display: none;
+}
+
 .main-quick-picks {
   display: flex;
   flex-wrap: wrap;
