@@ -99,72 +99,71 @@ function StartPanel({
   onBack
 }: StartPlanActions & { prefecture: PrefectureOption; onBack: () => void }) {
   return (
-    <section className="jp-start" aria-label="만들 방법 고르기">
-      <div className="jp-prefecture-start-panel">
-        <div className="jp-prefecture-start-main">
-          <div className="jp-prefecture-start-copy">
-            <p className="jp-prefecture-start-title">{prefecture.label} 여행을 어떻게 시작할까요?</p>
-            <p className="jp-prefecture-start-description">
-              AI에게 일정을 맡기거나, <br />
-              장소를 골라 직접 짤 수 있어요.
-            </p>
-          </div>
-          <div className="jp-prefecture-start-visual">
-            <img className="jp-prefecture-start-illust" src={travelSelectIllust} alt="" />
-          </div>
+    <section className="jp-prefecture-start-panel" aria-label="만들 방법 고르기">
+      <div className="jp-prefecture-start-main">
+        <div className="jp-prefecture-start-copy">
+          <p className="jp-prefecture-start-title">{prefecture.label} 여행을 어떻게 시작할까요?</p>
+          <p className="jp-prefecture-start-description">
+            AI에게 일정을 맡기거나,
+            <br />
+            장소를 골라 직접 짤 수 있어요.
+          </p>
         </div>
-
-        <div className="jp-prefecture-start-actions">
-          <div className="jp-prefecture-start-action-card is-ai">
-            <button
-              type="button"
-              className="primary-button jp-prefecture-start-ai-button"
-              disabled={aiCreditsEmpty}
-              onClick={onStartAiPlan}
-            >
-              AI 추천 일정 만들기
-            </button>
-            {aiCreditsEmpty ? (
-              <p className="jp-prefecture-start-helper">{AI_CREDITS_EMPTY_NOTICE}</p>
-            ) : (
-              <p className="jp-prefecture-start-helper">
-                여행 스타일과 선호도를 입력하면
-                <br />
-                <span className="jp-prefecture-start-helper-highlight">AI가 맞춤 일정을 추천</span>해 드려요
-              </p>
-            )}
-          </div>
-
-          <div className="jp-prefecture-start-or-divider" aria-hidden="true">
-            <span>또는</span>
-          </div>
-
-          <div className="jp-prefecture-start-action-card is-manual">
-            <button
-              type="button"
-              className="secondary-button jp-prefecture-start-manual-button"
-              onClick={onStartManualPlan}
-            >
-              직접 일정 만들기
-            </button>
-            <p className="jp-prefecture-start-helper jp-prefecture-start-helper--manual">
-              <span className="jp-prefecture-start-helper-muted">추가 정보 입력 없이</span>
-              <br />
-              <strong>바로 일정을 직접 구성</strong>할 수 있어요
-            </p>
-          </div>
+        <div className="jp-prefecture-start-visual">
+          <img className="jp-prefecture-start-illust" src={travelSelectIllust} alt="" />
         </div>
-
-        <button type="button" className="jp-prefecture-start-reset-button" onClick={onBack}>
-          ← 여행지 다시 고르기
-        </button>
       </div>
+
+      <div className="jp-prefecture-start-actions">
+        <div className="jp-prefecture-start-action-card is-ai">
+          <button
+            type="button"
+            className="primary-button jp-prefecture-start-ai-button"
+            disabled={aiCreditsEmpty}
+            onClick={onStartAiPlan}
+          >
+            AI 추천 일정 만들기
+          </button>
+          {aiCreditsEmpty ? (
+            <p className="jp-prefecture-start-helper">{AI_CREDITS_EMPTY_NOTICE}</p>
+          ) : (
+            <p className="jp-prefecture-start-helper">
+              여행 스타일과 선호도를 입력하면
+              <br />
+              <span className="jp-prefecture-start-helper-highlight">AI가 맞춤 일정을 추천</span>해 드려요
+            </p>
+          )}
+        </div>
+
+        <div className="jp-prefecture-start-or-divider" aria-hidden="true">
+          <span>또는</span>
+        </div>
+
+        <div className="jp-prefecture-start-action-card is-manual">
+          <button
+            type="button"
+            className="secondary-button jp-prefecture-start-manual-button"
+            onClick={onStartManualPlan}
+          >
+            직접 일정 만들기
+          </button>
+          <p className="jp-prefecture-start-helper jp-prefecture-start-helper--manual">
+            <span className="jp-prefecture-start-helper-muted">추가 정보 입력 없이</span>
+            <br />
+            <strong>바로 일정을 직접 구성</strong>할 수 있어요
+          </p>
+        </div>
+      </div>
+
+      <button type="button" className="jp-prefecture-start-reset-button" onClick={onBack}>
+        ← 도도부현 다시 선택하기
+      </button>
     </section>
   );
 }
 
 // 여행지 선택 화면의 본문. 지도나 지도 아래 막대에서 지방을 누르면 지도가 왼쪽으로 비켜서고 오른쪽에 그 지방의 도도부현 카드가 나온다.
-// 도도부현을 고르고 [일정 만들기]를 누르면 카드 자리에서 만들 방법을 고른다
+// 도도부현을 고르고 [일정 만들기]를 누르면 카드 대신 만들 방법을 고르는 패널이 나온다
 export default function JapanDestinationPicker({ value, onChange, ...startPlan }: JapanDestinationPickerProps) {
   const picked = PREFECTURE_BY_VALUE.get(value) ?? null;
   const [openedRegionId, setOpenedRegionId] = useState<RegionId | null>(null);
@@ -174,8 +173,12 @@ export default function JapanDestinationPicker({ value, onChange, ...startPlan }
   // 만들 방법을 고르는 중인지
   const [isStarting, setIsStarting] = useState(false);
 
-  // 만들 방법을 고르다 다른 곳을 고르면 카드로 돌아간다
-  useLayoutEffect(() => setIsStarting(false), [value]);
+  // 만들 방법을 고르다 다른 지방을 열어 고른 곳이 지워지면 카드로 돌아간다. 다른 도도부현으로 바꿔 고르면 이름만 바뀐다
+  useLayoutEffect(() => {
+    if (picked === null) {
+      setIsStarting(false);
+    }
+  }, [picked]);
 
   // 도도부현이 하나뿐인 지방(홋카이도)은 열면서 바로 고른다
   function openRegion(regionId: RegionId) {
@@ -197,8 +200,11 @@ export default function JapanDestinationPicker({ value, onChange, ...startPlan }
     }
   }
 
+  // 지도 옆에 무엇을 두는지에 따라 지도 칸의 폭이 달라진다
+  const layout = region === null ? "" : picked && isStarting ? "is-starting" : "is-open";
+
   return (
-    <div className={`jp-destination-picker ${region ? "is-open" : ""}`.trim()} onClickCapture={ignoreSecondClick}>
+    <div className={`jp-destination-picker ${layout}`.trim()} onClickCapture={ignoreSecondClick}>
       <section className="jp-map-card" aria-label="일본 지도">
         {region ? null : <p className="jp-map-hint">지도에서 가고 싶은 곳을 눌러 주세요</p>}
         <JapanMap
@@ -224,41 +230,37 @@ export default function JapanDestinationPicker({ value, onChange, ...startPlan }
         </ul>
       </section>
 
-      {region ? (
-        <div className="jp-side">
-          {picked && isStarting ? (
-            <StartPanel prefecture={picked} {...startPlan} onBack={() => setIsStarting(false)} />
-          ) : (
-            <section className="jp-prefectures" aria-label={`${region.label} 도도부현`}>
-              <div className="jp-prefectures-head">
-                <h3>
-                  <RegionDot regionId={region.id} />
-                  {region.label}
-                </h3>
-                <button
-                  type="button"
-                  className="primary-button jp-prefectures-start"
-                  disabled={picked === null}
-                  onClick={() => setIsStarting(true)}
-                >
-                  {picked ? `${picked.label} 일정 만들기` : "일정 만들기"}
-                </button>
-              </div>
-              {/* 지방을 바꾸면 목록을 새로 그려 맨 위부터 보여 준다 */}
-              <div key={region.id} className="jp-prefecture-cards">
-                {region.prefectures.map((prefecture) => (
-                  <PrefectureCard
-                    key={prefecture.code}
-                    prefecture={prefecture}
-                    isPicked={prefecture === picked}
-                    onPick={() => onChange(prefecture.value)}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
-      ) : null}
+      {region === null ? null : picked && isStarting ? (
+        <StartPanel prefecture={picked} {...startPlan} onBack={() => setIsStarting(false)} />
+      ) : (
+        <section className="jp-prefectures" aria-label={`${region.label} 도도부현`}>
+          <div className="jp-prefectures-head">
+            <h3>
+              <RegionDot regionId={region.id} />
+              {region.label}
+            </h3>
+            <button
+              type="button"
+              className="primary-button jp-prefectures-start"
+              disabled={picked === null}
+              onClick={() => setIsStarting(true)}
+            >
+              {picked ? `${picked.label} 일정 만들기` : "일정 만들기"}
+            </button>
+          </div>
+          {/* 지방을 바꾸면 목록을 새로 그려 맨 위부터 보여 준다 */}
+          <div key={region.id} className="jp-prefecture-cards">
+            {region.prefectures.map((prefecture) => (
+              <PrefectureCard
+                key={prefecture.code}
+                prefecture={prefecture}
+                isPicked={prefecture === picked}
+                onPick={() => onChange(prefecture.value)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
