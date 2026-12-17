@@ -555,7 +555,9 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
         </div>
 
         {stage === "destination" ? (
+          // 이 화면에서 상단의 [새 여행 만들기]를 다시 누르면 만들 방법 고르기를 닫고 카드부터 보이게 새로 그린다
           <JapanDestinationPicker
+            key={location.key}
             value={destination}
             onChange={onChangeDestination}
             onStartAiPlan={startAiPlan}
