@@ -745,11 +745,8 @@ class FakeTripRepository:
         run = self.runs[run_id]
         if run.status not in ("queued", "running"):
             return None
-        # 시간표가 실패한 날이 없는 시간표 실행은 동선이 실패해 빠졌던 날만 만들던 것이라 무료 횟수도 쓰지 않았다
-        schedule = self.trips[run.trip_id].schedule or {"failed_schedule_days": []}
-        failed_days = {failure["day"] for failure in schedule["failed_schedule_days"]}
-        free = not run.charged and (run.stage != "schedule" or not failed_days.isdisjoint(run.days or []))
-        self.credits.refund_interrupted(self.owners[run.trip_id], run.charged, free)
+        # 시간표 실행은 사용권도 무료 횟수도 쓰지 않았다
+        self.credits.refund_interrupted(self.owners[run.trip_id], run.charged, not run.charged and run.stage != "schedule")
         self._update_run(run_id, status="failed", error=error, finished_at=datetime.now(timezone.utc), charged=False)
         return self.runs[run_id]
 
