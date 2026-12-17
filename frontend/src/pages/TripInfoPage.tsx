@@ -459,7 +459,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   } else if (tripDaysCheck.status === "checking") {
     submitGuide = "날짜와 시각을 확인하고 있어요.";
   } else if (tripDaysCheck.status === "ready") {
-    submitGuide = lastCreditNotice(credits, "동선은");
+    submitGuide = lastCreditNotice(credits);
   }
   const recheckTripDays = () => setTripDaysAttempt((attempt) => attempt + 1);
 
