@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Building2,
   CalendarDays,
@@ -26,6 +26,7 @@ import PlaceAutocompleteInput from "../components/PlaceAutocompleteInput";
 import ReloadButton from "../components/ReloadButton";
 import TimeSpinnerField from "../components/TimeSpinnerField";
 import LoginDialog from "../components/auth/LoginDialog";
+import DestinationSearch from "../components/main/DestinationSearch";
 import {
   AI_CREDITS_EMPTY_NOTICE,
   aiCreditsEmpty,
@@ -46,16 +47,14 @@ import {
   STYLE_VALUE_BY_OPTION,
   toAirportOptions
 } from "../lib/plannerHelpers";
-import { PREFECTURE_BY_VALUE } from "../lib/prefectures";
 import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../lib/selectedPlace";
 import { DRAFT_TRIP_ID, startTripDraft } from "../lib/tripDraft";
 import { formatMonthDay } from "../lib/tripFormat";
 import type { SelectedPlace, TripCreateRequest, TripDay } from "../types";
 
-type TripInfoStage = "destination" | "prefecture" | "details";
+type TripInfoStage = "destination" | "details";
 const TRIP_INFO_STEPS: Array<{ stage: TripInfoStage; label: string }> = [
-  { stage: "destination", label: "지방 선택" },
-  { stage: "prefecture", label: "도도부현 선택" },
+  { stage: "destination", label: "여행지 선택" },
   { stage: "details", label: "여행 정보 입력" }
 ];
 const STYLE_OPTION_DESCRIPTIONS: Record<string, string> = {
@@ -132,16 +131,10 @@ type TimeField = "entryTime" | "departureTime" | "dailyStartTime" | "dailyEndTim
 // 날짜·시각·공항 선택 창은 한 번에 하나만 연다
 type PickerKey = "dates" | TimeField | AirportSelectionTarget;
 
-// 방문 기록에 적힌 단계 중 지금 열 수 있는 단계. 도도부현 선택은 지방을 고른 뒤, 입력 폼은 도도부현을 고른 뒤에 연다.
-// 새로고침하면 고른 것이 사라지고, 고른 것을 바꾼 뒤 뒤로 가기로 예전 단계에 올 수도 있다. 단계가 적히지 않은 기록은 도도부현 선택으로 본다
+// 방문 기록에 적힌 단계 중 지금 열 수 있는 단계. 입력 폼은 여행지를 고른 뒤에만 연다.
+// 새로고침하면 고른 것이 사라지고, 고른 것을 지운 뒤 앞으로 가기로 입력 폼에 올 수도 있다. 단계가 적히지 않은 기록은 여행지 선택으로 본다
 function openableStage(requested: TripInfoStage | undefined, destination: string): TripInfoStage {
-  if (destination === "") {
-    return "destination";
-  }
-  if (requested === undefined || (requested === "details" && !PREFECTURE_BY_VALUE.has(destination))) {
-    return "prefecture";
-  }
-  return requested;
+  return requested === "details" && destination !== "" ? "details" : "destination";
 }
 
 // 이동만 하는 날 안내. 활동할 시간이 없는 날은 입국일(공항 → 숙소)과 출국일(숙소 → 공항)에만 생긴다
@@ -182,7 +175,7 @@ function buildTripRequest(prefecture: string, details: TripDetails): TripCreateR
 }
 
 export interface TripInfoPageProps {
-  // 고른 여행지: 지방만 골랐으면 지방 이름, 도도부현까지 골랐으면 도도부현 이름, 고르기 전이면 빈 문자열
+  // 고른 여행지(도도부현의 한국어 이름). 고르기 전이면 빈 문자열
   destination: string;
   onChangeDestination: (destination: string) => void;
 }
@@ -199,7 +192,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   // 받지 못했으면 여행 최대 일수까지 고르게 두고, 만들 때 서버가 넘는 기간을 이유와 함께 거절한다
   const maxTripDays = credits?.max_trip_days ?? MAX_TRIP_DAYS;
   // 로그인하지 않고 AI 추천 일정 버튼을 눌러 띄운 로그인 창에서, 로그인하면 이어서 할 일:
-  // 지역 고르기의 버튼이면 입력 폼으로 넘어가기(details), 입력 폼 맨 아래 버튼이면 입력한 그대로 만들기(create)
+  // 여행지 선택의 버튼이면 입력 폼으로 넘어가기(details), 입력 폼 맨 아래 버튼이면 입력한 그대로 만들기(create)
   const [loginNext, setLoginNext] = useState<"details" | "create" | null>(null);
   // 구글에 다녀왔지만 로그인하지 못해 다시 연 로그인 창인지
   const [loginFailed, setLoginFailed] = useState(false);
@@ -470,7 +463,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   }
   const recheckTripDays = () => setTripDaysAttempt((attempt) => attempt + 1);
 
-  // 지역 고르기의 [AI 추천 일정 만들기]: AI는 로그인해야 써서, 로그인하지 않았으면 입력 폼으로 넘어가기 전에 로그인 창을 띄운다.
+  // 여행지 선택의 [AI 추천 일정 만들기]: AI는 로그인해야 써서, 로그인하지 않았으면 입력 폼으로 넘어가기 전에 로그인 창을 띄운다.
   // 로그인하면 입력 폼으로 넘어가고, 창을 닫으면 그 자리에서 직접 일정을 고를 수 있다
   function startAiPlan() {
     if (auth.status !== "signedIn") {
@@ -527,309 +520,272 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
 
   return (
     <main className="page-stack">
-      <section className="panel form-panel single-panel trip-info-panel">
-        <div className="panel-head trip-info-head">
-          <div>
-            <p className="section-label">Trip Brief</p>
-            <h2>{stage === "details" ? "여행 기본 정보" : "여행지 선택"}</h2>
-          </div>
+      <section className="panel single-panel trip-info-panel">
+        <div className="trip-info-head">
+          <h2>{stage === "details" ? "여행 기본 정보" : "여행지 선택"}</h2>
           {stage === "details" ? (
-            <div className="trip-info-head-destination">
+            <>
               <div className="trip-destination-pill">
                 <MapPin className="trip-info-head-pin" aria-hidden="true" />
                 <p className="trip-destination-pill-text">{destination}</p>
               </div>
-              <button type="button" className="trip-info-change-button" onClick={() => goToStage("prefecture")}>
-                도도부현 다시 선택
+              <button type="button" className="trip-info-change-button" onClick={() => goToStage("destination")}>
+                여행지 다시 선택
               </button>
-            </div>
-          ) : null}
+            </>
+          ) : (
+            <DestinationSearch variant="picker" onSelect={onChangeDestination} />
+          )}
+          <ol className="trip-stepper" aria-label="여행 준비 단계">
+            {TRIP_INFO_STEPS.map((step, index) => {
+              const isCompleted = index < currentStepIndex;
+              const isActive = index === currentStepIndex;
+              return (
+                <li
+                  key={step.stage}
+                  className={`trip-stepper-item ${isCompleted ? "is-completed" : ""} ${isActive ? "is-active" : ""}`.trim()}
+                  aria-current={isActive ? "step" : undefined}
+                >
+                  <span className="trip-stepper-index">{isCompleted ? <Check aria-hidden="true" /> : index + 1}</span>
+                  {step.label}
+                </li>
+              );
+            })}
+          </ol>
         </div>
 
-        <form
-          className={`trip-form ${stage === "details" ? "trip-form--details" : ""}`.trim()}
-          onSubmit={(event) => event.preventDefault()}
-        >
-          <div className="trip-stepper" aria-label="여행 준비 단계">
-            <div className="trip-stepper-track">
-              {TRIP_INFO_STEPS.map((tripStep, index) => {
-                const isCompleted = index < currentStepIndex;
-                const isActive = index === currentStepIndex;
-                return (
-                  <Fragment key={tripStep.stage}>
-                    <div
-                      className={`trip-stepper-item ${isCompleted ? "is-completed" : ""} ${isActive ? "is-active" : ""}`.trim()}
-                    >
-                      <span className="trip-stepper-index">
-                        {isCompleted ? <Check className="trip-stepper-check-icon" aria-hidden="true" /> : index + 1}
-                      </span>
-                      <span className="trip-stepper-label">{tripStep.label}</span>
-                    </div>
-                    {index < TRIP_INFO_STEPS.length - 1 ? (
-                      <span
-                        className={`trip-stepper-divider ${index < currentStepIndex ? "trip-stepper-divider--filled" : ""}`}
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                  </Fragment>
-                );
-              })}
-            </div>
-            <p className="trip-stepper-progress">
-              Step {currentStepIndex + 1} / {TRIP_INFO_STEPS.length}
-            </p>
-          </div>
-
-          {stage === "destination" ? (
-            <div className="trip-form-field trip-form-field--destination">
-              <JapanDestinationPicker
-                value={destination}
-                onChange={onChangeDestination}
-                mode="region"
-                onProceedToPrefectureStep={() => goToStage("prefecture")}
-              />
-            </div>
-          ) : null}
-
-          {stage === "prefecture" ? (
-            <div className="trip-form-field trip-form-field--destination">
-              <JapanDestinationPicker
-                value={destination}
-                onChange={onChangeDestination}
-                mode="prefecture"
-                onBackToRegionStep={() => goToStage("destination")}
-                onProceedToDetailsStep={startAiPlan}
-                onStartManualPlan={startManualPlan}
-                aiCreditsEmpty={creditsEmpty}
-              />
-            </div>
-          ) : null}
-
-          {stage === "details" ? (
-            <>
-              <section className="trip-info-section">
-                <div className="trip-info-section-head">
-                  <span className="trip-info-section-icon" aria-hidden="true">
-                    <CalendarDays className="trip-info-section-icon-svg" />
-                  </span>
-                  <p className="trip-info-section-title">여행 일정</p>
-                </div>
-                {/* 첫 줄은 기간과 입국·출국 시각. 달력은 줄 아래에 펼치고, 시각 창은 칸 아래에 겹쳐 띄운다 */}
-                <div className="trip-schedule-row">
-                  <DateRangeField
+        {stage === "destination" ? (
+          <JapanDestinationPicker
+            value={destination}
+            onChange={onChangeDestination}
+            onStartAiPlan={startAiPlan}
+            onStartManualPlan={startManualPlan}
+            aiCreditsEmpty={creditsEmpty}
+          />
+        ) : (
+          <form className="trip-form trip-form--details" onSubmit={(event) => event.preventDefault()}>
+            <section className="trip-info-section">
+              <div className="trip-info-section-head">
+                <span className="trip-info-section-icon" aria-hidden="true">
+                  <CalendarDays className="trip-info-section-icon-svg" />
+                </span>
+                <p className="trip-info-section-title">여행 일정</p>
+              </div>
+              {/* 첫 줄은 기간과 입국·출국 시각. 달력은 줄 아래에 펼치고, 시각 창은 칸 아래에 겹쳐 띄운다 */}
+              <div className="trip-schedule-row">
+                <DateRangeField
+                  entryDate={details.entryDate}
+                  departureDate={details.departureDate}
+                  active={openPicker === "dates"}
+                  onToggle={() => togglePicker("dates")}
+                />
+                {renderTimeField("entryTime", <PlaneLanding />, "입국")}
+                {renderTimeField("departureTime", <PlaneTakeoff />, "출국")}
+              </div>
+              {openPicker === "dates" ? (
+                <div className="date-range-panel">
+                  <DateRangeCalendar
+                    months={2}
+                    maxDays={maxTripDays}
                     entryDate={details.entryDate}
                     departureDate={details.departureDate}
-                    active={openPicker === "dates"}
-                    onToggle={() => togglePicker("dates")}
+                    onChange={(entryDate, departureDate) => updateDetails({ entryDate, departureDate })}
                   />
-                  {renderTimeField("entryTime", <PlaneLanding />, "입국")}
-                  {renderTimeField("departureTime", <PlaneTakeoff />, "출국")}
+                  <div className="date-range-panel-footer">
+                    <p className="date-range-panel-message">{rangePickHint(pickingDeparture, maxTripDays)}</p>
+                    <button
+                      type="button"
+                      className="trip-primary-button"
+                      disabled={pickingDeparture}
+                      onClick={closePicker}
+                    >
+                      완료
+                    </button>
+                  </div>
                 </div>
-                {openPicker === "dates" ? (
-                  <div className="date-range-panel">
-                    <DateRangeCalendar
-                      months={2}
-                      maxDays={maxTripDays}
-                      entryDate={details.entryDate}
-                      departureDate={details.departureDate}
-                      onChange={(entryDate, departureDate) => updateDetails({ entryDate, departureDate })}
-                    />
-                    <div className="date-range-panel-footer">
-                      <p className="date-range-panel-message">{rangePickHint(pickingDeparture, maxTripDays)}</p>
-                      <button
-                        type="button"
-                        className="trip-primary-button"
-                        disabled={pickingDeparture}
-                        onClick={closePicker}
-                      >
-                        완료
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-                {moveOnlyNotice ? <p className="trip-move-only-notice">{moveOnlyNotice}</p> : null}
-                <div className="trip-daily-row">
-                  <span className="trip-daily-label">하루 활동</span>
-                  {renderTimeField("dailyStartTime", <Clock />, "시작")}
-                  <span className="trip-daily-tilde" aria-hidden="true">
-                    ~
-                  </span>
-                  {renderTimeField("dailyEndTime", <Clock />, "끝")}
-                </div>
-                {tripDaysCheck.status === "error" ? (
-                  <div className={`trip-days-status is-error ${tripDaysCheck.canRetry ? "has-reload" : ""}`.trim()}>
-                    <span>{tripDaysCheck.message}</span>
-                    {tripDaysCheck.canRetry ? (
-                      <ReloadButton compact label="다시 확인하기" onClick={recheckTripDays} />
-                    ) : null}
-                  </div>
-                ) : null}
-                <p className="trip-info-section-help">
-                  시각은 일본 현지 시각이에요. 입국일과 출국일은 공항 이동과 수속 시간을 빼고 일정을 짜요.
-                </p>
-              </section>
-
-              {/* 원하는 장소와 숙소는 한 줄에 나란히 */}
-              <div className="trip-info-pair">
-                <section className="trip-info-section">
-                  <div className="trip-info-section-head">
-                    <span className="trip-info-section-icon" aria-hidden="true">
-                      <Compass className="trip-info-section-icon-svg" />
-                    </span>
-                    <p className="trip-info-section-title">원하는 장소</p>
-                    <span className="trip-info-section-optional">선택사항</span>
-                  </div>
-                  <PlaceAutocompleteInput
-                    className="place-autocomplete-shell--trip"
-                    locationBiasQuery={destination}
-                    placeholder="가고 싶은 장소를 검색해서 고르세요"
-                    onSelectPlace={addVisitPlace}
-                  />
-                  {visitPlaceError ? <p className="trip-days-status is-error">{visitPlaceError}</p> : null}
-                  {details.visitPlaces.length > 0 ? (
-                    <div className="trip-place-tags">
-                      {details.visitPlaces.map((place) => (
-                        <button
-                          key={place.place_id}
-                          type="button"
-                          className="trip-place-tag"
-                          onClick={() => removeVisitPlace(place.place_id)}
-                          aria-label={`${place.place_name} 빼기`}
-                        >
-                          <span>{place.place_name}</span>
-                          <X className="trip-place-tag-remove" aria-hidden="true" />
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                  <p className="trip-info-section-help">여러 곳을 고를 수 있어요. 고른 장소를 누르면 빠져요.</p>
-                </section>
-  
-                <section className="trip-info-section">
-                  <div className="trip-info-section-head">
-                    <span className="trip-info-section-icon" aria-hidden="true">
-                      <Building2 className="trip-info-section-icon-svg" />
-                    </span>
-                    <p className="trip-info-section-title">숙소</p>
-                    <span className="trip-info-section-optional">선택사항</span>
-                  </div>
-                  {details.reservedHotel ? (
-                    <div className="trip-destination-row">
-                      <div className="trip-destination-pill">
-                        <p className="trip-destination-pill-text">{details.reservedHotel.place_name}</p>
-                      </div>
-                      <button
-                        type="button"
-                        className="trip-info-change-button"
-                        onClick={() => updateDetails({ reservedHotel: null })}
-                      >
-                        다시 고르기
-                      </button>
-                    </div>
-                  ) : (
-                    <PlaceAutocompleteInput
-                      className="place-autocomplete-shell--trip"
-                      placeTypes={HOTEL_PLACE_TYPES}
-                      locationBiasQuery={destination}
-                      placeholder="예약한 숙소를 검색해서 고르세요"
-                      onSelectPlace={selectHotel}
-                    />
-                  )}
-                  {hotelError ? <p className="trip-days-status is-error">{hotelError}</p> : null}
-                  <p className="trip-info-section-help">숙소를 고르지 않으면 일정에 맞는 숙박 지역의 호텔을 찾아요.</p>
-                </section>
+              ) : null}
+              {moveOnlyNotice ? <p className="trip-move-only-notice">{moveOnlyNotice}</p> : null}
+              <div className="trip-daily-row">
+                <span className="trip-daily-label">하루 활동</span>
+                {renderTimeField("dailyStartTime", <Clock />, "시작")}
+                <span className="trip-daily-tilde" aria-hidden="true">
+                  ~
+                </span>
+                {renderTimeField("dailyEndTime", <Clock />, "끝")}
               </div>
+              {tripDaysCheck.status === "error" ? (
+                <div className={`trip-days-status is-error ${tripDaysCheck.canRetry ? "has-reload" : ""}`.trim()}>
+                  <span>{tripDaysCheck.message}</span>
+                  {tripDaysCheck.canRetry ? (
+                    <ReloadButton compact label="다시 확인하기" onClick={recheckTripDays} />
+                  ) : null}
+                </div>
+              ) : null}
+              <p className="trip-info-section-help">
+                시각은 일본 현지 시각이에요. 입국일과 출국일은 공항 이동과 수속 시간을 빼고 일정을 짜요.
+              </p>
+            </section>
 
+            {/* 원하는 장소와 숙소는 한 줄에 나란히 */}
+            <div className="trip-info-pair">
               <section className="trip-info-section">
                 <div className="trip-info-section-head">
                   <span className="trip-info-section-icon" aria-hidden="true">
-                    <Plane className="trip-info-section-icon-svg" />
+                    <Compass className="trip-info-section-icon-svg" />
                   </span>
-                  <p className="trip-info-section-title">공항</p>
+                  <p className="trip-info-section-title">원하는 장소</p>
                   <span className="trip-info-section-optional">선택사항</span>
                 </div>
-                {/* 칸을 누르면 칸 아래에 공항 목록 창이 겹쳐 뜬다 */}
-                <div className="trip-airport-row">
-                  {renderAirportField("arrival")}
-                  {renderAirportField("departure")}
-                </div>
-                <p className="trip-info-section-help">
-                  고르지 않으면 여행 지역에 맞춰 AI가 정해요. 고를 때는 입국·출국 공항을 모두 골라 주세요.
-                </p>
+                <PlaceAutocompleteInput
+                  className="place-autocomplete-shell--trip"
+                  locationBiasQuery={destination}
+                  placeholder="가고 싶은 장소를 검색해서 고르세요"
+                  onSelectPlace={addVisitPlace}
+                />
+                {visitPlaceError ? <p className="trip-days-status is-error">{visitPlaceError}</p> : null}
+                {details.visitPlaces.length > 0 ? (
+                  <div className="trip-place-tags">
+                    {details.visitPlaces.map((place) => (
+                      <button
+                        key={place.place_id}
+                        type="button"
+                        className="trip-place-tag"
+                        onClick={() => removeVisitPlace(place.place_id)}
+                        aria-label={`${place.place_name} 빼기`}
+                      >
+                        <span>{place.place_name}</span>
+                        <X className="trip-place-tag-remove" aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <p className="trip-info-section-help">여러 곳을 고를 수 있어요. 고른 장소를 누르면 빠져요.</p>
               </section>
 
               <section className="trip-info-section">
                 <div className="trip-info-section-head">
                   <span className="trip-info-section-icon" aria-hidden="true">
-                    <Sparkles className="trip-info-section-icon-svg" />
+                    <Building2 className="trip-info-section-icon-svg" />
                   </span>
-                  <p className="trip-info-section-title">여행 스타일</p>
+                  <p className="trip-info-section-title">숙소</p>
+                  <span className="trip-info-section-optional">선택사항</span>
                 </div>
-                <div className="trip-option-grid trip-option-grid--style">
-                  {STYLE_OPTIONS.map((style) => (
+                {details.reservedHotel ? (
+                  <div className="trip-destination-row">
+                    <div className="trip-destination-pill">
+                      <p className="trip-destination-pill-text">{details.reservedHotel.place_name}</p>
+                    </div>
                     <button
-                      key={style}
                       type="button"
-                      className={`trip-option-card ${details.styleOption === style ? "active" : ""}`}
-                      onClick={() => updateDetails({ styleOption: style })}
+                      className="trip-info-change-button"
+                      onClick={() => updateDetails({ reservedHotel: null })}
                     >
-                      <strong>{style}</strong>
-                      <span>{STYLE_OPTION_DESCRIPTIONS[style] ?? ""}</span>
+                      다시 고르기
                     </button>
-                  ))}
-                </div>
-              </section>
-
-              <section className="trip-info-section">
-                <div className="trip-info-section-head">
-                  <span className="trip-info-section-icon" aria-hidden="true">
-                    <Gauge className="trip-info-section-icon-svg" />
-                  </span>
-                  <p className="trip-info-section-title">여행 페이스</p>
-                </div>
-                <div className="trip-option-grid trip-option-grid--pace">
-                  {PACE_OPTIONS.map((pace) => (
-                    <button
-                      key={pace}
-                      type="button"
-                      className={`trip-option-card ${details.paceOption === pace ? "active" : ""}`}
-                      onClick={() => updateDetails({ paceOption: pace })}
-                    >
-                      <strong>{pace}</strong>
-                      <span>{PACE_OPTION_DESCRIPTIONS[pace] ?? ""}</span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-
-              <div className="trip-submit-panel">
-                <button type="button" className="trip-submit-button" disabled={!canCreate || creditsEmpty} onClick={handleCreate}>
-                  <Sparkles className="trip-submit-button-icon" aria-hidden="true" />
-                  <span>{isSubmitting ? "여행을 만드는 중..." : "AI 추천 일정 만들기"}</span>
-                  <ChevronRight className="trip-submit-button-arrow" aria-hidden="true" />
-                </button>
-                {/* 횟수를 다 썼으면 남은 항목·실패 문구 대신 안내 한 줄만 둔다(다 써서 거절된 문구와 겹치지 않게) */}
-                {creditsEmpty ? (
-                  <p className="trip-submit-guide">{AI_CREDITS_EMPTY_NOTICE}</p>
+                  </div>
                 ) : (
-                  <>
-                    {/* 날짜 칸 아래와 같은 이유. 맨 아래에서도 왜 만들 수 없는지 보이게 한다 */}
-                    {tripDaysCheck.status === "error" ? (
-                      <>
-                        <p className="trip-submit-error">{tripDaysCheck.message}</p>
-                        {tripDaysCheck.canRetry ? (
-                          <ReloadButton compact label="다시 확인하기" onClick={recheckTripDays} />
-                        ) : null}
-                      </>
-                    ) : null}
-                    {submitGuide ? <p className="trip-submit-guide">{submitGuide}</p> : null}
-                    {submitError ? <p className="trip-submit-error">{submitError}</p> : null}
-                  </>
+                  <PlaceAutocompleteInput
+                    className="place-autocomplete-shell--trip"
+                    placeTypes={HOTEL_PLACE_TYPES}
+                    locationBiasQuery={destination}
+                    placeholder="예약한 숙소를 검색해서 고르세요"
+                    onSelectPlace={selectHotel}
+                  />
                 )}
+                {hotelError ? <p className="trip-days-status is-error">{hotelError}</p> : null}
+                <p className="trip-info-section-help">숙소를 고르지 않으면 일정에 맞는 숙박 지역의 호텔을 찾아요.</p>
+              </section>
+            </div>
+
+            <section className="trip-info-section">
+              <div className="trip-info-section-head">
+                <span className="trip-info-section-icon" aria-hidden="true">
+                  <Plane className="trip-info-section-icon-svg" />
+                </span>
+                <p className="trip-info-section-title">공항</p>
+                <span className="trip-info-section-optional">선택사항</span>
               </div>
-            </>
-          ) : null}
-        </form>
+              {/* 칸을 누르면 칸 아래에 공항 목록 창이 겹쳐 뜬다 */}
+              <div className="trip-airport-row">
+                {renderAirportField("arrival")}
+                {renderAirportField("departure")}
+              </div>
+              <p className="trip-info-section-help">
+                고르지 않으면 여행 지역에 맞춰 AI가 정해요. 고를 때는 입국·출국 공항을 모두 골라 주세요.
+              </p>
+            </section>
+
+            <section className="trip-info-section">
+              <div className="trip-info-section-head">
+                <span className="trip-info-section-icon" aria-hidden="true">
+                  <Sparkles className="trip-info-section-icon-svg" />
+                </span>
+                <p className="trip-info-section-title">여행 스타일</p>
+              </div>
+              <div className="trip-option-grid trip-option-grid--style">
+                {STYLE_OPTIONS.map((style) => (
+                  <button
+                    key={style}
+                    type="button"
+                    className={`trip-option-card ${details.styleOption === style ? "active" : ""}`}
+                    onClick={() => updateDetails({ styleOption: style })}
+                  >
+                    <strong>{style}</strong>
+                    <span>{STYLE_OPTION_DESCRIPTIONS[style] ?? ""}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="trip-info-section">
+              <div className="trip-info-section-head">
+                <span className="trip-info-section-icon" aria-hidden="true">
+                  <Gauge className="trip-info-section-icon-svg" />
+                </span>
+                <p className="trip-info-section-title">여행 페이스</p>
+              </div>
+              <div className="trip-option-grid trip-option-grid--pace">
+                {PACE_OPTIONS.map((pace) => (
+                  <button
+                    key={pace}
+                    type="button"
+                    className={`trip-option-card ${details.paceOption === pace ? "active" : ""}`}
+                    onClick={() => updateDetails({ paceOption: pace })}
+                  >
+                    <strong>{pace}</strong>
+                    <span>{PACE_OPTION_DESCRIPTIONS[pace] ?? ""}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <div className="trip-submit-panel">
+              <button type="button" className="trip-submit-button" disabled={!canCreate || creditsEmpty} onClick={handleCreate}>
+                <Sparkles className="trip-submit-button-icon" aria-hidden="true" />
+                <span>{isSubmitting ? "여행을 만드는 중..." : "AI 추천 일정 만들기"}</span>
+                <ChevronRight className="trip-submit-button-arrow" aria-hidden="true" />
+              </button>
+              {/* 횟수를 다 썼으면 남은 항목·실패 문구 대신 안내 한 줄만 둔다(다 써서 거절된 문구와 겹치지 않게) */}
+              {creditsEmpty ? (
+                <p className="trip-submit-guide">{AI_CREDITS_EMPTY_NOTICE}</p>
+              ) : (
+                <>
+                  {/* 날짜 칸 아래와 같은 이유. 맨 아래에서도 왜 만들 수 없는지 보이게 한다 */}
+                  {tripDaysCheck.status === "error" ? (
+                    <>
+                      <p className="trip-submit-error">{tripDaysCheck.message}</p>
+                      {tripDaysCheck.canRetry ? (
+                        <ReloadButton compact label="다시 확인하기" onClick={recheckTripDays} />
+                      ) : null}
+                    </>
+                  ) : null}
+                  {submitGuide ? <p className="trip-submit-guide">{submitGuide}</p> : null}
+                  {submitError ? <p className="trip-submit-error">{submitError}</p> : null}
+                </>
+              )}
+            </div>
+          </form>
+        )}
       </section>
       {loginNext ? (
         <LoginDialog
