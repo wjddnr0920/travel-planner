@@ -14,13 +14,7 @@ import TripDatesForm from "../../components/trip/TripDatesForm";
 import TripDaySection from "../../components/trip/TripDaySection";
 import TripReviewBar, { ConflictReviewBar, StickyReviewBar, changedDaysText } from "../../components/trip/TripReviewBar";
 import { CollectedHead, CollectedStop } from "../../components/trip/TripStops";
-import {
-  AI_CREDITS_EMPTY_NOTICE,
-  aiCreditsEmpty,
-  confirmUsesCredit,
-  lastCreditNotice,
-  useAiCredits
-} from "../../lib/aiCredits";
+import { AI_CREDITS_EMPTY_NOTICE, aiCreditsEmpty, confirmUsesCredit, useAiCredits } from "../../lib/aiCredits";
 import {
   MAX_TRIP_DAYS,
   addPlace,
@@ -617,8 +611,6 @@ function PlaceEditor({
     confirmUsesCredit(credits, dirty, data.changed_days, trip.routes?.failed_route_days.map((item) => item.day) ?? []);
   // 횟수를 다 썼으면 동선 만들기를 흐리게 두고 안내 둘째 줄로 알린다
   const aiLocked = aiCreditsEmpty(credits) && usesCredit;
-  // 마지막 1회를 쓰는 때면 안내 끝 줄로 알린다. 직접 일정은 횟수를 쓰는 버튼이 AI 창에 있어 거기서 알린다
-  const lastCredit = !manual && usesCredit ? lastCreditNotice(credits, "시간표는") : null;
   // 횟수를 다 써서 거절됐으면 같은 안내가 이미 보이므로(막대 둘째 줄, 실패 카드) 이유를 또 보여 주지 않는다
   const shownActionError = aiLocked && actionError === AI_CREDITS_EMPTY_NOTICE ? null : actionError;
 
@@ -635,7 +627,7 @@ function PlaceEditor({
               ) : (
                 <TripReviewBar
                   message={reviewMessage}
-                  notes={aiLocked ? [AI_CREDITS_EMPTY_NOTICE] : [...reviewNotes, lastCredit]}
+                  notes={aiLocked ? [AI_CREDITS_EMPTY_NOTICE] : reviewNotes}
                 >
                   {dirty ? (
                     <button type="button" className="trip-secondary-button" disabled={actionPending} onClick={saveEdits}>

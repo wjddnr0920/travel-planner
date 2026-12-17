@@ -56,7 +56,7 @@ class TripRun(BaseModel):
     charged: bool = Field(
         description=(
             "이 실행에 AI 사용권을 썼는지. 실패해서 돌려줬으면 False로 바뀐다"
-            "(실패했는데 True면 오늘 무료 횟수를 다 써서 돌려주지 않은 실행)"
+            "(실패했는데 True면 오늘 무료 횟수를 다 써서 돌려주지 않은 실행). 시간표 실행은 사용권을 쓰지 않는다"
         ),
     )
     created_at: datetime

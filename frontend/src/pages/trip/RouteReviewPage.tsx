@@ -15,14 +15,7 @@ import {
   dayAnchorKinds,
   type CollectedKind
 } from "../../components/trip/TripStops";
-import {
-  AI_CREDITS_EMPTY_NOTICE,
-  aiCreditsEmpty,
-  confirmUsesCredit,
-  lastCreditNotice,
-  missedScheduleDays,
-  useAiCredits
-} from "../../lib/aiCredits";
+import { aiCreditsEmpty, useAiCredits } from "../../lib/aiCredits";
 import {
   MEAL_NEARBY_MAX_M,
   canShiftMeal,
@@ -358,15 +351,6 @@ export default function RouteReviewPage({
   // 동선 결과에는 모든 일차의 입력이 있다
   const lastDay = draft.daily_route_inputs.length;
   const dirty = !isSameRouteEdits(draft, routes);
-  // 이 날들의 시간표를 만들 때 AI 플래닝 횟수를 쓰는지
-  const scheduleUsesCredit = (days: number[] | null) =>
-    confirmUsesCredit(
-      credits,
-      dirty,
-      days,
-      trip.schedule?.failed_schedule_days.map((item) => item.day) ?? [],
-      missedScheduleDays(trip)
-    );
   // 동선이 있으면 장소 문서도 있다. 동선에서 뺀 곳의 종류 그림에 쓴다(두 일정 모두 식당·카페·바가 있을 수 있다)
   const placeKinds = useMemo(
     () =>
@@ -420,10 +404,7 @@ export default function RouteReviewPage({
       "이 날 손으로 고친 순서와 식사 위치는 사라지고, 고른 식당은 조건이 맞으면 그대로 둬요."
     ];
     if (credits !== null && !credits.unlimited) {
-      // 시간표는 이 날과 이미 바뀐 날을 함께 만든다. 거기에 횟수를 쓰지 않으면 마지막 1회여도 시간표를 만들 수 있다
-      const scheduleDays = data.changed_days && [...data.changed_days, day];
-      const lastCredit = scheduleUsesCredit(scheduleDays) ? lastCreditNotice(credits, "시간표는") : null;
-      question.push(lastCredit ?? "AI 플래닝 1회를 써요.");
+      question.push("AI 플래닝 1회를 써요.");
     }
     question.push("다시 최적화할까요?");
     if (!window.confirm(question.join("\n"))) {
@@ -441,13 +422,9 @@ export default function RouteReviewPage({
     reoptimized !== null && data.run?.id === reoptimized.runId && data.run.status === "succeeded" ? reoptimized.day : null;
   // 확정 막대는 저장할 편집이 있거나 동선 확인을 기다릴 때만 보여 준다
   const showBar = canEdit && (dirty || (data.status === "review" && trip.stage === "routes"));
-  // AI 플래닝 횟수를 다 썼으면 횟수를 쓰는 시간표 만들기·다시 최적화를 흐리게 둔다.
-  // 다시 최적화하는 날은 동선이 있는 날이라(실패한 날이 아니다) 늘 횟수를 쓴다
+  // AI 플래닝 횟수를 다 썼으면 다시 최적화를 흐리게 둔다. 다시 최적화하는 날은 동선이 있는 날이라(실패한 날이 아니다)
+  // 늘 횟수를 쓴다. 시간표는 AI를 쓰지 않아 막지 않는다
   const creditsEmpty = aiCreditsEmpty(credits);
-  const confirmLocked = creditsEmpty && scheduleUsesCredit(data.changed_days);
-  // 횟수를 다 써서 거절됐는데 막대 둘째 줄에 같은 안내가 보이면 이유를 또 보여 주지 않는다
-  const shownActionError =
-    showBar && confirmLocked && actionError === AI_CREDITS_EMPTY_NOTICE ? null : actionError;
   const reviewMessage = dirty
     ? "저장하지 않은 편집이 있어요."
     : trip.schedule
@@ -460,7 +437,7 @@ export default function RouteReviewPage({
       sidebar={
         <>
           {head}
-          <StickyReviewBar errors={[canEdit ? orderError : null, shownActionError]}>
+          <StickyReviewBar errors={[canEdit ? orderError : null, actionError]}>
             {showBar ? (
               conflict ? (
                 <ConflictReviewBar pending={actionPending} onReload={() => setDraft(routes)} onOverwrite={() => void save()} />
@@ -468,14 +445,12 @@ export default function RouteReviewPage({
                 <TripReviewBar
                   message={reviewMessage}
                   notes={
-                    confirmLocked
-                      ? [AI_CREDITS_EMPTY_NOTICE]
-                      : dirty
-                        ? [
-                            trip.schedule ? "저장하면 시간표를 다시 확정해야 해요. 확정할 때 바뀐 날만 다시 만들어요." : null,
-                            "다시 최적화는 저장한 뒤에 할 수 있어요."
-                          ]
-                        : [changedDaysText(data.changed_days, "시간표를")]
+                    dirty
+                      ? [
+                          trip.schedule ? "저장하면 시간표를 다시 확정해야 해요. 확정할 때 바뀐 날만 다시 만들어요." : null,
+                          "다시 최적화는 저장한 뒤에 할 수 있어요."
+                        ]
+                      : [changedDaysText(data.changed_days, "시간표를")]
                   }
                 >
                   {dirty ? (
@@ -490,8 +465,8 @@ export default function RouteReviewPage({
                   ) : null}
                   <button
                     type="button"
-                    className={`trip-primary-button ${confirmLocked ? "is-locked" : ""}`.trim()}
-                    disabled={actionPending || orderError !== null || confirmLocked}
+                    className="trip-primary-button"
+                    disabled={actionPending || orderError !== null}
                     onClick={saveAndConfirm}
                   >
                     이 동선으로 시간표 만들기
