@@ -35,10 +35,10 @@ function AppShell() {
     () => keptBeforeSignIn<{ destination: string }>(TRIP_INFO_KEPT)?.destination ?? ""
   );
 
-  // 메인에서 고른 도도부현으로 여행 정보 입력을 시작한다. 도도부현 단계에서 지역 정보를 보고 만들 방법을 고른다
+  // 메인에서 고른 도도부현으로 새 여행을 시작한다. 여행지 선택 화면이 그곳을 고른 채로 열린다
   function selectDestination(prefecture: string) {
     setDestination(prefecture);
-    navigate("/trip-info", { state: { stage: "prefecture" } });
+    navigate("/trip-info", { state: { stage: "destination" } });
   }
 
   return (
