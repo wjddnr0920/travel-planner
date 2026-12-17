@@ -26,7 +26,6 @@ import {
   confirmUsesCredit,
   failedDaysNotice,
   failedDaysUseCredit,
-  missedScheduleDays,
   refreshAiCredits,
   useAiCredits
 } from "../../lib/aiCredits";
@@ -681,8 +680,8 @@ export default function TripPlannerPage() {
   const failedScheduleDays = trip.schedule?.failed_schedule_days.map((item) => item.day) ?? [];
   const routeFailures = viewStage !== "places" && trip.stage !== "places" ? failedRouteDays : [];
   const scheduleFailures = viewStage === "schedule" && trip.stage === "schedule" ? failedScheduleDays : [];
-  // 오늘 무료 횟수를 다 쓰면 실패한 날을 다시 만들 때도 횟수를 쓴다. 남은 횟수까지 없으면 버튼을 흐리게 둔다
-  const failedDaysLocked = aiCreditsEmpty(credits) && failedDaysUseCredit(credits);
+  // 오늘 무료 횟수를 다 쓰면 동선이 실패한 날을 다시 만들 때도 횟수를 쓴다. 남은 횟수까지 없으면 버튼을 흐리게 둔다
+  const failedRoutesLocked = aiCreditsEmpty(credits) && failedDaysUseCredit(credits);
 
   const confirm = (confirmedStage: "places" | "routes", days: number[] | null = null) =>
     runAction(() => confirmTripStage(tripId, confirmedStage, trip.revision, days));
@@ -754,13 +753,12 @@ export default function TripPlannerPage() {
           <RunFailure
             run={run}
             pending={actionPending}
-            // 실패한 날만 다시 만들던 실행은 오늘 무료 횟수부터 쓰고, 동선이 실패해 빠졌던 날의 시간표는 횟수를 쓰지 않는다.
+            // 시간표는 횟수를 쓰지 않는다. 동선이 실패한 날만 다시 만들던 실행은 오늘 무료 횟수부터 쓰고,
             // 장소 계획은 날짜를 고르지 않아 늘 횟수를 쓴다
             retryLocked={
+              run.stage !== "schedule" &&
               aiCreditsEmpty(credits) &&
-              (run.stage === "schedule"
-                ? confirmUsesCredit(credits, false, run.days, failedScheduleDays, missedScheduleDays(trip))
-                : confirmUsesCredit(credits, false, run.days, failedRouteDays))
+              confirmUsesCredit(credits, false, run.days, failedRouteDays)
             }
             onRetry={() => runAction(() => retryTripRun(tripId, run.id, trip.revision))}
           />
@@ -768,13 +766,13 @@ export default function TripPlannerPage() {
 
         {idle && (routeFailures.length > 0 || scheduleFailures.length > 0) ? (
           <section className="trip-retry-days">
-            <p>{failedDaysNotice(credits)}</p>
+            <p>{failedDaysNotice(credits, routeFailures.length > 0)}</p>
             <div className="trip-retry-actions">
               {routeFailures.length > 0 ? (
                 <button
                   type="button"
-                  className={`trip-secondary-button ${failedDaysLocked ? "is-locked" : ""}`.trim()}
-                  disabled={actionPending || failedDaysLocked}
+                  className={`trip-secondary-button ${failedRoutesLocked ? "is-locked" : ""}`.trim()}
+                  disabled={actionPending || failedRoutesLocked}
                   onClick={() => confirm("places", routeFailures)}
                 >
                   {formatDays(routeFailures)} 동선 다시 만들기
@@ -783,8 +781,8 @@ export default function TripPlannerPage() {
               {scheduleFailures.length > 0 ? (
                 <button
                   type="button"
-                  className={`trip-secondary-button ${failedDaysLocked ? "is-locked" : ""}`.trim()}
-                  disabled={actionPending || failedDaysLocked}
+                  className="trip-secondary-button"
+                  disabled={actionPending}
                   onClick={() => confirm("routes", scheduleFailures)}
                 >
                   {formatDays(scheduleFailures)} 시간표 다시 만들기

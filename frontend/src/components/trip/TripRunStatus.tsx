@@ -86,7 +86,7 @@ export function RunProgress({ run, pollError, browse }: RunProgressProps) {
 interface RunFailureProps {
   run: TripRun;
   pending: boolean;
-  // AI 플래닝 횟수를 다 써서 다시 시도할 수 없는지(무료로 다시 만들 수 있으면 아니다)
+  // AI 플래닝 횟수를 다 써서 다시 시도할 수 없는지(무료로 다시 만들 수 있거나 횟수를 쓰지 않는 시간표면 아니다)
   retryLocked: boolean;
   onRetry: () => void;
 }
