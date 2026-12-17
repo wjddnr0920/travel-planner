@@ -4,8 +4,8 @@
 입력 화면의 일차 판정 말고는 로그인해야 쓸 수 있다(401). 여행은 만든 계정(주인)만 보고 고치며,
 남의 여행은 없는 여행과 똑같이 404로 답한다.
 
-AI 실행(장소 계획·동선·시간표)을 만들 때마다 AI 사용권 1회를 쓰고, 남은 횟수가 없으면 실행을 만들지 않는다(429).
-제한 없는 계정(마스터)은 세지 않는다.
+AI 실행(장소 계획·동선)을 만들 때마다 AI 사용권 1회를 쓰고, 남은 횟수가 없으면 실행을 만들지 않는다(429).
+AI를 쓰지 않는 시간표와 제한 없는 계정(마스터)은 세지 않는다.
 실패한 날만 다시 만드는 실행은 사용권을 쓰지 않고, 사용권을 쓴 실행이 실패로 끝나면 돌려준다. 둘을 합쳐 하루 AI_FREE_RUNS_DAILY번까지이고,
 다 쓰면 다시 만들 때 사용권을 쓰고 실패해도 돌려주지 않는다(서버 문제로 끊긴 실행은 늘 돌려준다).
 AI 최대 일수(설정 ai_max_trip_days)는 AI 계획을 새로 만들 때와 직접 일정으로 AI 동선을 만들 때만 확인한다.
@@ -659,23 +659,9 @@ def ai_charge(request: Request, user: AuthUser) -> AiCharge | None:
     return AiCharge(owner_id=user.id, today=korea_today())
 
 
-def failed_stage_days(trip: TripDocument, stage: RunStage) -> set[int]:
-    """날짜별로 만드는 단계(동선·시간표) 결과에서 실패한 날. 결과가 없으면 비어 있다."""
-    result = getattr(trip, stage)
-    if result is None:
-        return set()
-    key = "failed_route_days" if stage == "routes" else "failed_schedule_days"
-    return {failure["day"] for failure in result[key]}
-
-
-def missed_schedule_days(trip: TripDocument) -> set[int]:
-    """동선이 실패해 시간표를 만들지 못한 날. 시간표 결과가 있는 문서에만 쓴다.
-
-    시간표를 처음 만들 때 동선이 있는 날은 모두 만들고 예전 시간표는 동선이 실패한 날만 지우므로,
-    시간표도 실패 기록도 없는 날은 동선이 실패했던 날뿐이다.
-    """
-    days = {daily_input["day"] for daily_input in trip.routes["daily_route_inputs"]}
-    return days - {route["day"] for route in trip.schedule["daily_routes"]} - failed_stage_days(trip, "schedule")
+def failed_route_days(trip: TripDocument) -> set[int]:
+    """동선이 실패한 날. 동선 결과가 있는 문서에만 쓴다."""
+    return {failure["day"] for failure in trip.routes["failed_route_days"]}
 
 
 def submit_run(
@@ -687,20 +673,14 @@ def submit_run(
 ) -> TripWithRun:
     """화면이 본 문서 revision으로 실행을 만들고 백그라운드 실행을 시작한다. 실행 결과는 기다리지 않는다.
 
-    실행을 만들 때 사용권 1회를 쓰고, 남은 횟수가 없으면 실행을 만들지 않는다(429).
-    실패한 날만 다시 만드는 실행은 오늘 무료 횟수가 남아 있으면 사용권 대신 무료 1번을 쓴다.
-    동선이 실패해 시간표를 만들지 못한 날만 만드는 실행은 사용권도 무료 횟수도 쓰지 않는다
-    (시간표를 처음 만들 때 이미 1회를 썼고, 한 번 만들면 시간표가 생겨 되풀이할 수 없다).
+    AI 실행을 만들 때 사용권 1회를 쓰고, 남은 횟수가 없으면 실행을 만들지 않는다(429).
+    동선이 실패한 날만 다시 만드는 실행은 오늘 무료 횟수가 남아 있으면 사용권 대신 무료 1번을 쓴다.
+    시간표는 AI를 쓰지 않아 사용권도 무료 횟수도 쓰지 않는다.
     """
     state = request.app.state
-    charge = ai_charge(request, user)
-    failed_days_only = False
-    # 날짜를 고르지 않은 실행(장소 계획, 처음 만드는 동선·시간표)은 모든 날을 만들어 늘 사용권을 쓴다
-    if days is not None:
-        missed_days = missed_schedule_days(trip) if stage == "schedule" else set()
-        if missed_days.issuperset(days):
-            charge = None
-        failed_days_only = (failed_stage_days(trip, stage) | missed_days).issuperset(days)
+    charge = None if stage == "schedule" else ai_charge(request, user)
+    # 날짜를 고르지 않은 실행(장소 계획, 처음 만드는 동선)은 모든 날을 만들어 늘 사용권을 쓴다
+    failed_days_only = stage == "routes" and days is not None and failed_route_days(trip).issuperset(days)
 
     try:
         run = state.trips.create_run(trip.id, stage, days, trip.revision, charge, failed_days_only)
