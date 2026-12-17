@@ -1,13 +1,12 @@
 /* 여행지 선택(새 여행 만들기의 첫 단계). 왼쪽은 지도와 지방 막대, 오른쪽은 도도부현 카드나 만들 방법이다.
    지도와 카드가 한 화면에 들어오게 창 높이에 맞추고, 지방을 열기 전에는 지도만 넓게 둔다 */
 .jp-destination-picker {
-  /* 226px은 위쪽 메뉴와 제목 줄, 둘레 여백이다 */
-  --jp-height: clamp(420px, 100vh - 226px, 760px);
+  /* 226px은 위쪽 메뉴와 제목 줄, 둘레 여백이다. 776px은 카드 세 줄이 모두 들어가는 높이다 */
+  --jp-height: clamp(420px, 100vh - 226px, 776px);
   --jp-gap: 18px;
-  /* 지방을 열었을 때 지도 칸의 폭 */
-  --jp-map-column: calc((100% - var(--jp-gap)) * 0.524);
-  /* 지도 칸 아래에서 지방 막대가 쓰는 높이 */
-  --jp-bar-space: 70px;
+  /* 지방을 열었을 때 지도 칸의 폭. 창 높이에 맞는 지도가 들어가는 만큼 쓰되, 카드 한 장이 224px(714px을 남길 때)보다
+     좁아지거나 256px(810px을 남길 때)보다 넓어지지 않게 한다 */
+  --jp-map-column: clamp(100% - 810px, (var(--jp-height) - 108px) * 713 / 757 + 76px, 100% - 714px);
   position: relative;
   height: var(--jp-height);
 }
@@ -49,11 +48,13 @@
 /* 막대 위 빈 자리에 들어가는 가장 큰 지도. 713:757은 지도 그림에서 보여 주는 자리의 비율이다(JapanMap의 VIEW).
    규슈 쪽 이름표가 왼쪽으로 나가서 가운데보다 조금 오른쪽에 둔다 */
 .jp-map {
-  --jp-map-height: min(100cqh - 14px - var(--jp-bar-space), (100cqw - 32px) * 757 / 713);
+  /* 지도 칸 아래에서 지방 막대가 쓰는 높이 */
+  --jp-bar-space: 70px;
+  --jp-map-height: min(100cqh - 14px - var(--jp-bar-space), (100cqw - 42px) * 757 / 713);
   /* 도시에서 이름표까지 거리의 단위. 작은 지도에서 이름표끼리 겹치지 않게 0.72px보다 줄이지 않는다 */
   --jp-map-unit: max(var(--jp-map-height) / 643, 0.72px);
   position: absolute;
-  inset: 14px 6px var(--jp-bar-space) 26px;
+  inset: 14px 8px var(--jp-bar-space) 34px;
   width: calc(var(--jp-map-height) * 713 / 757);
   height: var(--jp-map-height);
   margin: auto;
@@ -87,23 +88,14 @@
   opacity: 1;
 }
 
-.jp-map-region.is-open path:hover {
-  filter: brightness(0.92);
+.jp-map-region.is-open {
+  cursor: default;
 }
 
 .jp-map-border {
   fill: none;
   stroke: #ffffff;
   stroke-width: 1.12;
-  pointer-events: none;
-}
-
-.jp-map-picked {
-  fill: rgba(15, 35, 72, 0.14);
-  stroke: #0f2348;
-  stroke-width: 2.2;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 
@@ -276,14 +268,16 @@ span.jp-map-name {
   border-radius: 999px;
 }
 
-/* 오른쪽 칸: 지도가 비켜선 자리로 밀려 들어온다 */
+/* 오른쪽 칸: 지도가 비켜선 뒤에 밀려 들어온다 */
 .jp-side {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
+  display: grid;
+  container-type: inline-size;
   width: calc(100% - var(--jp-gap) - var(--jp-map-column));
-  animation: jp-side-in 360ms cubic-bezier(0.22, 0.7, 0.2, 1);
+  animation: jp-side-in 320ms 180ms cubic-bezier(0.22, 0.7, 0.2, 1) backwards;
 }
 
 @keyframes jp-side-in {
@@ -295,165 +289,184 @@ span.jp-map-name {
 
 .jp-prefectures {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 11px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
 }
 
-.jp-prefectures-title {
+.jp-prefectures-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.jp-prefectures-head h3 {
   display: flex;
   align-items: center;
   gap: 9px;
-  min-height: 26px;
   margin: 0;
   color: #141f30;
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 900;
 }
 
-/* 카드의 높이는 남는 자리에 맞춰 늘고 준다. 가장 낮은 높이(102px)는 1280 폭부터 어느 창에서나 모든 카드가 들어가는 값이다 */
+.jp-prefectures-start {
+  height: 44px;
+  padding: 0 22px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+/* 카드는 어느 지방에서나 같은 크기다. 다 보이지 않으면 이 안에서 내려 본다.
+   둘레의 여백은 고른 카드의 테두리와 그림자가 잘리지 않게 두는 자리이고, 위아래 끝은 흐려져 더 있다는 것을 알린다 */
 .jp-prefecture-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
-  grid-auto-rows: minmax(102px, 232px);
+  grid-template-columns: repeat(3, calc((100cqw - 24px) / 3));
+  grid-auto-rows: max-content;
+  gap: 12px;
   align-content: start;
-  gap: 11px;
+  margin: -8px -24px -22px -16px;
+  padding: 8px 10px 34px 16px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #c9d2e0 transparent;
+  mask-image: linear-gradient(transparent, #000 8px calc(100% - 34px), transparent);
 }
 
 .jp-prefecture-card {
-  position: relative;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  min-width: 0;
+  display: block;
   padding: 0;
   border: 1px solid #d5dde9;
-  border-radius: 16px;
+  border-radius: 18px;
   background: #ffffff;
   font: inherit;
   text-align: left;
   overflow: hidden;
-  box-shadow: 0 6px 14px rgba(22, 34, 54, 0.08);
+  scroll-margin: 8px 0 34px;
+  box-shadow: 0 8px 20px rgba(22, 34, 54, 0.08);
   cursor: pointer;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 }
 
 .jp-prefecture-card:hover {
+  transform: translateY(-2px);
   border-color: #9eb6e9;
 }
 
 .jp-prefecture-card.is-picked {
   border-color: #4789ff;
-  box-shadow: 0 0 0 2.5px rgba(71, 137, 255, 0.55), 0 10px 18px rgba(26, 66, 132, 0.18);
+  box-shadow: 0 0 0 2px rgba(84, 145, 255, 0.2), 0 14px 24px rgba(26, 66, 132, 0.18);
 }
 
 .jp-prefecture-card-photo {
   position: relative;
+  display: block;
+  height: 148px;
   background: #e8edf5;
+  overflow: hidden;
 }
 
 .jp-prefecture-card-photo::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(3, 11, 24, 0.02) 40%, rgba(3, 11, 24, 0.74) 100%);
+  background: linear-gradient(180deg, rgba(3, 11, 24, 0.08) 36%, rgba(3, 11, 24, 0.78) 100%);
 }
 
 .jp-prefecture-card-photo img {
-  position: absolute;
-  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: transform 260ms ease;
 }
 
-.jp-prefecture-card-photo strong {
+.jp-prefecture-card:hover .jp-prefecture-card-photo img {
+  transform: scale(1.03);
+}
+
+.jp-prefecture-card-name {
   position: absolute;
   z-index: 1;
-  bottom: 10px;
-  left: 12px;
-  color: #ffffff;
-  font-size: 18px;
-  font-weight: 900;
-  line-height: 1.1;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  bottom: 12px;
+  left: 14px;
+  color: rgba(246, 250, 255, 0.95);
+  font-size: 13.5px;
+  font-weight: 600;
 }
 
-.jp-prefecture-card-spots {
-  padding: 7px 11px 9px;
-  color: #4f5d75;
-  font-size: 12.5px;
-  font-weight: 700;
-  line-height: 1.4;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.jp-prefecture-card-name strong {
+  display: block;
+  margin-bottom: 5px;
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  text-shadow: 0 8px 16px rgba(0, 0, 0, 0.4);
 }
 
 .jp-prefecture-card-check {
   position: absolute;
+  z-index: 1;
   top: 10px;
   right: 10px;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
+  border: 1px solid rgba(220, 228, 241, 0.95);
   border-radius: 999px;
+  background: rgba(240, 243, 249, 0.96);
+}
+
+.is-picked .jp-prefecture-card-check {
+  border-color: #2472ff;
   background: #2472ff;
   color: #ffffff;
+  box-shadow: 0 8px 14px rgba(34, 101, 224, 0.32);
 }
 
 .jp-prefecture-card-check svg {
   width: 14px;
   height: 14px;
-  stroke-width: 3.2;
+  stroke-width: 2.8;
 }
 
-.jp-prefectures-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 12px 12px 18px;
-  border: 1px solid #d8dfeb;
-  border-radius: 18px;
-  background: #ffffff;
-  box-shadow: 0 10px 22px rgba(22, 35, 56, 0.08);
+/* 소개와 태그가 늘 한 줄씩이라 카드 높이가 모두 같다. 글자는 가장 긴 글도 224px 카드에 한 줄로 들어가는 크기다 */
+.jp-prefecture-card-body {
+  display: grid;
+  gap: 9px;
+  padding: 12px 13px 13px;
 }
 
-.jp-prefectures-guide {
-  margin: 0;
-  color: #4f5d75;
-  font-size: 15.5px;
-  font-weight: 800;
-}
-
-.jp-prefectures-picked {
-  min-width: 0;
-  margin: 0;
-  color: #5b6880;
-  font-size: 13.5px;
-  font-weight: 600;
+.jp-prefecture-card-description {
+  color: #5d6c84;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.45;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.jp-prefectures-picked strong {
-  display: block;
-  color: #141f30;
-  font-size: 18px;
-  font-weight: 900;
-  line-height: 1.25;
+.jp-prefecture-card-tags {
+  display: flex;
+  gap: 6px;
 }
 
-.jp-prefectures-start {
-  flex: none;
-  height: 50px;
-  padding: 0 28px;
-  border-radius: 14px;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 800;
+.jp-prefecture-card-tag {
+  padding: 5px 9px;
+  border: 1px solid #dde4ef;
+  border-radius: 999px;
+  background: #f3f6fb;
+  color: #5a687f;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 /* 만들 방법 고르기: 카드 자리에 그대로 들어온다 */
@@ -656,10 +669,9 @@ span.jp-map-name {
   color: #4b5e7f;
 }
 
-/* 낮거나 좁은 창: 지방 막대를 두 줄로 두고, 지도 칸을 지도 폭까지 줄여 카드 자리를 넓힌다 */
-@media (max-height: 859px), (max-width: 1359px) {
-  .jp-destination-picker {
-    --jp-map-column: max(394px, (var(--jp-height) - 108px) * 713 / 757 + 76px);
+/* 지도 칸이 좁으면(지방을 열었을 때) 지방 막대를 두 줄로 둔다 */
+@container (max-width: 655px) {
+  .jp-map {
     --jp-bar-space: 92px;
   }
 
@@ -674,6 +686,7 @@ span.jp-map-name {
 
   .jp-region-bar-item {
     height: 27px;
+    padding: 0 8px 0 7px;
   }
 }
 
@@ -701,12 +714,5 @@ span.jp-map-name {
 
   .jp-prefecture-start-actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* 카드 세 줄이 들어가지 않는 낮은 창: 도도부현이 많은 지방은 한 줄에 다섯 곳씩 둔다 */
-@media (max-height: 690px) {
-  .jp-prefecture-cards.is-dense {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
