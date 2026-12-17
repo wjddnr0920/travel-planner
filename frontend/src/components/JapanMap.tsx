@@ -1,13 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 
 import japanMapSvg from "../assets/japan_resize.svg?raw";
-import {
-  PREFECTURE_BY_VALUE,
-  REGION_BY_ID,
-  REGION_DATA,
-  type PrefectureOption,
-  type RegionId
-} from "../lib/prefectures";
+import { PREFECTURE_BY_VALUE, REGION_DATA, type PrefectureOption, type RegionId } from "../lib/prefectures";
 
 // 지도 그림(svg)에서 꺼낸 선. id가 "JP-도도부현 번호"이면 도도부현 조각이고, 나머지는 조각 위에 긋는 흰 경계선이다
 const MAP_PATHS = Array.from(
@@ -57,10 +51,10 @@ interface JapanMapProps {
   onPick: (prefecture: PrefectureOption) => void;
 }
 
-// 일본 지도. 조각을 누르면 그 지방을 열고, 열린 지방의 조각을 누르면 그 도도부현을 고른다. 도시 이름표는 바로 고른다.
-// 조각은 마우스로만 누른다. 키보드로는 이름표, 지도 아래 지방 막대, 도도부현 카드로 고른다
+// 일본 지도. 지방을 누르면 그 지방을 열고, 도시 이름표를 누르면 그 도시가 있는 도도부현을 고른다.
+// 도도부현 조각은 작은 곳이 많아 따로 누르지 않는다(카드에서 고른다). 키보드로는 이름표와 지도 아래 지방 막대로 고른다
 export default function JapanMap({ openRegionId, picked, onOpenRegion, onPick }: JapanMapProps) {
-  // 마우스로 가리키는 조각에서 누르면 골라지는 것의 이름과 마우스 자리
+  // 마우스로 가리키는 지방의 이름과 마우스 자리
   const [pointed, setPointed] = useState<{ name: string; left: number; top: number } | null>(null);
   const pickedShapeRef = useRef<SVGPathElement>(null);
   const [pickedPoint, setPickedPoint] = useState<CSSProperties>();
@@ -73,26 +67,17 @@ export default function JapanMap({ openRegionId, picked, onOpenRegion, onPick }:
     }
   }, [picked]);
 
-  // 열린 지방에서는 도도부현, 그 밖에는 지방 이름을 마우스 옆에 보여 준다
-  function pointAt(event: PointerEvent<SVGPathElement>, prefecture: PrefectureOption) {
+  function pointAt(event: PointerEvent<SVGGElement>, name: string) {
     if (event.pointerType === "touch") {
       return;
     }
     const map = event.currentTarget.ownerSVGElement!.getBoundingClientRect();
-    setPointed({
-      name: prefecture.regionId === openRegionId ? prefecture.label : REGION_BY_ID.get(prefecture.regionId)!.label,
-      left: event.clientX - map.left,
-      top: event.clientY - map.top
-    });
+    setPointed({ name, left: event.clientX - map.left, top: event.clientY - map.top });
   }
 
-  function pressShape(prefecture: PrefectureOption) {
+  function pressRegion(regionId: RegionId) {
     setPointed(null);
-    if (prefecture.regionId === openRegionId) {
-      onPick(prefecture);
-    } else {
-      onOpenRegion(prefecture.regionId);
-    }
+    onOpenRegion(regionId);
   }
 
   // 이름표는 고른 곳이면 파랗게, 열지 않은 지방이면 흐리게 둔다
@@ -110,32 +95,26 @@ export default function JapanMap({ openRegionId, picked, onOpenRegion, onPick }:
         viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.width} ${VIEW.height}`}
         aria-hidden="true"
       >
-        {REGION_DATA.map((region) => (
-          <g
-            key={region.id}
-            className={`jp-map-region ${region.id === openRegionId ? "is-open" : ""}`.trim()}
-            onPointerLeave={() => setPointed(null)}
-          >
-            {region.prefectures.map((prefecture) => {
-              const { d, fill } = PATH_BY_ID.get(`JP-${prefecture.code}`)!;
-              return (
-                <path
-                  key={prefecture.code}
-                  d={d}
-                  fill={fill}
-                  onPointerMove={(event) => pointAt(event, prefecture)}
-                  onClick={() => pressShape(prefecture)}
-                />
-              );
-            })}
-          </g>
-        ))}
+        {REGION_DATA.map(({ id, label, prefectures }) => {
+          const isOpen = id === openRegionId;
+          return (
+            <g
+              key={id}
+              className={`jp-map-region ${isOpen ? "is-open" : ""}`.trim()}
+              onPointerMove={isOpen ? undefined : (event) => pointAt(event, label)}
+              onPointerLeave={() => setPointed(null)}
+              onClick={isOpen ? undefined : () => pressRegion(id)}
+            >
+              {prefectures.map((prefecture) => {
+                const { d, fill } = PATH_BY_ID.get(`JP-${prefecture.code}`)!;
+                return <path key={prefecture.code} ref={prefecture === picked ? pickedShapeRef : null} d={d} fill={fill} />;
+              })}
+            </g>
+          );
+        })}
         {BORDERS.map(({ id, d }) => (
           <path key={id} className="jp-map-border" d={d} />
         ))}
-        {picked ? (
-          <path ref={pickedShapeRef} className="jp-map-picked" d={PATH_BY_ID.get(`JP-${picked.code}`)!.d} />
-        ) : null}
       </svg>
 
       {CITIES.map(({ name, prefecture, x, y, dx, dy }) => (
