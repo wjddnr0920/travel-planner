@@ -2,13 +2,13 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent,
 import { ArrowRight, Map as MapIcon, Search } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { PREFECTURES, searchPrefectures } from "../../lib/prefectures";
+import { PREFECTURES, searchPrefectures, type PrefectureOption } from "../../lib/prefectures";
 
 // 바로 고르기에 보여 줄 지역. 오키나와는 식당 데이터가 적어(4곳) 넣지 않는다
 const QUICK_PICK_LABELS = ["오사카", "도쿄", "교토", "후쿠오카", "홋카이도", "히로시마"];
 const QUICK_PICKS = QUICK_PICK_LABELS.flatMap((label) => PREFECTURES.filter((prefecture) => prefecture.label === label));
 
-// 여행 정보 입력 화면을 지도에서 지방을 고르는 단계부터 연다
+// 지도에서 고르는 여행지 선택 화면을 연다
 const MAP_PICK_STATE = { stage: "destination" };
 
 // 입력이 이만큼(ms) 멈춘 뒤에 목록이 창 아래로 넘치는지 본다. 한글은 조합하는 동안 글자마다 목록이 달라져 바로 보면 화면이 들썩인다
@@ -17,11 +17,30 @@ const LIST_SETTLE_MS = 250;
 // 쓰는 화면에 따라 문구와 빈 검색 처리를 바꾼다.
 // trip: 메인 화면에서 여행을 시작한다. 빈 검색은 지도에서 고르러 가고, 바로 고르기와 지도 링크를 보여 준다
 // restaurants: 식당 둘러보기에서 지역을 고른다. 바로 아래에 지방별 목록이 있어 그 목록으로 안내한다
-type SearchVariant = "trip" | "restaurants";
+// picker: 여행지 선택 화면의 제목 줄에 입력칸만 둔다(모양은 main.css). 지도가 바로 아래에 있어 빈 검색은 그대로 둔다
+type SearchVariant = "trip" | "restaurants" | "picker";
 
-const VARIANT_TEXT: Record<SearchVariant, { label: string; submit: string; missedHint: string }> = {
-  trip: { label: "어디로 떠나세요?", submit: "시작하기", missedHint: "지도에서 골라 주세요." },
-  restaurants: { label: "어느 지역 식당을 볼까요?", submit: "식당 보기", missedHint: "아래 지방별 목록에서 골라 주세요." }
+const VARIANT_TEXT: Record<
+  SearchVariant,
+  { label: string; placeholder: string; submit?: string; missedHint: string }
+> = {
+  trip: {
+    label: "어디로 떠나세요?",
+    placeholder: "예: 오사카, 교토, 삿포로",
+    submit: "시작하기",
+    missedHint: "지도에서 골라 주세요."
+  },
+  restaurants: {
+    label: "어느 지역 식당을 볼까요?",
+    placeholder: "예: 오사카, 교토, 삿포로",
+    submit: "식당 보기",
+    missedHint: "아래 지방별 목록에서 골라 주세요."
+  },
+  picker: {
+    label: "여행지 찾기",
+    placeholder: "도시나 지역 이름 (예: 오사카, 삿포로, 고베)",
+    missedHint: "지도에서 골라 주세요."
+  }
 };
 
 interface DestinationSearchProps {
@@ -78,6 +97,12 @@ export default function DestinationSearch({ onSelect, inputRef, variant = "trip"
     setMustPick(false);
   }
 
+  // 고르면 검색어를 비운다(여행지 선택 화면에서는 고른 뒤에도 입력칸이 남는다)
+  function select(prefecture: PrefectureOption) {
+    changeQuery("");
+    onSelect(prefecture.value);
+  }
+
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") {
       setIsListOpen(false);
@@ -104,7 +129,7 @@ export default function DestinationSearch({ onSelect, inputRef, variant = "trip"
     if (!query.trim()) {
       if (variant === "restaurants") {
         setNotice("지역 이름을 입력하거나 아래 지방별 목록에서 골라 주세요.");
-      } else {
+      } else if (variant === "trip") {
         navigate("/trip-info", { state: MAP_PICK_STATE });
       }
       return;
@@ -122,11 +147,11 @@ export default function DestinationSearch({ onSelect, inputRef, variant = "trip"
       fieldRef.current!.focus();
       return;
     }
-    onSelect(target.prefecture.value);
+    select(target.prefecture);
   }
 
   return (
-    <form className="main-search" onSubmit={handleSubmit}>
+    <form className={`main-search main-search--${variant}`} onSubmit={handleSubmit}>
       <label className="main-search-label" htmlFor={inputId}>
         {text.label}
       </label>
@@ -143,7 +168,7 @@ export default function DestinationSearch({ onSelect, inputRef, variant = "trip"
             aria-expanded={showList}
             aria-controls={listId}
             aria-activedescendant={showList && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
-            placeholder="예: 오사카, 교토, 삿포로"
+            placeholder={text.placeholder}
             value={query}
             onChange={(event) => changeQuery(event.target.value)}
             onKeyDown={handleKeyDown}
@@ -170,7 +195,7 @@ export default function DestinationSearch({ onSelect, inputRef, variant = "trip"
                   className={`main-search-option ${index === activeIndex ? "is-active" : ""}`.trim()}
                   role="option"
                   aria-selected={index === activeIndex}
-                  onClick={() => onSelect(match.prefecture.value)}
+                  onClick={() => select(match.prefecture)}
                 >
                   <span className="main-search-option-name">{match.prefecture.label}</span>
                   <span className="main-search-option-hint">{match.hint}</span>
@@ -179,10 +204,12 @@ export default function DestinationSearch({ onSelect, inputRef, variant = "trip"
             </ul>
           </div>
         </div>
-        <button type="submit" className="main-search-submit">
-          {text.submit}
-          <ArrowRight aria-hidden="true" />
-        </button>
+        {text.submit ? (
+          <button type="submit" className="main-search-submit">
+            {text.submit}
+            <ArrowRight aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
       {notice ? (
         <p className="main-search-notice" role="alert">

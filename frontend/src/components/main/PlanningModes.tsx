@@ -31,7 +31,7 @@ const PLANNING_MODES: PlanningMode[] = [
 ];
 
 interface PlanningModesProps {
-  // 히어로의 지역 검색창으로 옮겨 간다. 만들 방법은 지역을 고른 뒤 도도부현 화면에서 고른다
+  // 히어로의 지역 검색창으로 옮겨 간다. 만들 방법은 여행지 선택 화면에서 고른다
   onStart: () => void;
 }
 
