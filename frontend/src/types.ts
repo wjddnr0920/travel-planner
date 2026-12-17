@@ -120,7 +120,7 @@ export interface TripRun {
   total_days: number | null;
   error: string | null;
   // 이 실행에 AI 플래닝 횟수를 썼는지. 실패해서 서버가 돌려줬으면 false로 바뀐다
-  // (실패했는데 true면 오늘 무료 횟수를 다 써서 돌려받지 못한 것이다)
+  // (실패했는데 true면 오늘 무료 횟수를 다 써서 돌려받지 못한 것이다). 시간표는 횟수를 쓰지 않는다
   charged: boolean;
   base_revision: number;
   created_at: string;
@@ -423,7 +423,7 @@ export interface MyTrips {
 }
 
 // 오늘 남은 AI 플래닝 횟수(balance)와 무료 횟수(free_left), AI로 만들 수 있는 여행의 최대 일수.
-// 무료 횟수는 실패한 날만 다시 만들거나 실패한 실행에 쓴 횟수를 돌려받을 때 하나씩 준다.
+// 무료 횟수는 동선이 실패한 날만 다시 만들거나 실패한 실행에 쓴 횟수를 돌려받을 때 하나씩 준다. 시간표는 둘 다 쓰지 않는다.
 // 횟수를 세지 않는 계정(마스터)은 unlimited이고 남은 횟수가 없다. 최대 일수는 모든 계정이 같다
 export type AiCredits = (
   | { unlimited: true; balance: null; free_left: null }
