@@ -1,1584 +1,479 @@
+/* 여행지 선택(새 여행 만들기의 첫 단계). 왼쪽은 지도와 지방 막대, 오른쪽은 도도부현 카드나 만들 방법이다.
+   지도와 카드가 한 화면에 들어오게 창 높이에 맞추고, 지방을 열기 전에는 지도만 넓게 둔다 */
 .jp-destination-picker {
-  display: grid;
-  gap: 16px;
-  align-items: start;
+  /* 226px은 위쪽 메뉴와 제목 줄, 둘레 여백이다 */
+  --jp-height: clamp(420px, 100vh - 226px, 760px);
+  --jp-gap: 18px;
+  /* 지방을 열었을 때 지도 칸의 폭 */
+  --jp-map-column: calc((100% - var(--jp-gap)) * 0.524);
+  /* 지도 칸 아래에서 지방 막대가 쓰는 높이 */
+  --jp-bar-space: 70px;
+  position: relative;
+  height: var(--jp-height);
 }
 
-.jp-right-column {
-  display: grid;
-  gap: 14px;
-  align-content: start;
+/* 화면 아래 여백을 줄여 스크롤이 생기지 않게 한다 */
+.page:has(.jp-destination-picker) {
+  margin-bottom: 14px;
 }
 
-.jp-map-card,
-.jp-selector-card {
-  border: 1px solid #d4ddec;
-  border-radius: 16px;
-  background: #fefefe;
-  padding: 14px;
-}
-
+/* 지도 칸. 지도와 이름표는 이 칸의 크기(cqw·cqh)로 자리를 잡는다.
+   이름표의 겹침 순서는 칸 안에 가둬, 제목 줄의 검색 목록이 지도 위에 뜨게 한다 */
 .jp-map-card {
-  box-shadow: 0 16px 34px rgba(19, 38, 68, 0.08);
-}
-
-.jp-map-card--region {
-  display: grid;
-  gap: 10px;
-  background: var(--jp-map-surface);
-}
-
-.jp-map-card--detail {
-  display: grid;
-  gap: 10px;
-  background: var(--jp-map-surface);
-  align-content: start;
-}
-
-.jp-map-card--prefecture-step .jp-map-board::before,
-.jp-map-card--prefecture-step .jp-map-board::after {
-  display: none;
-}
-
-.jp-map-card-header {
-  display: grid;
-  gap: 4px;
-}
-
-.jp-map-title {
-  margin-bottom: 0;
-}
-
-.jp-map-subtitle {
-  margin: 0;
-  color: #586883;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.jp-map-board {
+  container-type: size;
+  isolation: isolate;
   position: relative;
-  background: var(--jp-map-surface);
-  --jp-okinawa-inset-width: clamp(90px, 9.5vw, 114px);
-  --jp-okinawa-inset-height: clamp(104px, 11vw, 120px);
-  --jp-okinawa-box-offset-x: clamp(-7px, -0.7vw, -5px);
-  --jp-okinawa-box-offset-y: clamp(9px, 1vw, 12px);
-  --jp-okinawa-label-offset: clamp(26px, 2.8vw, 30px);
-  --jp-okinawa-center-x: 86%;
-  --jp-okinawa-center-y: 84%;
-}
-
-.jp-map-board::after {
-  content: "";
-  position: absolute;
-  left: calc(var(--jp-okinawa-center-x) + var(--jp-okinawa-box-offset-x));
-  top: calc(var(--jp-okinawa-center-y) + var(--jp-okinawa-box-offset-y));
-  width: var(--jp-okinawa-inset-width);
-  height: var(--jp-okinawa-inset-height);
-  transform: translate(-50%, -50%);
-  border: 1px solid #d1d9e6;
-  border-radius: 16px;
-  background: #fefefe;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
-  pointer-events: none;
-  z-index: 0;
-}
-
-.jp-map-board::before {
-  content: "오키나와";
-  position: absolute;
-  left: calc(var(--jp-okinawa-center-x) + var(--jp-okinawa-box-offset-x));
-  top: calc(var(--jp-okinawa-center-y) + var(--jp-okinawa-box-offset-y) + var(--jp-okinawa-label-offset));
-  width: var(--jp-okinawa-inset-width);
-  transform: translateX(-50%);
-  text-align: center;
-  color: #5f6e86;
-  font-size: 13px;
-  font-weight: 900;
-  line-height: 1.15;
-  letter-spacing: 0.01em;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.jp-map-svg-wrap {
-  border: 1px solid #d2dbea;
-  border-radius: 14px;
-  background: linear-gradient(180deg, #fefefe 0%, #f1f4fa 100%);
-  overflow: hidden;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.82),
-    0 12px 24px rgba(34, 52, 84, 0.14);
-}
-
-.jp-map-svg-wrap--region {
-  min-height: 460px;
-  height: clamp(460px, 52vh, 640px);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  overflow: visible;
-  position: relative;
-  z-index: 1;
-}
-
-.jp-map-svg-wrap--prefecture {
-  min-height: 360px;
-  height: clamp(360px, 44vh, 560px);
-  border: 1px solid #d2dbea;
-  border-radius: 16px;
-  background: linear-gradient(180deg, #f0f4fb 0%, #e9eef7 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.82),
-    0 8px 16px rgba(34, 52, 84, 0.12);
-}
-
-.jp-map-svg-wrap--region svg #path5492 {
-  display: none;
-}
-
-.jp-map-svg-wrap--detail {
-  min-height: 300px;
-  height: clamp(300px, 35vh, 470px);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  transform: translateY(-10px);
-  transform-origin: top center;
-}
-
-.jp-map-svg-wrap svg {
   width: 100%;
   height: 100%;
-  display: block;
+  border: 1px solid #d9e1ec;
+  border-radius: 20px;
+  background: #fefefe;
+  box-shadow: 0 14px 28px rgba(23, 34, 53, 0.08);
+  transition: width 420ms cubic-bezier(0.22, 0.7, 0.2, 1);
 }
 
-.jp-map-svg-wrap--region svg {
-  overflow: visible;
-  filter: drop-shadow(0 16px 16px rgba(33, 52, 86, 0.16));
+.jp-destination-picker.is-open .jp-map-card {
+  width: var(--jp-map-column);
 }
 
-.jp-map-svg-wrap--detail svg {
-  filter: drop-shadow(0 10px 12px rgba(33, 52, 86, 0.14));
-}
-
-.jp-region-focus-badge {
+.jp-map-hint {
   position: absolute;
-  transform: translate(-50%, -50%);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid #223a67;
-  border-radius: 12px;
-  background: #1f355f;
-  color: #f4f8ff;
-  font-size: 14px;
+  top: 22px;
+  left: 24px;
+  margin: 0;
+  color: #24406f;
+  font-size: 16px;
   font-weight: 800;
-  padding: 9px 14px;
-  box-shadow: 0 10px 20px rgba(19, 34, 61, 0.3);
+}
+
+/* 막대 위 빈 자리에 들어가는 가장 큰 지도. 713:757은 지도 그림에서 보여 주는 자리의 비율이다(JapanMap의 VIEW).
+   규슈 쪽 이름표가 왼쪽으로 나가서 가운데보다 조금 오른쪽에 둔다 */
+.jp-map {
+  --jp-map-height: min(100cqh - 14px - var(--jp-bar-space), (100cqw - 32px) * 757 / 713);
+  /* 도시에서 이름표까지 거리의 단위. 작은 지도에서 이름표끼리 겹치지 않게 0.72px보다 줄이지 않는다 */
+  --jp-map-unit: max(var(--jp-map-height) / 643, 0.72px);
+  position: absolute;
+  inset: 14px 6px var(--jp-bar-space) 26px;
+  width: calc(var(--jp-map-height) * 713 / 757);
+  height: var(--jp-map-height);
+  margin: auto;
+}
+
+.jp-map svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 14px 14px rgba(33, 52, 86, 0.15));
+}
+
+/* 지방을 열면 그 지방만 진하게 둔다 */
+.jp-map-region {
+  opacity: 0.84;
+  cursor: pointer;
+  transition: opacity 200ms ease;
+}
+
+.has-open-region .jp-map-region {
+  opacity: 0.34;
+}
+
+.has-open-region .jp-map-region:hover {
+  opacity: 0.6;
+}
+
+.jp-map-region:hover,
+.has-open-region .jp-map-region.is-open {
+  opacity: 1;
+}
+
+.jp-map-region.is-open path:hover {
+  filter: brightness(0.92);
+}
+
+.jp-map-border {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 1.12;
   pointer-events: none;
+}
+
+.jp-map-picked {
+  fill: rgba(15, 35, 72, 0.14);
+  stroke: #0f2348;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+/* 도시 자리(점)와 이름표, 그 사이를 잇는 선. 이름표는 선 끝을 가리게 불투명하게 둔다 */
+.jp-map-city {
+  position: absolute;
+}
+
+.jp-map-city-line {
+  position: absolute;
+  z-index: 1;
+  height: 1.4px;
+  margin-top: -0.7px;
+  background: #24406f;
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+
+.jp-map-city-dot {
+  position: absolute;
   z-index: 2;
-}
-
-.jp-region-focus-icon {
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #1f355f;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  font-weight: 900;
-}
-
-.jp-region-focus-icon-svg {
   width: 13px;
   height: 13px;
-  stroke-width: 2.8;
-}
-
-.jp-map-prefecture {
-  stroke: #3a4658;
-  stroke-width: 0.55;
-  vector-effect: non-scaling-stroke;
-  transition: filter 120ms ease, stroke-width 120ms ease, opacity 120ms ease, fill 120ms ease;
-}
-
-.jp-map-prefecture--region {
-  cursor: pointer;
-  opacity: 0.84;
-}
-
-.jp-map-prefecture--region:hover {
-  filter: brightness(1.06);
-  stroke-width: 1.05;
-}
-
-.jp-map-prefecture--region.is-region-active {
-  opacity: 1;
-  stroke: #1c2f51;
-  stroke-width: 1.28;
-  filter: saturate(1.06);
-}
-
-.jp-map-prefecture--detail {
-  opacity: 0.96;
-}
-
-.jp-map-prefecture--detail.is-detail-candidate {
-  cursor: pointer;
-}
-
-.jp-map-prefecture--detail.is-detail-candidate:hover {
-  filter: brightness(1.08);
-  stroke-width: 1.08;
-}
-
-.jp-map-prefecture--detail.is-detail-muted {
-  fill: transparent;
-  stroke: transparent;
-  opacity: 0;
-  transition: none;
+  margin: -6.5px 0 0 -6.5px;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: #0f2348;
+  box-shadow: 0 1px 3px rgba(15, 35, 72, 0.45);
   pointer-events: none;
 }
 
-.jp-map-prefecture.is-selected {
-  stroke: #07101f;
-  stroke-width: 1.4;
-  filter: brightness(0.9) saturate(1.18);
-}
-
-.jp-region-hokkaido {
-  fill: var(--jp-region-hokkaido);
-}
-
-.jp-region-tohoku {
-  fill: var(--jp-region-tohoku);
-}
-
-.jp-region-kanto {
-  fill: var(--jp-region-kanto);
-}
-
-.jp-region-chubu {
-  fill: var(--jp-region-chubu);
-}
-
-.jp-region-kansai {
-  fill: var(--jp-region-kansai);
-}
-
-.jp-region-chugoku {
-  fill: var(--jp-region-chugoku);
-}
-
-.jp-region-shikoku {
-  fill: var(--jp-region-shikoku);
-}
-
-.jp-region-kyushu-okinawa {
-  fill: var(--jp-region-kyushu-okinawa);
-}
-
-.jp-map-legend {
-  border: 1px solid #ced8e8;
+.jp-map-name {
+  position: absolute;
+  z-index: 3;
+  padding: 3px 9px 4px;
+  border: 1px solid #c9d4e6;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  padding: 9px 14px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px 16px;
-  box-shadow: 0 8px 18px rgba(28, 46, 77, 0.16);
+  background: #ffffff;
+  color: #13233f;
+  font: inherit;
+  font-size: clamp(12.5px, 1.5vh, 14px);
+  font-weight: 800;
+  line-height: 1.35;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(21, 38, 68, 0.16);
+  transform: translate(-50%, -50%);
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
 }
 
-.jp-map-legend-item {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #475875;
-  font-size: 13px;
-  font-weight: 700;
-  font-family: inherit;
-  line-height: inherit;
+button.jp-map-name {
   cursor: pointer;
 }
 
-.jp-map-legend-item:focus-visible {
-  outline: 2px solid #7ca6ff;
-  outline-offset: 2px;
+button.jp-map-name:hover {
+  border-color: #2760e2;
 }
 
-.jp-map-legend-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(18, 34, 57, 0.16);
+/* 이름표가 없는 곳을 골랐을 때 그 조각 위에 적는 이름 */
+span.jp-map-name {
+  pointer-events: none;
 }
 
-.jp-map-legend-dot--hokkaido {
-  background: var(--jp-region-hokkaido);
+.is-faded > .jp-map-name {
+  border-color: #dfe5ee;
+  color: #74819a;
+  box-shadow: none;
 }
 
-.jp-map-legend-dot--tohoku {
-  background: var(--jp-region-tohoku);
+.is-faded > .jp-map-city-line {
+  background: #b9c2d1;
 }
 
-.jp-map-legend-dot--kanto {
-  background: var(--jp-region-kanto);
+.is-faded > .jp-map-city-dot {
+  background: #8791a3;
+  box-shadow: none;
 }
 
-.jp-map-legend-dot--chubu {
-  background: var(--jp-region-chubu);
+.is-picked > .jp-map-name {
+  z-index: 4;
+  border-color: #2760e2;
+  background: #2760e2;
+  color: #ffffff;
 }
 
-.jp-map-legend-dot--kansai {
-  background: var(--jp-region-kansai);
-}
-
-.jp-map-legend-dot--chugoku {
-  background: var(--jp-region-chugoku);
-}
-
-.jp-map-legend-dot--shikoku {
-  background: var(--jp-region-shikoku);
-}
-
-.jp-map-legend-dot--kyushu-okinawa {
-  background: var(--jp-region-kyushu-okinawa);
-}
-
-.jp-map-caption {
-  margin: 2px 2px 0;
-  color: #495a77;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.jp-detail-selection-card {
-  --jp-detail-accent: #54ccc1;
-  border: 1px solid color-mix(in oklab, var(--jp-detail-accent) 42%, #ffffff);
+/* 오키나와 칸: 지도 그림의 섬 둘레에 테두리를 두르고 아래쪽에 이름표를 붙인다. 섬을 누를 수 있게 칸은 마우스를 받지 않는다 */
+.jp-map-okinawa {
+  position: absolute;
+  top: calc(81.5% - 12px);
+  left: 87.1%;
+  width: max(84px, 6.4% + 44px);
+  height: calc(10.4% + 50px);
+  border: 1px solid #d1d9e6;
   border-radius: 14px;
-  background: color-mix(in oklab, var(--jp-detail-accent) 18%, #ffffff);
-  padding: 12px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
-.jp-detail-selection-card--default {
-  --jp-detail-accent: #54ccc1;
+.jp-map-okinawa > .jp-map-name {
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
 }
 
-.jp-detail-selection-card--hokkaido {
-  --jp-detail-accent: var(--jp-region-hokkaido);
-}
-
-.jp-detail-selection-card--tohoku {
-  --jp-detail-accent: var(--jp-region-tohoku);
-}
-
-.jp-detail-selection-card--kanto {
-  --jp-detail-accent: var(--jp-region-kanto);
-}
-
-.jp-detail-selection-card--chubu {
-  --jp-detail-accent: var(--jp-region-chubu);
-}
-
-.jp-detail-selection-card--kansai {
-  --jp-detail-accent: var(--jp-region-kansai);
-}
-
-.jp-detail-selection-card--chugoku {
-  --jp-detail-accent: var(--jp-region-chugoku);
-}
-
-.jp-detail-selection-card--shikoku {
-  --jp-detail-accent: var(--jp-region-shikoku);
-}
-
-.jp-detail-selection-card--kyushu-okinawa {
-  --jp-detail-accent: var(--jp-region-kyushu-okinawa);
-}
-
-.jp-detail-selection-current {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.jp-detail-selection-pin {
-  width: 26px;
-  height: 26px;
-  color: color-mix(in oklab, var(--jp-detail-accent) 90%, #284266);
-  flex-shrink: 0;
-}
-
-.jp-detail-selection-pin svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-  fill: currentColor;
-}
-
-.jp-detail-selection-pin svg circle {
-  fill: #ffffff;
-}
-
-.jp-detail-selection-label {
-  margin: 0;
-  display: inline-block;
-  transform: translate(0, -3px);
-  color: color-mix(in oklab, var(--jp-detail-accent) 86%, #243f63);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.jp-detail-selection-name {
-  margin: 2px 0 0;
-  color: #1f2e47;
-  font-size: 18px;
-  line-height: 1.05;
-  font-weight: 900;
-}
-
-.jp-detail-selection-guide {
-  margin: 0;
-  color: #67758d;
+/* 마우스로 가리키는 조각의 이름. 마우스 바로 위에 뜬다 */
+.jp-map-pointed {
+  position: absolute;
+  z-index: 6;
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: #0f2348;
+  color: #ffffff;
   font-size: 13px;
   font-weight: 800;
   white-space: nowrap;
-}
-
-.jp-selector-card--meta {
-  display: grid;
-  gap: 8px;
-}
-
-.jp-selector-card--region-intro {
-  gap: 10px;
-}
-
-.jp-selector-card--region-step {
-  gap: 12px;
-  align-content: start;
-}
-
-.jp-selector-card--region-step .jp-region-intro-body {
-  grid-template-columns: 1fr;
-  gap: 10px;
-}
-
-.jp-selector-card--region-step .jp-region-intro-image {
-  height: clamp(210px, 26vh, 300px);
-}
-
-.jp-region-step-label {
-  display: none;
-}
-
-.jp-region-step-name {
-  margin: -2px 0 0;
-  color: #73839b;
-  font-size: 31px;
-  font-weight: 900;
-  line-height: 1.02;
-  letter-spacing: -0.01em;
-}
-
-.jp-region-step-name.is-selected {
-  color: #11284b;
-}
-
-.jp-region-step-prefectures {
-  border-top: 1px solid #dce4f0;
-  padding-top: 12px;
-  display: grid;
-  gap: 8px;
-}
-
-.jp-region-step-prefecture-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: flex-start;
-  align-content: flex-start;
-}
-
-.jp-prefecture-chip--static {
-  cursor: default;
+  transform: translate(-50%, calc(-100% - 12px));
   pointer-events: none;
 }
 
-.jp-prefecture-chip--static:hover {
-  transform: none;
-  background: #f3f7ff;
-}
-
-.jp-region-step-next {
-  width: 100%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 14px;
-  padding: 16px 18px;
-  margin-top: 4px;
-}
-
-.jp-selector-card--prefecture-step {
-  gap: 12px;
-  align-content: start;
-}
-
-.jp-prefecture-step-label {
-  margin-bottom: 0;
-}
-
-.jp-prefecture-step-name {
-  margin: -2px 0 0;
-  color: #7788a0;
-  font-size: clamp(36px, 4.4vw, 64px);
-  line-height: 1.02;
-  font-weight: 900;
-  letter-spacing: -0.01em;
-}
-
-.jp-prefecture-step-name.is-selected {
-  color: #10284b;
-}
-
-.jp-prefecture-step-picked {
-  border-top: 1px solid #dce4f0;
-  padding-top: 12px;
-  display: grid;
-  gap: 8px;
-}
-
-.jp-prefecture-step-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 2px;
-}
-
-.jp-prefecture-step-button {
-  width: 100%;
-  justify-content: center;
-}
-
-.jp-region-intro-title {
-  font-weight: 900;
-}
-
-.jp-region-intro-body {
-  display: grid;
-  grid-template-columns: minmax(164px, 0.9fr) minmax(0, 1.1fr);
-  gap: 14px;
-  align-items: stretch;
-}
-
-.jp-region-intro-image {
-  width: 100%;
-  height: 148px;
-  object-fit: cover;
-  border-radius: 14px;
-  border: 1px solid #d4ddea;
-  box-shadow: 0 8px 18px rgba(28, 46, 77, 0.16);
-}
-
-.jp-region-intro-copy {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-}
-
-.jp-region-intro-heading {
-  margin: 0;
-  color: #203353;
-  font-size: 17px;
-  font-weight: 900;
-  line-height: 1.36;
-}
-
-.jp-region-intro-description {
-  margin: 0;
-  color: #5a6881;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.54;
-}
-
-.jp-region-intro-tags {
+.jp-region-bar {
+  position: absolute;
+  z-index: 5;
+  bottom: 13px;
+  left: 50%;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: flex-start;
-  align-content: flex-start;
-}
-
-.jp-region-intro-tag {
-  border: 1px solid #d4dcec;
-  border-radius: 13px;
-  background: #f5f8fd;
-  color: #4b5c79;
-  font-size: 13px;
-  font-weight: 800;
-  padding: 6px 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  line-height: 1.2;
-}
-
-.jp-region-intro-tag-icon {
-  width: 14px;
-  height: 14px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  stroke-width: 2.8;
-  flex: 0 0 auto;
-}
-
-.jp-region-intro-tag:nth-child(1) {
-  background: #edf4ff;
-  border-color: #d2e2ff;
-  color: #4f80d9;
-}
-
-.jp-region-intro-tag:nth-child(2) {
-  background: #eef8f1;
-  border-color: #d8eddc;
-  color: #5fa76d;
-}
-
-.jp-region-intro-tag:nth-child(3) {
-  background: #f3effc;
-  border-color: #e2d9f8;
-  color: #8a68d3;
-}
-
-.jp-region-intro-tag:nth-child(4) {
-  background: #fff1ef;
-  border-color: #f6dbd6;
-  color: #d26d65;
-}
-
-.jp-region-intro-tag:nth-child(5) {
-  background: #f2f4f8;
-  border-color: #e1e6ef;
-  color: #6c778d;
-}
-
-.jp-region-grid {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.jp-region-chip,
-.jp-prefecture-chip {
-  border: 1px solid #cad4e7;
-  border-radius: 10px;
-  background: #f3f7ff;
-  color: #20304b;
-  font-size: 13px;
-  font-weight: 700;
-  padding: 10px 12px;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
-}
-
-.jp-region-chip:hover,
-.jp-prefecture-chip:hover {
-  transform: translateY(-1px);
-  background: #e7f0ff;
-}
-
-.jp-region-chip.active,
-.jp-prefecture-chip.active {
-  border-color: #78a0df;
-  background: linear-gradient(140deg, #dce9ff, #ecf3ff);
-  color: #132949;
-}
-
-.jp-region-chip--hokkaido {
-  background: color-mix(in oklab, var(--jp-region-hokkaido) 34%, #ffffff);
-}
-
-.jp-region-chip--tohoku {
-  background: color-mix(in oklab, var(--jp-region-tohoku) 34%, #ffffff);
-}
-
-.jp-region-chip--kanto {
-  background: color-mix(in oklab, var(--jp-region-kanto) 34%, #ffffff);
-}
-
-.jp-region-chip--chubu {
-  background: color-mix(in oklab, var(--jp-region-chubu) 34%, #ffffff);
-}
-
-.jp-region-chip--kansai {
-  background: color-mix(in oklab, var(--jp-region-kansai) 22%, #ffffff);
-}
-
-.jp-region-chip--chugoku {
-  background: color-mix(in oklab, var(--jp-region-chugoku) 34%, #ffffff);
-}
-
-.jp-region-chip--shikoku {
-  background: color-mix(in oklab, var(--jp-region-shikoku) 28%, #ffffff);
-}
-
-.jp-region-chip--kyushu-okinawa {
-  background: color-mix(in oklab, var(--jp-region-kyushu-okinawa) 44%, #ffffff);
-}
-
-.jp-prefecture-grid {
-  --jp-prefecture-accent: #78a0df;
-  display: grid;
-  gap: 8px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.jp-prefecture-grid--hokkaido {
-  --jp-prefecture-accent: var(--jp-region-hokkaido);
-}
-
-.jp-prefecture-grid--tohoku {
-  --jp-prefecture-accent: var(--jp-region-tohoku);
-}
-
-.jp-prefecture-grid--kanto {
-  --jp-prefecture-accent: var(--jp-region-kanto);
-}
-
-.jp-prefecture-grid--chubu {
-  --jp-prefecture-accent: var(--jp-region-chubu);
-}
-
-.jp-prefecture-grid--kansai {
-  --jp-prefecture-accent: var(--jp-region-kansai);
-}
-
-.jp-prefecture-grid--chugoku {
-  --jp-prefecture-accent: var(--jp-region-chugoku);
-}
-
-.jp-prefecture-grid--shikoku {
-  --jp-prefecture-accent: var(--jp-region-shikoku);
-}
-
-.jp-prefecture-grid--kyushu-okinawa {
-  --jp-prefecture-accent: var(--jp-region-kyushu-okinawa);
-}
-
-.jp-prefecture-chip {
-  position: relative;
-}
-
-.jp-prefecture-chip.active {
-  --jp-prefecture-chip-active-bg: color-mix(in oklab, var(--jp-prefecture-accent) 72%, #1f3557);
-  border-color: color-mix(in oklab, var(--jp-prefecture-chip-active-bg) 78%, #0f1c33);
-  background: var(--jp-prefecture-chip-active-bg);
-  color: #ffffff;
-  padding-left: 34px;
-  padding-right: 34px;
-}
-
-.jp-selected-region {
-  margin: 10px 2px 12px;
-  color: #465871;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.jp-empty-text {
-  margin: 4px 0 0;
-  color: #5b6880;
-  font-size: 13px;
-}
-
-.jp-selection-row {
-  margin-top: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.jp-selected-value {
-  color: #495870;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.jp-selected-value.is-selected {
-  color: #1a3155;
-}
-
-.jp-clear-button {
-  border: 1px solid #c9d6ea;
-  border-radius: 10px;
-  background: #f0f5ff;
-  color: #26416b;
-  font-size: 13px;
-  font-weight: 700;
-  padding: 8px 10px;
-  cursor: pointer;
-}
-
-.jp-clear-button:hover {
-  background: #e6efff;
-}
-
-/* 지도 | 설명을 722:522 비율로 나눈다(폼이 가장 넓을 때 722px·522px). 980px 이상은 responsive.css의 비율을 쓴다 */
-.jp-destination-picker--region-step {
-  grid-template-columns: minmax(0, 722fr) minmax(0, 522fr);
-  justify-content: start;
-  gap: 20px;
-}
-
-.jp-destination-picker--region-step .jp-right-column {
-  min-height: 800px;
-}
-
-.jp-destination-picker--region-step .jp-map-card--region {
-  border: 1px solid #d9e1ec;
-  border-radius: 20px;
+  gap: 1px;
+  margin: 0;
+  padding: 4px 5px;
+  border: 1px solid #d3dcea;
+  border-radius: 999px;
   background: #ffffff;
-  padding: 20px 22px 18px;
-  box-shadow: 0 14px 28px rgba(23, 34, 53, 0.08);
+  box-shadow: 0 6px 16px rgba(28, 46, 77, 0.13);
+  list-style: none;
+  transform: translateX(-50%);
 }
 
-.jp-destination-picker--region-step .jp-map-board {
-  --jp-okinawa-inset-width: 108px;
-  --jp-okinawa-inset-height: 116px;
-  --jp-okinawa-box-offset-x: -8px;
-  --jp-okinawa-box-offset-y: 10px;
-  --jp-okinawa-label-offset: 29px;
-}
-
-.jp-map-card-header-copy {
-  display: grid;
-  gap: 4px;
-}
-
-.jp-destination-picker--region-step .jp-map-card-header {
+.jp-region-bar-item {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.jp-destination-picker--region-step .jp-map-title {
-  margin: 0;
-  color: #131f31;
-  font-size: 22px;
-  font-weight: 900;
-}
-
-.jp-destination-picker--region-step .jp-map-subtitle {
-  margin: 0;
-  color: #67748c;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.jp-destination-picker--region-step .jp-map-svg-wrap--region {
-  min-height: 580px;
-  height: 580px;
-}
-
-.jp-destination-picker--region-step .jp-map-legend {
-  margin-top: 8px;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px 0 9px;
   border: 0;
-  border-top: 1px solid #dde4ef;
-  border-radius: 0;
+  border-radius: 999px;
   background: transparent;
-  box-shadow: none;
-  padding: 14px 0 0;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px 12px;
-}
-
-.jp-destination-picker--region-step .jp-map-legend-item {
-  border: 1px solid #d7dfeb;
-  border-radius: 999px;
-  background: #f8faff;
-  color: #5e6b82;
-  padding: 5px 14px;
-  line-height: 1.2;
-}
-
-.jp-destination-picker--region-step .jp-map-legend-item.is-active {
-  background: #0f2348;
-  border-color: #0f2348;
-  color: #ffffff;
-}
-
-.jp-selector-card--region-preview {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  height: 100%;
-  border: 1px solid #d8e0ec;
-  border-radius: 20px;
-  background: #ffffff;
-  padding: 0;
-  overflow: hidden;
-  box-shadow: 0 14px 30px rgba(22, 34, 55, 0.1);
-}
-
-/* 지방을 고르기 전: 사진과 소개가 들어갈 자리에 안내만 가운데 둔다(아래 다음 버튼의 자리는 그대로다) */
-.jp-region-preview-empty {
-  grid-row: 1 / 3;
-  align-content: center;
-}
-
-.jp-region-preview-hero {
-  position: relative;
-  height: 260px;
-  overflow: hidden;
-}
-
-.jp-region-preview-image {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.jp-region-preview-hero::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(5, 14, 28, 0.02) 45%, rgba(5, 14, 28, 0.68) 100%);
-  pointer-events: none;
-}
-
-.jp-region-preview-overlay {
-  position: absolute;
-  left: 18px;
-  right: 18px;
-  bottom: 16px;
-  z-index: 1;
-}
-
-.jp-region-preview-en {
-  margin: 0;
-  color: rgba(248, 251, 255, 0.96);
-  font-size: 18px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.jp-region-preview-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 999px;
-  background: #ef6b78;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28);
-}
-
-.jp-region-preview-dot--hokkaido {
-  background: var(--jp-region-hokkaido);
-}
-
-.jp-region-preview-dot--tohoku {
-  background: var(--jp-region-tohoku);
-}
-
-.jp-region-preview-dot--kanto {
-  background: var(--jp-region-kanto);
-}
-
-.jp-region-preview-dot--chubu {
-  background: var(--jp-region-chubu);
-}
-
-.jp-region-preview-dot--kansai {
-  background: var(--jp-region-kansai);
-}
-
-.jp-region-preview-dot--chugoku {
-  background: var(--jp-region-chugoku);
-}
-
-.jp-region-preview-dot--shikoku {
-  background: var(--jp-region-shikoku);
-}
-
-.jp-region-preview-dot--kyushu-okinawa {
-  background: var(--jp-region-kyushu-okinawa);
-}
-
-.jp-region-preview-title {
-  margin: 8px 0 0;
-  color: #ffffff;
-  font-size: 36px;
-  line-height: 1.02;
-  font-weight: 900;
-  letter-spacing: -0.01em;
-  text-shadow: 0 4px 12px rgba(12, 21, 36, 0.42);
-}
-
-.jp-region-preview-body {
-  display: grid;
-  gap: 12px;
-  padding: 18px 20px 16px;
-  align-content: start;
-}
-
-.jp-selector-card--region-preview .jp-region-intro-heading {
-  margin: 0;
-  color: #1b263d;
-  font-size: 17px;
-  line-height: 1.52;
+  color: #24324a;
+  font: inherit;
+  font-size: 13.5px;
   font-weight: 800;
-}
-
-.jp-selector-card--region-preview .jp-region-intro-description {
-  margin: 0;
-  color: #606f87;
-  font-size: 14px;
-  line-height: 1.56;
-  font-weight: 700;
-}
-
-.jp-selector-card--region-preview .jp-region-intro-tags {
-  gap: 8px;
-}
-
-.jp-selector-card--region-preview .jp-region-intro-tag {
-  border: 1px solid #cfe0ff;
-  border-radius: 999px;
-  background: #edf3ff;
-  color: #2f65cb;
-  padding: 5px 12px;
-  font-size: 13px;
-}
-
-.jp-selector-card--region-preview .jp-region-intro-tag-icon {
-  color: #2f65cb;
-}
-
-.jp-selector-card--region-preview .jp-region-intro-tag:nth-child(n) {
-  border-color: #cfe0ff;
-  background: #edf3ff;
-  color: #2f65cb;
-}
-
-.jp-region-include-title {
-  margin: 0;
-  color: #4f5f79;
-  font-size: 15px;
-  font-weight: 800;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.jp-region-include-icon {
-  width: 17px;
-  height: 17px;
-  color: #75849c;
-}
-
-.jp-region-include-icon svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-  fill: currentColor;
-}
-
-.jp-selector-card--region-preview .jp-region-step-prefectures {
-  border-top: 1px solid #dde4ef;
-  padding-top: 12px;
-  margin-top: 2px;
-}
-
-.jp-selector-card--region-preview .jp-prefecture-chip--static {
-  background: #f5f7fb;
-  border-color: #d8dfeb;
-  color: #3d4f6c;
-  padding: 5px 12px;
-  line-height: 1.2;
-}
-
-.jp-selector-card--region-preview .jp-region-step-next {
-  width: calc(100% - 40px);
-  margin: 0 20px 20px;
-  border-radius: 14px;
-  padding: 18px 20px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  background: linear-gradient(135deg, #0f2a5b 0%, #091833 100%);
-  font-size: 17px;
-  font-weight: 900;
-}
-
-.jp-selector-card--region-preview .jp-region-step-next > span:first-child {
-  margin-left: auto;
-  margin-right: auto;
-}
-
-.jp-region-step-next-arrow {
-  font-size: 19px;
-  line-height: 1;
-}
-
-.jp-prefecture-stage {
-  display: grid;
-  gap: 18px;
-}
-
-.jp-prefecture-stage-header {
-  border: 1px solid #d9e0ea;
-  border-radius: 24px;
-  background: #ffffff;
-  padding: 18px 22px;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  box-shadow: 0 10px 24px rgba(20, 32, 52, 0.08);
-}
-
-.jp-prefecture-back-button {
-  width: 48px;
-  height: 48px;
-  border: 0;
-  border-radius: 999px;
-  background: #f1f1f3;
-  color: #7a7f8a;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  white-space: nowrap;
   cursor: pointer;
-  flex: 0 0 auto;
-  transition: background-color 120ms ease, color 120ms ease, transform 120ms ease;
+  transition: background-color 160ms ease, color 160ms ease;
 }
 
-.jp-prefecture-back-icon {
-  width: 22px;
-  height: 22px;
-  stroke-width: 2.6;
+.jp-region-bar-item:hover {
+  background: #eef2f8;
 }
 
-.jp-prefecture-back-button:hover {
-  background: #e9e9ee;
-  color: #666c77;
+.jp-region-bar-item.is-open {
+  background: #0f2348;
+  color: #ffffff;
 }
 
-.jp-prefecture-back-button:active {
-  transform: translateY(1px);
-}
-
-.jp-prefecture-back-button:focus-visible {
-  outline: 2px solid #95aedf;
-  outline-offset: 2px;
-}
-
-.jp-prefecture-stage-copy {
-  position: relative;
-  min-width: 0;
-  display: grid;
-  gap: 4px;
-  padding-left: 20px;
-}
-
-.jp-prefecture-stage-region {
-  margin: 0;
-  color: #111c2f;
-  font-size: 20px;
-  line-height: 1.05;
-  font-weight: 900;
-  letter-spacing: -0.01em;
-}
-
-.jp-prefecture-stage-region-dot {
-  position: absolute;
-  left: -6px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 18px;
-  height: 18px;
+.jp-region-dot {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 1px solid rgba(18, 34, 57, 0.18);
   border-radius: 999px;
-  background: #58ace6;
-  box-shadow: 0 2px 6px rgba(18, 36, 62, 0.2);
-  flex-shrink: 0;
 }
 
-.jp-prefecture-stage-region-dot--default {
-  background: #58ace6;
+/* 오른쪽 칸: 지도가 비켜선 자리로 밀려 들어온다 */
+.jp-side {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: calc(100% - var(--jp-gap) - var(--jp-map-column));
+  animation: jp-side-in 360ms cubic-bezier(0.22, 0.7, 0.2, 1);
 }
 
-.jp-prefecture-stage-region-dot--hokkaido {
-  background: var(--jp-region-hokkaido);
+@keyframes jp-side-in {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
 }
 
-.jp-prefecture-stage-region-dot--tohoku {
-  background: var(--jp-region-tohoku);
+.jp-prefectures {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 11px;
 }
 
-.jp-prefecture-stage-region-dot--kanto {
-  background: var(--jp-region-kanto);
-}
-
-.jp-prefecture-stage-region-dot--chubu {
-  background: var(--jp-region-chubu);
-}
-
-.jp-prefecture-stage-region-dot--kansai {
-  background: var(--jp-region-kansai);
-}
-
-.jp-prefecture-stage-region-dot--chugoku {
-  background: var(--jp-region-chugoku);
-}
-
-.jp-prefecture-stage-region-dot--shikoku {
-  background: var(--jp-region-shikoku);
-}
-
-.jp-prefecture-stage-region-dot--kyushu-okinawa {
-  background: var(--jp-region-kyushu-okinawa);
-}
-
-.jp-prefecture-stage-guide {
+.jp-prefectures-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 26px;
   margin: 0;
-  color: #6a778e;
-  font-size: 15px;
-  font-weight: 700;
+  color: #141f30;
+  font-size: 19px;
+  font-weight: 900;
 }
 
-/* 도도부현 카드 | 선택한 도도부현을 798:448 비율로 나눈다(폼이 가장 넓을 때 798px·448px) */
-.jp-prefecture-stage-layout {
+/* 카드의 높이는 남는 자리에 맞춰 늘고 준다. 창이 아주 낮아 다 들어가지 않으면 이 안에서만 내려 본다.
+   안쪽 여백은 고른 카드의 테두리가 잘리지 않게 두는 자리다 */
+.jp-prefecture-cards {
   display: grid;
-  grid-template-columns: minmax(0, 798fr) minmax(0, 448fr);
-  gap: 18px;
-  align-items: start;
-}
-
-.jp-prefecture-catalog {
-  min-width: 0;
-  display: grid;
-  gap: 12px;
-}
-
-.jp-prefecture-card-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
+  grid-auto-rows: minmax(106px, 232px);
+  align-content: start;
+  gap: 11px;
+  margin: -6px;
+  padding: 6px;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 
 .jp-prefecture-card {
-  border: 1px solid #d5dde9;
-  border-radius: 20px;
-  background: #ffffff;
-  overflow: hidden;
+  position: relative;
   display: grid;
-  grid-template-rows: auto 1fr;
-  text-align: left;
-  cursor: pointer;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
   padding: 0;
-  box-shadow: 0 8px 20px rgba(22, 34, 54, 0.08);
-  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+  border: 1px solid #d5dde9;
+  border-radius: 16px;
+  background: #ffffff;
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+  box-shadow: 0 6px 14px rgba(22, 34, 54, 0.08);
+  cursor: pointer;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
 .jp-prefecture-card:hover {
-  transform: translateY(-2px);
   border-color: #9eb6e9;
 }
 
-.jp-prefecture-card.is-selected {
+.jp-prefecture-card.is-picked {
   border-color: #4789ff;
-  box-shadow: 0 0 0 2px rgba(84, 145, 255, 0.2), 0 14px 24px rgba(26, 66, 132, 0.18);
+  box-shadow: 0 0 0 2.5px rgba(71, 137, 255, 0.55), 0 10px 18px rgba(26, 66, 132, 0.18);
 }
 
-.jp-prefecture-card-media {
+.jp-prefecture-card-photo {
   position: relative;
-  height: 168px;
-  overflow: hidden;
+  background: #e8edf5;
 }
 
-.jp-prefecture-card-image {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  transition: transform 260ms ease;
-}
-
-.jp-prefecture-card:hover .jp-prefecture-card-image {
-  transform: scale(1.03);
-}
-
-.jp-prefecture-card-media::after {
+.jp-prefecture-card-photo::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(3, 11, 24, 0.08) 36%, rgba(3, 11, 24, 0.78) 100%);
-  pointer-events: none;
+  background: linear-gradient(180deg, rgba(3, 11, 24, 0.02) 40%, rgba(3, 11, 24, 0.74) 100%);
+}
+
+.jp-prefecture-card-photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.jp-prefecture-card-photo strong {
+  position: absolute;
+  z-index: 1;
+  bottom: 10px;
+  left: 12px;
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.1;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+.jp-prefecture-card-spots {
+  padding: 7px 11px 9px;
+  color: #4f5d75;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .jp-prefecture-card-check {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
   width: 24px;
   height: 24px;
   border-radius: 999px;
-  border: 1px solid rgba(220, 228, 241, 0.95);
-  background: rgba(240, 243, 249, 0.96);
-  color: transparent;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  font-weight: 900;
-  line-height: 1;
-  z-index: 2;
-}
-
-.jp-prefecture-card-check-icon {
-  width: 15px;
-  height: 15px;
-  stroke-width: 2.8;
-}
-
-.jp-prefecture-card-check.is-selected {
-  border-color: #2472ff;
   background: #2472ff;
   color: #ffffff;
-  box-shadow: 0 8px 14px rgba(34, 101, 224, 0.32);
 }
 
-.jp-prefecture-card-overlay {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 14px;
-  z-index: 2;
+.jp-prefecture-card-check svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3.2;
 }
 
-.jp-prefecture-card-name {
-  margin: 0;
-  color: #ffffff;
-  font-size: 18px;
-  line-height: 1.02;
-  font-weight: 900;
-  letter-spacing: -0.01em;
-  text-shadow: 0 8px 16px rgba(0, 0, 0, 0.4);
-}
-
-.jp-prefecture-card-english {
-  margin: 6px 0 0;
-  color: rgba(246, 250, 255, 0.95);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.jp-prefecture-card-body {
-  padding: 14px 16px 16px;
-  display: grid;
-  /* 같은 줄 카드의 글이 길어 카드가 커져도 소개와 태그가 늘어나지 않게 위로 모은다 */
-  align-content: start;
-  gap: 10px;
-}
-
-/* 줄이 바뀌면 낱말 사이에서 바꾸고, 두 줄의 길이를 비슷하게 맞춘다 */
-.jp-prefecture-card-description {
-  margin: 0;
-  color: #5d6c84;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.45;
-  word-break: keep-all;
-  text-wrap: balance;
-}
-
-.jp-prefecture-card-tags {
+.jp-prefectures-foot {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.jp-prefecture-card-tag {
-  border: 1px solid #dde4ef;
-  border-radius: 999px;
-  background: #f3f6fb;
-  color: #5a687f;
-  font-size: 13px;
-  font-weight: 700;
-  padding: 5px 12px;
-  line-height: 1.2;
-}
-
-.jp-prefecture-summary-panel {
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 12px 12px 18px;
   border: 1px solid #d8dfeb;
-  border-radius: 24px;
+  border-radius: 18px;
   background: #ffffff;
+  box-shadow: 0 10px 22px rgba(22, 35, 56, 0.08);
+}
+
+.jp-prefectures-guide {
+  margin: 0;
+  color: #4f5d75;
+  font-size: 15.5px;
+  font-weight: 800;
+}
+
+.jp-prefectures-picked {
+  min-width: 0;
+  margin: 0;
+  color: #5b6880;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jp-prefectures-picked strong {
+  display: block;
+  color: #141f30;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.jp-prefectures-start {
+  flex: none;
+  height: 50px;
+  padding: 0 28px;
+  border-radius: 14px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+/* 만들 방법 고르기: 카드 자리에 그대로 들어온다 */
+.jp-start {
+  display: grid;
+  align-items: center;
+  border: 1px solid #d5dde9;
+  border-radius: 20px;
+  background: #ffffff;
   box-shadow: 0 12px 26px rgba(22, 35, 56, 0.08);
 }
 
-.jp-prefecture-summary-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 24px 24px 22px;
-  border-bottom: 1px solid #e3e9f2;
-}
-
-.jp-prefecture-summary-pin {
-  width: 24px;
-  height: 24px;
-  color: #6c7a91;
-  flex-shrink: 0;
-}
-
-.jp-prefecture-summary-pin svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-  fill: currentColor;
-}
-
-.jp-prefecture-summary-title {
-  margin: 0;
-  color: #141f30;
-  font-size: 20px;
-  line-height: 1.05;
-  font-weight: 900;
-  letter-spacing: -0.01em;
-}
-
-.jp-prefecture-summary-body {
-  min-height: 280px;
-  padding: 26px 24px;
-  display: grid;
-  align-content: center;
-}
-
-.jp-prefecture-summary-item {
-  border: 1px solid #e0e6ef;
-  border-radius: 18px;
-  background: #f4f6fa;
-  padding: 14px;
-  display: grid;
-  grid-template-columns: 74px minmax(0, 1fr);
-  gap: 12px;
-  align-items: center;
-}
-
-.jp-prefecture-summary-thumb {
-  width: 74px;
-  height: 74px;
-  border-radius: 14px;
-  object-fit: cover;
-}
-
-.jp-prefecture-summary-copy {
-  min-width: 0;
-}
-
-.jp-prefecture-summary-name {
-  margin: 0;
-  color: #1b273a;
-  font-size: 18px;
-  line-height: 1.05;
-  font-weight: 900;
-  letter-spacing: -0.01em;
-}
-
-.jp-prefecture-summary-meta {
-  margin: 8px 0 0;
-  color: #6b7790;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.jp-prefecture-summary-empty {
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  gap: 10px;
-}
-
-.jp-prefecture-summary-empty-icon {
-  width: 94px;
-  height: 94px;
-  border-radius: 999px;
-  background: #f1f3f8;
-  color: #a2acbd;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.jp-prefecture-summary-empty-icon svg {
-  width: 40px;
-  height: 40px;
-  display: block;
-  fill: currentColor;
-}
-
-.jp-prefecture-summary-empty-title {
-  margin: 0;
-  color: #69768e;
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.jp-prefecture-summary-empty-description {
-  margin: -2px 0 0;
-  color: #8793a7;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.jp-prefecture-summary-foot {
-  border-top: 1px solid #e3e9f2;
-  padding: 22px 24px 20px;
-  display: grid;
-  gap: 12px;
-}
-
-.jp-prefecture-summary-action {
-  width: 100%;
-  border-radius: 18px;
-  padding: 18px 18px;
-  background: linear-gradient(135deg, #152f66 0%, #0a1831 100%);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
-  font-weight: 900;
-}
-
-.jp-prefecture-summary-panel.is-start-mode {
-  border-color: #d5dde9;
-  background: #ffffff;
-}
-
 .jp-prefecture-start-panel {
+  width: min(100%, 468px);
+  margin: 0 auto;
   padding: 22px 24px 20px;
   display: grid;
   gap: 16px;
@@ -1764,4 +659,59 @@
 
 .jp-prefecture-start-reset-button:hover {
   color: #4b5e7f;
+}
+
+/* 낮거나 좁은 창: 지방 막대를 두 줄로 두고, 지도 칸을 지도 폭까지 줄여 카드 자리를 넓힌다 */
+@media (max-height: 859px), (max-width: 1359px) {
+  .jp-destination-picker {
+    --jp-map-column: max(394px, (var(--jp-height) - 108px) * 713 / 757 + 76px);
+    --jp-bar-space: 92px;
+  }
+
+  .jp-region-bar {
+    bottom: 10px;
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    gap: 2px;
+    padding: 4px;
+    border-radius: 20px;
+  }
+
+  .jp-region-bar-item {
+    height: 27px;
+  }
+}
+
+/* 낮은 창의 만들 방법 고르기: 그림을 빼고 두 방법을 나란히 둔다 */
+@media (max-height: 879px) {
+  .jp-prefecture-start-panel {
+    width: min(100%, 760px);
+    gap: 18px;
+  }
+
+  .jp-prefecture-start-main {
+    grid-template-columns: 1fr;
+    text-align: center;
+  }
+
+  .jp-prefecture-start-visual,
+  .jp-prefecture-start-description br,
+  .jp-prefecture-start-or-divider {
+    display: none;
+  }
+
+  .jp-prefecture-start-description {
+    margin-top: 8px;
+  }
+
+  .jp-prefecture-start-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 카드 세 줄이 들어가지 않는 낮은 창: 도도부현이 많은 지방은 한 줄에 다섯 곳씩 둔다 */
+@media (max-height: 690px) {
+  .jp-prefecture-cards.is-dense {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
