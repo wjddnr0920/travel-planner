@@ -18,6 +18,7 @@ from backend.models.llm_outputs import StayTimeResult
 from backend.models.place_photos import PlacePhoto
 from backend.models.places import AirportCandidate, AirportDirectoryItem
 from backend.models.restaurants import (
+    MapRestaurant,
     RegionRestaurant,
     RestaurantDetail,
     RestaurantOpeningDay,
@@ -401,6 +402,16 @@ class FakeRestaurants:
             ),
         ]
 
+    def list_map_restaurants(self) -> list[MapRestaurant]:
+        # 오사카의 1·2번(지역 목록과 같음)과 교토의 4번
+        return [
+            MapRestaurant(restaurant_id="1", name="식당 1", scope="식당", category="라멘", latitude=BASE_LAT + 0.001, longitude=BASE_LNG),
+            MapRestaurant(
+                restaurant_id="2", name="식당 2", scope="카페·디저트", category="카페", latitude=BASE_LAT + 0.002, longitude=BASE_LNG
+            ),
+            MapRestaurant(restaurant_id="4", name="식당 4", scope="식당", category="우동·소바", latitude=35.0037, longitude=135.7788),
+        ]
+
     def fetch_saved_restaurants(self, restaurant_ids, photo_url) -> list[SavedRestaurant]:
         # 반경 조회와 같은 음식점 1~3번만 있다(받은 순서대로). 1번 라멘 식당만 사진이 있고, 2번은 카페, 3번은 바다
         kinds = {"1": ("식당", "라멘"), "2": ("카페·디저트", "카페"), "3": ("이자카야·바", "바")}
@@ -427,7 +438,7 @@ class FakeRestaurants:
         if restaurant_id != 1:
             return None
         return RestaurantDetail(
-            restaurant_id="1", name="식당 1", prefecture="Osaka", scope="식당", category="라멘",
+            restaurant_id="1", google_place_id="g-1", name="식당 1", prefecture="Osaka", scope="식당", category="라멘",
             address="주소 1", google_map_url="https://maps.google.com/?cid=1",
             latitude=BASE_LAT + 0.001, longitude=BASE_LNG,
             opening_hours=[RestaurantOpeningDay(day_of_week=day, status="open", intervals=[(660, 1320)]) for day in range(7)],

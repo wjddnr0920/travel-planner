@@ -119,6 +119,8 @@ def test_region_restaurants_match_restaurant_detail(engine):
     assert detail.photo.large_url == item.photo_url.replace("/small.jpg", "/large.jpg")
     assert detail.photo.author_name and detail.photo.google_maps_uri
     assert (detail.name, detail.prefecture, detail.category) == (item.name, "Osaka", item.category)
+    # 사진은 식당의 Google 장소 ID로 저장해 둔 것이다
+    assert detail.google_place_id and f"/{detail.google_place_id}/" in detail.photo.small_url
     assert len(detail.posts) == item.post_count
     assert sum(post.sentiment is not None for post in detail.posts) == item.review_count
     # 후기에는 다듬은 문장이 있고, 평가가 없는 글에는 문장이 없다
@@ -127,6 +129,23 @@ def test_region_restaurants_match_restaurant_detail(engine):
     post_numbers = [int(parse_qs(urlparse(post.post_url).query)["no"][0]) for post in detail.posts]
     assert post_numbers == sorted(post_numbers, reverse=True)
     assert [day.day_of_week for day in detail.opening_hours] == sorted(day.day_of_week for day in detail.opening_hours)
+
+
+def test_map_restaurants_are_every_browse_restaurant(engine):
+    repository = RestaurantRepository(engine)
+
+    restaurants = repository.list_map_restaurants()
+
+    # 식당 둘러보기의 모든 도도부현 식당이고, 지역 목록과 이름·종류·자리가 같다
+    assert len(restaurants) == sum(repository.count_by_region().prefecture_counts.values())
+    osaka = {item.restaurant_id: item for item in repository.list_region_restaurants("Osaka", photo_url)}
+    on_map = {item.restaurant_id: item for item in restaurants if item.restaurant_id in osaka}
+    assert on_map.keys() == osaka.keys()
+    assert all(
+        (on_map[key].name, on_map[key].scope, on_map[key].category, on_map[key].latitude, on_map[key].longitude)
+        == (item.name, item.scope, item.category, item.latitude, item.longitude)
+        for key, item in osaka.items()
+    )
 
 
 def test_review_samples_pick_one_review_per_restaurant_at_random(engine):

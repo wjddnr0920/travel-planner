@@ -340,12 +340,24 @@ def test_region_restaurants_lists_only_that_prefecture(client):
     assert tochigi == {"restaurants": []}
 
 
+def test_map_restaurants_list_every_prefecture_with_map_fields(client):
+    body = client.get("/api/v2/restaurants").json()
+
+    # 도도부현과 상관없이 모두 주고(교토의 4번도), 지도에 찍고 거르는 데 필요한 것만 담는다
+    assert [item["restaurant_id"] for item in body["restaurants"]] == ["1", "2", "4"]
+    assert all(
+        set(item) == {"restaurant_id", "name", "scope", "category", "latitude", "longitude"} for item in body["restaurants"]
+    )
+
+
 def test_restaurant_detail_and_unknown_restaurant(client):
     detail = client.get("/api/v2/restaurants/1")
     missing = client.get("/api/v2/restaurants/999")
 
     assert detail.status_code == 200
     body = detail.json()
+    # 일정 화면에서 일차에 넣을 때 쓰는 Google 장소 ID
+    assert body["google_place_id"] == "g-1"
     assert body["opening_hours"][0] == {"day_of_week": 0, "status": "open", "intervals": [[660, 1320]]}
     # 평가가 없는 글은 평가와 문장이 비어 있다
     assert [(post["sentiment"], post["text"]) for post in body["posts"]] == [
