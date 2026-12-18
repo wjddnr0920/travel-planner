@@ -1,24 +1,23 @@
 import { accessToken } from "./lib/auth";
 import type { TripDraft } from "./lib/tripDraft";
+import { toTripInput } from "./lib/tripPeriod";
 import type {
   AiCredits,
   AirportDirectoryItem,
-  ManualAiSettings,
   MyTrips,
   RegionRestaurants,
   RestaurantDetail,
   RestaurantRegionCounts,
   RestaurantReviewSample,
-  RouteRunProblem,
   SavedRestaurants,
   TripCreateRequest,
-  TripDates,
   TripDay,
   TripPeriodRequest,
+  TripInput,
+  TripItinerary,
   TripPhotos,
-  TripPlacesDocument,
+  TripProblem,
   TripRestaurantCandidate,
-  TripRouteEditDay,
   TripRun,
   TripWithRun
 } from "./types";
@@ -121,7 +120,7 @@ export function createTrip(payload: TripCreateRequest): Promise<TripWithRun> {
   );
 }
 
-// 직접 일정 만들기: 초안(지역·날짜·장소 문서)을 처음 저장할 때 그 내용으로 여행을 만든다. 실행은 없다
+// 직접 일정 만들기: 초안(지역·여행 기간·일정 문서)을 처음 저장할 때 그 내용으로 여행을 만든다. 실행은 없다
 export function createManualTrip(draft: TripDraft): Promise<TripWithRun> {
   return requestJson<TripWithRun>(
     "/api/v2/trips/manual",
@@ -129,10 +128,8 @@ export function createManualTrip(draft: TripDraft): Promise<TripWithRun> {
       method: "POST",
       headers: JSON_HEADERS,
       body: JSON.stringify({
-        prefecture: draft.prefecture,
-        entry_date: draft.dates?.entry_date ?? null,
-        departure_date: draft.dates?.departure_date ?? null,
-        places: draft.places
+        input: toTripInput(draft.prefecture, draft.period),
+        itinerary: draft.itinerary
       })
     },
     "일정을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
@@ -184,37 +181,17 @@ export function getTripRun(tripId: string, runId: string, signal?: AbortSignal):
   );
 }
 
-// 고친 장소 문서를 저장한다. 문서 단계가 장소로 돌아가고, 동선이 있으면 다시 만들 날(changed_days)도 돌려준다
-// 직접 일정에서 날짜를 정하거나 바꿨으면(일차를 더하거나 빼 출국일이 바뀐 경우 포함) 그 날짜(tripDates)를,
-// AI 창에서 동선을 만들면 AI 설정(aiSettings)을 함께 보낸다
-export function saveTripPlaces(
-  tripId: string,
-  revision: number,
-  places: TripPlacesDocument,
-  tripDates: TripDates | null = null,
-  aiSettings: ManualAiSettings | null = null
-): Promise<TripWithRun> {
+// 고친 일정(장소·순서·식당·머무는 시간, 숙소·공항)과 여행 기간을 저장한다.
+// 시간표가 있으면 다시 만들 날(changed_days)도 돌려주고, 여행 날짜를 바꿨으면 시간표를 지운다
+export function saveTrip(tripId: string, revision: number, itinerary: TripItinerary, input: TripInput): Promise<TripWithRun> {
   return requestJson<TripWithRun>(
     `/api/v2/trips/${encodeURIComponent(tripId)}`,
-    {
-      method: "PATCH",
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ revision, stage: "places", result: places, trip_dates: tripDates, ai_settings: aiSettings })
-    },
-    "장소를 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
+    { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ revision, itinerary, input }) },
+    "일정을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
   );
 }
 
-// 고친 동선(날짜별 방문 순서와 식사)을 저장한다. 문서 단계가 동선으로 돌아가고, 시간표가 있으면 다시 만들 날도 돌려준다
-export function saveTripRoutes(tripId: string, revision: number, days: TripRouteEditDay[]): Promise<TripWithRun> {
-  return requestJson<TripWithRun>(
-    `/api/v2/trips/${encodeURIComponent(tripId)}`,
-    { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ revision, stage: "routes", days }) },
-    "동선을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
-  );
-}
-
-// 음식점 후보 묶음: 식사 후보(동선의 식당 바꾸기), 장소 페이지의 주변 식당(바 포함), 주변 카페
+// 음식점 후보 묶음: 식사 후보(점심·저녁의 식당 바꾸기), 관광지의 주변 식당(바 포함), 주변 카페
 export type RestaurantCandidateGroup = "meal" | "restaurant" | "cafe";
 
 export interface RestaurantCandidateQuery {
@@ -254,28 +231,36 @@ export function listRestaurantCandidates(
   );
 }
 
-// 확정한 단계로 다음 단계를 실행한다. days를 넣으면 그 일차를 다시 계산한다(실패한 날 다시 만들기, 그날 다시 최적화).
-// 다음 단계 결과가 있으면 서버가 앞 단계 결과가 바뀐 날(changed_days)을 더해 함께 다시 계산한다
-export function confirmTripStage(
-  tripId: string,
-  stage: "places" | "routes",
-  revision: number,
-  days: number[] | null = null
-): Promise<TripWithRun> {
+// 저장한 일정으로 AI 동선을 만든다(AI 플래닝 1회). days를 넣으면 그 일차만 다시 만든다
+export function startRoutes(tripId: string, revision: number, days: number[] | null = null): Promise<TripWithRun> {
   return requestJson<TripWithRun>(
-    `/api/v2/trips/${encodeURIComponent(tripId)}/stages/${stage}/confirm`,
+    `/api/v2/trips/${encodeURIComponent(tripId)}/routes`,
     { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ revision, days }) },
-    "다음 단계를 시작하지 못했어요. 잠시 후 다시 시도해 주세요."
+    "동선을 만들지 못했어요. 잠시 후 다시 시도해 주세요."
   );
 }
 
-// 직접 일정의 AI 창: 저장한 장소와 창에 넣은 AI 설정으로 AI 동선을 만들 수 없는 이유를 미리 받는다(없으면 빈 목록).
-// 시각을 다 고르기 전(null)에는 시각과 상관없는 이유만 받는다
-export function checkAiRoute(tripId: string, aiSettings: ManualAiSettings | null, signal?: AbortSignal): Promise<RouteRunProblem[]> {
-  return requestJson<RouteRunProblem[]>(
-    `/api/v2/trips/${encodeURIComponent(tripId)}/ai-route-check`,
-    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ ai_settings: aiSettings }), signal },
-    "동선을 만들 수 있는지 확인하지 못했어요. 잠시 후 다시 시도해 주세요."
+// 저장한 일정의 순서와 머무는 시간으로 시간표를 만든다(AI를 쓰지 않는다). 시간표가 있으면 바뀐 날만 다시 만든다
+export function startSchedule(tripId: string, revision: number): Promise<TripWithRun> {
+  return requestJson<TripWithRun>(
+    `/api/v2/trips/${encodeURIComponent(tripId)}/schedule`,
+    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ revision }) },
+    "시간표를 만들지 못했어요. 잠시 후 다시 시도해 주세요."
+  );
+}
+
+// 저장한 일정과 창에 넣은 시각·페이스(아직 저장하지 않은 값)로 AI 동선이나 시간표를 만들 수 없는 이유를 미리 받는다(없으면 빈 목록).
+// 시각을 다 고르기 전에는 시각과 상관없는 이유만 받는다
+export function checkTrip(
+  tripId: string,
+  goal: "routes" | "schedule",
+  input: TripInput,
+  signal?: AbortSignal
+): Promise<TripProblem[]> {
+  return requestJson<TripProblem[]>(
+    `/api/v2/trips/${encodeURIComponent(tripId)}/check`,
+    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ goal, input }), signal },
+    "만들 수 있는지 확인하지 못했어요. 잠시 후 다시 시도해 주세요."
   );
 }
 

@@ -43,12 +43,8 @@ export interface TripPeriodRequest {
 export type TripPace = "널널" | "빼곡";
 export type TripStyle = "근교 위주" | "도시 위주" | "균형 있게";
 
-// AI 계획 여행 문서의 입력 중 화면이 쓰는 부분(기간과 지역)
-export interface TripInput extends TripPeriodRequest {
+export interface TripCreateRequest extends TripPeriodRequest {
   prefecture: string;
-}
-
-export interface TripCreateRequest extends TripInput {
   pace: TripPace;
   style: TripStyle;
   visit_places: SelectedPlace[];
@@ -57,29 +53,29 @@ export interface TripCreateRequest extends TripInput {
   departure_airport_code: string | null;
 }
 
-// 직접 일정의 여행 날짜(YYYY-MM-DD). 입출국 시각은 AI 설정에 둔다
+// 여행 날짜(YYYY-MM-DD). 입국일과 출국일은 함께 정한다
 export interface TripDates {
   entry_date: string;
   departure_date: string;
 }
 
-// 직접 일정의 AI 창에서 받는 값. 서버가 돌려주는 시각은 HH:MM:SS, 보낼 때는 HH:MM이어도 된다
-export interface ManualAiSettings {
+// 입출국 시각과 하루 시작·끝 시각. 서버가 돌려주는 시각은 HH:MM:SS, 보낼 때는 HH:MM이어도 된다
+export interface TripTimes {
   entry_time: string;
   departure_time: string;
   daily_start_time: string;
-  pace: TripPace;
+  daily_end_time: string;
 }
 
-// 직접 일정 만들기의 여행 입력: 지역과, 정했으면 입국일·출국일과 AI 설정. 두 날짜는 함께 정하거나 둘 다 비어 있다.
-// 숙소·공항은 장소 문서에 둔다
-export type ManualTripInput = {
-  prefecture: string;
-  ai_settings: ManualAiSettings | null;
-} & (TripDates | { entry_date: null; departure_date: null });
+// 여행 입력. AI 일정은 모두 정해져 있고, 직접 일정은 날짜·시각·페이스를 정하기 전까지 비어 있다
+export type TripInput = { prefecture: string; pace: TripPace | null } & (
+  | TripDates
+  | { entry_date: null; departure_date: null }
+) &
+  (TripTimes | { entry_time: null; departure_time: null; daily_start_time: null; daily_end_time: null });
 
-// 직접 일정으로 AI 동선을 만들 수 없는 이유 하나(AI 창). 종류로 고칠 곳(날짜·숙소·공항 고르기)을 잇는다
-export interface RouteRunProblem {
+// AI 동선이나 시간표를 지금은 만들 수 없는 이유 하나. 종류로 고칠 곳(날짜·숙소·공항 고르기)을 잇는다
+export interface TripProblem {
   kind:
     | "missing_dates"
     | "too_many_days"
@@ -94,6 +90,8 @@ export interface RouteRunProblem {
   message: string;
 }
 
+export type MealType = "lunch" | "dinner";
+
 // 일시는 시간대 없는 일본 현지 일시
 export interface TripDay {
   day: number;
@@ -101,9 +99,14 @@ export interface TripDay {
   start_at: string;
   end_by: string;
   move_only: boolean;
+  // 그날 먹을 수 있는 끼니. 입출국 시각 때문에 첫날·마지막 날은 줄어든다
+  meals: MealType[];
 }
 
-export type TripStage = "input" | "places" | "routes" | "schedule";
+// 문서의 단계: AI 장소 계획 전, 일정(장소·순서·식당), 시간표까지 만들고 그 뒤로 일정을 고치지 않음
+export type TripStage = "input" | "plan" | "schedule";
+// 화면의 단계 페이지
+export type TripPage = "plan" | "schedule";
 export type RunStage = "places" | "routes" | "schedule";
 export type RunStatus = "queued" | "running" | "succeeded" | "failed";
 // 화면 상태: 실행 중·확인 대기·실패·완료
@@ -114,7 +117,7 @@ export interface TripRun {
   trip_id: string;
   status: RunStatus;
   stage: RunStage;
-  // B·C에서 다시 계산하는 일차. null이면 모든 일차
+  // 동선·시간표에서 만드는 일차. null이면 모든 일차
   days: number[] | null;
   done_days: number | null;
   total_days: number | null;
@@ -143,9 +146,17 @@ export interface TripRoutePlace {
   planned_activity: string | null;
 }
 
+// 시간표의 출발지, 들른 곳과 식사, 도착지
 export interface TripRouteVisit {
   place: TripRoutePlace;
   activity_type: "start" | "visit" | "meal" | "end";
+  // 들르는 카페·바이면 종류
+  food_kind: "cafe" | "bar" | null;
+  // 식당·카페·바의 음식 종류(지도에 찍는 그림). 지도·검색으로 고른 곳은 null
+  category: string | null;
+  meal_type: MealType | null;
+  // 식사 앞뒤 장소 중 식당에서 가까운 곳
+  anchor_place_id: string | null;
 }
 
 export interface TripTransitLeg {
@@ -162,8 +173,8 @@ export interface TripScheduleNotice {
     | "closes_during"
     | "late_departure"
     | "airport_deadline"
+    | "early_meal"
     | "late_meal"
-    | "hours_unknown"
     | "estimated_move"
     | "no_restaurant";
   level: "notice" | "check";
@@ -183,8 +194,7 @@ export interface TripMoveBlock {
   is_estimated: boolean;
   // Google 지도 대중교통 길찾기 주소
   directions_url: string;
-  // 안내를 붙이기 전에 만든 시간표에는 없다
-  notices?: TripScheduleNotice[];
+  notices: TripScheduleNotice[];
 }
 
 // 일찍 도착해 관람·식사 시작까지 기다리는 시간(식사는 계획 시각, 관광지는 여는 시각까지)
@@ -203,20 +213,17 @@ export interface TripVisitBlock {
   start_at: string;
   end_at: string;
   minutes: number;
-  description: string;
   place_id: string;
   latitude: number;
   longitude: number;
   address: string;
-  // 안내를 붙이기 전에 만든 시간표에는 없다
-  notices?: TripScheduleNotice[];
+  notices: TripScheduleNotice[];
 }
 
+// 식사. 추천 식당이 없으면 앞 장소 주변에서 먹는 것이라 그 장소다
 export interface TripMealBlock extends Omit<TripVisitBlock, "type"> {
   type: "meal";
-  meal_type: "lunch" | "dinner";
-  // DB 음식점 ID. 식당이 없거나 지도에서 직접 지정한 식당이면 null
-  restaurant_id: string | null;
+  meal_type: MealType;
 }
 
 export type TripScheduleBlock = TripMoveBlock | TripWaitBlock | TripVisitBlock | TripMealBlock;
@@ -224,26 +231,13 @@ export type TripScheduleBlock = TripMoveBlock | TripWaitBlock | TripVisitBlock |
 export interface TripDailyRoute {
   day: number;
   travel_date: string;
-  // 이 시간표를 만든 식사 계획
-  selected_meals: TripSelectedMeal[];
+  // 이 시간표를 만들 때 쓴 하루 끝 일시(출국일은 공항에 도착해야 하는 일시)
+  source: { end_by: string };
   transit_legs: TripTransitLeg[];
   daily_schedule: TripScheduleBlock[];
 }
 
-export interface TripDailyRouteInput {
-  day: number;
-  travel_date: string;
-  start_at: string;
-  end_by: string;
-  // 종료 시각이 반드시 지킬 마감(출국일의 공항 도착 마감)이면 true, 넘겨도 되는 권장 시각이면 false
-  end_time_is_strict: boolean;
-  move_only: boolean;
-  start: TripRoutePlace;
-  stops: TripRoutePlace[];
-  end: TripRoutePlace;
-}
-
-// 식사의 식당. 지도에서 직접 지정한 식당(DB에 없음)은 restaurant_id와 category가 null이다
+// 식사의 식당. 지도·검색으로 고른 식당(DB에 없음)은 restaurant_id와 category가 null이다
 export interface TripMealRestaurant {
   restaurant_id: string | null;
   google_place_id: string;
@@ -268,7 +262,7 @@ export interface TripRestaurantCandidate {
     opening_intervals: Array<[number, number]> | null;
   };
   distance_m: number;
-  // 식사 시각을 보내지 않았으면(장소 페이지의 주변 식당 보기) null
+  // 식사 시각을 보내지 않았으면(관광지의 주변 식당·카페) null
   meal_fit: TripMealFit | null;
   // 카드에 보여 줄 게시글·후기 수와 평가별 후기 수, 작은 사진 주소(사진이 없으면 null). 식당 둘러보기 목록과 같은 값이다
   post_count: number;
@@ -277,142 +271,115 @@ export interface TripRestaurantCandidate {
   photo_url: string | null;
 }
 
-// 시각은 일본 현지 시각(HH:MM:SS)
-export interface TripSelectedMeal {
-  meal_type: "lunch" | "dinner";
-  // 식사 전에 방문한 관광지 수
-  after_visit_count: number;
-  // 음식점을 찾는 기준 장소(출발지·방문하는 관광지·도착지)
-  anchor_place_id: string;
-  estimated_start_time: string;
-  duration_minutes: number;
-  // DB 음식점 ID. 식당이 없거나 지도에서 직접 지정한 식당이면 null
-  restaurant_id: string | null;
-  // 식당이 없으면 null
-  selected: {
-    restaurant: TripMealRestaurant;
-    // 기준 장소에서 식당까지의 직선거리(m)
-    distance_m: number;
-  } | null;
-  // 사용자가 고른 식당이면 true. 그날을 다시 계산할 때 조건이 맞으면 유지한다
-  pinned: boolean;
-  // 그날을 다시 계산하며 고른 식당을 유지하지 못했을 때의 안내(식당 이름과 이유)
-  released_pin_note: string | null;
+// 머무는 시간(분). default는 장소를 넣을 때 채운 1시간이라 AI가 동선을 만들면 조사한 시간으로 바꾸고,
+// user는 직접 고친 시간이라 늘 그대로 두며, ai는 AI가 정한 시간이다
+export interface StopStay {
+  minutes: number;
+  source: "default" | "user" | "ai";
 }
 
-export interface TripOptimizedRoute {
-  ordered_place_ids: string[];
-  excluded_places: Array<{ place_id: string; reason: string }>;
-  unallocated_meals: Array<{ meal_type: "lunch" | "dinner"; reason: string }>;
-}
-
-export interface TripAssignedDailyPlan {
-  daily_input: TripDailyRouteInput;
-  optimized_route: TripOptimizedRoute;
-  selected_meals: TripSelectedMeal[];
-}
-
-// 동선 편집 저장 형식. 날짜별 방문 순서와 식사만 보내고 나머지는 서버가 저장된 동선에서 가져온다.
-// 식당은 DB 음식점이면 ID, 지도에서 직접 지정한 식당이면 장소를 보내고, 식당 없이면 null
-export type TripRestaurantChoice = { restaurant_id: string } | { place: SelectedPlace };
-
-export interface TripMealEdit {
-  meal_type: "lunch" | "dinner";
-  anchor_place_id: string;
-  after_visit_count: number;
-  restaurant: TripRestaurantChoice | null;
-}
-
-export interface TripRouteEditDay {
-  day: number;
-  ordered_place_ids: string[];
-  meals: TripMealEdit[];
-}
-
-// 편집용 장소 문서(trips.places)의 관광지
-export interface TripPlace {
+// 일정의 들를 곳: 관광지, 카페(카페·디저트·빵·화과자), 바
+export interface VisitStop {
+  // 화면과 저장 문서에서 이 칸을 가리키는 값. 옮기거나 고쳐도 그대로다
+  id: string;
+  kind: "attraction" | "cafe" | "bar";
   place_id: string;
   place_name: string;
   latitude: number;
   longitude: number;
   address: string;
-  // A가 고른 관광지는 LLM이 정한 도시, 직접 추가한 관광지는 비어 있을 수 있다
+  // AI가 고른 관광지는 LLM이 정한 도시, 직접 추가한 곳은 비어 있을 수 있다
   city: string | null;
-  // 관광지 또는 먹고 마시는 곳(식당·카페·바). 식당은 동선을 만들 때 그날 끼니로 고정한다
-  kind: "attraction" | FoodKind;
+  // 할 일. 비워 두면 동선을 만들 때 AI가 채운다. 카페·바는 비어 있다
   planned_activity: string;
   // 사용자가 요청한 장소이면 요청 번호
   request_id: string | null;
-  // 먹고 마시는 곳이면 DB 음식점 ID. 지도·검색으로 고른 곳(DB에 없음)과 관광지는 null
+  // 카페·바이면 DB 음식점 ID. 지도·검색으로 고른 곳(DB에 없음)과 관광지는 null
   restaurant_id: string | null;
-  // 먹고 마시는 곳이면 음식 종류(지도에 찍는 그림). 지도·검색으로 고른 곳과 관광지는 null
+  // 카페·바이면 음식 종류(지도에 찍는 그림). 지도·검색으로 고른 곳과 관광지는 null
   category: string | null;
+  // 장소 계획이 골랐는지 사용자가 넣었는지. 사용자가 넣은 곳은 AI가 되도록 빼지 않는다
+  added_by: "ai" | "user";
+  stay: StopStay;
 }
 
-// 먹고 마시는 곳의 종류: 식당(끼니), 카페(카페·디저트·빵·화과자), 바
-export type FoodKind = "restaurant" | "cafe" | "bar";
+// 일정의 점심·저녁. 하루에 하나씩만 둔다
+export interface MealStop {
+  id: string;
+  kind: "meal";
+  meal_type: MealType;
+  // AI가 맞는 식당을 찾지 못했으면 null
+  restaurant: TripMealRestaurant | null;
+  // AI가 정한 시작 시각(HH:MM). 직접 넣었거나 그날을 고친 뒤에는 null
+  planned_start: string | null;
+  // 직접 고른 식당인지. AI가 동선을 다시 만들어도 그 끼니에 그대로 둔다
+  chosen: boolean;
+  stay: StopStay;
+}
 
-export interface TripDayPlaces {
+export type ItineraryStop = VisitStop | MealStop;
+
+export interface ItineraryDay {
   day: number;
-  // 동선 페이지의 순서. 이동만 하는 날은 비어 있다
-  places: TripPlace[];
-  // 직접 일정에서 동선 페이지의 앞으로·뒤로로 순서를 바꾼 날. 이 표시가 생기기 전에 저장한 문서에는 없다(바꾸지 않은 날)
-  custom_order?: boolean;
+  // 들를 곳과 점심·저녁을 순서대로. 이 순서로 시간표를 만든다
+  stops: ItineraryStop[];
+  // AI가 동선에서 뺀 곳과 이유
+  excluded: Array<{ place: VisitStop; reason: string }>;
+  // AI가 넣지 못한 끼니와 이유
+  missed_meals: Array<{ meal_type: MealType; reason: string }>;
+  // AI가 이날 순서와 식당을 정한 적이 있는지
+  ai_routed: boolean;
+  // 마지막으로 AI 동선을 만들 때 이날만 실패했으면 그 이유. 장소와 순서는 실패하기 전 그대로다
+  route_failure: string | null;
 }
 
-// 문서의 단계 결과 중 화면에서 쓰는 부분
-export interface TripPlacesDocument {
-  days: TripDayPlaces[];
-  // 숙소·공항은 입력에서 고른 장소와 같은 형식(장소 ID·이름·좌표·주소).
-  // AI 계획은 항상 있고, 직접 일정은 고르기 전까지 null이다
+// 일정 문서: 일차별 장소·순서·식당과 숙소·공항
+export interface TripItinerary {
+  days: ItineraryDay[];
+  // 직접 일정은 고르기 전까지 null이다
   hotel: SelectedPlace | null;
   arrival_airport: SelectedPlace | null;
   departure_airport: SelectedPlace | null;
-  // A의 기록. 직접 일정 만들기는 null
+  // AI 장소 계획의 기록. 직접 일정은 null
   ai_notes: {
     hotel_area: string;
     hotel_reason: string;
-    // 사용자가 요청한 장소(요청 번호와 장소 ID)
     requested_places: Array<{ request_id: string; place_id: string }>;
     requested_place_exclusions: Array<{ request_id: string; place_name: string; reason: string }>;
   } | null;
 }
 
-export interface TripRoutesResult {
-  daily_route_inputs: TripDailyRouteInput[];
-  assigned_daily_plans: TripAssignedDailyPlan[];
-  failed_route_days: FailedDay[];
-}
+// 먹고 마시는 곳의 종류: 식당(끼니), 카페(카페·디저트·빵·화과자), 바
+export type FoodKind = "restaurant" | "cafe" | "bar";
 
 export interface TripScheduleResult {
   daily_routes: TripDailyRoute[];
   failed_schedule_days: FailedDay[];
 }
 
-interface TripDocumentBase {
+export interface TripDocument {
   id: string;
+  mode: "ai" | "manual";
   stage: TripStage;
   revision: number;
-  places: TripPlacesDocument | null;
-  routes: TripRoutesResult | null;
+  input: TripInput;
+  // AI 장소 계획이 끝나기 전에는 null
+  itinerary: TripItinerary | null;
+  // AI로 동선을 최적화한 적이 있는지. 권할 다음 행동(파란 버튼)과 흐름 표시에만 쓴다
+  ai_routed: boolean;
   schedule: TripScheduleResult | null;
   created_at: string;
   updated_at: string;
 }
 
-// AI 계획과 직접 일정은 여행 입력이 다르다
-export type TripDocument =
-  | (TripDocumentBase & { mode: "ai"; input: TripInput })
-  | (TripDocumentBase & { mode: "manual"; input: ManualTripInput });
-
 export interface TripWithRun {
   trip: TripDocument;
-  // 생성·확정·다시 시도 응답은 새 실행, 그 밖의 응답은 가장 최근 실행. 실행 기록이 없는 직접 일정은 null
+  // 생성·만들기·다시 시도 응답은 새 실행, 그 밖의 응답은 가장 최근 실행. 실행 기록이 없는 직접 일정은 null
   run: TripRun | null;
   status: TripStatus;
-  // AI 계획의 여행 입력으로 계산한 일차별 날짜와 이동만 하는 날. 입출국 시각이 없는 직접 일정은 null
+  // 일차별 날짜·활동 시간·이동만 하는 날·끼니. 날짜나 입출국 시각을 정하지 않은 직접 일정은 null
   trip_days: TripDay[] | null;
-  // 확정을 기다리는 단계(장소·동선)에서 다음 단계 결과가 있으면, 확정할 때 다음 단계를 다시 만들 일차. 그 밖에는 null
+  // 시간표가 지금 일정과 다르거나 시간표를 만들지 못한 날. 시간표가 없으면 null
   changed_days: number[] | null;
 }
 
@@ -484,10 +451,10 @@ export interface RegionRestaurants {
   restaurants: RegionRestaurant[];
 }
 
-// 여행에 찜한 식당 하나. 장소 페이지 찜한 식당 칸의 카드와, 일차에 넣을 때 만드는 장소에 쓴다
+// 여행에 찜한 식당 하나. 일정 화면 찜한 식당의 카드와, 일차에 넣을 때 만드는 칸에 쓴다
 export interface SavedRestaurant {
   restaurant_id: string;
-  // Google 장소 ID(장소 문서의 장소 ID가 된다)
+  // Google 장소 ID
   google_place_id: string;
   name: string;
   address: string;
