@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     # 서버가 동시에 돌리는 AI 실행(단계 하나) 수. 나머지는 차례를 기다린다. 한 실행 안에서도 날짜별 처리가 병렬이라 늘리면
     # 외부 호출도 함께 늘어난다. 시간표 단계는 실행마다 브라우저를 하나 빌리므로 Browser Use 계정의 동시 세션 한도를 넘지 않게 둔다
     ai_max_concurrent_runs: int = 2
+    # 식당 후기의 원문 게시글 주소를 응답에 넣을지. 배포용은 개인 정보 보호를 위해 넣지 않고(적지 않으면 false),
+    # 개발용은 .env에 true를 적어 원문을 확인한다
+    show_post_links: bool = False
 
 
 @lru_cache
