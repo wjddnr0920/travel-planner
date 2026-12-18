@@ -1,10 +1,10 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, Coffee, Heart, Utensils } from "lucide-react";
+import { ArrowLeft, Coffee, Heart, Utensils, X } from "lucide-react";
 
-import rightArrowIcon from "../assets/right-arrow.svg";
 import type { CandidateSort } from "../lib/restaurantBrowse";
 import { useDrawerKeyboard } from "../lib/useDrawerKeyboard";
 import type { TripMealFit, TripMealRestaurant, TripRestaurantCandidate } from "../types";
+import DrawerPickFooter from "./DrawerPickFooter";
 import ReloadButton from "./ReloadButton";
 import RestaurantCandidateCard from "./RestaurantCandidateCard";
 import RestaurantSortDropdown from "./RestaurantSortDropdown";
@@ -284,7 +284,7 @@ export default function RestaurantPickerDrawer({
             <h3>{title}</h3>
           </div>
           <button ref={keyboard.closeButtonRef} type="button" className="airport-drawer-close" onClick={onClose} aria-label="닫기">
-            <img className="airport-drawer-close-icon" src={rightArrowIcon} alt="" aria-hidden="true" />
+            <X aria-hidden="true" />
           </button>
         </header>
 
@@ -419,21 +419,13 @@ export default function RestaurantPickerDrawer({
         </div>
 
         {selected ? (
-          <footer className="airport-drawer-footer">
-            <div className="airport-drawer-selection-card">
-              <div className="airport-drawer-selection-body">
-                <p className="airport-drawer-selection-label">{text.picked}</p>
-                <p className="airport-drawer-selection-value">{selected.restaurant.name}</p>
-              </div>
-            </div>
-            <div className="restaurant-picker-confirms">
-              {confirmLabels(selected).map((label, index) => (
-                <button key={label} type="button" className="airport-drawer-confirm" onClick={() => onConfirm(selected, index)}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          </footer>
+          <DrawerPickFooter label={text.picked} name={selected.restaurant.name}>
+            {confirmLabels(selected).map((label, index) => (
+              <button key={label} type="button" className="trip-primary-button" onClick={() => onConfirm(selected, index)}>
+                {label}
+              </button>
+            ))}
+          </DrawerPickFooter>
         ) : null}
       </aside>
     </div>
