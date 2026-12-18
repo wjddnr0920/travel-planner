@@ -1,12 +1,14 @@
 """C(시간표) 단계의 교통 조회·시간표 모델.
 
 - `RouteVisit`: 교통 조회용 관광·식사 항목과 체류 시간
+- `ScheduleDayInput`: 시간표 하나를 만들 하루 입력. 출발지부터 도착지까지 일정의 순서 그대로다
+- `ScheduleSource`: 시간표를 만든 그날 일정. 지금 일정과 비교해 시간표를 다시 만들 날을 찾는다
 - `TransitRoute`: 교통 조회 화면에 나온 경로 하나의 시각, 이동 순서, 1인 요금, 걷는 시간, 처음 타는 곳
 - `TransitResult`: 교통 조회 결과. 고른 경로와 조회한 경로 전체, 직선거리 추정 여부를 함께 담는다
 - `TransitLeg`: 구간별 출발·도착 항목, 조회 결과, 일정상 도착 시각, 기다린 시간, 다음 출발 시각
 - `ScheduleNotice`: 시간표 블록에 붙는 사실 안내(영업 안 함·영업 종료·공항 마감·늦은 식사·확인 필요)
 - `MoveBlock`, `WaitBlock`, `VisitBlock`, `MealBlock`, `ScheduleBlock`: 시간표의 이동·여유 시간·관람·식사 블록
-- `DailyRouteResult`: 교통 구간과 시간표 블록까지 포함한 하루 최종 결과. 그 시간표를 만든 동선 계획도 담는다
+- `DailyRouteResult`: 교통 구간과 시간표 블록까지 포함한 하루 최종 결과
 """
 
 from datetime import date, datetime
@@ -14,13 +16,8 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
-from backend.models.routes import (
-    DailyRouteInput,
-    PlaceVisitDetails,
-    RouteOptimizationResult,
-    RoutePlace,
-    SelectedMeal,
-)
+from backend.models.routes import RoutePlace
+from backend.models.trip_days import MealType
 
 
 class RouteVisit(BaseModel):
@@ -28,10 +25,51 @@ class RouteVisit(BaseModel):
     activity_type: Literal["start", "visit", "meal", "end"]
     duration_minutes: int = Field(default=0, ge=0)
 
-    # 식사 항목에만 사용
-    anchor_place_id: str | None = None
-    restaurant_id: str | None = None
-    meal_type: Literal["lunch", "dinner"] | None = None
+    # 먹고 마시는 곳에만 쓴다. 들르는 카페·바는 관광지처럼 visit이다
+    food_kind: Literal["cafe", "bar"] | None = Field(default=None, description="들르는 카페·바이면 종류")
+    category: str | None = Field(default=None, description="식당·카페·바의 음식 종류. 지도·검색으로 고른 곳은 None")
+    restaurant_id: str | None = Field(default=None, description="식당·카페·바의 DB 고유 ID. 지도·검색으로 고른 곳은 None")
+
+    # 식사에만 쓴다
+    meal_type: MealType | None = None
+    anchor_place_id: str | None = Field(
+        default=None,
+        description="식사 앞뒤 장소 중 식당에서 가까운 곳. 이 장소와 식당 사이가 가까우면 이동을 생략한다",
+    )
+
+    # 시간표를 계산할 때만 쓰고 저장하지 않는다
+    opening_intervals: list[tuple[int, int]] | None = Field(
+        default=None,
+        exclude=True,
+        description="여행 날짜 0시 기준 분 단위 영업 구간(자정을 넘기면 끝이 1,440보다 큼). 영업시간을 모르면 None",
+    )
+
+
+class ScheduleDayInput(BaseModel):
+    day: int = Field(ge=1, description="여행 일차")
+    travel_date: date = Field(description="해당 일차의 날짜")
+    # 이동만 하는 날은 공항 출발·도착 마감이 자정을 넘어 다른 날짜가 될 수 있어 일시로 둔다
+    start_at: datetime = Field(description="일정 시작 일시(현지 시각). 입국일은 공항을 출발하는 일시")
+    end_by: datetime = Field(description="일정 종료 일시(현지 시각). 출국일은 공항에 도착해야 하는 일시")
+    end_time_is_strict: bool = Field(description="종료 시각이 필수 마감이면(출국일) True")
+    move_only: bool = Field(description="활동 가능 시간이 없어 공항↔숙소 이동만 하는 날이면 True")
+    visits: list[RouteVisit] = Field(min_length=2, description="출발지, 들를 곳과 식사, 도착지(일정의 순서)")
+
+
+# 시간표를 만든 일정의 칸 하나. 식당 없는 식사는 place_id가 None이다
+class ScheduleSourceStop(BaseModel):
+    place_id: str | None
+    meal_type: MealType | None
+    minutes: int
+
+
+class ScheduleSource(BaseModel):
+    travel_date: date
+    start_at: datetime
+    end_by: datetime
+    start_place_id: str
+    end_place_id: str
+    stops: list[ScheduleSourceStop]
 
 
 # 교통 조회 화면에 나온 경로 하나
@@ -140,22 +178,21 @@ class ScheduleNotice(BaseModel):
         "closes_during",
         "late_departure",
         "airport_deadline",
+        "early_meal",
         "late_meal",
-        "hours_unknown",
         "estimated_move",
         "no_restaurant",
     ] = Field(
         description=(
             "시작할 때 영업 안 함, 관람·식사 중 영업 종료, 요청 시각에 탈 교통편 없음(한참 늦은 출발), "
-            "출국일 공항 도착 마감 초과, 식사 시간대보다 늦은 시작, "
-            "영업시간 미확인, 추정 이동 시간, 추천 식당 없음"
+            "출국일 공항 도착 마감 초과, 식사 시간대보다 이른 시작·늦은 시작, 추정 이동 시간, 추천 식당 없음"
         ),
     )
     level: Literal["notice", "check"] = Field(
         description="notice: 실제로 어긋나는 사실, check: 정보가 불확실해 확인이 필요함",
     )
     message: str = Field(description="화면에 보여 줄 짧은 문장")
-    over_minutes: int | None = Field(default=None, ge=1, description="넘거나 늦는 분 수. 해당 없으면 None")
+    over_minutes: int | None = Field(default=None, ge=1, description="넘거나 이르거나 늦은 분 수. 해당 없으면 None")
 
 
 # 시간표 블록
@@ -191,13 +228,12 @@ class WaitBlock(BaseModel):
     description: str = Field(description="기다리는 이유(예: 점심 시각까지, 여는 시각까지)")
 
 
-class VisitBlock(BaseModel):
-    type: Literal["visit"]
+# 관람·식사 블록이 함께 쓰는 칸
+class StayBlock(BaseModel):
     title: str
     start_at: AwareDatetime
     end_at: AwareDatetime
     minutes: int = Field(ge=0)
-    description: str
 
     # 지도 표시용 장소 정보
     place_id: str
@@ -207,17 +243,17 @@ class VisitBlock(BaseModel):
 
     notices: list[ScheduleNotice] = Field(
         default_factory=list,
-        description="영업시간 미확인, 시작할 때 영업 안 함, 관람·식사 중 영업 종료(식사는 추천 식당 없음, 늦은 시작도)",
+        description="시작할 때 영업 안 함, 관람·식사 중 영업 종료(식사는 추천 식당 없음, 이르거나 늦은 시작도)",
     )
 
 
-class MealBlock(VisitBlock):
+class VisitBlock(StayBlock):
+    type: Literal["visit"]
+
+
+class MealBlock(StayBlock):
     type: Literal["meal"]
-    meal_type: Literal["lunch", "dinner"]
-    # 추천 식당이 없으면 식사 기준 장소의 위치를 쓴다
-    restaurant_id: str | None = Field(
-        description="선택한 음식점의 DB 고유 ID. 식당이 없거나 지도에서 직접 지정한 식당이면 None",
-    )
+    meal_type: MealType
 
 
 ScheduleBlock = Annotated[
@@ -229,11 +265,6 @@ ScheduleBlock = Annotated[
 class DailyRouteResult(BaseModel):
     day: int = Field(ge=1, description="여행 일차")
     travel_date: date = Field(description="해당 일차의 날짜")
-    # 하루 입력·관람 정보·방문 순서·식당은 이 시간표를 만든 동선 계획 그대로다.
-    # 지금 동선 계획과 비교해 시간표를 다시 만들 날을 찾는다
-    daily_input: DailyRouteInput
-    place_details: dict[str, PlaceVisitDetails]
-    optimized_route: RouteOptimizationResult
-    selected_meals: list[SelectedMeal]
+    source: ScheduleSource = Field(description="이 시간표를 만든 그날 일정")
     transit_legs: list[TransitLeg]
     daily_schedule: list[ScheduleBlock]
