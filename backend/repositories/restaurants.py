@@ -34,9 +34,9 @@ RESTAURANT_RPC_NAME = "find_meal_restaurants_within_radius"
 CANDIDATE_GROUP_FILTERS: dict[RestaurantCandidateGroup, tuple[str, list[str]]] = {
     # 식사 후보: 식당·이자카야·바 범위에서 술 위주의 바 label을 뺀다
     "meal": ("c.scope in ('식당', '이자카야·바')", EXCLUDED_MEAL_BAR_LABELS),
-    # 직접 일정의 주변 식당: 식당·이자카야·바 범위 전부(술 위주의 바도 넣는다)
+    # 관광지의 주변 식당: 식당·이자카야·바 범위 전부(술 위주의 바도 넣는다)
     "restaurant": ("c.scope in ('식당', '이자카야·바')", []),
-    # 직접 일정의 주변 카페: 카페·디저트 범위
+    # 관광지의 주변 카페: 카페·디저트 범위
     "cafe": ("c.scope = '카페·디저트'", []),
 }
 
@@ -113,7 +113,7 @@ class RestaurantRepository:
         return [dict(row) for row in rows]
 
     def fetch_restaurants(self, restaurant_ids: list[str]) -> list[dict]:
-        """음식점 ID로 음식점을 읽는다(동선 편집에서 사용자가 고른 식당).
+        """음식점 ID로 음식점을 읽는다(일정에 넣은 식당·카페·바).
 
         반경 조회와 같은 칼럼(거리 제외)으로 돌려주며, 없는 ID와 좌표가 없는 음식점은 결과에서 빠진다.
         """
@@ -305,7 +305,7 @@ class RestaurantRepository:
         }
 
     def fetch_saved_restaurants(self, restaurant_ids: list[str], photo_url: Callable[[str], str]) -> list[SavedRestaurant]:
-        """찜한 식당을 받은 ID 순서대로 읽는다(장소 페이지의 찜한 식당 칸).
+        """찜한 식당을 받은 ID 순서대로 읽는다(일정 화면의 찜한 식당).
 
         식당 둘러보기에 나오는 식당(영업 중이고 종류가 정해진 식당)만 돌려주고, 그 밖의 ID는 결과에서 빠진다.
         사진은 큰·작은 사진의 공개 주소(photo_url로 만든다)와 출처이고, 사진이 없는 식당은 None이다.
