@@ -3,10 +3,9 @@
 - `Prefecture`: 여행 지역으로 고를 수 있는 도도부현
 - `SelectedPlace`: 자동완성으로 고른 장소(요청 장소·예약한 숙소)
 - `TripPeriod`: 입국·출국 일시와 하루 활동 시간. 입력 화면의 이동만 하는 날 안내도 이 모델로 판정한다
-- `RoutePlanningInput`: 동선·시간표 계획에 쓰는 입력(기간·하루 활동 시간·페이스). AI 계획과 직접 일정이 같은 형식으로 넘긴다
-- `TravelPlanningInput`: 여행 기간과 지역, 페이스, 선호, 요청 장소·숙소·공항을 받는 외부 입력 모델
-- `ManualAiSettings`: 직접 일정의 AI 창에서 받는 입출국 시각·하루 시작 시각·페이스
-- `ManualTripInput`: 직접 일정 만들기의 여행 입력(지역과, 정했으면 입국일·출국일·AI 설정). 숙소·공항은 장소 문서에 둔다
+- `TravelPlanningInput`: 여행 기간과 지역, 페이스, 선호, 요청 장소·숙소·공항을 받는 외부 입력 모델(AI 일정)
+- `TripSettings`: 여행을 만든 뒤 일정 화면에서 고치는 날짜·시각·페이스. 두 일정의 여행 입력에 같은 칸이 있다
+- `ManualTripInput`: 직접 일정의 여행 입력(지역과, 정한 만큼의 날짜·시각·페이스). 숙소·공항은 일정 문서에 둔다
 """
 
 from datetime import date, datetime, time
@@ -18,11 +17,11 @@ from backend.models.trip_days import TripDay, build_trip_days
 from backend.rules import (
     DEPARTURE_AIRPORT_ARRIVAL_HOURS,
     ENTRY_AIRPORT_EXIT_HOURS,
-    MANUAL_DAILY_END_TIME,
     MAX_PLACE_ADDRESS_LENGTH,
     MAX_PLACE_NAME_LENGTH,
     MAX_TRIP_DAYS,
     MAX_VISIT_PLACES,
+    MEAL_MINUTES,
 )
 
 # 여행 페이스. '널널'은 관람 시간을 평균 시간으로·식사를 1시간 반으로, '빼곡'은 관람 시간을 최소 시간으로·식사를 1시간으로 잡는다
@@ -59,8 +58,8 @@ class TripPeriod(BaseModel):
     daily_start_time: time = Field(default=time(9, 0), description="하루 일정을 시작하는 시간")
     daily_end_time: time = Field(default=time(21, 0), description="하루 일정을 종료하는 시간")
 
-    # 날짜별 활동 가능 시간과 이동만 하는 날
-    def trip_days(self) -> list[TripDay]:
+    def trip_days(self, pace: Pace = "빼곡") -> list[TripDay]:
+        """날짜별 활동 가능 시간, 이동만 하는 날, 먹을 수 있는 끼니. 끼니는 페이스로 정하는 식사 시간에 따라 달라진다."""
         return build_trip_days(
             self.entry_date,
             self.entry_time,
@@ -68,6 +67,7 @@ class TripPeriod(BaseModel):
             self.departure_time,
             self.daily_start_time,
             self.daily_end_time,
+            MEAL_MINUTES[pace],
         )
 
     # 출국 일시가 입국 일시보다 빠르거나, 여행 기간이 상한을 넘거나, 일정 시작 시간이 종료 시간보다 늦거나,
@@ -97,11 +97,6 @@ class TripPeriod(BaseModel):
             )
 
         return self
-
-
-class RoutePlanningInput(TripPeriod):
-    # 동선·시간표 계획 입력. AI 계획은 여행 입력을 그대로 읽고(나머지 칸은 쓰지 않는다), 직접 일정은 날짜와 AI 설정으로 만든다
-    pace: Pace = Field(description="여행 페이스")
 
 
 class TravelPlanningInput(TripPeriod):
@@ -137,57 +132,50 @@ class TravelPlanningInput(TripPeriod):
         return self
 
 
-class ManualAiSettings(BaseModel):
-    # 직접 일정으로 AI 동선을 만들 때 AI 창에서 받는 값. 하루 종료는 받지 않는다(MANUAL_DAILY_END_TIME)
-    entry_time: time = Field(description="입국 시간(일본 공항에 도착하는 시간)")
-    departure_time: time = Field(description="출국 시간(일본 공항에서 출국하는 시간)")
-    daily_start_time: time = Field(default=time(9, 0), description="하루 일정을 시작하는 시간")
-    pace: Pace = Field(description="여행 페이스")
+class TripSettings(BaseModel):
+    # 날짜는 둘 다, 시각은 네 칸 모두 함께 정한다. AI 일정은 모두 정해져 있고, 직접 일정은 정하기 전까지 None이다
+    entry_date: date | None = Field(default=None, description="입국일")
+    departure_date: date | None = Field(default=None, description="출국일")
+    entry_time: time | None = Field(default=None, description="입국 시간(일본 공항에 도착하는 시간)")
+    departure_time: time | None = Field(default=None, description="출국 시간(일본 공항에서 출국하는 시간)")
+    daily_start_time: time | None = Field(default=None, description="하루 일정을 시작하는 시간")
+    daily_end_time: time | None = Field(default=None, description="하루 일정을 종료하는 시간")
+    pace: Pace | None = Field(default=None, description="여행 페이스. AI 동선을 만들 때 정한다")
 
-
-class ManualTripInput(BaseModel):
-    # 직접 일정은 기간을 정하지 않고도 만든다. 날짜를 정하면 입국일·출국일만 받고,
-    # 입출국 시각과 일정 밀도 같은 AI 계획 입력은 AI로 동선을 만들 때 받는다
-    prefecture: Prefecture = Field(description="여행 지역(도도부현)")
-    entry_date: date | None = Field(default=None, description="입국일. 정하지 않았으면 None")
-    departure_date: date | None = Field(default=None, description="출국일. 입국일과 함께 정한다")
-    ai_settings: ManualAiSettings | None = Field(
-        default=None,
-        description="AI 창에서 받은 입출국 시각·하루 시작 시각·페이스. AI로 동선을 만든 적이 없으면 None",
-    )
-
-    # 입국일·출국일 중 하나만 정했거나, 출국일이 입국일보다 앞이거나, 여행 기간이 상한을 넘는 입력 검증
+    # 날짜·시각을 일부만 정했거나, 출국일이 입국일보다 앞이거나, 여행 기간이 상한을 넘는 입력 검증
     @model_validator(mode="after")
-    def validate_dates(self):
+    def validate_settings(self):
         if (self.entry_date is None) != (self.departure_date is None):
             raise ValueError("입국일과 출국일은 함께 정해야 합니다.")
 
-        if self.entry_date is not None and self.departure_date is not None:
+        times = (self.entry_time, self.departure_time, self.daily_start_time, self.daily_end_time)
+        if None in times and any(value is not None for value in times):
+            raise ValueError("입출국 시각과 하루 시작·끝 시각은 함께 정해야 합니다.")
+
+        if self.entry_date is not None:
             if self.departure_date < self.entry_date:
                 raise ValueError("출국일은 입국일보다 앞일 수 없습니다.")
-            if (self.departure_date - self.entry_date).days + 1 > MAX_TRIP_DAYS:
+            if self.day_count() > MAX_TRIP_DAYS:
                 raise ValueError(f"여행 기간은 최대 {MAX_TRIP_DAYS - 1}박 {MAX_TRIP_DAYS}일입니다.")
 
         return self
 
     def day_count(self) -> int | None:
         """정한 날짜의 여행 일수. 날짜를 정하지 않았으면 None."""
-        if self.entry_date is None or self.departure_date is None:
+        if self.entry_date is None:
             return None
         return (self.departure_date - self.entry_date).days + 1
 
-    def route_planning_input(self) -> RoutePlanningInput:
-        """정한 날짜와 AI 설정으로 만든 동선 계획 입력. 날짜와 AI 설정이 있을 때만 부른다.
+    def trip_days(self) -> list[TripDay] | None:
+        """일차별 활동 가능 시간과 끼니. 날짜나 시각을 정하지 않았으면 None.
 
         시각이 기간과 맞지 않으면(출국 일시가 입국 일시보다 빠르거나, 모든 날이 이동만 하는 날) ValidationError다.
         """
-        settings = self.ai_settings
-        return RoutePlanningInput(
-            entry_date=self.entry_date,
-            entry_time=settings.entry_time,
-            departure_date=self.departure_date,
-            departure_time=settings.departure_time,
-            daily_start_time=settings.daily_start_time,
-            daily_end_time=MANUAL_DAILY_END_TIME,
-            pace=settings.pace,
-        )
+        if self.entry_date is None or self.entry_time is None:
+            return None
+        period = TripPeriod(**self.model_dump(exclude={"pace"}))
+        return period.trip_days(self.pace or "빼곡")
+
+
+class ManualTripInput(TripSettings):
+    prefecture: Prefecture = Field(description="여행 지역(도도부현)")
