@@ -4,12 +4,12 @@ import { Link } from "react-router-dom";
 
 import { deleteTrip, getTrip, getTripRun } from "../../api";
 import { refreshAiCredits } from "../../lib/aiCredits";
-import { isFoodPlace } from "../../lib/placesDraft";
+import { isMeal } from "../../lib/itinerary";
 import { PREFECTURE_BY_VALUE, toPrefectureImageSrc } from "../../lib/prefectures";
 import { missedAirportDeadline } from "../../lib/scheduleNotices";
 import { countTripDays, formatTripDate, formatTripLength } from "../../lib/tripFormat";
 import { RUN_POLL_INTERVAL_MS, isRunActive } from "../../lib/tripRuns";
-import { STAGE_TEXT, currentStagePage } from "../../lib/tripStages";
+import { RUN_TEXT } from "../../lib/tripStages";
 import type { TripDocument, TripWithRun } from "../../types";
 
 const DELETE_CONFIRM_MESSAGE = "이 여행을 지울까요? 지우면 되돌릴 수 없어요.";
@@ -27,7 +27,7 @@ interface TripStatusView {
 function formatTripPeriod(trip: TripDocument): string {
   const { input } = trip;
   if (input.entry_date === null) {
-    return `날짜 미정 · ${trip.places!.days.length}일`;
+    return `날짜 미정 · ${trip.itinerary!.days.length}일`;
   }
   const length = formatTripLength(countTripDays(input.entry_date, input.departure_date));
   if (input.entry_date === input.departure_date) {
@@ -38,18 +38,18 @@ function formatTripPeriod(trip: TripDocument): string {
 
 // 여행 상태를 카드 문구로 바꾼다. 카드를 눌렀을 때 열리는 화면을 말하고, 진행·실패 문구는 여행 페이지와 같은 단계 문구를 쓴다.
 // 시간표까지 만들었는데 공항 도착 마감을 30분 넘게 넘긴 날이 있으면 비행기를 놓칠 수 있어 그것부터 알린다.
-// 직접 일정은 장소 페이지로 열리면 모은 장소 수를 보여 주고, 그 밖에는 AI 일정과 같은 문구를 쓴다
+// 직접 일정은 시간표를 만들기 전이면 넣은 장소 수를 보여 주고, 그 밖에는 AI 일정과 같은 문구를 쓴다
 function describeTripStatus({ trip, run, status }: TripWithRun): TripStatusView {
   if (status === "done" && trip.schedule!.daily_routes.some((route) => missedAirportDeadline(route.daily_schedule))) {
     return { tone: "failed", text: "공항 도착 마감을 넘긴 날이 있어요", action: "시간표 보기", progress: null };
   }
 
-  if (trip.mode === "manual" && status === "review" && trip.stage === "places") {
-    const places = trip.places!.days.flatMap((day) => day.places);
-    const attractionCount = places.filter((place) => !isFoodPlace(place)).length;
-    const restaurantCount = places.filter((place) => place.kind === "restaurant").length;
-    const cafeCount = places.filter((place) => place.kind === "cafe").length;
-    const barCount = places.filter((place) => place.kind === "bar").length;
+  if (trip.mode === "manual" && status === "review" && !trip.ai_routed) {
+    const stops = trip.itinerary!.days.flatMap((day) => day.stops);
+    const attractionCount = stops.filter((stop) => stop.kind === "attraction").length;
+    const restaurantCount = stops.filter(isMeal).length;
+    const cafeCount = stops.filter((stop) => stop.kind === "cafe").length;
+    const barCount = stops.filter((stop) => stop.kind === "bar").length;
     const counts = [
       attractionCount > 0 ? `관광지 ${attractionCount}곳` : null,
       restaurantCount > 0 ? `식당 ${restaurantCount}곳` : null,
@@ -69,7 +69,7 @@ function describeTripStatus({ trip, run, status }: TripWithRun): TripStatusView 
     if (activeRun.status === "queued") {
       return { tone: "running", text: "차례가 되면 자동으로 시작해요", action: "진행 상황 보기", progress: null };
     }
-    const runningText = STAGE_TEXT[activeRun.stage].running;
+    const runningText = RUN_TEXT[activeRun.stage].running;
     // 일차 진행은 B·C만 남긴다(끝낸 일차 수와 전체 일차 수를 함께 저장)
     const progress = activeRun.total_days ? { done: activeRun.done_days!, total: activeRun.total_days } : null;
     return {
@@ -81,13 +81,13 @@ function describeTripStatus({ trip, run, status }: TripWithRun): TripStatusView 
   }
 
   if (status === "failed") {
-    return { tone: "failed", text: STAGE_TEXT[run!.stage].failed, action: "이어서 보기", progress: null };
+    return { tone: "failed", text: RUN_TEXT[run!.stage].failed, action: "이어서 보기", progress: null };
   }
 
   if (status === "review") {
     return {
       tone: "review",
-      text: `${STAGE_TEXT[currentStagePage(trip)].step}을 확인해 주세요`,
+      text: trip.ai_routed ? "순서와 식당을 확인해 주세요" : "장소와 방문 순서를 확인해 주세요",
       action: "이어서 보기",
       progress: null
     };
