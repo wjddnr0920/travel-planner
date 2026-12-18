@@ -57,6 +57,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         UUID(user_id.strip()) for user_id in settings.ai_unlimited_user_ids.split(",") if user_id.strip()
     )
     app.state.ai_max_trip_days = settings.ai_max_trip_days
+    app.state.show_post_links = settings.show_post_links
     app.state.runner = TripRunner(app.state.services, app.state.trips, executor)
     if not settings.supabase_url:
         raise RuntimeError("SUPABASE_URL 환경 변수가 설정되지 않았습니다.")

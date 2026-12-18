@@ -134,16 +134,19 @@ function RestaurantDetailView({ detail, compact }: { detail: RestaurantDetail; c
         <>
           <div className="restaurants-reviews-head">
             <h3 id="restaurants-reviews-title">후기 {reviews.length}개</h3>
-            <p>후기는 원문을 읽기 쉽게 다듬어 보여 주고, 원문 게시글 링크를 함께 달아요.</p>
+            <p>후기는 원문을 읽기 쉽게 다듬어 보여 줘요.</p>
           </div>
-          {reviews.map((post) => (
-            <article key={post.post_url} className="restaurants-review">
+          {/* 원문 게시글 링크는 원문 주소를 보내 주는 서버(개발용)에서만 단다 */}
+          {reviews.map((post, index) => (
+            <article key={index} className="restaurants-review">
               <SentimentBadge sentiment={post.sentiment!} />
               <p className="restaurants-review-text">{post.text}</p>
-              <a className="restaurants-post-link" href={post.post_url} target="_blank" rel="noopener noreferrer">
-                원문 게시글 보기
-                <ExternalLink aria-hidden="true" />
-              </a>
+              {post.post_url ? (
+                <a className="restaurants-post-link" href={post.post_url} target="_blank" rel="noopener noreferrer">
+                  원문 게시글 보기
+                  <ExternalLink aria-hidden="true" />
+                </a>
+              ) : null}
             </article>
           ))}
         </>
@@ -155,18 +158,14 @@ function RestaurantDetailView({ detail, compact }: { detail: RestaurantDetail; c
             <p className="restaurants-no-review-text">
               이 식당이 나온 게시글은 있지만, 맛이나 분위기를 평가한 내용은 없어요.
             </p>
-            {detail.posts.map((post, index) => (
-              <a
-                key={post.post_url}
-                className="restaurants-post-link"
-                href={post.post_url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {detail.posts.length > 1 ? `원문 게시글 ${index + 1} 보기` : "원문 게시글 보기"}
-                <ExternalLink aria-hidden="true" />
-              </a>
-            ))}
+            {detail.posts.map((post, index) =>
+              post.post_url ? (
+                <a key={index} className="restaurants-post-link" href={post.post_url} target="_blank" rel="noopener noreferrer">
+                  {detail.posts.length > 1 ? `원문 게시글 ${index + 1} 보기` : "원문 게시글 보기"}
+                  <ExternalLink aria-hidden="true" />
+                </a>
+              ) : null
+            )}
           </div>
         </>
       )}

@@ -15,7 +15,7 @@ const FLOW_SECONDS_PER_REVIEW = 6;
 const FEATURES: Array<{ icon: LucideIcon; text: string }> = [
   { icon: MapIcon, text: "지도에서 지역별 분포 보기" },
   { icon: LayoutGrid, text: "라멘·우동·이자카야처럼 음식 종류별로 보기" },
-  { icon: MessageSquareText, text: "원문 게시글 링크와 함께 후기 확인하기" }
+  { icon: MessageSquareText, text: "다녀온 사람의 후기 확인하기" }
 ];
 
 interface ReviewSampleCardProps {
@@ -24,7 +24,8 @@ interface ReviewSampleCardProps {
   duplicate: boolean;
 }
 
-// 후기 카드: 식당 이름(식당 둘러보기의 식당 정보로 이동), 지역·음식 종류, 평가, 후기 문장, 원문 게시글 링크
+// 후기 카드: 식당 이름(식당 둘러보기의 식당 정보로 이동), 지역·음식 종류, 평가, 후기 문장.
+// 원문 게시글 링크는 원문 주소를 보내 주는 서버(개발용)에서만 단다
 function ReviewSampleCard({ sample, duplicate }: ReviewSampleCardProps) {
   const slug = sample.prefecture.toLowerCase();
   const tabIndex = duplicate ? -1 : undefined;
@@ -45,10 +46,12 @@ function ReviewSampleCard({ sample, duplicate }: ReviewSampleCardProps) {
         <SentimentBadge sentiment={sample.sentiment} />
       </div>
       <p className="main-restaurant-sample-text">{sample.text}</p>
-      <a className="restaurants-post-link" href={sample.post_url} target="_blank" rel="noreferrer" tabIndex={tabIndex}>
-        원문 게시글 보기
-        <ExternalLink aria-hidden="true" />
-      </a>
+      {sample.post_url ? (
+        <a className="restaurants-post-link" href={sample.post_url} target="_blank" rel="noreferrer" tabIndex={tabIndex}>
+          원문 게시글 보기
+          <ExternalLink aria-hidden="true" />
+        </a>
+      ) : null}
     </article>
   );
 }
@@ -143,7 +146,7 @@ export default function RestaurantShowcase() {
               )}
             </div>
           </div>
-          <p className="main-restaurants-note">후기는 원문을 읽기 쉽게 다듬어 보여 주고, 원문 게시글 링크를 함께 달아요.</p>
+          <p className="main-restaurants-note">후기는 원문을 읽기 쉽게 다듬어 보여 줘요.</p>
         </div>
       ) : null}
     </section>

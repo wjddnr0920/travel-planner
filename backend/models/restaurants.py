@@ -71,7 +71,7 @@ class RestaurantOpeningDay(BaseModel):
 class RestaurantPost(BaseModel):
     """식당이 나온 게시글 하나."""
 
-    post_url: str = Field(description="원문 게시글 주소")
+    post_url: str | None = Field(description="원문 게시글 주소. 원문 링크를 보여 주지 않는 서버(배포용)에서는 null")
     sentiment: Sentiment | None = Field(description="평가. 평가가 없는 글은 null")
     text: str | None = Field(description="후기 문장. 평가가 없는 글은 null")
 
@@ -119,7 +119,7 @@ class RestaurantReviewSample(BaseModel):
     category: str = Field(description="음식 종류")
     sentiment: Literal["만족", "보통"] = Field(description="평가. 메인 화면에는 불만족 후기를 보여 주지 않는다")
     text: str = Field(description="후기 문장")
-    post_url: str = Field(description="원문 게시글 주소")
+    post_url: str | None = Field(description="원문 게시글 주소. 원문 링크를 보여 주지 않는 서버(배포용)에서는 null")
 
 
 class ReviewSource(BaseModel):

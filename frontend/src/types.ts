@@ -495,9 +495,10 @@ export interface RestaurantOpeningDay {
   intervals: Array<[number, number]>;
 }
 
-// 식당이 나온 게시글 하나. 평가가 없는 글은 평가와 문장이 null이다
+// 식당이 나온 게시글 하나. 평가가 없는 글은 평가와 문장이 null이다.
+// 원문 게시글 주소는 원문 링크를 보여 주지 않는 서버(배포용)에서 null이다
 export interface RestaurantPost {
-  post_url: string;
+  post_url: string | null;
   sentiment: RestaurantSentiment | null;
   text: string | null;
 }
@@ -533,5 +534,6 @@ export interface RestaurantReviewSample {
   category: string;
   sentiment: Exclude<RestaurantSentiment, "불만족">;
   text: string;
-  post_url: string;
+  // 원문 링크를 보여 주지 않는 서버(배포용)에서는 null
+  post_url: string | null;
 }
