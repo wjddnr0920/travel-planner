@@ -136,6 +136,16 @@ def test_reads_screen_opened_for_today():
     )
 
 
+def test_shinkansen_keeps_only_line_name():
+    # 한국어 화면은 신칸센의 종류를 "KTX"로 보여 준다. 기차처럼 종류를 빼고 노선 이름만 남긴다
+    shinkansen, connection = parse_routes(screen(
+        ["대중교통", "1시간 2분", "오전 10:05 ~ 오전 11:07", "도보 다음 KTX 산요 신칸센 다음 도보"],
+        ["대중교통", "1시간 30분", "오전 10:10 ~ 오전 11:40", "도보 다음 기차 오무라선 다음 KTX 니시규슈 신칸센 다음 도보"],
+    ), DEPARTURE)
+
+    assert (shinkansen.route_summary, connection.route_summary) == ("산요 신칸센", "오무라선 → 니시규슈 신칸센")
+
+
 def test_joins_alternative_lines_with_or():
     route, = parse_routes(screen(
         ["대중교통", "23분", "오전 10:01 ~ 오전 10:24",
