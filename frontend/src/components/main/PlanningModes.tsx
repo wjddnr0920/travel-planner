@@ -6,8 +6,6 @@ interface PlanningMode {
   icon: LucideIcon;
   description: string;
   points: string[];
-  // 이 방법으로는 아직 할 수 없는 것
-  limit: string | null;
 }
 
 // 이름은 내 여행 카드의 일정 종류(AI 추천 일정·직접 만드는 일정)와 같다
@@ -17,16 +15,18 @@ const PLANNING_MODES: PlanningMode[] = [
     title: "AI 추천 일정",
     icon: Sparkles,
     description: "입출국 날짜·시각과 여행 스타일·페이스를 알려 주세요. 장소부터 시간표까지 차례로 만들어 드려요.",
-    points: ["가고 싶은 곳과 예약한 숙소를 넣을 수 있어요", "공항을 고르지 않으면 여행 지역에 맞춰 정해요"],
-    limit: null
+    points: ["가고 싶은 곳과 예약한 숙소를 넣을 수 있어요", "공항을 고르지 않으면 여행 지역에 맞춰 정해요"]
   },
   {
     tone: "manual",
     title: "직접 만드는 일정",
     icon: PencilLine,
     description: "지역만 고르면 바로 시작해요. 지도에서 관광지와 주변 식당을 골라 일차별로 채워요.",
-    points: ["날짜·숙소·공항은 나중에 정해도 돼요", "고른 장소 주변 식당을 지도에서 볼 수 있어요"],
-    limit: "동선은 직접 정하거나 AI로 짤 수 있고, 시간표는 AI로 짠 동선에서 만들어요."
+    points: [
+      "날짜·숙소·공항은 나중에 정해도 돼요",
+      "고른 장소 주변 식당을 지도에서 볼 수 있어요",
+      "동선은 직접 짜거나 AI로 최적화하고, 그 동선으로 시간표를 만들어요"
+    ]
   }
 ];
 
@@ -63,7 +63,6 @@ export default function PlanningModes({ onStart }: PlanningModesProps) {
                   </li>
                 ))}
               </ul>
-              {mode.limit ? <p className="main-mode-limit">{mode.limit}</p> : null}
             </article>
           );
         })}
