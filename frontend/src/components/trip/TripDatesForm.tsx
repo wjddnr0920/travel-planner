@@ -2,12 +2,12 @@ import { useState } from "react";
 
 import DateRangeCalendar, { rangePickHint } from "../DateRangeCalendar";
 import DateRangeField from "../DateRangeField";
-import { MAX_TRIP_DAYS } from "../../lib/placesDraft";
+import { MAX_TRIP_DAYS } from "../../lib/itinerary";
 import { countTripDays } from "../../lib/tripFormat";
 import type { TripDates } from "../../types";
 
 interface TripDatesFormProps {
-  // 창 위에 보여 줄 안내(AI 동선이 있는 직접 일정: 날짜를 바꾸면 지워진다)
+  // 위에 보여 줄 안내(시간표가 있으면 날짜를 바꿀 때 지워진다)
   notice?: string;
   // 지금 정한 날짜. 정하지 않았으면 null
   dates: TripDates | null;
@@ -18,7 +18,7 @@ interface TripDatesFormProps {
   onCancel: () => void;
 }
 
-// 직접 일정의 입국일·출국일 입력. 입출국 시각과 하루 활동 시간은 받지 않는다.
+// 여행 정보에서 입국일·출국일을 정하거나 바꾸는 칸. 시각은 TripTimesForm에서 받는다.
 // 여행 정보 입력과 같은 날짜 칸과 기간 달력을 쓰고, 좁은 패널이라 달력은 한 달씩 넘겨 본다.
 // 적용하면 일차 수가 기간에 맞춰지므로, 더하거나 지울 날을 미리 알려 준다
 export default function TripDatesForm({ notice, dates, dayCount, disabled, onApply, onCancel }: TripDatesFormProps) {
