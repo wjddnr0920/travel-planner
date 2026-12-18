@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Check, Utensils } from "lucide-react";
 import { AI_CREDITS_EMPTY_NOTICE } from "../../lib/aiCredits";
 import { runDoingText } from "../../lib/tripRuns";
-import { STAGES, STAGE_TEXT } from "../../lib/tripStages";
-import type { RunStage, TripRun } from "../../types";
+import { PAGE_TEXT, RUN_STAGES, RUN_TEXT } from "../../lib/tripStages";
+import type { RunStage, TripPage, TripRun } from "../../types";
 
 // 실패했는데 오늘 무료 횟수를 다 써서 쓴 횟수를 돌려받지 못했을 때의 안내
 const NOT_REFUNDED_NOTICE = "오늘 3번 넘게 실패해서 이번에는 횟수를 돌려받지 못했어요.";
@@ -34,7 +34,7 @@ interface RunProgressProps {
 
 // 실행 중인 단계와 B·C의 진행 일차, 지난 시간. 기다리는 동안 그 지역 식당을 둘러보는 단추를 맨 아래에 둔다
 export function RunProgress({ run, pollError, browse }: RunProgressProps) {
-  const activeIndex = STAGES.indexOf(run.stage);
+  const activeIndex = RUN_STAGES.indexOf(run.stage);
   // 앞선 여행을 기다리다 시작해도 이어서 세도록 요청 시각부터 센다
   const elapsedSeconds = useElapsedSeconds(run.created_at);
   const days = run.total_days ? `${run.done_days}/${run.total_days}일` : null;
@@ -43,12 +43,12 @@ export function RunProgress({ run, pollError, browse }: RunProgressProps) {
     <section className="trip-progress">
       <div className="trip-progress-head">
         <p className="trip-progress-title">
-          {run.status === "queued" ? "차례가 되면 자동으로 시작해요" : STAGE_TEXT[run.stage].running}
+          {run.status === "queued" ? "차례가 되면 자동으로 시작해요" : RUN_TEXT[run.stage].running}
         </p>
         <span className="trip-progress-elapsed">{formatElapsed(elapsedSeconds)}</span>
       </div>
       <ol className="trip-progress-steps">
-        {STAGES.map((stage, index) => (
+        {RUN_STAGES.map((stage, index) => (
           <li
             key={stage}
             className={`trip-progress-step ${index < activeIndex ? "is-done" : ""} ${index === activeIndex ? "is-active" : ""}`.trim()}
@@ -62,7 +62,7 @@ export function RunProgress({ run, pollError, browse }: RunProgressProps) {
                   aria-hidden="true"
                 />
               )}
-              {STAGE_TEXT[stage].step}
+              {RUN_TEXT[stage].step}
             </span>
             {index === activeIndex && days ? <span className="trip-progress-days">{days}</span> : null}
           </li>
@@ -97,7 +97,7 @@ export function RunFailure({ run, pending, retryLocked, onRetry }: RunFailurePro
   const notice = run.charged ? NOT_REFUNDED_NOTICE : "같은 조건으로 다시 시도할 수 있어요.";
   return (
     <section className="trip-failure">
-      <p className="trip-failure-title">{STAGE_TEXT[run.stage].failed}</p>
+      <p className="trip-failure-title">{RUN_TEXT[run.stage].failed}</p>
       <p className="trip-progress-help">{retryLocked ? AI_CREDITS_EMPTY_NOTICE : notice}</p>
       {run.error ? (
         <details className="trip-failure-detail">
@@ -117,13 +117,44 @@ export function RunFailure({ run, pending, retryLocked, onRetry }: RunFailurePro
   );
 }
 
+interface FailedDaysRetryProps {
+  notice: string;
+  // 버튼 문구(예: "2·3일차 동선 다시 만들기")
+  label: string;
+  pending: boolean;
+  // AI 플래닝 횟수와 오늘 무료 횟수를 다 써서 다시 만들 수 없는지(시간표는 횟수를 쓰지 않는다)
+  locked?: boolean;
+  onRetry: () => void;
+}
+
+// 다른 날은 만들었는데 만들지 못한 날만 다시 만들기. 실행 중·실패 상태를 보여 주는 자리와 같은 모양으로 사이드바 맨 위에 둔다
+export function FailedDaysRetry({ notice, label, pending, locked = false, onRetry }: FailedDaysRetryProps) {
+  return (
+    <div className="trip-planner-status">
+      <section className="trip-retry-days">
+        <p>{notice}</p>
+        <div className="trip-retry-actions">
+          <button
+            type="button"
+            className={`trip-secondary-button ${locked ? "is-locked" : ""}`.trim()}
+            disabled={pending || locked}
+            onClick={onRetry}
+          >
+            {label}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 // 식당 둘러보기 위 줄의 상태. running: 실행 중, done: 둘러보는 동안 성공으로 끝남, failed: 실패한 실행이 있음,
 // idle: 실행 중이 아닐 때 연 둘러보기(page는 둘러보기를 연 단계 페이지)
 export type BrowseRunState =
   | { kind: "running"; run: TripRun }
   | { kind: "done"; stage: RunStage }
   | { kind: "failed"; stage: RunStage }
-  | { kind: "idle"; page: RunStage };
+  | { kind: "idle"; page: TripPage };
 
 interface BrowseStripProps {
   state: BrowseRunState;
@@ -144,10 +175,10 @@ export function BrowseStrip({ state, onBack, onView }: BrowseStripProps) {
       <div className="trip-browse-strip is-done">
         <Check strokeWidth={3} aria-hidden="true" />
         <span className="trip-browse-strip-text">
-          <strong>{STAGE_TEXT[state.stage].done}</strong>
+          <strong>{RUN_TEXT[state.stage].done}</strong>
         </span>
         <button type="button" className="trip-primary-button" onClick={onView}>
-          {STAGE_TEXT[state.stage].view}
+          {RUN_TEXT[state.stage].view}
         </button>
       </div>
     );
@@ -156,7 +187,7 @@ export function BrowseStrip({ state, onBack, onView }: BrowseStripProps) {
     return (
       <div className="trip-browse-strip is-failed">
         <span className="trip-browse-strip-text">
-          <strong>{STAGE_TEXT[state.stage].failed}</strong>
+          <strong>{RUN_TEXT[state.stage].failed}</strong>
         </span>
         <button type="button" className="trip-browse-strip-back" onClick={onBack}>
           내 일정 보기
@@ -167,7 +198,7 @@ export function BrowseStrip({ state, onBack, onView }: BrowseStripProps) {
   return (
     <button type="button" className="restaurants-back trip-browse-back" onClick={onBack}>
       <ArrowLeft aria-hidden="true" />
-      {STAGE_TEXT[state.page].back}
+      {PAGE_TEXT[state.page].back}
     </button>
   );
 }
