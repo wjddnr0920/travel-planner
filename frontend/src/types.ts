@@ -343,7 +343,6 @@ export interface TripItinerary {
   // AI 장소 계획의 기록. 직접 일정은 null
   ai_notes: {
     hotel_area: string;
-    hotel_reason: string;
     requested_places: Array<{ request_id: string; place_id: string }>;
     requested_place_exclusions: Array<{ request_id: string; place_name: string; reason: string }>;
   } | null;
