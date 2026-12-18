@@ -47,6 +47,7 @@ def client(services, trips):
     app.state.ai_credits = trips.credits
     app.state.unlimited_ai_users = frozenset()
     app.state.ai_max_trip_days = 5
+    app.state.show_post_links = False
     app.state.runner = TripRunner(services, trips, ImmediateExecutor())
     login_as(app, OWNER)
     return TestClient(app)
@@ -359,10 +360,10 @@ def test_restaurant_detail_and_unknown_restaurant(client):
     # 일정 화면에서 일차에 넣을 때 쓰는 Google 장소 ID
     assert body["google_place_id"] == "g-1"
     assert body["opening_hours"][0] == {"day_of_week": 0, "status": "open", "intervals": [[660, 1320]]}
-    # 평가가 없는 글은 평가와 문장이 비어 있다
-    assert [(post["sentiment"], post["text"]) for post in body["posts"]] == [
-        ("만족", "국물이 진하고 면이 쫄깃하다는 후기예요."),
-        (None, None),
+    # 평가가 없는 글은 평가와 문장이 비어 있다. 원문 링크를 보여 주지 않는 서버라 주소도 비어 있다
+    assert [(post["sentiment"], post["text"], post["post_url"]) for post in body["posts"]] == [
+        ("만족", "국물이 진하고 면이 쫄깃하다는 후기예요.", None),
+        (None, None, None),
     ]
     assert body["photo"] == {
         "small_url": "https://photos.test/g-1/small.jpg",
@@ -383,11 +384,22 @@ def test_restaurant_review_samples(client, services):
     assert samples == [
         {
             "restaurant_id": "1", "name": "식당 1", "prefecture": "Osaka", "category": "라멘", "sentiment": "만족",
-            "text": "국물이 진하고 면이 쫄깃하다는 후기예요.", "post_url": "https://example.com/posts/2",
+            "text": "국물이 진하고 면이 쫄깃하다는 후기예요.", "post_url": None,
         }
     ]
     # 메인 화면에는 후기 12개를 고른다
     assert services.restaurants.review_sample_limits == [12]
+
+
+def test_post_links_only_on_server_that_shows_them(client):
+    # 개발용처럼 원문 링크를 보여 주는 서버는 식당 정보와 메인 후기에 원문 게시글 주소를 넣는다
+    client.app.state.show_post_links = True
+
+    posts = client.get("/api/v2/restaurants/1").json()["posts"]
+    samples = client.get("/api/v2/restaurant-review-samples").json()
+
+    assert [post["post_url"] for post in posts] == ["https://example.com/posts/2", "https://example.com/posts/1"]
+    assert [sample["post_url"] for sample in samples] == ["https://example.com/posts/2"]
 
 
 def test_trip_photos_ask_itinerary_then_schedule(client, services):
