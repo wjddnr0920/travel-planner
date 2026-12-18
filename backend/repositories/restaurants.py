@@ -14,6 +14,7 @@ from sqlalchemy import Engine, text
 
 from backend.models.place_photos import to_place_photo
 from backend.models.restaurants import (
+    MapRestaurant,
     RegionRestaurant,
     RestaurantDetail,
     RestaurantOpeningDay,
@@ -273,6 +274,22 @@ class RestaurantRepository:
             for row in rows
         ]
 
+    def list_map_restaurants(self) -> list[MapRestaurant]:
+        """일정 지도에 겹쳐 보는 전국 식당. 식당 둘러보기와 같은 식당(영업 중이고 종류가 정해진 곳)이다."""
+        query = text(
+            f"""
+            select r.restaurant_id::text as restaurant_id, r.display_name as name, c.scope, c.name as category,
+                   ST_Y(r.location::geometry) as latitude, ST_X(r.location::geometry) as longitude
+            from {BROWSE_TABLES}
+            where r.business_status = 'OPERATIONAL'
+            order by r.restaurant_id
+            """
+        )
+        with self._engine.connect() as conn:
+            rows = conn.execute(query).mappings().all()
+
+        return [MapRestaurant(**row) for row in rows]
+
     def fetch_visit_stats(self, restaurant_ids: list[str], photo_url: Callable[[str], str]) -> dict[str, dict]:
         """음식점 ID별 게시글·후기 수, 평가별 후기 수, 카드 사진 주소. 식당 둘러보기 목록과 같은 값이고 음식점 후보 조회가 쓴다.
 
@@ -346,7 +363,7 @@ class RestaurantRepository:
         params = {"restaurant_id": restaurant_id}
         restaurant_query = text(
             f"""
-            select r.restaurant_id::text as restaurant_id, r.display_name as name, r.prefecture,
+            select r.restaurant_id::text as restaurant_id, r.google_place_id, r.display_name as name, r.prefecture,
                    c.scope, c.name as category, r.address, r.google_map_url,
                    ST_Y(r.location::geometry) as latitude, ST_X(r.location::geometry) as longitude,
                    pp.small_path, pp.large_path, pp.author_name, pp.author_uri, pp.google_maps_uri
