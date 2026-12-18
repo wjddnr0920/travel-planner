@@ -1,7 +1,7 @@
 // 실행(AI가 장소·동선·시간표를 만드는 작업)의 진행 상태 확인. 여행 화면과 메인의 내 여행 카드가 함께 쓴다
 
 import type { TripRun } from "../types";
-import { STAGE_TEXT } from "./tripStages";
+import { RUN_TEXT } from "./tripStages";
 
 // 실행 진행 상태를 다시 조회하는 간격(ms)
 export const RUN_POLL_INTERVAL_MS = 3000;
@@ -16,5 +16,5 @@ export function runDoingText(run: TripRun): string {
   if (run.status === "queued") {
     return "기다리는 중";
   }
-  return `${STAGE_TEXT[run.stage].doing}${run.total_days ? ` (${run.done_days}/${run.total_days}일)` : ""}`;
+  return `${RUN_TEXT[run.stage].doing}${run.total_days ? ` (${run.done_days}/${run.total_days}일)` : ""}`;
 }

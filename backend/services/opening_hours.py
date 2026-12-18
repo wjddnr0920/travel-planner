@@ -1,10 +1,10 @@
-"""영업시간을 여행 날짜 0시 기준 분 단위 영업 구간으로 바꾼다. 음식점(DB)과 관광지(Google Places)가 같은 형식을 쓴다.
+"""영업시간을 여행 날짜 0시 기준 분 단위 영업 구간으로 바꾼다. DB 음식점과 Google에서 조회한 곳이 같은 형식을 쓴다.
 
 영업 구간은 (시작 분, 끝 분) 목록이다. 자정을 넘겨 영업하면 끝 분이 1,440보다 크고, 전날 시작해 자정을 넘긴 영업은
 당일 0시 이후 부분만 넣는다. 겹치거나 맞닿은 구간은 합친다. 영업시간을 모르면 None(미확인)이다.
 
 - `build_opening_intervals`: DB의 요일별 영업 상태·영업 구간(음식점)
-- `google_opening_intervals`: Google Places `regularOpeningHours`의 `periods`(관광지)
+- `google_opening_intervals`: Google Places `regularOpeningHours`의 `periods`(관광지, DB에 없는 식당·카페·바)
 """
 
 from datetime import date
@@ -62,7 +62,7 @@ def build_opening_intervals(
     return intervals_on_date(weekly, travel_date)
 
 
-# Google Places regularOpeningHours의 periods(관광지). periods가 없으면 미확인이다.
+# Google Places regularOpeningHours의 periods. periods가 없으면 미확인이다.
 # 닫는 시각이 없는 구간은 24시간 영업이다(Google은 항상 여는 곳을 일요일 0시에 열고 닫지 않는 구간 하나로 준다)
 def google_opening_intervals(regular_hours: dict, travel_date: date) -> list[tuple[int, int]] | None:
     periods = regular_hours.get("periods")

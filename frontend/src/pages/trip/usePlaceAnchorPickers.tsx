@@ -11,10 +11,10 @@ import type {
 } from "../../components/googlePlanMap/types";
 import { toAirportOptions } from "../../lib/plannerHelpers";
 import { PLACE_LOAD_ERROR, toSelectedPlace } from "../../lib/selectedPlace";
-import type { SelectedPlace, TripPlacesDocument } from "../../types";
+import type { SelectedPlace, TripItinerary } from "../../types";
 
-// drawer에서 고른 숙소·공항으로 바꿀 장소 문서 칸
-export type AnchorChange = Partial<Pick<TripPlacesDocument, "hotel" | "arrival_airport" | "departure_airport">>;
+// drawer에서 고른 숙소·공항으로 바꿀 일정 문서 칸
+export type AnchorChange = Partial<Pick<TripItinerary, "hotel" | "arrival_airport" | "departure_airport">>;
 
 // drawer를 닫았을 때 지도에 보여 줄 숙소 후보(매번 새 배열을 만들면 지도가 마커를 다시 그린다)
 const NO_HOTEL_POINTS: SelectedHotelMapPoint[] = [];

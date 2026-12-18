@@ -128,12 +128,6 @@ export function isLodgingPlace(primaryType: string | undefined, types: string[])
   return primaryType && !BROAD_PRIMARY_TYPES.includes(primaryType) ? LODGING_TYPES.includes(primaryType) : types.includes("lodging");
 }
 
-// 주변 식당 창의 지도에서 고른 곳: 이자카야·야키토리·가스트로펍이 아닌데 바 종류가 있으면 바, 아니면 식당이다(카페 종류는 보지 않는다).
-// 바를 가르는 기준은 관광지 추가의 종류 목록 판정(foodKindFromTypes)과 같다
-export function restaurantKindFromTypes(types: string[]): "restaurant" | "bar" {
-  return !hasAny(types, DRINKING_MEAL_TYPES) && hasAny(types, BAR_TYPES) ? "bar" : "restaurant";
-}
-
 // 주변 카페 창의 지도에서 고른 곳: 카페·디저트 종류 없이 바 종류가 있으면 바, 아니면 카페다(식당 종류는 보지 않는다)
 export function drinkKindFromTypes(types: string[]): "cafe" | "bar" {
   return !hasAny(types, CAFE_TYPES) && hasAny(types, BAR_TYPES) ? "bar" : "cafe";

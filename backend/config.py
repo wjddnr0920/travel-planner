@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     transit_lookup: Literal["browser", "agent"] = "browser"
     # AI 사용권을 세지 않는 계정 ID(마스터 계정). 쉼표로 나눈다. 저장소에는 적지 않고 .env에만 둔다
     ai_unlimited_user_ids: str = ""
-    # AI로 만들 수 있는 여행의 최대 일수(AI 추천 일정, 직접 일정의 AI 동선). 배포용은 5일이고 개발용은 .env에 8을 적는다.
+    # AI로 만들 수 있는 여행의 최대 일수(AI 추천 일정, AI 동선). 배포용은 5일이고 개발용은 .env에 8을 적는다.
     # 직접 만드는 일정의 상한(rules.MAX_TRIP_DAYS)보다 길게 적지 않는다
     ai_max_trip_days: int = 5
     # 서버가 동시에 돌리는 AI 실행(단계 하나) 수. 나머지는 차례를 기다린다. 한 실행 안에서도 날짜별 처리가 병렬이라 늘리면

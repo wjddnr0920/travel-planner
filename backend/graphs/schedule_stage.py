@@ -1,8 +1,9 @@
 """C(시간표) 그래프.
 
-[날짜별 교통 조회·시간표 병렬 실행] → 일차순 정렬
-날짜별 시간표 서브그래프: 교통 조회 → 시간표 생성 → 사실 안내 붙이기. 음식점 후보 조회나 동선 최적화는 다시 하지 않는다.
-날짜별 시간표가 실패하면 그날만 실패한 날로 남긴다. B에서 모든 날이 실패해 보낼 날이 없으면 바로 정렬로 끝낸다.
+영업시간 조회 → 하루 입력 구성 → [날짜별 교통 조회·시간표 병렬 실행] → 일차순 정렬
+일정의 순서·머무는 시간·식당을 그대로 쓰고, AI를 부르지 않는다.
+날짜별 시간표 서브그래프: 교통 조회 → 시간표 생성 → 사실 안내 붙이기.
+날짜별 시간표가 실패하면 그날만 실패한 날로 남긴다.
 """
 
 import logging
@@ -17,6 +18,11 @@ from backend.graphs.nodes.daily_schedule import (
     attach_schedule_notices_node,
     build_daily_schedule_node,
     collect_transit_times_node,
+)
+from backend.graphs.nodes.schedule_inputs import (
+    build_schedule_inputs_node,
+    look_up_opening_hours_node,
+    schedule_source,
 )
 from backend.graphs.state import (
     DailyScheduleState,
@@ -45,50 +51,41 @@ daily_schedule_builder.add_edge("attach_schedule_notices", END)
 daily_schedule_subgraph = daily_schedule_builder.compile()
 
 
-# 음식점 배정이 끝난 하루 계획을 시간표 작업으로 보낸다.
-# 보낼 날이 없으면 작업이 실행되지 않아 정렬 노드로 바로 보낸다
-def dispatch_daily_schedules(state: ScheduleStageState) -> list[Send] | list[str]:
-    plans = state["assigned_daily_plans"]
+# 하루 입력과 그날 일정(시간표를 만든 뒤 달라졌는지 비교할 값)을 날짜별 작업으로 보낸다
+def dispatch_daily_schedules(state: ScheduleStageState) -> list[Send]:
+    trip_days = {trip_day.day: trip_day for trip_day in state["trip_days"]}
+    return [
+        Send(
+            "run_daily_schedule",
+            {"day_input": item, "source": schedule_source(state["itinerary"], trip_days[item.day])},
+        )
+        for item in state["day_inputs"]
+    ]
 
-    if not plans:
-        return ["collect_daily_routes_node"]
 
-    return [Send("run_daily_schedule", {"assigned_plan": plan}) for plan in plans]
-
-
-# 배정된 계획을 시간표 서브그래프에 전달하고, 계획의 필드와 교통·시간표 결과로 최종 결과를 만든다
+# 하루 입력을 시간표 서브그래프에 전달하고, 교통·시간표 결과로 최종 결과를 만든다
 def run_daily_schedule(
     state: DailyScheduleWorkerInput,
     runtime: Runtime[GraphContext],
     config: RunnableConfig,
 ) -> dict:
-    plan = state["assigned_plan"]
+    day_input = state["day_input"]
 
     # 교통 조회 등이 실패하면 그날만 실패로 남기고 다른 날짜는 계속 진행
-    # model_dump로 중첩 모델을 dict로 바꾸지 않고 객체를 그대로 전달한다.
     try:
         result = daily_schedule_subgraph.invoke(
-            {
-                "daily_input": plan.daily_input,
-                "place_details": plan.place_details,
-                "optimized_route": plan.optimized_route,
-                "selected_meals": plan.selected_meals,
-            },
+            {"day_input": day_input},
             config=config,
             context=runtime.context,
         )
     except Exception:
-        logger.exception("[%d일차 시간표 실패]", plan.daily_input.day)
-        return {"daily_schedule_failures": [FailedDay(day=plan.daily_input.day, reason=SCHEDULE_DAY_FAILURE_REASON)]}
+        logger.exception("[%d일차 시간표 실패]", day_input.day)
+        return {"daily_schedule_failures": [FailedDay(day=day_input.day, reason=SCHEDULE_DAY_FAILURE_REASON)]}
 
-    # 서브그래프가 바꾸지 않는 필드는 입력 계획에서 가져온다.
     route = DailyRouteResult(
-        day=plan.daily_input.day,
-        travel_date=plan.daily_input.travel_date,
-        daily_input=plan.daily_input,
-        place_details=plan.place_details,
-        optimized_route=plan.optimized_route,
-        selected_meals=plan.selected_meals,
+        day=day_input.day,
+        travel_date=day_input.travel_date,
+        source=state["source"],
         transit_legs=result["transit_legs"],
         daily_schedule=result["daily_schedule"],
     )
@@ -116,15 +113,15 @@ builder = StateGraph(
     context_schema=GraphContext,
 )
 
+builder.add_node("look_up_opening_hours", look_up_opening_hours_node)
+builder.add_node("build_schedule_inputs", build_schedule_inputs_node)
 builder.add_node("run_daily_schedule", run_daily_schedule, input_schema=DailyScheduleWorkerInput)
-builder.add_node("collect_daily_routes_node", collect_daily_routes_node)
+builder.add_node("collect_daily_routes", collect_daily_routes_node)
 
-builder.add_conditional_edges(
-    START,
-    dispatch_daily_schedules,
-    ["run_daily_schedule", "collect_daily_routes_node"],
-)
-builder.add_edge("run_daily_schedule", "collect_daily_routes_node")
-builder.add_edge("collect_daily_routes_node", END)
+builder.add_edge(START, "look_up_opening_hours")
+builder.add_edge("look_up_opening_hours", "build_schedule_inputs")
+builder.add_conditional_edges("build_schedule_inputs", dispatch_daily_schedules, ["run_daily_schedule"])
+builder.add_edge("run_daily_schedule", "collect_daily_routes")
+builder.add_edge("collect_daily_routes", END)
 
 schedule_stage_graph = builder.compile()

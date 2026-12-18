@@ -38,7 +38,7 @@ import { dropKeptBeforeSignIn, keptBeforeSignIn, takeSignInOutcome, useAuth } fr
 import { keepForSignIn, TRIP_INFO_KEPT } from "../lib/googleSignIn";
 import { useBeforeUnloadWarning, useLeaveConfirm } from "../lib/leaveGuards";
 import { usePageTitle } from "../lib/pageTitle";
-import { MAX_TRIP_DAYS } from "../lib/placesDraft";
+import { MAX_TRIP_DAYS } from "../lib/itinerary";
 import {
   HOTEL_PLACE_TYPES,
   PACE_OPTIONS,
@@ -511,11 +511,11 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
     void refreshAiCredits();
   }
 
-  // 직접 일정은 여행 정보 입력 없이 고른 지역으로 초안을 시작해 장소 페이지로 간다. 로그인하지 않아도 되고,
-  // 처음 저장할 때 내 여행에 생긴다. 날짜·숙소·공항은 장소 페이지에서 정한다
+  // 직접 일정은 여행 정보 입력 없이 고른 지역으로 초안을 시작해 일정 화면으로 간다. 로그인하지 않아도 되고,
+  // 처음 저장할 때 내 여행에 생긴다. 날짜·숙소·공항은 일정 화면에서 정한다
   function startManualPlan() {
     startTripDraft(destination);
-    navigate(`/trips/${DRAFT_TRIP_ID}/places`);
+    navigate(`/trips/${DRAFT_TRIP_ID}/plan`);
   }
 
   return (

@@ -1,15 +1,29 @@
-import { useId, type ReactNode } from "react";
-import { ChevronDown, Coffee, ExternalLink, Hourglass, MapPin, TrainFront, Utensils, Wine, type LucideIcon } from "lucide-react";
+import { useId, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
+import {
+  ChevronDown,
+  Clock3,
+  Coffee,
+  ExternalLink,
+  GripVertical,
+  Hourglass,
+  MapPin,
+  TrainFront,
+  Utensils,
+  Wine,
+  type LucideIcon
+} from "lucide-react";
 
 import hotelIcon from "../../assets/hotel.svg";
 import planeArrivalIcon from "../../assets/plane-arrival.svg";
 import planeDepartureIcon from "../../assets/plane-departure.svg";
 import type { StopPhoto } from "../../lib/placePhotos";
+import { formatMinutes } from "../../lib/tripFormat";
 import type { FoodKind, PlacePhoto } from "../../types";
 import { usePhotoViewer } from "../PhotoViewer";
 
-// 하루 일정의 블록. 동선·시간표는 왼쪽 원(번호·아이콘)과 오른쪽 카드를 세로 줄로 잇고,
-// 순서가 없는 장소 페이지는 같은 카드에 종류 그림을 붙여 쌓는다.
+// 하루 일정의 블록. 일정·시간표는 왼쪽 원(번호·아이콘)과 오른쪽 카드를 세로 줄로 잇고,
+// 순서가 없는 곳(찜한 식당, AI가 뺀 곳)은 같은 카드에 종류 그림을 붙여 쌓는다.
+// 일정에서는 원 아래 손잡이나 카드 머리를 잡고 끌어서 옮긴다.
 // 카드에 펼칠 내용이 있으면 머리를 눌러 펼치고, 여러 블록을 함께 펼쳐 둘 수 있다.
 // 펼칠 수 있는 카드는 글 맨 아래에 "자세히"(펼치면 "접기")를 둔다.
 // 카드를 펼치거나 누르면 지도에 그 장소 핀을 표시한다(useOpenStops). 펼칠 내용이 없는 카드도 머리를 누를 수 있다.
@@ -38,6 +52,19 @@ export interface StopTime {
   length: string;
 }
 
+// 끌어서 옮기는 블록에 붙이는 값(StopDragArea가 만든다)
+export interface StopDragProps {
+  ref: (element: HTMLElement | null) => void;
+  style: CSSProperties;
+  // 옮기는 중인지. 마우스로 끌면 놓일 자리만 빈 칸으로 남기고, 키보드로 옮기면 카드를 그대로 보여 준다
+  dragging: "pointer" | "keyboard" | null;
+  gripRef: (element: HTMLElement | null) => void;
+  // 손잡이 단추: 마우스·터치와 키보드(스페이스로 잡고 화살표로 옮긴다)
+  gripProps: HTMLAttributes<HTMLButtonElement>;
+  // 카드 머리: 마우스·터치만. 누르면 그대로 펼쳐진다
+  headProps: HTMLAttributes<HTMLElement>;
+}
+
 interface StopItemProps {
   kind: "place" | "meal" | AnchorKind;
   // 식사 블록의 먹고 마시는 곳 종류(원 색). 카페·바만 따로 칠한다
@@ -47,22 +74,34 @@ interface StopItemProps {
   timed?: boolean;
   // 아직 정하지 않은 블록(식당이 없는 식사)
   unset?: boolean;
+  // 방금 넣은 블록이면 테두리로 눈에 띄게 한다
+  fresh?: boolean;
+  drag?: StopDragProps;
   children: ReactNode;
 }
 
-function StopItem({ kind, food, dot, timed = false, unset = false, children }: StopItemProps) {
+function StopItem({ kind, food, dot, timed = false, unset = false, fresh = false, drag, children }: StopItemProps) {
   const classes = [
     "trip-stop",
     `trip-stop--${kind}`,
     food && food !== "restaurant" ? `is-${food}` : "",
     timed ? "has-time" : "",
-    unset ? "is-unset" : ""
+    unset ? "is-unset" : "",
+    fresh ? "is-new" : "",
+    drag?.dragging === "pointer" ? "is-dragging" : drag?.dragging === "keyboard" ? "is-lifted" : ""
   ];
 
   return (
-    <li className={classes.filter(Boolean).join(" ")}>
-      <div className="trip-stop-rail" aria-hidden="true">
-        <span className="trip-stop-dot">{dot}</span>
+    <li ref={drag?.ref} style={drag?.style} className={classes.filter(Boolean).join(" ")}>
+      <div className="trip-stop-rail">
+        <span className="trip-stop-dot" aria-hidden="true">
+          {dot}
+        </span>
+        {drag ? (
+          <button ref={drag.gripRef} type="button" className="trip-stop-grip" {...drag.gripProps}>
+            <GripVertical aria-hidden="true" strokeWidth={2.6} />
+          </button>
+        ) : null}
       </div>
       <div className="trip-stop-body">{children}</div>
     </li>
@@ -70,16 +109,18 @@ function StopItem({ kind, food, dot, timed = false, unset = false, children }: S
 }
 
 interface StopCardProps {
-  // 머리 왼쪽의 종류 그림(장소 페이지)
+  // 머리 왼쪽의 종류 그림(순서 없이 쌓는 카드)
   icon?: ReactNode;
   // 제목 위의 작은 글(식사 종류와 시각, 출발지·도착지 종류)
   label?: string;
   title: string;
-  // 제목 아래의 작은 글(장소 페이지의 식당 종류)
+  // 제목 아래의 작은 글(찜한 식당의 종류, 동선에서 뺀 이유)
   subtitle?: string;
   unset?: boolean;
   badge?: string;
   time?: StopTime;
+  // 머무는 시간(분). 일정의 들를 곳과 식사에 보여 준다
+  stay?: number;
   // 접혀 있어도 늘 보이는 안내 줄
   notes?: ReactNode;
   // 머리 오른쪽의 장소 사진. 사진을 두지 않는 카드(숙소·공항)는 넘기지 않는다
@@ -93,6 +134,8 @@ interface StopCardProps {
   // 펼칠 내용이 없는 카드는 누르면 지도에 그 장소 핀을 표시한다(눌린 상태가 표시 중)
   selected?: boolean;
   onSelect?: () => void;
+  // 머리를 잡고 끌 때 붙이는 값
+  headProps?: HTMLAttributes<HTMLElement>;
   // 펼친 내용. 없으면 펼칠 수 없는 카드다
   children?: ReactNode;
 }
@@ -105,10 +148,12 @@ function StopCard({
   unset = false,
   badge,
   time,
+  stay,
   notes,
   photo,
   photoCorner,
   footer,
+  headProps,
   open = false,
   onToggle,
   selected = false,
@@ -129,6 +174,12 @@ function StopCard({
           <strong>{time.range}</strong> · {time.length}
         </span>
       ) : null}
+      {stay !== undefined ? (
+        <span className="trip-stop-stay">
+          <Clock3 aria-hidden="true" strokeWidth={2.2} />
+          {formatMinutes(stay)}
+        </span>
+      ) : null}
     </>
   );
 
@@ -143,7 +194,7 @@ function StopCard({
     <div className="trip-stop-card">
       {/* 펼칠 수 있는 카드는 글 부분 버튼이 머리 전체를 덮어 머리 어디를 눌러도 펼친다. 사진 버튼은 그 위에 둔다.
           펼칠 내용이 없어도 지도에 핀을 표시할 수 있는 카드는 같은 버튼으로 누른다 */}
-      <div className={`trip-stop-head ${photoCorner && !photoElement ? "has-corner" : ""}`.trim()}>
+      <div className={`trip-stop-head ${photoCorner && !photoElement ? "has-corner" : ""}`.trim()} {...headProps}>
         {icon}
         {children ? (
           <button
@@ -203,7 +254,7 @@ function StopPhotoButton({ title, photo }: { title: string; photo: PlacePhoto })
       aria-label={`${title} 사진 크게 보기`}
       onClick={() => openPhoto(title, photo)}
     >
-      <img src={photo.small_url} alt="" />
+      <img src={photo.small_url} alt="" draggable={false} />
     </button>
   );
 }
@@ -243,6 +294,7 @@ interface ExpandableStopProps {
   title: string;
   badge?: string;
   time?: StopTime;
+  stay?: number;
   notes?: ReactNode;
   photo?: StopPhoto;
   open: boolean;
@@ -257,13 +309,15 @@ interface ExpandableStopProps {
 interface PlaceStopProps extends ExpandableStopProps {
   // 지도 마커와 같은 순서 번호
   number: number;
+  fresh?: boolean;
+  drag?: StopDragProps;
 }
 
 // 순서 번호가 붙은 관광지
-export function PlaceStop({ number, time, ...card }: PlaceStopProps) {
+export function PlaceStop({ number, time, fresh, drag, ...card }: PlaceStopProps) {
   return (
-    <StopItem kind="place" dot={number} timed={time !== undefined}>
-      <StopCard time={time} {...card} />
+    <StopItem kind="place" dot={number} timed={time !== undefined} fresh={fresh} drag={drag}>
+      <StopCard time={time} headProps={drag?.headProps} {...card} />
     </StopItem>
   );
 }
@@ -276,78 +330,64 @@ const FOOD_ICONS: Record<FoodKind, LucideIcon> = {
 };
 
 interface MealStopProps extends ExpandableStopProps {
-  // 식사 종류와 시각(예: "점심 · 11:15쯤"). 직접 일정에 넣은 곳은 음식 종류다
+  // 식사 종류와 시각(예: "점심 · 11:15쯤"). 카페·바는 음식 종류다
   label?: string;
   // 식당을 정하지 않은 식사
   unset?: boolean;
-  // 장소에 넣은 곳의 종류(식당·카페·바). 동선·시간표의 식사는 식당이다
+  // 식사(식당)인지, 들르는 카페·바인지
   food?: FoodKind;
+  fresh?: boolean;
+  drag?: StopDragProps;
 }
 
-// 관광지 사이의 식사(동선·시간표의 식사, 장소에 넣은 식당·카페·바)
-export function MealStop({ time, unset = false, food = "restaurant", ...card }: MealStopProps) {
+// 먹고 마시는 곳: 점심·저녁, 들르는 카페·바
+export function MealStop({ time, unset = false, food = "restaurant", fresh, drag, ...card }: MealStopProps) {
   const Icon = FOOD_ICONS[food];
 
   return (
-    <StopItem kind="meal" food={food} dot={<Icon aria-hidden="true" />} timed={time !== undefined} unset={unset}>
-      <StopCard time={time} unset={unset} {...card} />
+    <StopItem
+      kind="meal"
+      food={food}
+      dot={<Icon aria-hidden="true" />}
+      timed={time !== undefined}
+      unset={unset}
+      fresh={fresh}
+      drag={drag}
+    >
+      <StopCard time={time} unset={unset} headProps={drag?.headProps} {...card} />
     </StopItem>
   );
 }
 
-// 장소 페이지의 칸에 모은 장소: 관광지, 먹고 마시는 곳(식당·카페·바)
-export type CollectedKind = "attraction" | FoodKind;
+// 순서 없이 쌓는 카드의 종류: 관광지, 먹고 마시는 곳(식당·카페·바)
+type CollectedKind = "attraction" | FoodKind;
 
 const COLLECTED_ICONS: Record<CollectedKind, LucideIcon> = {
   attraction: MapPin,
   ...FOOD_ICONS
 };
 
-interface CollectedHeadProps {
+interface CollectedStopProps {
   kind: CollectedKind;
   title: string;
-  count: number;
-}
-
-// 장소 페이지 n일차 카드의 칸 머리: 종류 그림, 칸 이름, 곳 수
-export function CollectedHead({ kind, title, count }: CollectedHeadProps) {
-  const Icon = COLLECTED_ICONS[kind];
-
-  return (
-    <div className={`trip-collected-head trip-collected-head--${kind}`}>
-      <h4>
-        <Icon aria-hidden="true" />
-        {title}
-      </h4>
-      <span className="trip-collected-count">{count}곳</span>
-    </div>
-  );
-}
-
-interface CollectedStopProps extends Omit<ExpandableStopProps, "open" | "onToggle"> {
-  kind: CollectedKind;
-  // 펼칠 수 있는 카드(장소 페이지)만 받는다. 동선에서 뺀 곳은 펼치지 않는다
-  open?: boolean;
-  onToggle?: () => void;
+  badge?: string;
+  photo?: StopPhoto;
   // 이름 아래의 작은 글(음식 종류, 동선에서 뺀 이유)
   subtitle?: string;
-  // 방금 넣은 장소면 테두리로 눈에 띄게 한다(이름 옆 표시는 badge로 넘긴다)
-  fresh?: boolean;
-  // 카드 오른쪽의 버튼(동선 페이지의 뺀 곳: 다시 넣기)
+  // 카드 오른쪽의 버튼(동선에서 뺀 곳: 다시 넣기)
   action?: ReactNode;
   // 카드 안의 단추: 사진 오른쪽 위, 이름 아래(찜한 식당 칸의 찜 풀기 하트, 일차에 넣기)
   photoCorner?: ReactNode;
   footer?: ReactNode;
 }
 
-// 장소 페이지에 모은 장소와 동선에서 뺀 곳. 순서가 없어 번호·세로 줄 없이 왼쪽에 종류 그림을 둔다
-export function CollectedStop({ kind, fresh = false, action, ...card }: CollectedStopProps) {
+// 찜한 식당과 동선에서 뺀 곳. 순서가 없어 번호·세로 줄 없이 왼쪽에 종류 그림을 두고, 펼치지 않는다
+export function CollectedStop({ kind, action, ...card }: CollectedStopProps) {
   const Icon = COLLECTED_ICONS[kind];
   const classes = [
     "trip-collected",
     `trip-collected--${kind}`,
     kind !== "attraction" ? "is-food" : "",
-    fresh ? "is-new" : "",
     action ? "has-action" : ""
   ];
 

@@ -26,7 +26,7 @@ function fitNote(fit: TripMealFit | null): string | undefined {
   return fit === null || fit === "open" ? undefined : FIT_SECTIONS.find((section) => section.fit === fit)!.warning!;
 }
 
-// 고르는 대상별 글과 그림: 식당(식사 후보, 장소 페이지의 주변 식당), 카페(장소 페이지의 주변 카페)
+// 고르는 대상별 글과 그림: 식당(점심·저녁의 식당 바꾸기, 관광지의 주변 식당), 카페(관광지의 주변 카페)
 const TARGET_TEXT = {
   restaurant: {
     Icon: Utensils,
@@ -67,12 +67,12 @@ interface RestaurantPickerDrawerProps {
   title: string;
   // 안내 첫 줄의 찾는 중심 장소 이름("OO 근처")
   near: string;
-  // 안내 둘째 줄(예: "고른 식당은 식당·카페 칸에 들어가요", "지금 식당 OO")
+  // 안내 둘째 줄(예: "지금 점심 OO · 저녁 OO", "지금 식당 OO")
   note: ReactNode;
-  // 아래쪽 확인 버튼 문구(예: "점심 식당으로 고르기", "이 식당 넣기")
-  confirmLabel: string;
+  // 고른 곳의 확인 버튼(예: "점심 바꾸기"와 "저녁 바꾸기", "이 카페 넣기"). 누르면 몇 번째인지 onConfirm에 넘긴다
+  confirmLabels: (candidate: TripRestaurantCandidate) => string[];
   // 지도 장소 정보창 메뉴 항목 문구(목록 아래 안내에 쓴다)
-  mapPickLabel: string;
+  mapPickLabels: string[];
   // 식사 시각을 보내 식사 판정별로 묶는지. 아니면 거리순 한 목록이다
   groupByMealFit: boolean;
   // 날짜를 정해 그날 영업시간을 받았는지
@@ -103,7 +103,7 @@ interface RestaurantPickerDrawerProps {
   onSelect: (restaurantId: string) => void;
   // 목록 카드에 마우스를 올리거나 떼면 알린다(지도에서 그 후보 핀에 이름표를 띄운다)
   onHover: (restaurantId: string | null) => void;
-  onConfirm: (candidate: TripRestaurantCandidate) => void;
+  onConfirm: (candidate: TripRestaurantCandidate, index: number) => void;
   onClose: () => void;
 }
 
@@ -116,8 +116,8 @@ export default function RestaurantPickerDrawer({
   title,
   near,
   note,
-  confirmLabel,
-  mapPickLabel,
+  confirmLabels,
+  mapPickLabels,
   groupByMealFit,
   travelDateKnown,
   currentRestaurant,
@@ -410,7 +410,7 @@ export default function RestaurantPickerDrawer({
                   )
                 : null}
               <p className="restaurant-map-hint">
-                {text.mapHint} 지도에서 장소를 누른 뒤 "일정에 담기"의 "{mapPickLabel}"로 고를 수 있어요. 영업시간은
+                {text.mapHint} 지도에서 장소를 누른 뒤 "일정에 담기"의 {mapPickLabels.map((label) => `"${label}"`).join("나 ")}로 고를 수 있어요. 영업시간은
                 미확인으로 들어가요.
               </p>
             </>
@@ -426,9 +426,13 @@ export default function RestaurantPickerDrawer({
                 <p className="airport-drawer-selection-value">{selected.restaurant.name}</p>
               </div>
             </div>
-            <button type="button" className="airport-drawer-confirm" onClick={() => onConfirm(selected)}>
-              {confirmLabel}
-            </button>
+            <div className="restaurant-picker-confirms">
+              {confirmLabels(selected).map((label, index) => (
+                <button key={label} type="button" className="airport-drawer-confirm" onClick={() => onConfirm(selected, index)}>
+                  {label}
+                </button>
+              ))}
+            </div>
           </footer>
         ) : null}
       </aside>

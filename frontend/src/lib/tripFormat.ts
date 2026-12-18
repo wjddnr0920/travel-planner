@@ -47,11 +47,6 @@ export function formatTripLength(dayCount: number): string {
   return dayCount === 1 ? "당일치기" : `${dayCount - 1}박 ${dayCount}일`;
 }
 
-// "10:00:00" 또는 "10:00" → "10:00"
-export function formatTime(time: string): string {
-  return time.slice(0, 5);
-}
-
 // 거리(m) → "850m", 1,000m부터는 "1.4km"
 export function formatDistance(meters: number): string {
   return meters < 1000 ? `${Math.round(meters)}m` : `${(meters / 1000).toFixed(1)}km`;
@@ -96,4 +91,11 @@ export function countTripDays(entryDate: string, departureDate: string): number 
     return Date.UTC(year, month - 1, day);
   };
   return Math.round((toUtcTime(departureDate) - toUtcTime(entryDate)) / 86_400_000) + 1;
+}
+
+// 분 → "50분", "1시간", "1시간 30분"
+export function formatMinutes(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours > 0 ? `${hours}시간` : "", rest > 0 ? `${rest}분` : ""].filter(Boolean).join(" ");
 }

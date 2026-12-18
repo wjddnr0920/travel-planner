@@ -79,10 +79,10 @@ class RestaurantDetail(BaseModel):
 
 
 class SavedRestaurant(BaseModel):
-    """여행에 찜한 식당 하나. 장소 페이지 찜한 식당 칸의 카드와, 일차에 넣을 때 만드는 장소에 쓴다."""
+    """여행에 찜한 식당 하나. 일정 화면 찜한 식당의 카드와, 일차에 넣을 때 만드는 칸에 쓴다."""
 
     restaurant_id: str = Field(description="음식점 ID")
-    google_place_id: str = Field(description="Google 장소 ID(장소 문서의 장소 ID가 된다)")
+    google_place_id: str = Field(description="Google 장소 ID(일정 문서의 장소 ID가 된다)")
     name: str = Field(description="음식점 이름")
     address: str = Field(description="Google 지도 주소")
     scope: str = Field(description="큰 범위(식당, 이자카야·바, 카페·디저트)")

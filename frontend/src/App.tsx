@@ -55,7 +55,7 @@ function AppShell() {
         {/* 식당 둘러보기: 지역 고르기, 지역 화면 */}
         <Route path="/restaurants" element={<RestaurantRegionsPage />} />
         <Route path={RESTAURANT_REGION_PATH} element={<RestaurantRegionPage />} />
-        {/* 새 API로 만든 여행의 단계별 페이지(장소·동선·시간표). 단계가 없는 주소는 지금 단계로 옮기고, 새로고침해도 복원한다 */}
+        {/* 여행의 단계별 페이지(일정·시간표). 단계가 없는 주소는 지금 단계로 옮기고, 새로고침해도 복원한다 */}
         <Route path="/trips/:tripId/:stage?" element={<TripPlannerPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

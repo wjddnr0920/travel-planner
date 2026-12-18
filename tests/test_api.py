@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient
 from backend.api.app import create_app
 from backend.api.auth import LOGIN_REQUIRED_ERROR, AuthUser, current_user
 from backend.api.runner import INTERRUPTED_RUN_ERROR, RUN_RECORD_ERROR, TripRunner
-from backend.api.trips import ACTIVE_RUN_ERROR, NO_AI_CREDITS_ERROR, STALE_REVISION_ERROR
+from backend.api.trips import ACTIVE_RUN_ERROR, NO_AI_CREDITS_ERROR, NO_ITINERARY_ERROR, STALE_REVISION_ERROR
+from backend.graphs.route_stage import ROUTE_DAY_FAILURE_REASON
 from backend.repositories.ai_credits import AiCharge, korea_today
 from tests.fakes import (
     BASE_LAT,
@@ -20,8 +21,10 @@ from tests.fakes import (
     ImmediateExecutor,
     city_planning_response,
     fail_second_day_route,
+    meal_stop,
     place_planning_response,
     route_optimization_response,
+    visit_stop,
 )
 
 
@@ -80,59 +83,88 @@ def create_trip(client) -> dict:
     return restore(client, created["trip"]["id"])
 
 
-def confirm(client, trip: dict, stage: str, **fields):
-    # 화면이 가진 revision으로 단계를 확정한다
+def make_routes(client, trip: dict, **fields):
+    # 화면이 가진 revision으로 AI 동선을 만든다. days를 주면 그 일차만 다시 만든다
     return client.post(
-        f"/api/v2/trips/{trip['trip']['id']}/stages/{stage}/confirm",
-        json={"revision": trip["trip"]["revision"], **fields},
+        f"/api/v2/trips/{trip['trip']['id']}/routes", json={"revision": trip["trip"]["revision"], **fields},
     )
+
+
+def make_schedule(client, trip: dict):
+    return client.post(f"/api/v2/trips/{trip['trip']['id']}/schedule", json={"revision": trip["trip"]["revision"]})
+
+
+def routed_trip(client) -> dict:
+    # AI 동선까지 만든 여행(revision 3)을 복원한 결과
+    trip = create_trip(client)
+    make_routes(client, trip)
+    return restore(client, trip["trip"]["id"])
 
 
 def scheduled_trip(client) -> dict:
     # 시간표까지 만든 여행(revision 4)을 복원한 결과
-    trip = create_trip(client)
-    confirm(client, trip, "places")
-    trip = restore(client, trip["trip"]["id"])
-    confirm(client, trip, "routes")
+    trip = routed_trip(client)
+    make_schedule(client, trip)
     return restore(client, trip["trip"]["id"])
 
 
-def edit(client, trip_id: str, revision: int, stage: str, result: dict):
+# 저장할 때 일정과 함께 보내는 날짜·시각·페이스
+SETTING_FIELDS = (
+    "entry_date", "departure_date", "entry_time", "departure_time", "daily_start_time", "daily_end_time", "pace",
+)
+
+
+def settings_of(trip: dict) -> dict:
+    return {field: trip["trip"]["input"][field] for field in SETTING_FIELDS}
+
+
+def save(client, trip: dict, itinerary: dict | None = None, **settings):
+    # 화면이 가진 여행에 고친 일정과 날짜·시각·페이스를 저장한다
     return client.patch(
-        f"/api/v2/trips/{trip_id}",
-        json={"revision": revision, "stage": stage, "result": result},
+        f"/api/v2/trips/{trip['trip']['id']}",
+        json={
+            "revision": trip["trip"]["revision"],
+            "input": {**settings_of(trip), **settings},
+            "itinerary": itinerary or trip["trip"]["itinerary"],
+        },
     )
 
 
-def edit_routes(client, trip_id: str, revision: int, days: list[dict]):
-    return client.patch(
-        f"/api/v2/trips/{trip_id}",
-        json={"revision": revision, "stage": "routes", "days": days},
-    )
+def visit(place_id: str, kind: str = "attraction", **fields) -> dict:
+    # 일정에 넣는 들를 곳(JSON)
+    return visit_stop(place_id, kind, **fields).model_dump(mode="json")
 
 
-def route_days(routes: dict) -> list[dict]:
-    # 저장된 동선 결과를 고치지 않은 그대로 동선 편집 형식으로 바꾼다
+def meal(meal_type: str, restaurant_id: str | None = "1", google_place_id: str | None = None, **fields) -> dict:
+    # 일정에 넣는, 사용자가 고른 식당의 식사(JSON)
+    return meal_stop(meal_type, restaurant_id, google_place_id, **fields).model_dump(mode="json")
+
+
+def visit_ids(trip: dict) -> list[list[str]]:
+    # 일차별 들를 곳의 장소 ID
     return [
-        {
-            "day": plan["daily_input"]["day"],
-            "ordered_place_ids": list(plan["optimized_route"]["ordered_place_ids"]),
-            "meals": [
-                {
-                    "meal_type": meal["meal_type"],
-                    "anchor_place_id": meal["anchor_place_id"],
-                    "after_visit_count": meal["after_visit_count"],
-                    "restaurant": None if meal["selected"] is None else {"restaurant_id": meal["restaurant_id"]},
-                }
-                for meal in plan["selected_meals"]
-            ],
-        }
-        for plan in routes["assigned_daily_plans"]
+        [stop["place_id"] for stop in day["stops"] if stop["kind"] != "meal"] for day in trip["trip"]["itinerary"]["days"]
     ]
+
+
+def schedule_days(trip: dict) -> list[int]:
+    return [route["day"] for route in trip["trip"]["schedule"]["daily_routes"]]
 
 
 def fail(prompt: str) -> dict:
     raise RuntimeError("LLM 호출 실패")
+
+
+def fail_lookup_on(services, monkeypatch, failing_date: date) -> None:
+    # 그 날짜의 교통 조회만 오류를 낸다
+    lookup = services.transit.lookup
+
+    def failing_lookup(origin, destination, departure_at):
+        if departure_at.date() == failing_date:
+            raise RuntimeError("교통 조회 오류")
+        return lookup(origin, destination, departure_at)
+
+    monkeypatch.setattr(services.transit, "lookup", failing_lookup)
 
 
 def test_create_trip_runs_place_stage_and_waits_for_review(client, trips):
@@ -148,13 +180,18 @@ def test_create_trip_runs_place_stage_and_waits_for_review(client, trips):
 
     restored = client.get(f"/api/v2/trips/{trip_id}").json()
     trip = restored["trip"]
-    # A 결과만 저장하고 ① 확인을 기다린다. B·C는 확정해야 실행한다
-    assert (trip["stage"], trip["revision"], restored["status"]) == ("places", 2, "review")
+    # 장소를 일차별로 나눈 일정만 저장하고 사용자가 고치기를 기다린다. 동선과 시간표는 만들어 달라고 해야 만든다
+    assert (trip["stage"], trip["revision"], restored["status"]) == ("plan", 2, "review")
     assert trip["input"]["visit_places"][0]["place_id"] == "pid-castle"
-    assert trip["places"]["hotel"]["place_id"] == "pid-hotel"
+    assert trip["itinerary"]["hotel"]["place_id"] == "pid-hotel"
+    assert visit_ids(restored) == [["pid-dotonbori"], ["pid-castle", "pid-kuromon", "pid-shinsaibashi"], ["pid-ebisubashi"]]
     # 화면이 쓰도록 여행 입력으로 계산한 일차 정보를 함께 준다
-    assert [(day["day"], day["move_only"]) for day in restored["trip_days"]] == [(1, False), (2, False), (3, False)]
-    assert (trip["routes"], trip["schedule"]) == (None, None)
+    assert [(day["day"], day["move_only"], day["meals"]) for day in restored["trip_days"]] == [
+        (1, False, ["lunch", "dinner"]), (2, False, ["lunch", "dinner"]), (3, False, ["lunch", "dinner"]),
+    ]
+    assert (trip["ai_routed"], trip["schedule"], restored["changed_days"]) == (False, None, None)
+    # 조회해 둔 영업시간은 서버만 쓴다
+    assert "opening_hours" not in trip
     assert restored["run"]["id"] == run_id
 
     run = client.get(f"/api/v2/trips/{trip_id}/runs/{run_id}").json()
@@ -228,8 +265,17 @@ def test_failed_place_stage_marks_run_failed_and_can_be_retried(client, services
     trip_id, run_id = restored["trip"]["id"], restored["run"]["id"]
 
     # A가 실패하면 문서는 입력 상태로 남고, 실행은 이유와 함께 실패로 끝난다
-    assert (restored["trip"]["stage"], restored["trip"]["places"], restored["status"]) == ("input", None, "failed")
+    assert (restored["trip"]["stage"], restored["trip"]["itinerary"], restored["status"]) == ("input", None, "failed")
     assert (restored["run"]["status"], restored["run"]["error"]) == ("failed", "LLM 호출 실패")
+
+    # 일정이 없어 고치거나 동선·시간표를 만들 수 없다
+    draft = {"days": []}
+    check = {"goal": "routes", "input": settings_of(restored)}
+    for response in (
+        save(client, restored, draft), make_routes(client, restored), make_schedule(client, restored),
+        client.post(f"/api/v2/trips/{trip_id}/check", json=check),
+    ):
+        assert (response.status_code, response.json()["detail"]) == (409, NO_ITINERARY_ERROR), response.request.url
 
     # 외부 서비스가 다시 되면 같은 단계를 다시 실행한다
     services.llm.responses["city_planning"] = city_planning_response
@@ -238,7 +284,7 @@ def test_failed_place_stage_marks_run_failed_and_can_be_retried(client, services
     assert response.status_code == 202
     assert response.json()["run"]["stage"] == "places"
     retried = restore(client, trip_id)
-    assert (retried["trip"]["stage"], retried["status"]) == ("places", "review")
+    assert (retried["trip"]["stage"], retried["status"]) == ("plan", "review")
 
 
 def test_trip_days_marks_move_only_days(client):
@@ -254,7 +300,9 @@ def test_trip_days_marks_move_only_days(client):
     )
 
     assert response.status_code == 200
-    assert [(day["day"], day["move_only"]) for day in response.json()] == [(1, True), (2, False), (3, True)]
+    assert [(day["day"], day["move_only"], day["meals"]) for day in response.json()] == [
+        (1, True, []), (2, False, ["lunch", "dinner"]), (3, True, []),
+    ]
 
 
 def test_airports_list_with_airlines(client):
@@ -330,27 +378,39 @@ def test_restaurant_review_samples(client, services):
     assert services.restaurants.review_sample_limits == [12]
 
 
-def test_trip_photos_ask_places_then_meal_restaurants(client, services):
-    document = scheduled_trip(client)["trip"]
+def test_trip_photos_ask_itinerary_then_schedule(client, services):
+    trip = scheduled_trip(client)
+    itinerary = trip["trip"]["itinerary"]
+    # 시간표를 만든 뒤 1일차 도톤보리를 빼고 카페를 넣는다. 3일차에는 AI가 동선에서 뺀 곳이 있다
+    itinerary["days"][0]["stops"][0] = visit("pid-cafe", "cafe")
+    itinerary["days"][2]["excluded"] = [{"place": visit("pid-out"), "reason": "시간이 부족해요"}]
+    saved = save(client, trip, itinerary).json()
 
-    photos = client.get(f"/api/v2/trips/{document['id']}/photos").json()["photos"]
+    photos = client.get(f"/api/v2/trips/{saved['trip']['id']}/photos").json()["photos"]
 
     [requested] = services.place_photos.requests
-    places = list(dict.fromkeys(place["place_id"] for day in document["places"]["days"] for place in day["places"]))
-    meal_restaurants = {
-        meal["selected"]["restaurant"]["google_place_id"]
-        for plan in document["routes"]["assigned_daily_plans"]
-        for meal in plan["selected_meals"]
-        if meal["selected"] is not None
-    }
-    # 장소 단계의 장소를 먼저, 동선·시간표의 식사 식당을 뒤에 묻고, 같은 장소는 한 번만 묻는다
-    assert meal_restaurants
-    assert requested[: len(places)] == places
-    assert set(requested[len(places):]) == meal_restaurants - set(places)
+    expected = [
+        stop["place_id"] if stop["kind"] != "meal" else stop["restaurant"]["google_place_id"]
+        for day in itinerary["days"]
+        for stop in day["stops"]
+    ]
+    # 일정의 들를 곳(뺀 곳 포함)과 식당, 시간표에만 남은 도톤보리를 묻고, 같은 장소는 한 번만 묻는다
+    assert set(requested) == {*expected, "pid-out", "pid-dotonbori"}
     assert len(requested) == len(set(requested))
+    assert (requested[0], requested[-1]) == ("pid-cafe", "pid-dotonbori")
     # 숙소·공항은 묻지 않는다
     assert {"pid-hotel", "pid-kix"}.isdisjoint(requested)
-    assert photos[places[0]]["small_url"] == f"https://photos.test/{places[0]}/small.jpg"
+    assert photos["pid-cafe"]["small_url"] == "https://photos.test/pid-cafe/small.jpg"
+
+
+def test_trip_photos_skip_place_of_meal_without_restaurant(client, services):
+    # 맞는 식당이 없는 식사는 앞 장소(여기서는 숙소) 주변으로 시간표에 들어가고, 그 장소의 사진은 묻지 않는다
+    trip = ready_manual_trip(client, services, [[meal("lunch", chosen=False, restaurant=None)], [visit("pid-a")], []])
+    make_schedule(client, trip)
+
+    client.get(f"/api/v2/trips/{trip['trip']['id']}/photos")
+
+    assert services.place_photos.requests == [["pid-a"]]
 
 
 def test_trip_photos_of_empty_manual_trip_and_unknown_trip(client, services):
@@ -438,160 +498,58 @@ def test_restaurant_candidates_reject_invalid_query(client, services, params):
     assert services.restaurants.radius_queries == []
 
 
-def test_confirm_runs_next_stage_until_done(client):
+def test_routes_and_schedule_run_one_stage_at_a_time(client):
     trip = create_trip(client)
     trip_id = trip["trip"]["id"]
 
-    response = confirm(client, trip, "places")
+    response = make_routes(client, trip)
 
-    assert response.status_code == 202
     # 응답은 실행 결과를 기다리지 않은 새 실행(B 동선 계획)
-    assert (response.json()["run"]["stage"], response.json()["status"]) == ("routes", "running")
+    assert response.status_code == 202
+    assert (response.json()["run"]["stage"], response.json()["run"]["days"], response.json()["status"]) == ("routes", None, "running")
     trip = restore(client, trip_id)
-    assert (trip["trip"]["stage"], trip["trip"]["revision"], trip["status"]) == ("routes", 3, "review")
+    assert (trip["trip"]["stage"], trip["trip"]["revision"], trip["status"], trip["trip"]["ai_routed"]) == ("plan", 3, "review", True)
 
-    confirm(client, trip, "routes")
+    response = make_schedule(client, trip)
 
+    assert (response.status_code, response.json()["run"]["stage"], response.json()["status"]) == (202, "schedule", "running")
     trip = restore(client, trip_id)
-    assert (trip["trip"]["stage"], trip["trip"]["revision"], trip["status"]) == ("schedule", 4, "done")
-    assert [route["day"] for route in trip["trip"]["schedule"]["daily_routes"]] == [1, 2, 3]
+    assert (trip["trip"]["stage"], trip["trip"]["revision"], trip["status"], trip["changed_days"]) == ("schedule", 4, "done", [])
+    assert schedule_days(trip) == [1, 2, 3]
 
 
-def test_confirm_with_days_recalculates_only_those_days(client, services):
+def test_schedule_is_made_from_itinerary_without_ai_routes(client, services):
+    # 장소 계획만 끝난 AI 일정도 동선을 만들지 않고 바로 시간표를 만든다. 식사는 없다
     trip = create_trip(client)
-    confirm(client, trip, "places")
+
+    assert make_schedule(client, trip).status_code == 202
+
     trip = restore(client, trip["trip"]["id"])
-    confirm(client, trip, "routes")
-    trip = restore(client, trip["trip"]["id"])
-    services.transit.calls.clear()
-
-    # 완료된 여행에서 시간표 3일차만 다시 만든다(실패한 날 다시 만들기와 같은 호출). 중복은 하나로 친다
-    run = confirm(client, trip, "routes", days=[3, 3]).json()["run"]
-
-    assert run["days"] == [3]
-    assert {departure_at.date() for _, _, departure_at in services.transit.calls} == {date(2027, 1, 17)}
-    trip = restore(client, trip["trip"]["id"])
-    assert (trip["trip"]["stage"], trip["trip"]["revision"], trip["status"]) == ("schedule", 5, "done")
+    assert (trip["trip"]["stage"], trip["status"], trip["trip"]["ai_routed"]) == ("schedule", "done", False)
+    assert services.llm.prompts["route_optimization"] == []
+    blocks = [block for route in trip["trip"]["schedule"]["daily_routes"] for block in route["daily_schedule"]]
+    assert [(block["title"], block["minutes"]) for block in blocks if block["type"] == "visit"] == [
+        ("도톤보리", 60), ("오사카성", 60), ("구로몬 시장", 60), ("신사이바시", 60), ("에비스바시", 60),
+    ]
+    assert all(block["type"] != "meal" for block in blocks)
 
 
-def test_confirm_rejects_stale_revision_and_active_run(client, trips):
-    trip = create_trip(client)
-    trip_id = trip["trip"]["id"]
+def test_routes_with_days_recalculate_only_those_days(client, services):
+    trip = routed_trip(client)
+    services.llm.prompts["route_optimization"].clear()
 
-    # 화면이 옛 revision을 들고 있는 경우
-    stale = client.post(f"/api/v2/trips/{trip_id}/stages/places/confirm", json={"revision": 1})
-    assert (stale.status_code, stale.json()["detail"]) == (409, STALE_REVISION_ERROR)
+    # 2일차만 다시 최적화한다. 중복은 하나로 친다
+    run = make_routes(client, trip, days=[2, 2]).json()["run"]
 
-    # 다른 탭에서 먼저 확정해 대기 중인 실행이 있는 경우
-    trips.create_run(UUID(trip_id), "routes", None, 2, None)
-    active = confirm(client, trip, "places")
-    assert (active.status_code, active.json()["detail"]) == (409, ACTIVE_RUN_ERROR)
-
-
-def test_confirm_rejects_stage_not_reached_and_invalid_days(client):
-    trip = create_trip(client)
-
-    # 문서가 ① 확인 단계라 동선은 아직 확정할 수 없다
-    not_reached = confirm(client, trip, "routes")
-    assert (not_reached.status_code, not_reached.json()["detail"]) == (409, "아직 확정할 수 없는 단계입니다.")
-    # 동선을 처음 계산할 때는 날짜를 고를 수 없다
-    first_run = confirm(client, trip, "places", days=[2])
-    assert (first_run.status_code, first_run.json()["detail"]) == (422, "처음 실행하는 단계는 날짜를 고를 수 없습니다.")
-
-    confirm(client, trip, "places")
-    trip = restore(client, trip["trip"]["id"])
-
-    unknown = confirm(client, trip, "places", days=[2, 9])
-    assert (unknown.status_code, unknown.json()["detail"]) == (422, "여행 일차가 아닌 날짜가 있습니다: 9")
-    assert confirm(client, trip, "places", days=[]).status_code == 422
+    assert run["days"] == [2]
+    assert len(services.llm.prompts["route_optimization"]) == 1
+    again = restore(client, trip["trip"]["id"])
+    days, before = again["trip"]["itinerary"]["days"], trip["trip"]["itinerary"]["days"]
+    assert (days[0], days[2]) == (before[0], before[2])
 
 
-def test_confirm_routes_requires_route_plan(client, services):
-    # 모든 날의 동선 최적화가 실패해 시간표를 만들 동선이 없다
-    services.llm.responses["route_optimization"] = fail
-    trip = create_trip(client)
-    confirm(client, trip, "places")
-    trip = restore(client, trip["trip"]["id"])
-
-    response = confirm(client, trip, "routes")
-
-    assert (response.status_code, response.json()["detail"]) == (422, "고른 날짜에 확정할 동선이 없습니다.")
-
-
-def test_edit_saves_stage_and_moves_back_keeping_later_results(client):
-    trip = create_trip(client)
-    confirm(client, trip, "places")
-    trip = restore(client, trip["trip"]["id"])
-    places = trip["trip"]["places"]
-    places["days"][0]["places"][0]["planned_activity"] = "직접 고친 활동"
-
-    response = edit(client, trip["trip"]["id"], 3, "places", places)
-
-    assert response.status_code == 200
-    edited = response.json()
-    # 장소를 고치면 문서 단계가 places로 돌아가고, 동선 결과는 다시 확정할 때까지 남는다
-    assert (edited["trip"]["stage"], edited["trip"]["revision"], edited["status"]) == ("places", 4, "review")
-    assert edited["trip"]["places"]["days"][0]["places"][0]["planned_activity"] == "직접 고친 활동"
-    assert edited["trip"]["routes"] == trip["trip"]["routes"]
-
-
-def test_edit_rejects_later_stage_stale_revision_invalid_result_and_active_run(client, trips):
-    trip = create_trip(client)
-    trip_id, places = trip["trip"]["id"], trip["trip"]["places"]
-
-    # ① 확인 단계에서는 동선을 고칠 수 없다
-    later = edit_routes(client, trip_id, 2, [])
-    assert (later.status_code, later.json()["detail"]) == (409, "아직 확인할 차례가 아닌 단계는 수정할 수 없습니다.")
-    stale = edit(client, trip_id, 1, "places", places)
-    assert (stale.status_code, stale.json()["detail"]) == (409, STALE_REVISION_ERROR)
-    # 장소 문서 형식이 아니면 받지 않는다
-    assert edit(client, trip_id, 2, "places", {"hotel_info": {}}).status_code == 422
-
-    trips.create_run(UUID(trip_id), "routes", None, 2, None)
-    active = edit(client, trip_id, 2, "places", places)
-    assert (active.status_code, active.json()["detail"]) == (409, ACTIVE_RUN_ERROR)
-    # 거절한 요청은 문서를 바꾸지 않는다
-    assert trips.get_trip(UUID(trip_id)).revision == 2
-
-
-def test_edit_places_rejects_invalid_document(client, trips):
-    # A 결과: 1일차 도톤보리, 2일차 오사카성(요청 장소 R1)·구로몬 시장·신사이바시, 3일차 에비스바시, 공항은 간사이
-    trip = create_trip(client)
-    trip_id = trip["trip"]["id"]
-
-    def rejected(change) -> str:
-        # 장소 문서를 고쳐 저장을 요청하고 거절 이유를 돌려준다
-        places = copy.deepcopy(trip["trip"]["places"])
-        change(places)
-        response = edit(client, trip_id, 2, "places", places)
-        assert response.status_code == 422
-        return response.json()["detail"]
-
-    # 일차가 빠졌거나 순서가 다른 경우
-    assert rejected(lambda places: places["days"].pop()) == "모든 일차의 관광지를 일차 순서대로 한 번씩 넣어 주세요."
-    assert rejected(lambda places: places["days"].reverse()) == "모든 일차의 관광지를 일차 순서대로 한 번씩 넣어 주세요."
-    # 2일차 오사카성을 3일차에도 넣은 경우
-    assert rejected(
-        lambda places: places["days"][2]["places"].append(places["days"][1]["places"][0]),
-    ) == "같은 장소가 두 번 들어 있습니다: 오사카성"
-    # 요청 장소 번호를 다른 장소에 붙이거나 없는 번호를 붙인 경우
-    assert rejected(
-        lambda places: places["days"][0]["places"][0].update(request_id="R1"),
-    ) == "요청 장소 번호가 요청한 장소와 맞지 않습니다: 도톤보리"
-    assert rejected(
-        lambda places: places["days"][2]["places"][0].update(request_id="R9"),
-    ) == "요청 장소 번호가 요청한 장소와 맞지 않습니다: 에비스바시"
-    assert rejected(
-        lambda places: places["arrival_airport"].update(place_id="pid-unknown", place_name="없는 공항"),
-    ) == "공항 목록에 없는 공항입니다: 없는 공항"
-    # B가 쓰는 숙소를 비운 경우
-    assert rejected(lambda places: places.update(hotel=None)) == "AI로 만든 여행은 숙소와 입국·출국 공항을 비울 수 없습니다."
-    # 거절한 요청은 문서를 바꾸지 않는다
-    assert trips.get_trip(UUID(trip_id)).revision == 2
-
-
-def test_edit_places_rejects_place_on_move_only_day(client, services):
-    # 21:00 입국이라 1일차는 이동만 하는 날. 관광지 계획은 2·3일차만 받는다
+def test_routes_reject_days_outside_trip_or_move_only(client, services):
+    # 21:00 입국이라 1일차는 이동만 하는 날
     def respond(prompt: str) -> dict:
         response = place_planning_response(prompt)
         response["day_place_plans"] = [plan for plan in response["day_place_plans"] if plan["day"] != 1]
@@ -600,48 +558,296 @@ def test_edit_places_rejects_place_on_move_only_day(client, services):
     services.llm.responses["place_planning"] = respond
     created = client.post("/api/v2/trips", json=trip_payload(entry_time="21:00")).json()
     trip = restore(client, created["trip"]["id"])
-    places = trip["trip"]["places"]
-    places["days"][0]["places"].append(places["days"][2]["places"].pop())
 
-    response = edit(client, trip["trip"]["id"], 2, "places", places)
+    response = make_routes(client, trip, days=[1, 2, 9])
+    assert (response.status_code, response.json()["detail"]) == (422, "동선을 만들 수 없는 날이 있습니다: 1일차, 9일차")
+    assert make_routes(client, trip, days=[]).status_code == 422
+    # 날을 고르지 않으면 이동만 하는 날을 뺀 모든 날이다
+    assert make_routes(client, trip).status_code == 202
+    assert [day["ai_routed"] for day in restore(client, trip["trip"]["id"])["trip"]["itinerary"]["days"]] == [False, True, True]
 
-    assert (response.status_code, response.json()["detail"]) == (422, "이동만 하는 날에는 관광지를 넣을 수 없습니다: 1일차")
 
-
-def test_edit_places_keeps_blank_activity_and_ai_notes(client):
+def test_changes_are_rejected_with_stale_revision_or_active_run(client, trips):
     trip = create_trip(client)
-    places = copy.deepcopy(trip["trip"]["places"])
-    # 활동을 지우고, 편집 대상이 아닌 A의 기록은 비워 보낸다
-    places["days"][0]["places"][0]["planned_activity"] = "  "
-    places["ai_notes"] = None
+    trip_id = UUID(trip["trip"]["id"])
 
-    saved = edit(client, trip["trip"]["id"], 2, "places", places).json()["trip"]["places"]
+    # 화면이 옛 revision을 들고 있는 경우
+    stale = {**trip, "trip": {**trip["trip"], "revision": 1}}
+    for request in (save, make_routes, make_schedule):
+        response = request(client, stale)
+        assert (response.status_code, response.json()["detail"]) == (409, STALE_REVISION_ERROR)
+
+    # 다른 탭에서 먼저 만들기를 눌러 대기 중인 실행이 있는 경우
+    trips.create_run(trip_id, "routes", None, 2, None)
+    for request in (save, make_routes, make_schedule):
+        response = request(client, trip)
+        assert (response.status_code, response.json()["detail"]) == (409, ACTIVE_RUN_ERROR)
+    # 거절한 요청은 문서를 바꾸지 않는다
+    assert trips.get_trip(trip_id).revision == 2
+
+
+def test_edit_keeps_schedule_and_reports_changed_days(client, services):
+    trip = scheduled_trip(client)
+    itinerary = copy.deepcopy(trip["trip"]["itinerary"])
+    # 할 일만 고치면 시간표는 그대로 쓴다
+    itinerary["days"][0]["stops"][0]["planned_activity"] = "직접 고친 활동"
+
+    saved = save(client, trip, itinerary)
+
+    assert saved.status_code == 200
+    edited = saved.json()
+    assert (edited["trip"]["stage"], edited["trip"]["revision"], edited["status"], edited["changed_days"]) == ("schedule", 5, "done", [])
+    assert edited["trip"]["itinerary"]["days"][0]["stops"][0]["planned_activity"] == "직접 고친 활동"
+
+    # 2일차 신사이바시를 1일차로 옮기면 두 날의 시간표를 다시 만들어야 한다. 예전 시간표는 남는다
+    moved = itinerary["days"][1]["stops"].pop(3)
+    assert moved["place_id"] == "pid-shinsaibashi"
+    itinerary["days"][0]["stops"].append(moved)
+    edited = save(client, edited, itinerary).json()
+    assert (edited["trip"]["stage"], edited["status"], edited["changed_days"]) == ("plan", "review", [1, 2])
+    assert edited["trip"]["schedule"] == trip["trip"]["schedule"]
+
+    # 바뀐 1·2일차 시간표만 다시 만든다
+    services.transit.calls.clear()
+    response = make_schedule(client, edited)
+    assert (response.status_code, response.json()["run"]["days"]) == (202, [1, 2])
+    assert {departure_at.date() for _, _, departure_at in services.transit.calls} == {date(2027, 1, 15), date(2027, 1, 16)}
+    again = restore(client, trip["trip"]["id"])
+    assert (again["trip"]["stage"], again["status"], again["changed_days"]) == ("schedule", "done", [])
+    assert again["trip"]["schedule"]["daily_routes"][2] == trip["trip"]["schedule"]["daily_routes"][2]
+
+
+def test_schedule_without_changed_days_does_not_run(client, trips):
+    trip = scheduled_trip(client)
+    run_count = len(trips.runs)
+
+    response = make_schedule(client, trip)
+
+    # 실행하지 않고 지금 시간표를 그대로 돌려준다. 응답의 실행은 지금 시간표를 만든 실행이다
+    assert response.status_code == 200
+    kept = response.json()
+    assert (kept["trip"], kept["run"]["id"], kept["status"]) == (trip["trip"], trip["run"]["id"], "done")
+    assert len(trips.runs) == run_count
+
+
+def test_failed_schedule_day_is_made_again(client, services, monkeypatch):
+    # 3일차 교통 조회가 실패해 3일차 시간표가 없는 여행
+    with monkeypatch.context() as broken:
+        fail_lookup_on(services, broken, date(2027, 1, 17))
+        trip = scheduled_trip(client)
+    assert ([failure["day"] for failure in trip["trip"]["schedule"]["failed_schedule_days"]], schedule_days(trip)) == ([3], [1, 2])
+    # 일정을 고치지 않았으니 시간표까지 만든 여행으로 본다. 만들지 못한 날은 다시 만들 날이다
+    assert (trip["trip"]["stage"], trip["status"], trip["changed_days"]) == ("schedule", "done", [3])
+    # 다른 날을 고치면 일정 단계로 돌아간다
+    itinerary = copy.deepcopy(trip["trip"]["itinerary"])
+    itinerary["days"][0]["stops"].reverse()
+    itinerary["days"][0]["stops"] = [stop for stop in itinerary["days"][0]["stops"] if stop["kind"] != "meal"]
+    edited = save(client, trip, itinerary).json()
+    assert (edited["trip"]["stage"], edited["status"], edited["changed_days"]) == ("plan", "review", [1, 3])
+
+    # 시간표를 다시 만들면 고친 날과 실패한 날만 만든다
+    response = make_schedule(client, edited)
+
+    assert (response.status_code, response.json()["run"]["days"]) == (202, [1, 3])
+    trip = restore(client, trip["trip"]["id"])
+    assert (trip["trip"]["schedule"]["failed_schedule_days"], schedule_days(trip), trip["status"]) == ([], [1, 2, 3], "done")
+
+
+def test_replanned_day_needs_new_schedule(client, services):
+    trip = scheduled_trip(client)
+    itinerary = trip["trip"]["itinerary"]
+    # 2일차 점심에 식당을 직접 고르고 다시 최적화해도 그 식당이 점심에 그대로 있다
+    itinerary["days"][1]["stops"][1] = meal("lunch", None, "pid-map")
+    trip = save(client, trip, itinerary).json()
+
+    assert make_routes(client, trip, days=[2]).status_code == 202
+
+    trip = restore(client, trip["trip"]["id"])
+    lunch = next(stop for stop in trip["trip"]["itinerary"]["days"][1]["stops"] if stop["kind"] == "meal")
+    assert (lunch["meal_type"], lunch["restaurant"]["google_place_id"], lunch["chosen"], lunch["planned_start"]) == (
+        "lunch", "pid-map", True, "12:00",
+    )
+    # 동선을 바꾼 날의 시간표는 예전 것이라 다시 만들어야 한다
+    assert (trip["trip"]["stage"], trip["changed_days"]) == ("plan", [2])
+
+
+def edited_itinerary(trip: dict, change) -> dict:
+    itinerary = copy.deepcopy(trip["trip"]["itinerary"])
+    change(itinerary)
+    return itinerary
+
+
+def rejected_edit(client, trip: dict, change) -> str:
+    # 일정을 고쳐 저장을 요청하고 거절 이유를 돌려준다
+    response = save(client, trip, edited_itinerary(trip, change))
+    assert response.status_code == 422, response.json()
+    return response.json()["detail"]
+
+
+def test_edit_rejects_invalid_itinerary(client, trips):
+    # 1일차 도톤보리, 2일차 오사카성(요청 장소 R1)·구로몬 시장·신사이바시, 3일차 에비스바시, 공항은 간사이
+    trip = create_trip(client)
+
+    def stops(itinerary: dict, day: int) -> list[dict]:
+        return itinerary["days"][day - 1]["stops"]
+
+    cases = {
+        # 일차가 빠졌거나 순서가 다른 경우
+        "모든 일차를 순서대로 한 번씩 넣어 주세요.": [
+            lambda itinerary: itinerary["days"].pop(), lambda itinerary: itinerary["days"].reverse(),
+        ],
+        # 2일차 오사카성을 3일차에도 넣은 경우(동선에서 뺀 곳에 있어도 같다)
+        "같은 장소가 두 번 들어 있습니다: 오사카성": [
+            lambda itinerary: stops(itinerary, 3).append(stops(itinerary, 2)[0]),
+            lambda itinerary: itinerary["days"][2]["excluded"].append({"place": stops(itinerary, 2)[0], "reason": "이유"}),
+        ],
+        # 요청 장소 번호를 다른 장소에 붙이거나 없는 번호를 붙인 경우
+        "요청 장소 번호가 요청한 장소와 맞지 않습니다: 도톤보리": [
+            lambda itinerary: stops(itinerary, 1)[0].update(request_id="R1"),
+            lambda itinerary: stops(itinerary, 1)[0].update(request_id="R9"),
+        ],
+        "공항 목록에 없는 공항입니다: 없는 공항": [
+            lambda itinerary: itinerary["arrival_airport"].update(place_id="pid-unknown", place_name="없는 공항"),
+        ],
+        # 하루에 점심·저녁은 하나씩이고 점심이 앞이다
+        "식당은 하루에 점심과 저녁 하나씩만 넣을 수 있어요: 1일차": [
+            lambda itinerary: stops(itinerary, 1).extend([meal("lunch", "1"), meal("lunch", "2")]),
+        ],
+        "점심은 저녁보다 앞에 있어야 해요: 1일차": [
+            lambda itinerary: stops(itinerary, 1).extend([meal("dinner", "1"), meal("lunch", "2")]),
+        ],
+        # 직접 고친 머무는 시간은 10분~10시간이고, 그 밖의 시간은 하루를 넘지 않는다
+        "머무는 시간은 10분부터 10시간까지 정할 수 있어요.": [
+            lambda itinerary: stops(itinerary, 1)[0].update(stay={"minutes": 5, "source": "user"}),
+            lambda itinerary: stops(itinerary, 1)[0].update(stay={"minutes": 610, "source": "user"}),
+            lambda itinerary: stops(itinerary, 1)[0].update(stay={"minutes": 1441, "source": "ai"}),
+            lambda itinerary: stops(itinerary, 1)[0].update(stay={"minutes": 1441, "source": "default"}),
+        ],
+    }
+    for reason, changes in cases.items():
+        for change in changes:
+            assert rejected_edit(client, trip, change) == reason
+    # 일정 문서 형식이 아니거나, 식당 ID가 숫자가 아니면 받지 않는다
+    assert save(client, trip, {"days": [{"day": 1}]}).status_code == 422
+    for stop in (visit("pid-a", "cafe"), meal("lunch", "1")):
+        (stop if stop["kind"] == "cafe" else stop["restaurant"])["restaurant_id"] = "1 or 1=1"
+        assert save(client, trip, edited_itinerary(trip, lambda itinerary: stops(itinerary, 1).append(stop))).status_code == 422
+    # 거절한 요청은 문서를 바꾸지 않는다
+    assert trips.get_trip(UUID(trip["trip"]["id"])).revision == 2
+
+
+def test_same_restaurant_can_be_used_on_several_days(client):
+    # AI가 배정한 식당은 여러 날에 다시 나올 수 있고, 식당 바꾸기에서도 다른 날에 있는 식당(들르는 바 포함)을 고를 수 있다
+    trip = create_trip(client)
+
+    def change(itinerary: dict) -> None:
+        first, second, third = (day["stops"] for day in itinerary["days"])
+        first += [meal("lunch", "1", "pid-bar"), meal("dinner", "1", "pid-bar")]
+        second.append(meal("dinner", "1", "pid-bar"))
+        third.append(visit("pid-bar", "bar"))
+
+    trip = save(client, trip, edited_itinerary(trip, change)).json()
+    make_schedule(client, trip)
+
+    # 같은 식당에서 이어 먹으면 옮겨 가지 않는다
+    trip = restore(client, trip["trip"]["id"])
+    assert trip["status"] == "done", trip["run"]
+    legs = trip["trip"]["schedule"]["daily_routes"][0]["transit_legs"]
+    between = next(leg for leg in legs if leg["origin"]["meal_type"] == "lunch" and leg["destination"]["meal_type"] == "dinner")
+    assert between["move_skipped"] is True
+
+
+def test_long_ai_stay_can_be_saved_after_editing_activity(client):
+    # AI가 정한 시간은 10시간을 넘을 수 있다. 할 일을 고쳐 다시 조사할 곳으로 표시한 뒤에도 계속 저장할 수 있다
+    trip = routed_trip(client)
+
+    def stay(trip: dict) -> dict:
+        return trip["trip"]["itinerary"]["days"][1]["stops"][0]["stay"]
+
+    long_stay = {"minutes": 660, "source": "ai"}
+    trip = save(client, trip, edited_itinerary(
+        trip, lambda itinerary: itinerary["days"][1]["stops"][0].update(stay=long_stay),
+    )).json()
+    assert stay(trip) == long_stay
+    trip = save(client, trip, edited_itinerary(
+        trip, lambda itinerary: itinerary["days"][1]["stops"][0].update(planned_activity="하루 종일 놀이기구 타기"),
+    )).json()
+    assert stay(trip) == {"minutes": 660, "source": "default"}
+
+    assert save(client, trip).status_code == 200
+
+
+def test_edit_keeps_blank_activity_and_stored_ai_notes(client):
+    trip = create_trip(client)
+
+    def change(itinerary: dict) -> None:
+        # 활동을 지우고, 편집 대상이 아닌 A의 기록은 비워 보낸다
+        itinerary["days"][0]["stops"][0]["planned_activity"] = "  "
+        itinerary["ai_notes"] = None
+
+    saved = save(client, trip, edited_itinerary(trip, change)).json()["trip"]["itinerary"]
 
     # 비운 관광지 활동은 빈 칸 그대로 저장하고, 동선을 만들 때 AI가 채운다
-    assert saved["days"][0]["places"][0]["planned_activity"] == ""
-    assert saved["ai_notes"] == trip["trip"]["places"]["ai_notes"]
+    assert saved["days"][0]["stops"][0]["planned_activity"] == ""
+    assert saved["ai_notes"] == trip["trip"]["itinerary"]["ai_notes"]
 
 
-def test_saving_places_limits_texts_and_places_per_day(client, trips):
-    trip_id = create_manual_trip(client)["trip"]["id"]
-    spot = attraction("Dotonbori, Osaka")
+def test_changed_activity_is_researched_again_by_next_routes(client, services):
+    trip = routed_trip(client)
+    services.stay_time.prompts.clear()
 
-    def save(places: list[dict], **document) -> tuple[int, str | None]:
-        # 1일차 장소(와 숙소)를 저장하고 상태와 거절 이유를 돌려준다
-        revision = trips.get_trip(UUID(trip_id)).revision
-        response = save_places(client, trip_id, revision, {"days": [{"day": 1, "places": places}], **document})
+    def change(itinerary: dict) -> None:
+        # 2일차 오사카성의 할 일을 고치고, 구로몬 시장은 할 일과 함께 시간도 직접 고친다
+        stops = {stop.get("place_id"): stop for stop in itinerary["days"][1]["stops"]}
+        stops["pid-castle"]["planned_activity"] = "천수각 안까지 관람해요"
+        stops["pid-kuromon"].update(planned_activity="시장에서 간식을 먹어요", stay={"minutes": 90, "source": "user"})
+
+    saved = save(client, trip, edited_itinerary(trip, change)).json()
+
+    # 시간은 그대로 두고 다시 조사할 것으로만 표시한다. 고치지 않은 곳과 직접 고친 시간은 그대로다
+    def stays(trip: dict) -> dict[str, tuple[int, str]]:
+        return {
+            stop["place_id"]: (stop["stay"]["minutes"], stop["stay"]["source"])
+            for stop in trip["trip"]["itinerary"]["days"][1]["stops"] if stop["kind"] != "meal"
+        }
+
+    assert stays(saved) == {"pid-castle": (50, "default"), "pid-kuromon": (90, "user"), "pid-shinsaibashi": (50, "ai")}
+    make_routes(client, saved, days=[2])
+    # 다시 최적화할 때 할 일을 고친 오사카성만 조사한다
+    [prompt] = services.stay_time.prompts
+    assert "천수각 안까지 관람해요" in prompt
+    assert stays(restore(client, trip["trip"]["id"])) == {
+        "pid-castle": (50, "ai"), "pid-kuromon": (90, "user"), "pid-shinsaibashi": (50, "ai"),
+    }
+
+
+def test_edit_limits_texts_and_places_per_day(client):
+    trip = create_manual_trip(client)
+
+    def save_day(stops: list[dict], **document) -> tuple[int, str | None]:
+        # 1일차(와 숙소)를 저장하고 상태와 거절 이유를 돌려준다
+        nonlocal trip
+        itinerary = {**trip["trip"]["itinerary"], "days": [{"day": 1, "stops": stops}], **document}
+        response = save(client, trip, itinerary)
+        if response.status_code == 200:
+            trip = response.json()
         return response.status_code, response.json().get("detail")
 
     # 활동은 150자, 이름·도시는 200자, 주소는 300자, 하루 장소는 20곳까지 받는다
-    longest = {**spot, "planned_activity": "가" * 150, "place_name": "나" * 200, "city": "다" * 200, "address": "라" * 300}
-    assert save([{**longest, "place_id": f"pid-{number}"} for number in range(20)]) == (200, None)
+    longest = {"planned_activity": "가" * 150, "place_name": "나" * 200, "city": "다" * 200, "address": "라" * 300}
+    assert save_day([visit(f"pid-{number}", **longest) for number in range(20)]) == (200, None)
 
-    assert save([{**spot, "planned_activity": "가" * 151}]) == (422, "할 일은 150자까지 적을 수 있어요: 도톤보리")
+    assert save_day([visit("pid-a", place_name="도톤보리", planned_activity="가" * 151)]) == (
+        422, "할 일은 150자까지 적을 수 있어요: 도톤보리",
+    )
     too_long = (422, "이름이나 주소가 너무 긴 장소가 있어요.")
     for fields in ({"place_name": "가" * 201}, {"city": "가" * 201}, {"address": "가" * 301}):
-        assert save([{**spot, **fields}]) == too_long, fields
-    assert save([spot], hotel={**PLACES["난바역 주변 호텔"], "place_name": "가" * 201}) == too_long
-    assert save([{**spot, "place_id": f"pid-{number}"} for number in range(21)]) == (
+        assert save_day([visit("pid-a", **fields)]) == too_long, fields
+    for fields in ({"name": "가" * 201}, {"address": "가" * 301}):
+        restaurant = {**meal("lunch")["restaurant"], **fields}
+        assert save_day([{**meal("lunch"), "restaurant": restaurant}]) == too_long, fields
+    assert save_day([visit("pid-a")], hotel={**PLACES["난바역 주변 호텔"], "place_name": "가" * 201}) == too_long
+    assert save_day([*(visit(f"pid-{number}") for number in range(20)), meal("lunch")]) == (
         422, "하루에 장소는 20곳까지 넣을 수 있어요: 1일차",
     )
 
@@ -655,59 +861,28 @@ def test_long_ai_activity_is_kept_until_it_is_edited(client, services):
 
     services.llm.responses["place_planning"] = respond
     trip = create_trip(client)
-    trip_id, places = trip["trip"]["id"], trip["trip"]["places"]
-    assert places["days"][0]["places"][0]["planned_activity"] == "가" * 160
+    itinerary = trip["trip"]["itinerary"]
+    assert itinerary["days"][0]["stops"][0]["planned_activity"] == "가" * 160
 
     # 그대로 두면 다른 곳을 고쳐 저장할 수 있고, 고칠 때는 150자 안으로 줄여야 한다
-    places["days"][2]["places"][0]["planned_activity"] = "다리 위에서 사진을 찍어요"
-    assert edit(client, trip_id, 2, "places", places).status_code == 200
-    places["days"][0]["places"][0]["planned_activity"] = "가" * 159
-    response = edit(client, trip_id, 3, "places", places)
+    itinerary["days"][2]["stops"][0]["planned_activity"] = "다리 위에서 사진을 찍어요"
+    saved = save(client, trip, itinerary)
+    assert saved.status_code == 200
+    itinerary["days"][0]["stops"][0]["planned_activity"] = "가" * 159
+    response = save(client, saved.json(), itinerary)
     assert (response.status_code, response.json()["detail"]) == (422, "할 일은 150자까지 적을 수 있어요: 도톤보리")
 
 
-def test_confirm_places_recalculates_only_changed_days(client, services):
+def test_moved_places_use_hours_of_their_new_weekday(client, services):
     trip = create_trip(client)
-    confirm(client, trip, "places")
-    trip = restore(client, trip["trip"]["id"])
-    # 동선을 만든 뒤 장소를 고치기 전에는 바뀐 날을 계산하지 않는다
-    assert trip["changed_days"] is None
-    places = trip["trip"]["places"]
-    # 2일차 신사이바시를 1일차로 옮긴다
-    places["days"][0]["places"].append(places["days"][1]["places"].pop())
+    itinerary = trip["trip"]["itinerary"]
+    # 1일차(금요일)와 2일차(토요일)의 장소를 통째로 맞바꾼다. 날짜는 그대로다
+    first, second = itinerary["days"][0]["stops"], itinerary["days"][1]["stops"]
+    itinerary["days"][0]["stops"], itinerary["days"][1]["stops"] = second, first
 
-    edited = edit(client, trip["trip"]["id"], 3, "places", places).json()
-    assert edited["changed_days"] == [1, 2]
+    make_routes(client, save(client, trip, itinerary).json())
 
-    services.llm.prompts["route_optimization"].clear()
-    response = confirm(client, edited, "places")
-
-    assert response.status_code == 202
-    assert response.json()["run"]["days"] == [1, 2]
-    # 바뀐 1·2일차만 동선을 다시 짠다
-    assert len(services.llm.prompts["route_optimization"]) == 2
-    trip = restore(client, trip["trip"]["id"])
-    assert (trip["trip"]["stage"], trip["trip"]["revision"], trip["status"], trip["changed_days"]) == (
-        "routes", 5, "review", None,
-    )
-
-
-def test_swapping_days_recalculates_both_days_with_their_own_weekday(client, services):
-    trip = create_trip(client)
-    confirm(client, trip, "places")
-    trip = restore(client, trip["trip"]["id"])
-    places = trip["trip"]["places"]
-    # 1일차(금요일)와 2일차(토요일)의 관광지를 통째로 맞바꾼다. 날짜는 그대로다
-    first, second = places["days"][0]["places"], places["days"][1]["places"]
-    places["days"][0]["places"], places["days"][1]["places"] = second, first
-
-    edited = edit(client, trip["trip"]["id"], 3, "places", places).json()
-    assert edited["changed_days"] == [1, 2]
-
-    services.llm.prompts["route_optimization"].clear()
-    confirm(client, edited, "places")
-
-    # 옮겨 간 관광지는 새 날짜의 요일 영업시간으로 다시 계산한다
+    # 옮겨 간 관광지는 새 날짜의 요일 영업시간으로 계산한다
     prompts = services.llm.prompts["route_optimization"]
     friday = next(prompt for prompt in prompts if "여행 날짜: 2027-01-15" in prompt)
     saturday = next(prompt for prompt in prompts if "여행 날짜: 2027-01-16" in prompt)
@@ -717,176 +892,131 @@ def test_swapping_days_recalculates_both_days_with_their_own_weekday(client, ser
     assert "해당 요일 정규 영업시간: 토요일" in saturday and "금요일" not in saturday
 
 
-def test_confirm_places_without_changed_days_keeps_routes(client, trips):
-    trip = create_trip(client)
-    confirm(client, trip, "places")
-    trip = restore(client, trip["trip"]["id"])
-    route_run_id, run_count = trip["run"]["id"], len(trips.runs)
-
-    # 고쳤다가 되돌려 저장해 장소가 동선을 만들 때와 같다
-    edited = edit(client, trip["trip"]["id"], 3, "places", trip["trip"]["places"]).json()
-    assert (edited["trip"]["stage"], edited["changed_days"]) == ("places", [])
-
-    response = confirm(client, edited, "places")
-
-    # 동선을 다시 만들지 않고 문서 단계만 동선으로 넘긴다. 응답의 실행은 지금 동선을 만든 실행이다
-    assert response.status_code == 200
-    kept = response.json()
-    assert (kept["trip"]["stage"], kept["trip"]["revision"], kept["status"], kept["run"]["id"]) == (
-        "routes", 5, "review", route_run_id,
-    )
-    assert kept["trip"]["routes"] == trip["trip"]["routes"]
-    assert len(trips.runs) == run_count
-
-    # 이미 동선 단계이면 아무것도 바꾸지 않는다
-    again = confirm(client, kept, "places")
-    assert (again.status_code, again.json()["trip"]["revision"]) == (200, 5)
-
-
 def route_failed_trip(client, services) -> dict:
     # 2일차 동선 최적화가 실패한 여행(revision 3)을 복원한 결과. 이후 동선 최적화는 성공한다
     services.llm.responses["route_optimization"] = fail_second_day_route
-    trip = create_trip(client)
-    confirm(client, trip, "places")
+    trip = routed_trip(client)
     services.llm.responses["route_optimization"] = route_optimization_response
-    return restore(client, trip["trip"]["id"])
+    return trip
 
 
-def test_confirm_places_recalculates_failed_route_days(client, services):
+def failed_days(trip: dict) -> list[int]:
+    return [day["day"] for day in trip["trip"]["itinerary"]["days"] if day["route_failure"] is not None]
+
+
+def test_failed_route_day_keeps_places_until_it_is_made_again(client, services):
     trip = route_failed_trip(client, services)
-    # 장소를 그대로 저장해 [이 장소로 동선 만들기]를 누를 수 있게 한다
-    edited = edit(client, trip["trip"]["id"], 3, "places", trip["trip"]["places"]).json()
-    # 장소는 그대로지만 동선이 실패한 2일차는 다시 만들 날이다
-    assert edited["changed_days"] == [2]
+    assert (trip["trip"]["stage"], trip["status"], failed_days(trip)) == ("plan", "review", [2])
+    day = trip["trip"]["itinerary"]["days"][1]
+    assert (day["route_failure"], day["ai_routed"], visit_ids(trip)[1]) == (
+        ROUTE_DAY_FAILURE_REASON, False, ["pid-castle", "pid-kuromon", "pid-shinsaibashi"],
+    )
 
-    response = confirm(client, edited, "places")
+    # 다른 곳을 고쳐 저장해도 실패한 날은 남는다
+    itinerary = trip["trip"]["itinerary"]
+    itinerary["days"][2]["stops"][0]["planned_activity"] = "야경 감상"
+    trip = save(client, trip, itinerary).json()
+    assert failed_days(trip) == [2]
+
+    response = make_routes(client, trip, days=[2])
 
     assert (response.status_code, response.json()["run"]["days"]) == (202, [2])
     trip = restore(client, trip["trip"]["id"])
-    routes = trip["trip"]["routes"]
-    assert (trip["trip"]["stage"], routes["failed_route_days"]) == ("routes", [])
-    assert [plan["daily_input"]["day"] for plan in routes["assigned_daily_plans"]] == [1, 2, 3]
+    assert (failed_days(trip), trip["trip"]["itinerary"]["days"][1]["ai_routed"]) == ([], True)
+    assert trip["trip"]["itinerary"]["days"][2]["stops"][0]["planned_activity"] == "야경 감상"
 
 
-def test_confirm_places_with_days_adds_changed_days(client, services):
+def test_failed_route_day_can_move_to_other_day(client, services):
+    # 일차를 맞바꾸면 실패한 날도 함께 옮겨진다. 실패한 날이 늘지 않으면 저장할 수 있다
     trip = route_failed_trip(client, services)
-    places = trip["trip"]["places"]
-    places["days"][2]["places"][0]["planned_activity"] = "야경 감상"
-    edited = edit(client, trip["trip"]["id"], 3, "places", places).json()
+    itinerary = trip["trip"]["itinerary"]
+    second, third = itinerary["days"][1], itinerary["days"][2]
+    itinerary["days"][1:] = [{**third, "day": 2}, {**second, "day": 3}]
 
-    # 3일차 장소를 고친 뒤 실패한 2일차만 다시 만들어 달라고 확정한다.
-    # 2일차만 만들고 동선 단계로 넘어가면 3일차 편집이 동선에 반영되지 않은 채 남으므로 3일차도 함께 만든다
-    response = confirm(client, edited, "places", days=[2])
+    trip = save(client, trip, itinerary).json()
 
-    assert (response.status_code, response.json()["run"]["days"]) == (202, [2, 3])
-    trip = restore(client, trip["trip"]["id"])
-    third_day = trip["trip"]["routes"]["assigned_daily_plans"][2]["daily_input"]
-    assert (trip["trip"]["stage"], third_day["day"], third_day["stops"][0]["planned_activity"]) == (
-        "routes", 3, "야경 감상",
-    )
+    assert failed_days(trip) == [3]
+    run = make_routes(client, trip, days=[3]).json()["run"]
+    assert (run["days"], run["charged"], failed_days(restore(client, trip["trip"]["id"]))) == ([3], False, [])
 
 
-def test_confirm_routes_recalculates_only_changed_days(client, services):
-    trip = scheduled_trip(client)
-    before = trip["trip"]["schedule"]
-    places = trip["trip"]["places"]
-    # 2일차 신사이바시를 1일차로 옮기고 바뀐 1·2일차 동선만 다시 짠다
-    places["days"][0]["places"].append(places["days"][1]["places"].pop())
-    edited = edit(client, trip["trip"]["id"], 4, "places", places).json()
-    confirm(client, edited, "places")
-    trip = restore(client, trip["trip"]["id"])
-    # 시간표가 지금 동선을 반영하지 않는 날
-    assert (trip["trip"]["stage"], trip["changed_days"]) == ("routes", [1, 2])
-    services.transit.calls.clear()
+def test_edit_cannot_add_failed_route_days(client, services):
+    # 실패한 날만 다시 만드는 실행은 횟수를 쓰지 않아, 화면이 다른 날을 실패한 날로 보내도 저장하지 않는다
+    trip = route_failed_trip(client, services)
 
-    response = confirm(client, trip, "routes")
+    def fail_every_day(itinerary: dict) -> None:
+        for day in itinerary["days"]:
+            day["route_failure"] = ROUTE_DAY_FAILURE_REASON
 
-    assert response.status_code == 202
-    assert response.json()["run"]["days"] == [1, 2]
-    # 1·2일차 구간만 다시 조회하고 3일차 시간표는 그대로 둔다
-    assert {departure_at.date() for _, _, departure_at in services.transit.calls} == {
-        date(2027, 1, 15), date(2027, 1, 16),
-    }
-    trip = restore(client, trip["trip"]["id"])
-    assert (trip["trip"]["stage"], trip["trip"]["revision"], trip["status"]) == ("schedule", 7, "done")
-    assert trip["trip"]["schedule"]["daily_routes"][2] == before["daily_routes"][2]
+    trip = save(client, trip, edited_itinerary(trip, fail_every_day)).json()
+
+    assert failed_days(trip) == [2]
+    assert make_routes(client, trip, days=[1, 2]).json()["run"]["charged"] is True
 
 
-def test_confirm_routes_without_changed_days_keeps_schedule(client, trips):
-    trip = scheduled_trip(client)
-    schedule_run_id, run_count = trip["run"]["id"], len(trips.runs)
-    # 장소를 되돌려 저장하고 확정해, 동선을 다시 만들지 않고 동선 단계로 돌아온다
-    edited = edit(client, trip["trip"]["id"], 4, "places", trip["trip"]["places"]).json()
-    routes_stage = confirm(client, edited, "places").json()
-    assert (routes_stage["trip"]["stage"], routes_stage["changed_days"]) == ("routes", [])
+def test_overwriting_rerouted_day_drops_its_failure(client, services):
+    # 2일차 동선이 실패한 일정을 한 탭에서 고치는 동안 다른 탭에서 2일차를 다시 만들었다
+    trip = route_failed_trip(client, services)
+    edited = edited_itinerary(trip, lambda itinerary: itinerary["days"][0]["stops"][0].update(planned_activity="야경 감상"))
+    make_routes(client, trip, days=[2])
+    latest = restore(client, trip["trip"]["id"])
 
-    response = confirm(client, routes_stage, "routes")
+    # 고치던 내용으로 덮어쓰면 2일차도 그 탭의 순서로 돌아가고, 이미 다시 만든 날이라 실패 표시는 남지 않는다
+    saved = save(client, latest, edited)
 
-    # 시간표를 다시 만들지 않고 문서 단계만 시간표로 넘긴다. 응답의 실행은 지금 시간표를 만든 실행이다
-    assert response.status_code == 200
-    kept = response.json()
-    assert (kept["trip"]["stage"], kept["trip"]["revision"], kept["status"], kept["run"]["id"]) == (
-        "schedule", 7, "done", schedule_run_id,
-    )
-    assert kept["trip"]["schedule"] == trip["trip"]["schedule"]
-    assert len(trips.runs) == run_count
+    assert saved.status_code == 200, saved.json()
+    assert (failed_days(saved.json()), visit_ids(saved.json())[1]) == ([], ["pid-castle", "pid-kuromon", "pid-shinsaibashi"])
 
 
-def test_confirm_routes_drops_schedule_of_day_without_route_plan(client, services):
-    trip = scheduled_trip(client)
-    # 2일차 동선을 다시 짜다 실패해, 예전 2일차 시간표만 남는다
-    services.llm.responses["route_optimization"] = fail_second_day_route
-    confirm(client, trip, "places", days=[2])
-    trip = restore(client, trip["trip"]["id"])
-    assert (trip["trip"]["stage"], trip["changed_days"]) == ("routes", [2])
-    services.transit.calls.clear()
+def test_excluded_place_can_be_put_back(client, services):
+    # 2일차에서 AI가 신사이바시를 뺀 여행
+    def respond(prompt: str) -> dict:
+        answer = route_optimization_response(prompt)
+        if "여행 날짜: 2027-01-16" in prompt:
+            answer["ordered_stop_numbers"] = [1, 2]
+            answer["excluded_places"] = [{"stop_number": 3, "reason": "시간이 부족해요"}]
+            answer["meal_plans"][1].update(after_visit_count=2, anchor_place_number=2)
+        return answer
 
-    response = confirm(client, trip, "routes")
+    services.llm.responses["route_optimization"] = respond
+    trip = routed_trip(client)
+    [excluded] = trip["trip"]["itinerary"]["days"][1]["excluded"]
+    assert (excluded["place"]["place_id"], excluded["reason"]) == ("pid-shinsaibashi", "시간이 부족해요")
 
-    # 동선 계획이 있는 날이 있어 확정할 수 있고, 2일차는 교통 조회 없이 예전 시간표만 지운다
-    assert (response.status_code, response.json()["run"]["days"]) == (202, [2])
-    assert services.transit.calls == []
-    trip = restore(client, trip["trip"]["id"])
-    assert (trip["trip"]["stage"], trip["status"]) == ("schedule", "done")
-    assert [route["day"] for route in trip["trip"]["schedule"]["daily_routes"]] == [1, 3]
+    # 다시 최적화할 때 뺀 곳도 AI가 살펴보므로 하루 20곳에 함께 센다(지금 순서 4칸과 뺀 곳 1곳)
+    def add_places(count: int):
+        return lambda itinerary: itinerary["days"][1]["stops"].extend(visit(f"pid-new-{number}") for number in range(count))
+
+    assert rejected_edit(client, trip, add_places(16)) == "하루에 장소는 20곳까지 넣을 수 있어요: 2일차"
+    trip = save(client, trip, edited_itinerary(trip, add_places(15))).json()
+    trip = save(client, trip, edited_itinerary(trip, lambda itinerary: itinerary["days"][1].update(
+        stops=[stop for stop in itinerary["days"][1]["stops"] if not stop["id"].startswith("stop-pid-new-")],
+    ))).json()
+
+    # 다시 넣으면 목록에서 빠진다. 넣으면서 할 일도 고치면 다음에 최적화할 때 관람 시간을 다시 조사한다
+    def put_back(itinerary: dict) -> None:
+        day = itinerary["days"][1]
+        day["stops"].append({**day["excluded"].pop()["place"], "planned_activity": "골목 구경하기"})
+
+    saved = save(client, trip, edited_itinerary(trip, put_back))
+    assert saved.status_code == 200
+    assert visit_ids(saved.json())[1] == ["pid-castle", "pid-kuromon", "pid-shinsaibashi"]
+    assert saved.json()["trip"]["itinerary"]["days"][1]["stops"][-1]["stay"]["source"] == "default"
 
 
-def test_confirm_routes_with_days_adds_changed_days(client, services, monkeypatch):
-    # 3일차 교통 조회가 실패해 3일차 시간표가 없는 여행
-    lookup = services.transit.lookup
+def test_schedule_is_made_for_day_whose_routes_failed(client, services):
+    trip = route_failed_trip(client, services)
 
-    def failing_lookup(origin, destination, departure_at):
-        if departure_at.date() == date(2027, 1, 17):
-            raise RuntimeError("교통 조회 오류")
-        return lookup(origin, destination, departure_at)
+    assert make_schedule(client, trip).status_code == 202
 
-    monkeypatch.setattr(services.transit, "lookup", failing_lookup)
-    trip = scheduled_trip(client)
-    monkeypatch.undo()
-    assert [failure["day"] for failure in trip["trip"]["schedule"]["failed_schedule_days"]] == [3]
-    # 2일차 점심을 식당 없이 바꿔 저장한다
-    days = route_days(trip["trip"]["routes"])
-    days[1]["meals"][0]["restaurant"] = None
-    edited = edit_routes(client, trip["trip"]["id"], 4, days).json()
-    assert edited["changed_days"] == [2, 3]
-    services.transit.calls.clear()
-
-    # 실패한 3일차 시간표만 다시 만들어 달라고 확정해도 동선을 고친 2일차 시간표를 함께 만든다
-    response = confirm(client, edited, "routes", days=[3])
-
-    assert (response.status_code, response.json()["run"]["days"]) == (202, [2, 3])
-    assert {departure_at.date() for _, _, departure_at in services.transit.calls} == {
-        date(2027, 1, 16), date(2027, 1, 17),
-    }
-    trip = restore(client, trip["trip"]["id"])
-    assert (trip["trip"]["stage"], trip["status"], trip["changed_days"]) == ("schedule", "done", None)
-    assert [route["day"] for route in trip["trip"]["schedule"]["daily_routes"]] == [1, 2, 3]
+    # AI 동선이 실패한 날도 일정의 순서대로 시간표를 만든다
+    assert schedule_days(restore(client, trip["trip"]["id"])) == [1, 2, 3]
 
 
 def test_retry_reruns_interrupted_route_run(client, trips):
     trip = create_trip(client)
     trip_id = trip["trip"]["id"]
-    # 확정한 B 실행이 서버 재시작으로 멈춘 경우
+    # 동선 실행이 서버 재시작으로 멈춘 경우
     run = trips.create_run(UUID(trip_id), "routes", None, 2, None)
     trips.fail_run_if_active(run.id, INTERRUPTED_RUN_ERROR)
     assert restore(client, trip_id)["status"] == "failed"
@@ -895,19 +1025,19 @@ def test_retry_reruns_interrupted_route_run(client, trips):
 
     assert response.status_code == 202
     trip = restore(client, trip_id)
-    assert (trip["trip"]["stage"], trip["trip"]["revision"], trip["status"]) == ("routes", 3, "review")
+    assert (trip["trip"]["ai_routed"], trip["trip"]["revision"], trip["status"]) == (True, 3, "review")
 
 
 def test_run_left_running_by_record_error_fails_on_next_poll(client, trips, monkeypatch):
     trip = create_trip(client)
     trip_id = trip["trip"]["id"]
 
-    # 장소를 확정해 시작한 B 실행이 결과를 저장하다 DB 오류로 끝나 실행 중으로 남는다
+    # 동선 실행이 결과를 저장하다 DB 오류로 끝나 실행 중으로 남는다
     def raise_db_error(run, result):
         raise RuntimeError("DB 연결 끊김")
 
     monkeypatch.setattr(trips, "save_run_result", raise_db_error)
-    run_id = confirm(client, trip, "places").json()["run"]["id"]
+    run_id = make_routes(client, trip).json()["run"]["id"]
     # DB가 다시 살아났다
     monkeypatch.undo()
     assert trips.runs[UUID(run_id)].status == "running"
@@ -921,7 +1051,7 @@ def test_run_left_running_by_record_error_fails_on_next_poll(client, trips, monk
 
     assert response.status_code == 202
     trip = restore(client, trip_id)
-    assert (trip["trip"]["stage"], trip["trip"]["revision"], trip["status"]) == ("routes", 3, "review")
+    assert (trip["trip"]["ai_routed"], trip["trip"]["revision"], trip["status"]) == (True, 3, "review")
 
 
 def test_retry_rejects_runs_that_cannot_be_retried(client, trips):
@@ -934,25 +1064,47 @@ def test_retry_rejects_runs_that_cannot_be_retried(client, trips):
     assert (succeeded.status_code, succeeded.json()["detail"]) == (409, "다시 시도할 수 있는 실행이 아닙니다.")
     assert client.post(f"{runs_url}/{uuid4()}/retry", json={"revision": 2}).status_code == 404
 
-    # 실패한 뒤 장소를 고쳤으면 그 실패는 지난 일이라 확인 대기가 되고, 다시 시도 대신 확정한다
+    # 실패한 뒤 일정을 고쳤으면 그 실패는 지난 일이라, 다시 시도 대신 새로 만든다
     run = trips.create_run(UUID(trip_id), "routes", None, 2, None)
     trips.fail_run_if_active(run.id, INTERRUPTED_RUN_ERROR)
-    edit(client, trip_id, 2, "places", trip["trip"]["places"])
+    save(client, trip)
 
     assert restore(client, trip_id)["status"] == "review"
     assert client.post(f"{runs_url}/{run.id}/retry", json={"revision": 3}).status_code == 409
 
 
-def save_places(client, trip_id: str, revision: int, places: dict, **fields):
-    return client.patch(
-        f"/api/v2/trips/{trip_id}",
-        json={"revision": revision, "stage": "places", "result": places, **fields},
-    )
+def test_failed_schedule_run_after_schedule_can_be_retried(client, trips):
+    # 시간표가 있는 여행의 1일차를 고쳐 다시 만들던 실행이 서버 재시작으로 멈춘 경우
+    trip = scheduled_trip(client)
+    itinerary = trip["trip"]["itinerary"]
+    itinerary["days"][0]["stops"][0]["stay"] = {"minutes": 90, "source": "user"}
+    trip = save(client, trip, itinerary).json()
+    trip_id = trip["trip"]["id"]
+    run = trips.create_run(UUID(trip_id), "schedule", [1], 5, None)
+    trips.fail_run_if_active(run.id, INTERRUPTED_RUN_ERROR)
+    assert (restore(client, trip_id)["status"], restore(client, trip_id)["trip"]["stage"]) == ("failed", "plan")
+
+    response = client.post(f"/api/v2/trips/{trip_id}/runs/{run.id}/retry", json={"revision": 5})
+
+    # 같은 단계·같은 일차로 다시 만든다
+    assert (response.status_code, response.json()["run"]["stage"], response.json()["run"]["days"]) == (202, "schedule", [1])
+    assert (restore(client, trip_id)["status"], restore(client, trip_id)["changed_days"]) == ("done", [])
 
 
-def manual_draft(day_count: int = 1, **fields) -> dict:
-    # 화면의 직접 일정 초안(오사카, 일차별 빈 장소). 날짜는 fields로 정한다
-    return {"prefecture": "오사카", "places": {"days": empty_days(day_count)}, **fields}
+NO_SETTINGS = dict.fromkeys(SETTING_FIELDS)
+NO_TIMES = dict.fromkeys(("entry_time", "departure_time", "daily_start_time", "daily_end_time"))
+
+
+def empty_days(count: int) -> list[dict]:
+    return [{"day": day, "stops": []} for day in range(1, count + 1)]
+
+
+def manual_draft(days: list[list[dict]] | int = 1, anchors: dict | None = None, **fields) -> dict:
+    # 화면의 직접 일정 초안(오사카). days는 일차별 칸이거나 빈 일차 수이고, 날짜·시각은 fields로 정한다
+    draft_days = empty_days(days) if isinstance(days, int) else [
+        {"day": day, "stops": stops} for day, stops in enumerate(days, start=1)
+    ]
+    return {"input": {"prefecture": "오사카", **fields}, "itinerary": {"days": draft_days, **(anchors or {})}}
 
 
 def create_manual_trip(client) -> dict:
@@ -960,872 +1112,473 @@ def create_manual_trip(client) -> dict:
     return client.post("/api/v2/trips/manual", json=manual_draft()).json()
 
 
-def empty_days(count: int) -> list[dict]:
-    return [{"day": day, "places": []} for day in range(1, count + 1)]
-
-
 def airport_info(services, code: str) -> dict:
-    # 공항 목록의 공항을 장소 문서의 공항 형태로 바꾼다
+    # 공항 목록의 공항을 일정 문서의 공항 형태로 바꾼다
     airport = next(airport for airport in services.airports.list_candidates() if airport.airport_code == code)
     return airport.model_dump(exclude={"airport_code"})
 
 
+def trip_times(**fields) -> dict:
+    # 10:00 입국, 18:00 출국(16:00 공항 도착 마감), 09:00~21:00, 빼곡
+    return {
+        "entry_time": "10:00:00", "departure_time": "18:00:00", "daily_start_time": "09:00:00", "daily_end_time": "21:00:00",
+        "pace": "빼곡", **fields,
+    }
+
+
+def ready_manual_trip(client, services, days: list[list[dict]], **times) -> dict:
+    # 날짜(2027-01-15부터 days의 일차 수만큼)·시각·난바 호텔·간사이 공항을 정한 오사카 직접 일정. times로 시각 일부를 바꾸거나 비운다
+    airport = airport_info(services, "KIX")
+    response = client.post("/api/v2/trips/manual", json=manual_draft(
+        days,
+        {"hotel": PLACES["난바역 주변 호텔"], "arrival_airport": airport, "departure_airport": airport},
+        entry_date="2027-01-15", departure_date=f"2027-01-{14 + len(days)}", **trip_times(**times),
+    ))
+    assert response.status_code == 201, response.json()
+    return response.json()
+
+
+def manual_days() -> list[list[dict]]:
+    # 1일차 도톤보리와 점심으로 고른 DB 식당 1, 2일차 구로몬 시장·신사이바시·지도에서 고른 카페와 저녁 식당, 3일차 에비스바시
+    return [
+        [visit("pid-dotonbori", place_name="도톤보리"), meal("lunch", "1")],
+        [
+            visit("pid-kuromon", place_name="구로몬 시장"), visit("pid-shinsaibashi", place_name="신사이바시"),
+            visit("pid-cafe", "cafe", place_name="지도에서 고른 카페"), meal("dinner", None, "pid-map"),
+        ],
+        [visit("pid-ebisubashi", place_name="에비스바시")],
+    ]
+
+
+def rejected_detail(response) -> str:
+    # 거절한 이유. 요청 형식 검증(FastAPI)이면 첫 번째 이유다
+    assert response.status_code == 422, response.json()
+    detail = response.json()["detail"]
+    return detail if isinstance(detail, str) else detail[0]["msg"].removeprefix("Value error, ")
+
+
 def test_create_manual_trip_saves_draft_without_run(client, trips, services):
     # 초안: 날짜를 정하지 않은 2일, 1일차 도톤보리, 숙소와 입국 공항
-    draft = manual_draft(2)
-    draft["places"]["days"][0]["places"].append(attraction("Dotonbori, Osaka"))
-    draft["places"]["hotel"] = PLACES["난바역 주변 호텔"]
-    draft["places"]["arrival_airport"] = airport_info(services, "KIX")
+    draft = manual_draft(
+        [[visit("pid-dotonbori")], []],
+        {"hotel": PLACES["난바역 주변 호텔"], "arrival_airport": airport_info(services, "KIX")},
+    )
 
     response = client.post("/api/v2/trips/manual", json=draft)
 
     assert response.status_code == 201
     created = response.json()
     trip = created["trip"]
-    # 실행 없이 장소 단계로 시작하고, 초안의 장소 문서를 그대로 저장한다
-    assert (trip["mode"], trip["stage"], trip["revision"], created["run"], created["status"]) == (
-        "manual", "places", 1, None, "review",
-    )
-    places = trip["places"]
-    assert [[place["place_id"] for place in day["places"]] for day in places["days"]] == [["pid-dotonbori"], []]
-    assert (places["hotel"]["place_id"], places["arrival_airport"]["place_id"], places["departure_airport"]) == (
+    # 실행 없이 일정 단계로 시작하고, 초안의 일정을 그대로 저장한다
+    assert (trip["mode"], trip["stage"], trip["revision"], created["run"], created["status"]) == ("manual", "plan", 1, None, "review")
+    itinerary = trip["itinerary"]
+    assert visit_ids(created) == [["pid-dotonbori"], []]
+    assert (itinerary["hotel"]["place_id"], itinerary["arrival_airport"]["place_id"], itinerary["departure_airport"]) == (
         "pid-hotel", "pid-kix", None,
     )
-    assert places["ai_notes"] is None
-    # 날짜도 정하지 않았고, 입출국 시각(AI 설정)이 없어 일차 정보를 계산하지 않는다
-    assert trip["input"] == {
-        "prefecture": "오사카", "entry_date": None, "departure_date": None, "ai_settings": None,
-    }
+    assert itinerary["ai_notes"] is None
+    # 날짜와 시각을 정하지 않아 일차 정보를 계산하지 않는다
+    assert trip["input"] == {"prefecture": "오사카", **NO_SETTINGS}
     assert (created["trip_days"], trips.runs) == (None, {})
 
     # 새로고침해도 실행 없이 복원한다
     restored = restore(client, trip["id"])
-    assert (restored["run"], restored["status"], restored["trip_days"], restored["changed_days"]) == (
-        None, "review", None, None,
-    )
+    assert (restored["run"], restored["status"], restored["trip_days"], restored["changed_days"]) == (None, "review", None, None)
 
 
 def test_create_manual_trip_checks_draft(client, trips, services):
     def rejected(draft: dict) -> str:
         # 초안으로 만들기를 요청하고 거절 이유를 돌려준다
-        response = client.post("/api/v2/trips/manual", json=draft)
-        assert response.status_code == 422
-        return response.json()["detail"]
+        return rejected_detail(client.post("/api/v2/trips/manual", json=draft))
 
+    dates = {"entry_date": "2027-01-15", "departure_date": "2027-01-17"}
     # 날짜를 정했으면 그 기간만큼 일차가 있어야 한다
-    dated = client.post("/api/v2/trips/manual", json=manual_draft(3, entry_date="2027-01-15", departure_date="2027-01-17"))
-    assert [day["day"] for day in dated.json()["trip"]["places"]["days"]] == [1, 2, 3]
-    assert rejected(manual_draft(2, entry_date="2027-01-15", departure_date="2027-01-17")) == (
-        "모든 일차의 관광지를 일차 순서대로 한 번씩 넣어 주세요."
-    )
+    assert client.post("/api/v2/trips/manual", json=manual_draft(3, **dates)).status_code == 201
+    assert rejected(manual_draft(2, **dates)) == "모든 일차를 순서대로 한 번씩 넣어 주세요."
 
-    # 입국일만 정했거나 지역이 비었거나 화면에 없는 지역이면 받지 않는다
+    # 날짜나 시각을 일부만 정했거나, 지역이 비었거나 화면에 없는 지역이면 받지 않는다
     assert rejected(manual_draft(entry_date="2027-01-15")) == "입국일과 출국일은 함께 정해야 합니다."
+    assert rejected(manual_draft(3, **dates, entry_time="10:00")) == "입출국 시각과 하루 시작·끝 시각은 함께 정해야 합니다."
     for prefecture in ("", "서울"):
         rejected(manual_draft(prefecture=prefecture))
+    # 시각이 기간과 맞지 않으면 받지 않는다
+    assert rejected(manual_draft(
+        entry_date="2027-01-15", departure_date="2027-01-15", **trip_times(entry_time="15:00", departure_time="09:00"),
+    )) == "출국 일시는 입국 일시보다 늦어야 합니다."
     # 날짜를 정하지 않았으면 1일부터 최대 8일까지다
     for day_count in (0, 9):
-        assert rejected(manual_draft(day_count)) == "직접 일정은 1일부터 최대 8일까지 만들 수 있습니다."
+        assert rejected(manual_draft(day_count)) == "일정은 1일부터 최대 8일까지 만들 수 있습니다."
 
-    # 같은 장소를 두 번 넣었거나, 요청 장소 번호를 붙였거나, 공항 목록에 없는 공항이면 받지 않는다(장소 저장과 같은 규칙)
-    twice = manual_draft(2)
-    for day in twice["places"]["days"]:
-        day["places"].append(attraction("Dotonbori, Osaka"))
-    assert rejected(twice) == "같은 장소가 두 번 들어 있습니다: 도톤보리"
-    requested = manual_draft()
-    requested["places"]["days"][0]["places"].append({**attraction("Dotonbori, Osaka"), "request_id": "R1"})
-    assert rejected(requested) == "요청 장소 번호가 요청한 장소와 맞지 않습니다: 도톤보리"
-    unknown = manual_draft()
-    unknown["places"]["arrival_airport"] = {**airport_info(services, "ITM"), "place_id": "pid-unknown", "place_name": "없는 공항"}
-    assert rejected(unknown) == "공항 목록에 없는 공항입니다: 없는 공항"
-    assert len(trips.trips) == 1
-
-
-def test_manual_trip_without_dates_saves_days_and_places(client):
-    trip = create_manual_trip(client)
-    trip_id, places = trip["trip"]["id"], trip["trip"]["places"]
-    # 빈 날 둘을 뒤에 더하고 1일차에 도톤보리를 넣는다
-    places["days"] = empty_days(3)
-    places["days"][0]["places"].append(
-        {**PLACES["Dotonbori, Osaka"], "city": None, "planned_activity": "", "request_id": None}
+    # 같은 장소를 두 번 넣었거나, 요청 장소 번호를 붙였거나, 공항 목록에 없는 공항이면 받지 않는다(저장과 같은 규칙)
+    assert rejected(manual_draft([[visit("pid-a", place_name="도톤보리")]] * 2)) == "같은 장소가 두 번 들어 있습니다: 도톤보리"
+    assert rejected(manual_draft([[visit("pid-a", place_name="도톤보리", request_id="R1")]])) == (
+        "요청 장소 번호가 요청한 장소와 맞지 않습니다: 도톤보리"
     )
+    unknown = {**airport_info(services, "ITM"), "place_id": "pid-unknown", "place_name": "없는 공항"}
+    assert rejected(manual_draft(anchors={"arrival_airport": unknown})) == "공항 목록에 없는 공항입니다: 없는 공항"
+    assert len(trips.trips) == 1
+    # 동선을 만든 적이 없는 초안에 동선 실패 표시가 있으면 저장하지 않는다
+    failed = manual_draft()
+    failed["itinerary"]["days"][0]["route_failure"] = "실패"
+    assert failed_days(client.post("/api/v2/trips/manual", json=failed).json()) == []
 
-    response = save_places(client, trip_id, 1, places)
+
+def test_manual_trip_without_dates_saves_days_and_stops(client):
+    trip = create_manual_trip(client)
+    # 빈 날 둘을 뒤에 더하고 1일차에 도톤보리·지도에서 고른 식당·DB 카페를 넣는다
+    days = [
+        {"day": 1, "stops": [
+            visit("pid-a"), meal("lunch", None, "pid-map"), visit("g-2", "cafe", restaurant_id="2", category="카페"),
+        ]},
+        *empty_days(3)[1:],
+    ]
+
+    response = save(client, trip, {**trip["trip"]["itinerary"], "days": days})
 
     assert response.status_code == 200
     saved = response.json()
-    # 날짜를 정하지 않은 일정은 장소 문서의 일차 수대로 저장하고 여행 입력은 그대로다
-    assert (saved["trip"]["revision"], saved["trip"]["input"], saved["trip_days"]) == (
-        2, {"prefecture": "오사카", "entry_date": None, "departure_date": None, "ai_settings": None},
-        None,
-    )
-    assert [len(day["places"]) for day in saved["trip"]["places"]["days"]] == [1, 0, 0]
-    assert saved["trip"]["places"]["days"][0]["places"][0]["planned_activity"] == ""
+    # 날짜를 정하지 않은 일정은 보낸 일차 수대로 저장하고 여행 입력은 그대로다
+    assert (saved["trip"]["revision"], saved["trip"]["input"], saved["trip_days"]) == (2, trip["trip"]["input"], None)
+    assert [len(day["stops"]) for day in saved["trip"]["itinerary"]["days"]] == [3, 0, 0]
+    # 사용자가 정한 순서와 종류 그대로다
+    assert [
+        (stop["kind"], stop.get("category"), (stop.get("restaurant") or {}).get("google_place_id"))
+        for stop in saved["trip"]["itinerary"]["days"][0]["stops"]
+    ] == [("attraction", None, None), ("meal", None, "pid-map"), ("cafe", "카페", None)]
 
     # 일차는 1일부터 최대 8일까지다
     for day_count in (0, 9):
-        rejected = save_places(client, trip_id, 2, {**places, "days": empty_days(day_count)})
-        assert (rejected.status_code, rejected.json()["detail"]) == (
-            422, "직접 일정은 1일부터 최대 8일까지 만들 수 있습니다.",
-        )
+        rejected = save(client, saved, {**trip["trip"]["itinerary"], "days": empty_days(day_count)})
+        assert rejected_detail(rejected) == "일정은 1일부터 최대 8일까지 만들 수 있습니다."
 
 
-def test_manual_trip_saves_chosen_hotel_and_airports(client, services):
+def test_manual_trip_saves_dates_and_times_with_days_of_period(client):
     trip = create_manual_trip(client)
-    trip_id, places = trip["trip"]["id"], trip["trip"]["places"]
-    # 숙소와 입국 공항만 고르고 출국 공항은 아직 비워 둔다
-    places["hotel"] = PLACES["난바역 주변 호텔"]
-    places["arrival_airport"] = airport_info(services, "KIX")
+    itinerary = trip["trip"]["itinerary"]
 
-    response = save_places(client, trip_id, 1, places)
-
-    assert response.status_code == 200
-    saved = response.json()["trip"]["places"]
-    assert (saved["hotel"]["place_id"], saved["arrival_airport"]["place_id"], saved["departure_airport"]) == (
-        "pid-hotel", "pid-kix", None,
-    )
-
-    # 고른 공항은 공항 목록에 있어야 한다
-    places["departure_airport"] = {**airport_info(services, "ITM"), "place_id": "pid-unknown", "place_name": "없는 공항"}
-    unknown = save_places(client, trip_id, 2, places)
-    assert (unknown.status_code, unknown.json()["detail"]) == (422, "공항 목록에 없는 공항입니다: 없는 공항")
-
-
-def test_manual_trip_saves_dates_with_days_of_period(client):
-    trip = create_manual_trip(client)
-    trip_id, places = trip["trip"]["id"], trip["trip"]["places"]
-    # 날짜를 2박 3일로 정하면서 일차를 기간만큼 맞춘다
-    places["days"] = empty_days(3)
-
-    response = save_places(
-        client, trip_id, 1, places, trip_dates={"entry_date": "2027-01-15", "departure_date": "2027-01-17"},
-    )
-
-    assert response.status_code == 200
-    saved = response.json()
-    assert saved["trip"]["input"] == {
-        "prefecture": "오사카", "entry_date": "2027-01-15", "departure_date": "2027-01-17", "ai_settings": None,
+    # 날짜를 2박 3일로 정하면서 일차를 기간만큼 맞춘다. 시각을 정하지 않아 일차 정보는 아직 없다
+    dated = save(
+        client, trip, {**itinerary, "days": empty_days(3)}, entry_date="2027-01-15", departure_date="2027-01-17",
+    ).json()
+    assert dated["trip"]["input"] == {
+        "prefecture": "오사카", **NO_SETTINGS, "entry_date": "2027-01-15", "departure_date": "2027-01-17",
     }
-    assert [day["day"] for day in saved["trip"]["places"]["days"]] == [1, 2, 3]
-    # 날짜를 정해도 입출국 시각이 없어 일차 정보를 계산하지 않는다
-    assert saved["trip_days"] is None
+    assert dated["trip_days"] is None
+
+    # 시각을 정하면 일차별 활동 시간과 끼니를 계산한다
+    timed = save(client, dated, **trip_times()).json()
+    assert [(day["day"], day["end_by"], day["meals"]) for day in timed["trip_days"]] == [
+        (1, "2027-01-15T21:00:00", ["lunch", "dinner"]),
+        (2, "2027-01-16T21:00:00", ["lunch", "dinner"]),
+        (3, "2027-01-17T16:00:00", ["lunch"]),
+    ]
 
     # 날짜가 있는 일정은 일차만 더할 수 없고, 출국일을 함께 늦춰야 한다
-    places["days"] = empty_days(4)
-    mismatch = save_places(client, trip_id, 2, places)
-    assert (mismatch.status_code, mismatch.json()["detail"]) == (422, "모든 일차의 관광지를 일차 순서대로 한 번씩 넣어 주세요.")
-    extended = save_places(
-        client, trip_id, 2, places, trip_dates={"entry_date": "2027-01-15", "departure_date": "2027-01-18"},
-    )
+    longer = {**itinerary, "days": empty_days(4)}
+    assert rejected_detail(save(client, timed, longer)) == "모든 일차를 순서대로 한 번씩 넣어 주세요."
+    extended = save(client, timed, longer, departure_date="2027-01-18")
     assert (extended.status_code, extended.json()["trip"]["input"]["departure_date"]) == (200, "2027-01-18")
 
 
-def test_manual_trip_rejects_invalid_dates_and_confirm(client):
+def test_edit_rejects_invalid_dates_and_times(client):
     trip = create_manual_trip(client)
-    trip_id, places = trip["trip"]["id"], trip["trip"]["places"]
 
-    def rejected(entry_date: str, departure_date: str, day_count: int) -> str:
-        # 날짜와 그만큼의 일차로 저장을 요청하고 거절 이유를 돌려준다
-        response = save_places(
-            client, trip_id, 1, {**places, "days": empty_days(day_count)},
-            trip_dates={"entry_date": entry_date, "departure_date": departure_date},
-        )
-        assert response.status_code == 422
-        return response.json()["detail"]
+    def rejected(entry_date: str, departure_date: str, day_count: int, **times) -> str:
+        # 날짜·시각과 그만큼의 일차로 저장을 요청하고 거절 이유를 돌려준다
+        return rejected_detail(save(
+            client, trip, {**trip["trip"]["itinerary"], "days": empty_days(day_count)},
+            entry_date=entry_date, departure_date=departure_date, **times,
+        ))
 
     # 출국일이 입국일보다 앞이거나 최대 기간(7박 8일)을 넘는 경우
     assert rejected("2027-01-17", "2027-01-15", 1) == "출국일은 입국일보다 앞일 수 없습니다."
     assert rejected("2027-01-15", "2027-01-23", 9) == "여행 기간은 최대 7박 8일입니다."
-    # 정한 기간과 장소 문서의 일차 수가 맞지 않는 경우
-    assert rejected("2027-01-15", "2027-01-17", 1) == "모든 일차의 관광지를 일차 순서대로 한 번씩 넣어 주세요."
-
-    # AI 설정(날짜를 정한 뒤에 받는다)을 정하지 않은 직접 일정은 AI로 동선을 만들 수 없다.
-    # 날짜·숙소·공항처럼 빠진 것은 AI 창이 미리 확인해 알려 준다
-    confirmed = confirm(client, trip, "places")
-    assert (confirmed.status_code, confirmed.json()["detail"]) == (
-        422, "AI로 동선을 만들려면 입출국 시각과 페이스를 정해 주세요.",
+    # 정한 기간과 일차 수가 맞지 않는 경우
+    assert rejected("2027-01-15", "2027-01-17", 1) == "모든 일차를 순서대로 한 번씩 넣어 주세요."
+    # 당일 여행에서 시각이 기간과 맞지 않는 경우
+    assert rejected("2027-01-15", "2027-01-15", 1, **trip_times(entry_time="15:00", departure_time="09:00")) == (
+        "출국 일시는 입국 일시보다 늦어야 합니다."
     )
-    assert restore(client, trip_id)["trip"]["revision"] == 1
+    assert rejected("2027-01-15", "2027-01-15", 1, **trip_times(entry_time="15:00", departure_time="16:00")) == (
+        "입국 1시간 뒤부터 출국 2시간 전까지 활동할 수 있는 시간이 없어 일정을 만들 수 없습니다."
+    )
+    assert restore(client, trip["trip"]["id"])["trip"]["revision"] == 1
 
 
-def manual_ai_settings(**fields) -> dict:
-    # 직접 일정 AI 창의 값: 10:00 입국, 18:00 출국(16:00 공항 도착 마감), 09:00 시작, 빼곡
-    return {"entry_time": "10:00", "departure_time": "18:00", "daily_start_time": "09:00", "pace": "빼곡", **fields}
+@pytest.mark.parametrize("make", [routed_trip, scheduled_trip])
+def test_ai_trip_dates_can_be_changed(client, make):
+    trip = make(client)
+    itinerary = trip["trip"]["itinerary"]
+
+    # 출국일을 하루 늦추고 빈 날을 더한다. 여행 날짜가 바뀌어 시간표는 지우고, 순서와 식당은 남긴다
+    longer = {**itinerary, "days": [*itinerary["days"], {"day": 4, "stops": []}]}
+    response = save(client, trip, longer, departure_date="2027-01-18")
+
+    assert response.status_code == 200
+    moved = response.json()
+    assert (moved["trip"]["schedule"], moved["trip"]["stage"], moved["changed_days"], len(moved["trip_days"])) == (None, "plan", None, 4)
+    assert moved["trip"]["itinerary"]["days"][:3] == itinerary["days"]
+    # 여행 입력의 나머지 칸(지역, 요청 장소 등)은 그대로다
+    assert moved["trip"]["input"] == {**trip["trip"]["input"], "departure_date": "2027-01-18"}
 
 
-def attraction(search_name: str) -> dict:
-    # 가짜 검색 결과를 장소 문서의 관광지로
-    return {**PLACES[search_name], "city": None, "planned_activity": "", "request_id": None}
+def test_changing_times_keeps_schedule_and_marks_changed_days(client):
+    trip = scheduled_trip(client)
+
+    # 입국 시각만 바꾸면 시간표는 남고 1일차만 다시 만들 날이다
+    saved = save(client, trip, entry_time="11:00:00").json()
+
+    assert (saved["trip"]["schedule"] is not None, saved["trip"]["stage"], saved["changed_days"]) == (True, "plan", [1])
 
 
-def manual_ai_days() -> list[list[dict]]:
-    # 1일차 도톤보리와 DB 식당 1, 2일차 구로몬 시장·신사이바시와 지도에서 고른 카페·식당, 3일차 에비스바시
-    return [
-        [attraction("Dotonbori, Osaka"), place_item("g-1", "식당 1", kind="restaurant", restaurant_id="1", category="라멘")],
-        [
-            attraction("Kuromon Market, Osaka"),
-            attraction("Shinsaibashi, Osaka"),
-            place_item("pid-cafe", "지도에서 고른 카페", kind="cafe"),
-            place_item("pid-map-r", "지도에서 고른 식당", kind="restaurant"),
-        ],
-        [attraction("Ebisubashi, Osaka")],
-    ]
-
-
-def ready_manual_trip(client, services, days: list[list[dict]], ai_settings: dict | None = None) -> dict:
-    # 날짜(2027-01-15부터 days의 일차 수만큼)·난바 호텔·간사이 공항을 정한 오사카 직접 일정에 일차별 장소(와 AI 설정)를 넣고 복원한 결과
-    created = client.post(
-        "/api/v2/trips/manual",
-        json=manual_draft(len(days), entry_date="2027-01-15", departure_date=f"2027-01-{14 + len(days)}"),
-    ).json()
-    trip_id, places = created["trip"]["id"], created["trip"]["places"]
-    places["hotel"] = PLACES["난바역 주변 호텔"]
-    places["arrival_airport"] = airport_info(services, "KIX")
-    places["departure_airport"] = airport_info(services, "KIX")
-    places["days"] = [{"day": day, "places": items} for day, items in enumerate(days, start=1)]
-    fields = {} if ai_settings is None else {"ai_settings": ai_settings}
-    response = save_places(client, trip_id, 1, places, **fields)
+def check(client, trip: dict, goal: str, **settings) -> list[dict]:
+    # 만들기 창에서 저장하지 않은 시각·페이스로 만들 수 없는 이유를 미리 본다
+    response = client.post(
+        f"/api/v2/trips/{trip['trip']['id']}/check", json={"goal": goal, "input": {**settings_of(trip), **settings}},
+    )
     assert response.status_code == 200, response.json()
-    return restore(client, trip_id)
+    return response.json()
 
 
-def test_manual_trip_saves_ai_settings(client, services):
-    trip = ready_manual_trip(client, services, [[], [], []], manual_ai_settings())
-
-    assert trip["trip"]["input"]["ai_settings"] == {
-        "entry_time": "10:00:00", "departure_time": "18:00:00", "daily_start_time": "09:00:00", "pace": "빼곡",
-    }
-
-    # AI 설정은 날짜를 정한 직접 일정만 받는다
-    undated = create_manual_trip(client)
-    rejected = save_places(client, undated["trip"]["id"], 1, undated["trip"]["places"], ai_settings=manual_ai_settings())
-    assert (rejected.status_code, rejected.json()["detail"]) == (422, "AI 설정을 정하기 전에 여행 날짜를 정해 주세요.")
-
-    # 당일 여행에서 시각이 기간과 맞지 않으면 받지 않는다
-    day_trip = client.post(
-        "/api/v2/trips/manual", json=manual_draft(entry_date="2027-01-15", departure_date="2027-01-15"),
-    ).json()
-    for settings, reason in (
-        (manual_ai_settings(entry_time="15:00", departure_time="09:00"), "출국 일시는 입국 일시보다 늦어야 합니다."),
-        (
-            manual_ai_settings(entry_time="15:00", departure_time="16:00"),
-            "입국 1시간 뒤부터 출국 2시간 전까지 활동할 수 있는 시간이 없어 일정을 만들 수 없습니다.",
-        ),
-    ):
-        rejected = save_places(client, day_trip["trip"]["id"], 1, day_trip["trip"]["places"], ai_settings=settings)
-        assert (rejected.status_code, rejected.json()["detail"]) == (422, reason)
-
-    # AI 계획은 AI 설정을 보낼 수 없다(입출국 시각·페이스는 여행 입력에 있다)
-    ai_trip = create_trip(client)
-    rejected = save_places(client, ai_trip["trip"]["id"], 2, ai_trip["trip"]["places"], ai_settings=manual_ai_settings())
-    assert (rejected.status_code, rejected.json()["detail"]) == (422, "AI 설정은 직접 만든 일정에서만 보낼 수 있습니다.")
-
-
-def test_manual_trip_confirm_blocks_until_ai_can_run(client, services, trips):
-    def blocked(trip: dict) -> tuple[int, str]:
-        response = confirm(client, trip, "places")
-        return response.status_code, response.json()["detail"]
-
-    # AI 설정이 없다
-    assert blocked(ready_manual_trip(client, services, manual_ai_days())) == (
-        422, "AI로 동선을 만들려면 입출국 시각과 페이스를 정해 주세요.",
-    )
-    # 장소를 하나도 모으지 않았다
-    assert blocked(ready_manual_trip(client, services, [[], [], []], manual_ai_settings())) == (
-        422, "모아 둔 장소가 없어요. 가고 싶은 관광지를 먼저 넣어 주세요.",
-    )
-    # 23:30 입국은 1일차가 이동만 하는 날인데 장소가 있다
-    late_entry = ready_manual_trip(client, services, manual_ai_days(), manual_ai_settings(entry_time="23:30"))
-    assert blocked(late_entry) == (
-        422, "23:30에 입국하면 1일차는 공항에서 숙소로 이동만 해요. 1일차 장소 2곳을 다른 날로 옮겨 주세요.",
-    )
-    # 16:00 출국은 3일차가 14:00 마감이라 점심만인데 식당이 2곳이다(카페·바는 세지 않는다)
-    days = manual_ai_days()
-    days[2] += [
-        place_item("g-2", "식당 2", kind="restaurant", restaurant_id="2"),
-        place_item("g-3", "식당 3", kind="restaurant", restaurant_id="3"),
-        place_item("pid-bar", "바", kind="bar"),
-    ]
-    lunch_only = ready_manual_trip(client, services, days, manual_ai_settings(departure_time="16:00"))
-    assert blocked(lunch_only) == (
-        422, "16:00에 출국하면 3일차는 점심만 먹어요. 3일차 식당 2곳 중 1곳을 빼 주세요. 카페·바는 세지 않아요.",
-    )
-    # 13:00 출국은 3일차가 11:00 마감이라 가장 이른 11:00에 점심을 시작해도 마감을 넘겨 끼니가 없다
-    days = manual_ai_days()
-    days[2].append(place_item("g-2", "식당 2", kind="restaurant", restaurant_id="2"))
-    no_meal = ready_manual_trip(client, services, days, manual_ai_settings(departure_time="13:00"))
-    assert blocked(no_meal) == (
-        422,
-        "13:00에 출국하면 3일차는 식사를 넣을 시간이 없어요. 3일차 식당 1곳을 다른 날로 옮겨 주세요. 카페·바는 세지 않아요.",
-    )
-    assert trips.runs == {}
-
-
-def test_manual_trip_confirm_blocks_restaurants_that_cannot_fit(client, services, trips):
-    def blocked(trip: dict) -> tuple[int, str]:
-        response = confirm(client, trip, "places")
-        return response.status_code, response.json()["detail"]
-
-    # 1일차(금요일)에 고른 DB 식당 1이 그날 쉰다
-    services.restaurants.closed_ids = frozenset({"1"})
-    assert blocked(ready_manual_trip(client, services, manual_ai_days(), manual_ai_settings())) == (
-        422, "그날 쉬는 식당이 있어요: 1일차 식당 1. 다른 날로 옮겨 주세요.",
-    )
-
-    # 모든 DB 식당이 17:00에 연다. 2일차는 식당 2·3이 둘 다 저녁에만 맞아 점심·저녁에 나눠 넣을 수 없고,
-    # 16:00 출국인 3일차는 점심만인데 식당 1이 점심에 영업하지 않는다. 지도에서 고른 식당은 영업시간을 몰라 막지 않는다
-    services.restaurants.closed_ids = frozenset()
-    services.restaurants.open_time = "17:00:00"
-    days = [
-        [attraction("Dotonbori, Osaka"), place_item("pid-map-r", "지도에서 고른 식당", kind="restaurant")],
-        [
-            attraction("Kuromon Market, Osaka"),
-            place_item("g-2", "식당 2", kind="restaurant", restaurant_id="2"),
-            place_item("g-3", "식당 3", kind="restaurant", restaurant_id="3"),
-        ],
-        [attraction("Ebisubashi, Osaka"), place_item("g-1", "식당 1", kind="restaurant", restaurant_id="1")],
-    ]
-    assert blocked(ready_manual_trip(client, services, days, manual_ai_settings(departure_time="16:00"))) == (
-        422,
-        "둘 다 저녁에만 갈 수 있는 식당이 있어요: 2일차 식당 2·식당 3. 한 곳을 다른 날로 옮겨 주세요. "
-        "그날 끼니 시간에 영업하지 않는 식당이 있어요: 3일차 식당 1. 다른 날로 옮겨 주세요.",
-    )
-    assert trips.runs == {}
-
-
-def test_manual_trip_ai_route_check_lists_every_problem_without_saving(client, services):
-    def check(trip: dict, ai_settings: dict | None) -> list[dict]:
-        response = client.post(f"/api/v2/trips/{trip['trip']['id']}/ai-route-check", json={"ai_settings": ai_settings})
-        assert response.status_code == 200, response.json()
-        return response.json()
-
-    # 숙소·공항을 정하지 않았고, 23:30 입국이라 1일차는 이동만 하는데 장소가 있으며, 16:00 출국인 3일차는 점심만인데 식당이 2곳이다.
-    # 저장하지 않은 AI 설정으로 이유를 모두 함께 돌려준다
-    days = manual_ai_days()
-    days[2] += [
-        place_item("g-2", "식당 2", kind="restaurant", restaurant_id="2"),
-        place_item("g-3", "식당 3", kind="restaurant", restaurant_id="3"),
-    ]
+def test_check_lists_every_problem_without_saving(client, services, trips):
+    # 숙소·입국 공항을 정하지 않았고, 저장하지 않은 시각으로는 23:30 입국이라 1일차는 이동만 하는데 장소가 있으며,
+    # 16:00 출국(14:00 마감)인 3일차는 점심만 먹을 수 있는데 저녁 식당이 있다
+    days = manual_days()
+    days[2].append(meal("dinner", "2"))
     trip = ready_manual_trip(client, services, days)
-    places = trip["trip"]["places"]
-    places["hotel"] = places["arrival_airport"] = None
-    assert save_places(client, trip["trip"]["id"], trip["trip"]["revision"], places).status_code == 200
-    trip = restore(client, trip["trip"]["id"])
-    assert check(trip, manual_ai_settings(entry_time="23:30", departure_time="16:00")) == [
+    trip = save(client, trip, {**trip["trip"]["itinerary"], "hotel": None, "arrival_airport": None}).json()
+    anchors = [
         {"kind": "missing_hotel", "message": "숙소를 아직 정하지 않았어요."},
         {"kind": "missing_arrival_airport", "message": "입국 공항을 아직 정하지 않았어요."},
+    ]
+    conflicts = [
         {
             "kind": "move_only_places",
             "message": "23:30에 입국하면 1일차는 공항에서 숙소로 이동만 해요. 1일차 장소 2곳을 다른 날로 옮겨 주세요.",
         },
         {
             "kind": "too_many_restaurants",
-            "message": "16:00에 출국하면 3일차는 점심만 먹어요. 3일차 식당 2곳 중 1곳을 빼 주세요. 카페·바는 세지 않아요.",
+            "message": "16:00에 출국하면 3일차는 점심만 먹어요. 저녁 식당을 빼거나 다른 날로 옮겨 주세요.",
         },
     ]
-    # 시각을 고르기 전(AI 설정 null)에는 시각과 상관없는 이유만 돌려준다
-    assert check(trip, None) == [
-        {"kind": "missing_hotel", "message": "숙소를 아직 정하지 않았어요."},
-        {"kind": "missing_arrival_airport", "message": "입국 공항을 아직 정하지 않았어요."},
-    ]
+    assert check(client, trip, "routes", entry_time="23:30", departure_time="16:00") == [*anchors, *conflicts]
+    # 시간표는 계산에 필요한 것(날짜·시각·숙소·공항·장소)만 보고, 어긋나는 것은 만든 뒤에 안내한다
+    assert check(client, trip, "schedule", entry_time="23:30", departure_time="16:00") == anchors
+    for goal in ("routes", "schedule"):
+        # 시각을 고르기 전에는 시각과 상관없는 이유만 돌려준다
+        assert check(client, trip, goal, **NO_TIMES) == anchors
+    # 확인은 아무것도 저장하지 않는다
+    assert restore(client, trip["trip"]["id"])["trip"] == trip["trip"]
+
+    # 13:00 출국은 3일차가 11:00 마감이라 끼니를 넣을 시간이 없다
+    assert check(client, trip, "routes", departure_time="13:00")[-1] == {
+        "kind": "too_many_restaurants",
+        "message": "13:00에 출국하면 3일차는 식사를 넣을 시간이 없어요. 저녁 식당을 빼거나 다른 날로 옮겨 주세요.",
+    }
+
     # 시각이 기간과 맞지 않으면 일차를 정할 수 없어 그 뒤 조건은 보지 않는다
-    day_trip = client.post(
-        "/api/v2/trips/manual", json=manual_draft(entry_date="2027-01-15", departure_date="2027-01-15"),
-    ).json()
-    assert check(day_trip, manual_ai_settings(entry_time="15:00", departure_time="16:00"))[-1] == {
+    day_trip = client.post("/api/v2/trips/manual", json=manual_draft(
+        [[visit("pid-a")]], entry_date="2027-01-15", departure_date="2027-01-15",
+    )).json()
+    assert check(client, day_trip, "routes", **trip_times(entry_time="15:00", departure_time="16:00"))[-1] == {
         "kind": "invalid_times",
         "message": "입국 1시간 뒤부터 출국 2시간 전까지 활동할 수 있는 시간이 없어 일정을 만들 수 없습니다.",
     }
-    # 날짜를 정하지 않았으면 날짜부터 정하게 한다
-    assert check(create_manual_trip(client), manual_ai_settings())[0] == {
-        "kind": "missing_dates", "message": "여행 날짜를 아직 정하지 않았어요.",
-    }
-    # 장소를 하나도 모으지 않았으면 시각을 고르기 전에도 막는다
-    no_places = [{"kind": "no_places", "message": "모아 둔 장소가 없어요. 가고 싶은 관광지를 먼저 넣어 주세요."}]
-    empty = ready_manual_trip(client, services, [[], [], []])
-    assert check(empty, None) == check(empty, manual_ai_settings()) == no_places
+    # 날짜를 정하지 않았고 넣은 곳도 없다. 창에서 보낸 날짜는 쓰지 않는다
+    empty = create_manual_trip(client)
+    assert [
+        problem["kind"]
+        for problem in check(client, empty, "schedule", entry_date="2027-01-15", departure_date="2027-01-15", **trip_times())
+    ] == ["missing_dates", "missing_hotel", "missing_arrival_airport", "missing_departure_airport", "no_places"]
+    assert trips.runs == {}
 
-    # 고칠 것이 없으면 빈 목록이고, 확인은 아무것도 저장하지 않는다
-    ready = ready_manual_trip(client, services, manual_ai_days())
-    assert check(ready, None) == check(ready, manual_ai_settings()) == []
-    assert restore(client, ready["trip"]["id"])["trip"]["input"]["ai_settings"] is None
-    # 식당만 모은 여행과 장소가 없는 날이 있는 여행은 막지 않는다
-    restaurant_only = ready_manual_trip(client, services, [[place_item("g-1", "식당 1", kind="restaurant", restaurant_id="1")], [], []])
-    assert check(restaurant_only, manual_ai_settings()) == []
-
-    # AI 계획은 확인할 수 없다
-    ai_trip = create_trip(client)
-    rejected = client.post(f"/api/v2/trips/{ai_trip['trip']['id']}/ai-route-check", json={"ai_settings": manual_ai_settings()})
-    assert (rejected.status_code, rejected.json()["detail"]) == (422, "AI 설정은 직접 만든 일정에서만 확인할 수 있습니다.")
+    # 고칠 것이 없으면 빈 목록이다. 식당만 넣은 일정과 빈 날이 있는 일정도 막지 않는다
+    for days in (manual_days(), [[meal("lunch", "1")], [], []]):
+        ready = ready_manual_trip(client, services, days)
+        assert check(client, ready, "routes") == check(client, ready, "schedule") == []
 
 
-def test_manual_trip_longer_than_ai_max_days_cannot_use_ai(client, services, trips):
-    def check(trip: dict, ai_settings: dict | None) -> list[dict]:
-        return client.post(f"/api/v2/trips/{trip['trip']['id']}/ai-route-check", json={"ai_settings": ai_settings}).json()
+def test_check_finds_restaurants_closed_at_chosen_meal(client, services, trips):
+    # 모든 DB 식당이 17:00에 열고 2번은 그날 쉰다. 지도에서 고른 식당은 조회해 둔 영업시간이 있을 때만 본다
+    services.restaurants.open_time = "17:00:00"
+    services.restaurants.closed_ids = frozenset({"2"})
+    trip = ready_manual_trip(client, services, [
+        [visit("pid-a"), meal("lunch", "1"), meal("dinner", "2")],
+        [visit("pid-b"), meal("lunch", None, "pid-map"), meal("dinner", "3")],
+        [],
+    ])
+    closed = [
+        {
+            "kind": "unfit_restaurants",
+            "message": "점심 시간에 영업하지 않는 식당이 있어요: 1일차 점심 식당 1. 다른 식당으로 바꾸거나 다른 날로 옮겨 주세요.",
+        },
+        {
+            "kind": "unfit_restaurants",
+            "message": "그날 쉬는 식당이 있어요: 1일차 저녁 식당 2. 다른 식당으로 바꾸거나 다른 날로 옮겨 주세요.",
+        },
+    ]
 
+    assert check(client, trip, "routes") == closed
+    assert rejected_detail(make_routes(client, trip)) == " ".join(problem["message"] for problem in closed)
+    # 시간표는 막지 않고 만든 뒤에 알린다
+    assert check(client, trip, "schedule") == []
+    # 2일차만 다시 만들 때는 1일차 식당을 보지 않는다
+    assert make_routes(client, trip, days=[2]).status_code == 202
+
+    # 지도에서 고른 식당도 영업시간을 조회해 두었으면 본다(20:00에 여는 곳은 점심에 갈 수 없다)
+    late = {"periods": [
+        {"open": {"day": day, "hour": 20, "minute": 0}, "close": {"day": day, "hour": 23, "minute": 0}} for day in range(7)
+    ]}
+    stored = trips.trips[UUID(trip["trip"]["id"])]
+    trips.trips[stored.id] = stored.model_copy(update={"opening_hours": {"pid-map": late}})
+    assert rejected_detail(make_routes(client, restore(client, trip["trip"]["id"]), days=[2])) == (
+        "점심 시간에 영업하지 않는 식당이 있어요: 2일차 점심 식당 pid-map. 다른 식당으로 바꾸거나 다른 날로 옮겨 주세요."
+    )
+
+
+def test_check_uses_edited_meal_minutes(client, services):
+    # 1번 식당은 13:30에 닫는다. 빼곡(60분)이면 점심을 먹을 수 있지만, 직접 180분으로 늘리면 먹을 수 없다
+    services.restaurants.close_time = "13:30:00"
+
+    def trip_with(**fields) -> dict:
+        return ready_manual_trip(client, services, [[visit("pid-a"), meal("lunch", "1", **fields)], [], []])
+
+    assert check(client, trip_with(), "routes") == []
+    assert [problem["kind"] for problem in check(client, trip_with(minutes=180, source="user"), "routes")] == ["unfit_restaurants"]
+
+
+def test_routes_and_schedule_are_blocked_until_ready(client, services, trips):
+    for make in (make_routes, make_schedule):
+        assert rejected_detail(make(client, ready_manual_trip(client, services, manual_days(), **NO_TIMES, pace=None))) == (
+            "입출국 시각을 정해 주세요."
+        )
+        assert rejected_detail(make(client, ready_manual_trip(client, services, [[], [], []]))) == (
+            "넣은 장소가 없어요. 가고 싶은 장소를 먼저 넣어 주세요."
+        )
+    # 입출국 시각 때문에 이동만 하는 날에 장소가 있으면 AI 동선만 막는다
+    late_entry = ready_manual_trip(client, services, manual_days(), entry_time="23:30:00")
+    assert rejected_detail(make_routes(client, late_entry)) == (
+        "23:30에 입국하면 1일차는 공항에서 숙소로 이동만 해요. 1일차 장소 2곳을 다른 날로 옮겨 주세요."
+    )
+    # AI 동선은 여행 페이스도 정해야 한다
+    no_pace = ready_manual_trip(client, services, manual_days(), pace=None)
+    assert rejected_detail(make_routes(client, no_pace)) == "여행 페이스를 정해 주세요."
+    assert trips.runs == {}
+    # 시간표는 페이스가 없어도, 이동만 하는 날에 장소가 있어도 만든다
+    assert make_schedule(client, no_pace).status_code == 202
+    assert make_schedule(client, late_entry).status_code == 202
+
+
+def test_schedule_tells_what_does_not_fit_the_times(client, services):
+    # 23:30 입국이라 1일차는 이동만 하는 날인데 도톤보리와 점심 식당이 있고,
+    # 16:00 출국(14:00 마감)이라 점심만 먹는 3일차에 저녁 식당이 있다
+    days = manual_days()
+    days[2].append(meal("dinner", "2"))
+    trip = ready_manual_trip(client, services, days, entry_time="23:30:00", departure_time="16:00:00")
+
+    assert make_schedule(client, trip).status_code == 202
+
+    trip = restore(client, trip["trip"]["id"])
+    assert (trip["trip"]["stage"], trip["trip"]["schedule"]["failed_schedule_days"]) == ("schedule", [])
+    first, _, last = (route["daily_schedule"] for route in trip["trip"]["schedule"]["daily_routes"])
+
+    def meal_notices(blocks: list[dict]) -> list[str]:
+        return [notice["kind"] for block in blocks if block["type"] == "meal" for notice in block["notices"]]
+
+    # 1일차는 공항을 나서는 다음 날 00:30부터 넣은 곳을 들르고, 점심이 한참 늦다고 알린다
+    assert [block["title"] for block in first if block["type"] in ("visit", "meal")] == ["도톤보리", "식당 1"]
+    assert "late_meal" in meal_notices(first)
+    # 3일차 저녁은 한참 이르게 먹는다고 알린다
+    assert "early_meal" in meal_notices(last)
+
+
+def test_trip_longer_than_ai_max_days_cannot_use_ai_routes(client, services, trips):
     too_many_days = {"kind": "too_many_days", "message": "AI 동선은 최대 5일까지인데 지금 일정은 6일이에요."}
-    six_days = [*manual_ai_days(), [], [], []]
+    six_days = [*manual_days(), [], [], []]
 
     # AI 최대 일수(5일)까지는 막지 않는다
-    assert check(ready_manual_trip(client, services, six_days[:5]), manual_ai_settings()) == []
+    assert check(client, ready_manual_trip(client, services, six_days[:5]), "routes") == []
 
-    # 6일 일정은 저장되지만, AI 창이 시각을 고르기 전부터 알리고 확정해도 AI 동선을 만들지 않는다
-    trip = ready_manual_trip(client, services, six_days, manual_ai_settings())
-    assert check(trip, None) == check(trip, manual_ai_settings()) == [too_many_days]
-    response = confirm(client, trip, "places")
-    assert (response.status_code, response.json()["detail"], trips.runs) == (422, too_many_days["message"], {})
+    # 6일 일정은 저장되고 시간표도 만들 수 있지만, AI 동선은 창이 시각을 고르기 전부터 알리고 만들지 않는다
+    trip = ready_manual_trip(client, services, six_days)
+    assert check(client, trip, "routes", **NO_TIMES) == check(client, trip, "routes") == [too_many_days]
+    assert check(client, trip, "schedule") == []
+    assert rejected_detail(make_routes(client, trip)) == too_many_days["message"]
+    assert trips.runs == {}
+    # 하루씩은 만들 수 있다
+    assert make_routes(client, trip, days=[1]).status_code == 202
 
     # 날짜를 정하기 전에도 일차 수로 미리 알린다
     undated = client.post("/api/v2/trips/manual", json=manual_draft(6)).json()
-    assert check(undated, None)[:2] == [
+    assert check(client, undated, "routes")[:2] == [
         {"kind": "missing_dates", "message": "여행 날짜를 아직 정하지 않았어요."}, too_many_days,
     ]
 
     # 최대 일수를 8일로 두면 6일 일정도 AI 동선을 만든다
     client.app.state.ai_max_trip_days = 8
-    assert check(trip, manual_ai_settings()) == []
-    assert confirm(client, trip, "places").status_code == 202
-    assert restore(client, trip["trip"]["id"])["trip"]["stage"] == "routes"
+    assert make_routes(client, restore(client, trip["trip"]["id"])).status_code == 202
 
 
 def test_manual_trip_runs_ai_routes_and_schedule(client, services):
-    trip = ready_manual_trip(client, services, manual_ai_days(), manual_ai_settings())
+    trip = ready_manual_trip(client, services, manual_days())
     trip_id = trip["trip"]["id"]
 
-    assert confirm(client, trip, "places").status_code == 202
+    assert make_routes(client, trip).status_code == 202
     trip = restore(client, trip_id)
-    assert (trip["trip"]["stage"], trip["status"]) == ("routes", "review")
-    plans = {plan["daily_input"]["day"]: plan for plan in trip["trip"]["routes"]["assigned_daily_plans"]}
+    assert (trip["trip"]["stage"], trip["trip"]["ai_routed"], trip["status"]) == ("plan", True, "review")
+    days = trip["trip"]["itinerary"]["days"]
 
-    # 방문할 곳은 관광지와 카페(식당 빼고)이고 모두 요청 장소로 다룬다. 하루 종료는 23:59, 출국일은 출국 2시간 전이다
-    day2 = plans[2]["daily_input"]
-    assert [stop["place_id"] for stop in day2["stops"]] == ["pid-kuromon", "pid-shinsaibashi", "pid-cafe"]
-    assert (day2["user_chosen_stops"], day2["end_by"], plans[3]["daily_input"]["end_by"]) == (
-        True, "2027-01-16T23:59:00", "2027-01-17T16:00:00",
-    )
-    # 비워 둔 관광지 활동은 동선을 만들 때 AI가 채워 장소 문서에도 함께 저장한다(식당·카페는 종류별 활동 그대로)
+    # 비워 둔 관광지 활동은 AI가 채운다. 카페는 활동이 없다
     assert [
-        (place["place_id"], place["planned_activity"]) for day in trip["trip"]["places"]["days"] for place in day["places"]
+        (stop["place_id"], stop["planned_activity"]) for day in days for stop in day["stops"] if stop["kind"] != "meal"
     ] == [
-        ("pid-dotonbori", "테스트 활동 1"), ("g-1", "식사"),
-        ("pid-kuromon", "테스트 활동 2"), ("pid-shinsaibashi", "테스트 활동 3"),
-        ("pid-cafe", "카페·디저트"), ("pid-map-r", "식사"),
-        ("pid-ebisubashi", "테스트 활동 4"),
-    ]
-    assert [stop["planned_activity"] for stop in day2["stops"]] == ["테스트 활동 2", "테스트 활동 3", "카페·디저트"]
-    # 식당은 고정 끼니로 넘기고, 동선에서는 식사 앞뒤 장소 중 식당에서 더 가까운 곳을 기준 장소로 둔다
-    assert [
-        meal["place"]["place_id"] for day in (1, 2) for meal in plans[day]["daily_input"]["fixed_meals"]
-    ] == ["g-1", "pid-map-r"]
-    assert [plans[day]["optimized_route"]["meal_plans"][0]["anchor_place_id"] for day in (1, 2)] == [
-        "pid-dotonbori", "pid-kuromon",
+        ("pid-dotonbori", "테스트 활동 1"), ("pid-kuromon", "테스트 활동 2"), ("pid-shinsaibashi", "테스트 활동 3"),
+        ("pid-cafe", ""), ("pid-ebisubashi", "테스트 활동 4"),
     ]
 
-    # 고정 끼니는 고른 식당 그대로(고른 식당 표시)이고, 빈 끼니는 고정 끼니에 쓴 식당을 피해 자동으로 채운다
-    lunch1, dinner1 = plans[1]["selected_meals"]
-    assert (lunch1["meal_type"], lunch1["fixed_place_id"], lunch1["restaurant_id"], lunch1["pinned"]) == (
-        "lunch", "g-1", "1", True,
-    )
-    assert (dinner1["fixed_place_id"], dinner1["pinned"]) == (None, False)
-    assert dinner1["restaurant_id"] in ("2", "3")
-    lunch2 = plans[2]["selected_meals"][0]
-    assert (lunch2["fixed_place_id"], lunch2["restaurant_id"], lunch2["selected"]["restaurant"]["opening_intervals"]) == (
-        "pid-map-r", None, None,
-    )
+    # 고른 식당은 고른 끼니에 그대로 있고, 빈 끼니는 AI가 채운다. 18:00 출국이라 3일차 저녁은 없다
+    meals = [
+        [(stop["meal_type"], stop["chosen"], stop["restaurant"]["google_place_id"]) for stop in day["stops"] if stop["kind"] == "meal"]
+        for day in days
+    ]
+    assert (meals[0][0], meals[1][1]) == (("lunch", True, "g-1"), ("dinner", True, "pid-map"))
+    assert [(meal_type, chosen) for meal_type, chosen, _ in (meals[0][1], meals[1][0], *meals[2])] == [
+        ("dinner", False), ("lunch", False), ("lunch", False),
+    ]
+    # 고른 식당 1번은 이미 쓴 것으로 세어, 먼저 채우는 두 끼니는 2·3번에서 고른다
+    assert {meals[0][1][2], meals[1][0][2]} == {"g-2", "g-3"}
 
-    # 동선 지시문: 고정 식당이 있는 날만 [고정 식사]를 붙인다(식당 좌표와 그날 영업시간)
+    # 지시문: 직접 넣은 곳은 모두 요청 장소이고, 고른 식당이 있는 날만 [고정 식사]를 붙인다
     prompts = {
         day: next(prompt for prompt in services.llm.prompts["route_optimization"] if f"여행 날짜: 2027-01-1{4 + day}" in prompt)
         for day in (1, 2, 3)
     }
-    assert "사용자 요청 장소: 아니오" not in prompts[2]
-    assert "식당명: 식당 1\n좌표: 34.6687, 135.5013\n그날 영업시간: 11:00~22:00" in prompts[1]
-    assert "식당명: 지도에서 고른 식당\n좌표: 34.6687, 135.5013\n그날 영업시간: 미확인" in prompts[2]
+    assert "사용자 요청 장소: 아니오" not in "".join(prompts.values())
+    assert "계획된 활동: 카페·디저트" in prompts[2]
+    assert "끼니: 점심\n식당명: 식당 1\n" in prompts[1] and "그날 영업시간: 11:00~22:00" in prompts[1]
+    assert "끼니: 저녁\n식당명: 식당 pid-map\n" in prompts[2] and "그날 영업시간: 미확인" in prompts[2]
     assert "[고정 식사]" not in prompts[3]
 
     # 시간표까지 만든다
-    assert confirm(client, trip, "routes").status_code == 202
+    assert make_schedule(client, trip).status_code == 202
     trip = restore(client, trip_id)
-    assert trip["trip"]["stage"] == "schedule"
-    assert [route["day"] for route in trip["trip"]["schedule"]["daily_routes"]] == [1, 2, 3]
+    assert (trip["trip"]["stage"], schedule_days(trip)) == ("schedule", [1, 2, 3])
 
 
-def test_manual_trip_date_change_clears_ai_results(client, services):
-    trip = ready_manual_trip(client, services, manual_ai_days(), manual_ai_settings())
-    trip_id = trip["trip"]["id"]
-    confirm(client, trip, "places")
-    confirm(client, restore(client, trip_id), "routes")
-    trip = restore(client, trip_id)
-    places = trip["trip"]["places"]
+def test_manual_trip_makes_schedule_without_ai(client, services):
+    trip = ready_manual_trip(client, services, manual_days())
 
-    # 장소만 고치면 동선·시간표는 남고, 확정할 때 바뀐 날만 다시 만든다
-    places["days"][2]["places"].append(place_item("pid-cafe-2", "3일차 카페", kind="cafe"))
-    saved = save_places(client, trip_id, trip["trip"]["revision"], places)
-    assert saved.status_code == 200
-    assert (saved.json()["trip"]["routes"] is not None, saved.json()["changed_days"]) == (True, [3])
+    assert make_schedule(client, trip).status_code == 202
 
-    # 날짜를 바꾸면 동선·시간표를 지운다. 모은 장소는 그대로다
-    moved = save_places(
-        client, trip_id, saved.json()["trip"]["revision"], places,
-        trip_dates={"entry_date": "2027-01-22", "departure_date": "2027-01-24"},
-    )
-    assert moved.status_code == 200
-    moved_trip = moved.json()["trip"]
-    assert (moved_trip["routes"], moved_trip["schedule"], moved_trip["stage"]) == (None, None, "places")
-    assert [len(day["places"]) for day in moved_trip["places"]["days"]] == [2, 4, 2]
-
-    # 새 날짜로 AI 동선을 다시 만들 수 있다
-    trip = restore(client, trip_id)
-    checked = client.post(f"/api/v2/trips/{trip_id}/ai-route-check", json={"ai_settings": manual_ai_settings()})
-    assert (checked.status_code, checked.json()) == (200, [])
-    assert confirm(client, trip, "places").status_code == 202
-
-
-def test_ai_trip_rejects_date_change(client):
-    trip = create_trip(client)
-
-    response = save_places(
-        client, trip["trip"]["id"], 2, trip["trip"]["places"],
-        trip_dates={"entry_date": "2027-01-15", "departure_date": "2027-01-18"},
-    )
-
-    assert (response.status_code, response.json()["detail"]) == (422, "AI로 만든 여행은 날짜와 일차 수를 바꿀 수 없습니다.")
-
-
-# 동선 편집에서 지도로 직접 지정한 식당
-CUSTOM_RESTAURANT = {
-    "place_id": "pid-custom",
-    "place_name": "직접 고른 식당",
-    "latitude": 34.6700,
-    "longitude": 135.5000,
-    "address": "일본 오사카부 오사카시 직접 고른 식당",
-}
-
-
-def test_edit_routes_without_changes_keeps_routes(client, services):
-    trip = scheduled_trip(client)
-    routes = trip["trip"]["routes"]
-
-    response = edit_routes(client, trip["trip"]["id"], 4, route_days(routes))
-
-    assert response.status_code == 200
-    edited = response.json()
-    # 동선 단계로 돌아가지만 동선 결과가 그대로라 시간표를 다시 만들 날이 없다
-    assert (edited["trip"]["stage"], edited["trip"]["revision"], edited["changed_days"]) == ("routes", 5, [])
-    assert edited["trip"]["routes"] == routes
-    # 식당을 바꾸지 않았으면 다시 읽을 음식점이 없다
-    assert services.restaurants.restaurant_queries == [[]]
-
-
-def test_edit_routes_merges_order_meals_and_restaurants(client, services):
-    trip = scheduled_trip(client)
-    routes = trip["trip"]["routes"]
-    plan = routes["assigned_daily_plans"][1]
-    stops = [stop["place_id"] for stop in plan["daily_input"]["stops"]]
-    lunch = plan["selected_meals"][0]
-    picked = next(restaurant_id for restaurant_id in ("1", "2", "3") if restaurant_id != lunch["restaurant_id"])
-    # 2일차: 순서를 뒤집고 첫 관광지를 빼고, 점심은 새 첫 관광지 본 뒤 DB 식당, 저녁은 지도에서 고른 식당으로
-    order = list(reversed(stops))[:-1]
-    days = route_days(routes)
-    days[1] = {
-        "day": 2,
-        "ordered_place_ids": order,
-        "meals": [
-            {
-                "meal_type": "lunch", "anchor_place_id": order[0], "after_visit_count": 1,
-                "restaurant": {"restaurant_id": picked},
-            },
-            {
-                "meal_type": "dinner", "anchor_place_id": order[-1], "after_visit_count": len(order),
-                "restaurant": {"place": CUSTOM_RESTAURANT},
-            },
-        ],
-    }
-
-    response = edit_routes(client, trip["trip"]["id"], 4, days)
-
-    assert response.status_code == 200
-    edited = response.json()
-    # 고친 2일차만 시간표를 다시 만든다
-    assert (edited["trip"]["stage"], edited["changed_days"]) == ("routes", [2])
-    saved = edited["trip"]["routes"]["assigned_daily_plans"]
-    assert (saved[0], saved[2]) == (routes["assigned_daily_plans"][0], routes["assigned_daily_plans"][2])
-    route = saved[1]["optimized_route"]
-    assert route["ordered_place_ids"] == order
-    assert route["excluded_places"] == [{"place_id": stops[0], "reason": "직접 뺐어요"}]
-    assert [(meal["anchor_place_id"], meal["after_visit_count"]) for meal in route["meal_plans"]] == [
-        (order[0], 1), (order[-1], len(order)),
-    ]
-    new_lunch, new_dinner = saved[1]["selected_meals"]
-    # 고른 DB 음식점은 다시 읽어 그날 영업 구간과 기준 장소와의 거리를 채우고 고정한다
-    assert (new_lunch["restaurant_id"], new_lunch["pinned"]) == (picked, True)
-    assert new_lunch["selected"]["restaurant"]["name"] == f"식당 {picked}"
-    assert new_lunch["selected"]["restaurant"]["opening_intervals"] == [[660, 1320]]
-    assert new_lunch["selected"]["distance_m"] > 0
-    assert new_lunch["estimated_start_time"] == lunch["estimated_start_time"]
-    # 지도에서 고른 식당은 DB ID와 영업시간이 없다
-    assert (new_dinner["restaurant_id"], new_dinner["pinned"]) == (None, True)
-    assert new_dinner["selected"]["restaurant"]["google_place_id"] == "pid-custom"
-    assert new_dinner["selected"]["restaurant"]["opening_intervals"] is None
-    # 바꾼 DB 음식점만 다시 읽는다
-    assert services.restaurants.restaurant_queries == [[picked]]
-
-
-def drop_last_day(days: list[dict]) -> None:
-    days.pop()
-
-
-def add_unknown_place(days: list[dict]) -> None:
-    days[1]["ordered_place_ids"].append("pid-unknown")
-
-
-def repeat_place(days: list[dict]) -> None:
-    days[1]["ordered_place_ids"].append(days[1]["ordered_place_ids"][0])
-
-
-def drop_dinner(days: list[dict]) -> None:
-    days[1]["meals"].pop()
-
-
-def anchor_outside_route(days: list[dict]) -> None:
-    days[1]["meals"][0]["anchor_place_id"] = "pid-unknown"
-
-
-def anchor_away_from_meal(days: list[dict]) -> None:
-    # 첫 관광지를 본 뒤 점심인데 세 번째 관광지 근처에서 식당을 찾는다
-    days[1]["meals"][0]["anchor_place_id"] = days[1]["ordered_place_ids"][2]
-
-
-def meal_beyond_route(days: list[dict]) -> None:
-    days[1]["meals"][1]["after_visit_count"] = 99
-
-
-def lunch_after_dinner(days: list[dict]) -> None:
-    # 점심은 마지막 관광지 뒤, 저녁은 첫 관광지 앞으로 옮긴다(기준 장소는 이웃한 그 관광지)
-    order = days[1]["ordered_place_ids"]
-    days[1]["meals"][0].update(after_visit_count=len(order), anchor_place_id=order[-1])
-    days[1]["meals"][1].update(after_visit_count=0, anchor_place_id=order[0])
-
-
-def unknown_restaurant(days: list[dict]) -> None:
-    days[1]["meals"][0]["restaurant"] = {"restaurant_id": "999"}
-
-
-def restaurant_with_both_sources(days: list[dict]) -> None:
-    days[1]["meals"][0]["restaurant"] = {"restaurant_id": "1", "place": CUSTOM_RESTAURANT}
-
-
-def restaurant_with_text_id(days: list[dict]) -> None:
-    days[1]["meals"][0]["restaurant"] = {"restaurant_id": "abc"}
-
-
-def restaurant_with_long_name(days: list[dict]) -> None:
-    days[1]["meals"][0]["restaurant"] = {"place": {**CUSTOM_RESTAURANT, "place_name": "가" * 201}}
-
-
-@pytest.mark.parametrize(
-    ("change", "detail"),
-    [
-        (drop_last_day, "동선 계획이 있는 날을 모두 일차순으로 보내야 합니다."),
-        (add_unknown_place, "2일차: 방문 순서에는 그날 관광지를 중복 없이 넣어야 합니다."),
-        (repeat_place, "2일차: 방문 순서에는 그날 관광지를 중복 없이 넣어야 합니다."),
-        (drop_dinner, "2일차: 식사는 저장된 동선과 같은 종류로 보내야 합니다."),
-        (anchor_outside_route, "2일차 점심: 기준 장소는 식사 위치의 바로 앞 장소나 바로 뒤 장소여야 합니다."),
-        (anchor_away_from_meal, "2일차 점심: 기준 장소는 식사 위치의 바로 앞 장소나 바로 뒤 장소여야 합니다."),
-        (meal_beyond_route, "2일차 저녁: 식사 위치(99)가 방문 목록 범위(0~3)를 벗어났습니다."),
-        (lunch_after_dinner, "2일차 저녁: 식사 위치가 앞 식사보다 앞입니다. 점심이 저녁보다 앞이어야 합니다."),
-        (unknown_restaurant, "없는 음식점입니다: 999"),
-        # 요청 형식 검증(FastAPI)
-        (restaurant_with_both_sources, None),
-        (restaurant_with_text_id, None),
-        (restaurant_with_long_name, None),
-    ],
-)
-def test_edit_routes_rejects_invalid_edit(client, change, detail):
-    trip = scheduled_trip(client)
-    days = route_days(trip["trip"]["routes"])
-    change(days)
-
-    response = edit_routes(client, trip["trip"]["id"], 4, days)
-
-    assert response.status_code == 422
-    if detail is not None:
-        assert response.json()["detail"] == detail
-    # 거절한 편집은 문서를 바꾸지 않는다
-    assert restore(client, trip["trip"]["id"])["trip"]["revision"] == 4
-
-
-def pin_second_day_lunch(client, trip: dict, place: dict) -> dict:
-    # 2일차 점심을 지도에서 고른 식당으로 바꿔 저장한다(고정)
-    days = route_days(trip["trip"]["routes"])
-    days[1]["meals"][0]["restaurant"] = {"place": place}
-    response = edit_routes(client, trip["trip"]["id"], trip["trip"]["revision"], days)
-    assert response.status_code == 200
-    return response.json()
-
-
-def test_recalculating_day_keeps_pinned_restaurant(client):
-    trip = pin_second_day_lunch(client, scheduled_trip(client), CUSTOM_RESTAURANT)
-
-    # 2일차 동선을 다시 만든다(그날 다시 최적화와 같은 확정)
-    assert confirm(client, trip, "places", days=[2]).status_code == 202
-    lunch = restore(client, trip["trip"]["id"])["trip"]["routes"]["assigned_daily_plans"][1]["selected_meals"][0]
-
-    assert (lunch["selected"]["restaurant"]["google_place_id"], lunch["pinned"], lunch["released_pin_note"]) == (
-        "pid-custom", True, None,
-    )
-
-
-def test_recalculating_day_releases_far_pinned_restaurant_and_keeps_note_on_edit(client):
-    # 기준 장소에서 약 5.5km 떨어진 식당을 고른다
-    far = {**CUSTOM_RESTAURANT, "latitude": CUSTOM_RESTAURANT["latitude"] + 0.05}
-    trip = pin_second_day_lunch(client, scheduled_trip(client), far)
-
-    confirm(client, trip, "places", days=[2])
     trip = restore(client, trip["trip"]["id"])
-    lunch = trip["trip"]["routes"]["assigned_daily_plans"][1]["selected_meals"][0]
-
-    # 새로 배정하고 유지하지 못한 이유를 남긴다
-    assert lunch["restaurant_id"] in ("1", "2", "3")
-    assert lunch["pinned"] is False
-    assert lunch["released_pin_note"] == "고른 식당(직접 고른 식당)을 유지하지 못했어요: 새 기준 장소에서 3,000m 안에 없어요"
-    # 고치지 않고 저장하면 안내를 포함해 동선 결과가 그대로다
-    edited = edit_routes(client, trip["trip"]["id"], trip["trip"]["revision"], route_days(trip["trip"]["routes"]))
-    assert edited.json()["trip"]["routes"] == trip["trip"]["routes"]
-
-
-def place_item(place_id: str, name: str, **fields) -> dict:
-    # 장소 문서의 관광지(종류를 주지 않으면 관광지)
-    return {
-        "place_id": place_id, "place_name": name, "latitude": 34.6687, "longitude": 135.5013,
-        "address": f"주소 {name}", "city": None, "planned_activity": "", "request_id": None, **fields,
-    }
-
-
-def test_manual_trip_saves_restaurants_in_user_order(client):
-    trip = create_manual_trip(client)
-    days = [{
-        "day": 1,
-        "places": [
-            place_item("pid-a", "관광지 A"),
-            place_item("pid-r1", "DB 식당", kind="restaurant", restaurant_id="1"),
-            place_item("pid-b", "관광지 B"),
-            place_item("pid-r2", "지도에서 고른 식당", kind="restaurant"),
-        ],
-    }]
-
-    response = save_places(client, trip["trip"]["id"], 1, {**trip["trip"]["places"], "days": days})
-
-    assert response.status_code == 200
-    saved = response.json()["trip"]["places"]["days"][0]["places"]
-    # 사용자가 정한 순서 그대로이고, 식당의 빈 활동은 "식사", 관광지는 빈 칸 그대로다
-    assert [(place["place_id"], place["kind"], place["restaurant_id"], place["planned_activity"]) for place in saved] == [
-        ("pid-a", "attraction", None, ""),
-        ("pid-r1", "restaurant", "1", "식사"),
-        ("pid-b", "attraction", None, ""),
-        ("pid-r2", "restaurant", None, "식사"),
+    assert (trip["trip"]["stage"], trip["trip"]["ai_routed"], trip["run"]["charged"]) == ("schedule", False, False)
+    assert all(prompts == [] for prompts in services.llm.prompts.values())
+    assert services.stay_time.prompts == []
+    # 정한 순서대로 들르고 머문다
+    second = trip["trip"]["schedule"]["daily_routes"][1]["daily_schedule"]
+    assert [(block["title"], block["minutes"]) for block in second if block["type"] in ("visit", "meal")] == [
+        ("구로몬 시장", 60), ("신사이바시", 60), ("지도에서 고른 카페", 60), ("식당 pid-map", 60),
     ]
-
-
-def test_manual_trip_saves_custom_order_flag(client):
-    trip = create_manual_trip(client)
-    trip_id, places = trip["trip"]["id"], trip["trip"]["places"]
-    places["days"] = [{
-        "day": 1,
-        "places": [place_item("pid-a", "관광지 A"), place_item("pid-b", "관광지 B")],
-        "custom_order": True,
-    }]
-
-    saved = save_places(client, trip_id, 1, places)
-
-    # 동선 페이지에서 순서를 바꾼 날 표시를 그대로 저장한다
-    assert saved.status_code == 200
-    assert saved.json()["trip"]["places"]["days"][0]["custom_order"] is True
-
-    # 표시가 없는 일차(표시가 생기기 전에 저장한 문서)는 순서를 바꾸지 않은 날이다
-    places["days"] = [{"day": 1, "places": [place_item("pid-a", "관광지 A")]}]
-    resaved = save_places(client, trip_id, 2, places)
-    assert resaved.json()["trip"]["places"]["days"][0]["custom_order"] is False
-
-
-def test_manual_trip_saves_cafe_and_bar(client):
-    trip = create_manual_trip(client)
-    days = [{
-        "day": 1,
-        "places": [
-            place_item("pid-a", "관광지 A"),
-            place_item("pid-c", "DB 카페", kind="cafe", restaurant_id="24", category="카페"),
-            place_item("pid-b", "검색으로 고른 바", kind="bar"),
-        ],
-    }]
-
-    response = save_places(client, trip["trip"]["id"], 1, {**trip["trip"]["places"], "days": days})
-
-    assert response.status_code == 200
-    saved = response.json()["trip"]["places"]["days"][0]["places"]
-    # 카페·바도 활동을 받지 않고, 비우면 종류별 활동으로 저장한다
-    assert [(place["kind"], place["category"], place["planned_activity"]) for place in saved] == [
-        ("attraction", None, ""),
-        ("cafe", "카페", "카페·디저트"),
-        ("bar", None, "술 한잔"),
-    ]
-
-
-@pytest.mark.parametrize("kind", ["restaurant", "cafe", "bar"])
-def test_ai_trip_saves_food_places(client, kind):
-    # AI 계획도 장소 페이지에서 식당·카페·바를 넣는다(식당은 동선을 만들 때 그날 끼니로 고정한다)
-    trip = create_trip(client)
-    places = trip["trip"]["places"]
-    places["days"][0]["places"].append(place_item("pid-r1", "먹고 마시는 곳", kind=kind, restaurant_id="1"))
-
-    response = save_places(client, trip["trip"]["id"], 2, places)
-
-    assert response.status_code == 200, response.json()
-    saved = response.json()["trip"]["places"]["days"][0]["places"][-1]
-    assert (saved["place_id"], saved["kind"]) == ("pid-r1", kind)
-
-
-def test_ai_trip_confirm_blocks_restaurants_that_cannot_fit(client, trips):
-    # AI 계획도 장소를 확정할 때 고른 식당을 그날 끼니에 넣을 수 있는지 직접 일정과 같은 규칙·문구로 확인한다.
-    # 2일차는 점심·저녁만인데 식당이 3곳이라 동선을 만들지 않는다
-    trip = create_trip(client)
-    places = trip["trip"]["places"]
-    places["days"][1]["places"] += [
-        place_item(f"g-{number}", f"식당 {number}", kind="restaurant", restaurant_id=str(number)) for number in (1, 2, 3)
-    ]
-    saved = save_places(client, trip["trip"]["id"], 2, places)
-    assert saved.status_code == 200, saved.json()
-
-    response = confirm(client, saved.json(), "places")
-
-    assert (response.status_code, response.json()["detail"]) == (
-        422, "2일차는 점심·저녁만 먹어요. 2일차 식당 3곳 중 1곳을 빼 주세요. 카페·바는 세지 않아요.",
-    )
-    assert len(trips.runs) == 1
-
-
-def test_ai_trip_runs_routes_with_chosen_restaurant(client, services):
-    # AI 계획 장소에 넣은 식당은 그날 끼니로 고정하고(고른 식당 표시), 카페는 요청하지 않은 방문할 곳으로 넘긴다
-    trip = create_trip(client)
-    trip_id = trip["trip"]["id"]
-    places = trip["trip"]["places"]
-    places["days"][0]["places"] += [
-        place_item("g-1", "식당 1", kind="restaurant", restaurant_id="1", category="라멘"),
-        place_item("pid-cafe", "카페", kind="cafe"),
-    ]
-    saved = save_places(client, trip_id, 2, places)
-    assert saved.status_code == 200, saved.json()
-
-    assert confirm(client, saved.json(), "places").status_code == 202
-    trip = restore(client, trip_id)
-    assert (trip["trip"]["stage"], trip["status"]) == ("routes", "review")
-    plan = next(plan for plan in trip["trip"]["routes"]["assigned_daily_plans"] if plan["daily_input"]["day"] == 1)
-
-    daily_input = plan["daily_input"]
-    assert [meal["place"]["place_id"] for meal in daily_input["fixed_meals"]] == ["g-1"]
-    assert (daily_input["user_chosen_stops"], daily_input["stops"][-1]["place_id"]) == (False, "pid-cafe")
-    fixed = next(meal for meal in plan["selected_meals"] if meal["fixed_place_id"] == "g-1")
-    assert (fixed["restaurant_id"], fixed["pinned"]) == ("1", True)
 
 
 def saved_ids(response) -> list[str]:
@@ -1907,9 +1660,10 @@ def test_trip_apis_need_login_but_trip_days_and_restaurants_do_not(client):
         ("get", f"/api/v2/trips/{trip_id}", None),
         ("delete", f"/api/v2/trips/{trip_id}", None),
         ("get", f"/api/v2/trips/{trip_id}/photos", None),
-        ("post", f"/api/v2/trips/{trip_id}/ai-route-check", {"ai_settings": None}),
-        ("patch", f"/api/v2/trips/{trip_id}", {**revision, "stage": "places", "result": trip["trip"]["places"]}),
-        ("post", f"/api/v2/trips/{trip_id}/stages/places/confirm", revision),
+        ("post", f"/api/v2/trips/{trip_id}/check", {"goal": "routes", "input": settings_of(trip)}),
+        ("patch", f"/api/v2/trips/{trip_id}", {**revision, "input": settings_of(trip), "itinerary": trip["trip"]["itinerary"]}),
+        ("post", f"/api/v2/trips/{trip_id}/routes", revision),
+        ("post", f"/api/v2/trips/{trip_id}/schedule", revision),
         ("get", f"/api/v2/trips/{trip_id}/runs/{run_id}", None),
         ("post", f"/api/v2/trips/{trip_id}/runs/{run_id}/retry", revision),
         ("get", f"/api/v2/trips/{trip_id}/saved-restaurants", None),
@@ -1937,9 +1691,10 @@ def test_other_accounts_trip_is_not_found(client):
         ("get", f"/api/v2/trips/{trip_id}", None),
         ("delete", f"/api/v2/trips/{trip_id}", None),
         ("get", f"/api/v2/trips/{trip_id}/photos", None),
-        ("post", f"/api/v2/trips/{trip_id}/ai-route-check", {"ai_settings": None}),
-        ("patch", f"/api/v2/trips/{trip_id}", {**revision, "stage": "places", "result": trip["trip"]["places"]}),
-        ("post", f"/api/v2/trips/{trip_id}/stages/places/confirm", revision),
+        ("post", f"/api/v2/trips/{trip_id}/check", {"goal": "routes", "input": settings_of(trip)}),
+        ("patch", f"/api/v2/trips/{trip_id}", {**revision, "input": settings_of(trip), "itinerary": trip["trip"]["itinerary"]}),
+        ("post", f"/api/v2/trips/{trip_id}/routes", revision),
+        ("post", f"/api/v2/trips/{trip_id}/schedule", revision),
         ("get", f"/api/v2/trips/{trip_id}/runs/{run_id}", None),
         ("post", f"/api/v2/trips/{trip_id}/runs/{run_id}/retry", revision),
         ("get", f"/api/v2/trips/{trip_id}/saved-restaurants", None),
@@ -2020,7 +1775,7 @@ def test_ai_credits_start_with_signup_and_each_run_uses_one(client):
     # AI 일정 만들기(장소 계획)에 1회, 동선 만들기에 1회를 쓴다
     trip = create_trip(client)
     assert (trip["run"]["charged"], credits(client)["balance"]) == (True, 5)
-    assert confirm(client, trip, "places").status_code == 202
+    assert make_routes(client, trip).status_code == 202
     assert credits(client)["balance"] == 4
 
 
@@ -2032,7 +1787,7 @@ def test_ai_credits_run_out(client, trips, monkeypatch):
     trip_count, run_count = len(trips.trips), len(trips.runs)
 
     # 남은 횟수가 없으면 여행도 실행도 만들지 않는다
-    for response in (client.post("/api/v2/trips", json=trip_payload()), confirm(client, trip, "places")):
+    for response in (client.post("/api/v2/trips", json=trip_payload()), make_routes(client, trip)):
         assert (response.status_code, response.json()["detail"]) == (429, NO_AI_CREDITS_ERROR)
     assert (len(trips.trips), len(trips.runs)) == (trip_count, run_count)
 
@@ -2074,12 +1829,12 @@ def test_rerunning_only_failed_days_does_not_use_credit(client, services):
     assert credits(client)["balance"] == 4
 
     # 실패한 날만 다시 만드는 실행은 세지 않는다
-    assert confirm(client, trip, "places", days=[2]).status_code == 202
+    assert make_routes(client, trip, days=[2]).status_code == 202
     assert credits(client)["balance"] == 4
 
     # 잘 만든 날을 다시 최적화하면 1회를 쓴다
     trip = restore(client, trip["trip"]["id"])
-    assert confirm(client, trip, "places", days=[1]).status_code == 202
+    assert make_routes(client, trip, days=[1]).status_code == 202
     assert credits(client)["balance"] == 3
 
 
@@ -2117,27 +1872,27 @@ def test_rerunning_only_failed_days_is_free_three_times_a_day(client, services, 
     assert left(client) == (4, 3)
 
     for free_left in (2, 1, 0):
-        run = confirm(client, restore(client, trip_id), "places", days=[2]).json()["run"]
+        run = make_routes(client, restore(client, trip_id), days=[2]).json()["run"]
         assert (run["charged"], left(client)) == (False, (4, free_left))
 
     # 무료 횟수를 다 쓰면 실패한 날만 다시 만들 때도 1회를 쓴다. 남은 횟수가 없으면 만들지 않는다
-    run = confirm(client, restore(client, trip_id), "places", days=[2]).json()["run"]
+    run = make_routes(client, restore(client, trip_id), days=[2]).json()["run"]
     assert (run["charged"], left(client)) == (True, (3, 0))
     trips.credits.rows[OWNER.id] = (0, korea_today())
-    response = confirm(client, restore(client, trip_id), "places", days=[2])
+    response = make_routes(client, restore(client, trip_id), days=[2])
     assert (response.status_code, response.json()["detail"]) == (429, NO_AI_CREDITS_ERROR)
 
 
 def test_free_runs_count_failed_runs_and_failed_days_together(client, services):
     trip = route_failed_trip(client, services)
-    trip_id, places = trip["trip"]["id"], trip["trip"]["places"]
+    trip_id, itinerary = trip["trip"]["id"], trip["trip"]["itinerary"]
 
     # 2일차만 다시 만들던 실행이 통째로 실패한 경우(비운 활동을 AI가 채우지 못함): 무료 1번을 썼고, 돌려줄 사용권은 없다
-    for place in places["days"][1]["places"]:
-        place["planned_activity"] = ""
+    for stop in itinerary["days"][1]["stops"]:
+        stop["planned_activity"] = ""
     services.llm.responses["activity_filling"] = fail
-    edited = edit(client, trip_id, 3, "places", places).json()
-    assert confirm(client, edited, "places").status_code == 202
+    edited = save(client, trip, itinerary).json()
+    assert make_routes(client, edited, days=[2]).status_code == 202
     failed = restore(client, trip_id)
     assert (failed["status"], failed["run"]["days"], failed["run"]["charged"], left(client)) == ("failed", [2], False, (4, 2))
 
@@ -2152,28 +1907,20 @@ def test_free_runs_count_failed_runs_and_failed_days_together(client, services):
 
 
 def test_schedule_does_not_use_credit_or_free_run(client, services, trips, monkeypatch):
-    trip = create_trip(client)
+    trip = routed_trip(client)
     trip_id = trip["trip"]["id"]
-    confirm(client, trip, "places")
     trips.credits.rows[OWNER.id] = (0, korea_today())
 
     # 사용권이 없어도 시간표를 만든다. 2일차 교통 조회는 실패한다
-    lookup = services.transit.lookup
-
-    def failing_lookup(origin, destination, departure_at):
-        if departure_at.date() == date(2027, 1, 16):
-            raise RuntimeError("교통 조회 오류")
-        return lookup(origin, destination, departure_at)
-
     with monkeypatch.context() as broken:
-        broken.setattr(services.transit, "lookup", failing_lookup)
-        response = confirm(client, restore(client, trip_id), "routes")
+        fail_lookup_on(services, broken, date(2027, 1, 16))
+        response = make_schedule(client, trip)
     assert (response.status_code, response.json()["run"]["charged"], left(client)) == (202, False, (0, 3))
 
     # 실패한 날을 다시 만들 때도 무료 횟수가 줄지 않는다
     trip = restore(client, trip_id)
     assert [failure["day"] for failure in trip["trip"]["schedule"]["failed_schedule_days"]] == [2]
-    run = confirm(client, trip, "routes", days=[2]).json()["run"]
+    run = make_schedule(client, trip).json()["run"]
     assert (run["days"], run["charged"], left(client)) == ([2], False, (0, 3))
     assert restore(client, trip_id)["trip"]["schedule"]["failed_schedule_days"] == []
 
@@ -2202,7 +1949,7 @@ def test_server_errors_give_credit_back_without_free_run(client, trips, monkeypa
 
     with monkeypatch.context() as broken:
         broken.setattr(trips, "save_run_result", raise_db_error)
-        run_id = confirm(client, trip, "places").json()["run"]["id"]
+        run_id = make_routes(client, trip).json()["run"]["id"]
     assert left(client) == (before[0] - 1, 0)
     polled = client.get(f"/api/v2/trips/{trip_id}/runs/{run_id}").json()
     assert (polled["status"], polled["charged"], left(client)) == ("failed", False, before)
@@ -2214,25 +1961,13 @@ def test_server_errors_give_credit_back_without_free_run(client, trips, monkeypa
     assert (restore(client, trip_id)["run"]["charged"], left(client)) == (False, before)
 
 
-def test_confirm_without_changed_days_does_not_use_credit(client):
-    trip = create_trip(client)
-    confirm(client, trip, "places")
-    trip = restore(client, trip["trip"]["id"])
-    edited = edit(client, trip["trip"]["id"], 3, "places", trip["trip"]["places"]).json()
-    before = credits(client)["balance"]
-
-    # 바뀐 날이 없어 AI 없이 넘어가는 확정은 세지 않는다
-    assert confirm(client, edited, "places").status_code == 200
-    assert credits(client)["balance"] == before
-
-
 def test_unlimited_account_does_not_use_credits(client, trips):
     client.app.state.unlimited_ai_users = frozenset({OWNER.id})
     assert credits(client) == {"unlimited": True, "balance": None, "free_left": None, "max_trip_days": 5}
 
     # 마스터 계정은 사용권을 쓰지 않는다
     trip = create_trip(client)
-    assert confirm(client, trip, "places").status_code == 202
+    assert make_routes(client, trip).status_code == 202
     assert (trip["run"]["charged"], trips.credits.rows) == (False, {})
 
     # AI 최대 일수는 마스터 계정도 똑같이 지킨다
@@ -2255,18 +1990,17 @@ def test_ai_trip_is_limited_to_ai_max_days(client, trips):
     assert client.post("/api/v2/trips", json=six_days).status_code == 201
 
 
-def test_ai_trip_longer_than_ai_max_days_stays_usable(client, trips):
-    # 최대 일수를 줄이기 전에 만든 6일 AI 계획(3일 계획의 출국일을 늘리고 뒤 사흘은 빈 날로 둔다)
-    trip_id = create_trip(client)["trip"]["id"]
-    stored = trips.trips[UUID(trip_id)]
-    trips.trips[UUID(trip_id)] = stored.model_copy(update={
-        "input": {**stored.input, "departure_date": "2027-01-20"},
-        "places": {**stored.places, "days": [*stored.places["days"], *empty_days(6)[3:]]},
-    })
+def test_ai_trip_longer_than_ai_max_days_stays_usable(client):
+    # 3일 AI 일정의 출국일을 늦춰 6일로 늘렸다
+    trip = create_trip(client)
+    itinerary = trip["trip"]["itinerary"]
+    longer = {**itinerary, "days": [*itinerary["days"], *empty_days(6)[3:]]}
+    trip = save(client, trip, longer, departure_date="2027-01-20").json()
 
-    # 여행과 내 여행 목록이 그대로 열리고 동선도 만들 수 있다
-    trip = restore(client, trip_id)
+    # 여행과 내 여행 목록이 그대로 열리고 시간표도 만들 수 있다. 모든 날의 AI 동선만 직접 일정과 똑같이 만들 수 없다
+    trip = restore(client, trip["trip"]["id"])
     assert len(trip["trip_days"]) == 6
     assert client.get("/api/v2/trips", params={"limit": 6}).json()["total"] == 1
-    assert confirm(client, trip, "places").status_code == 202
-    assert restore(client, trip_id)["trip"]["stage"] == "routes"
+    assert rejected_detail(make_routes(client, trip)) == "AI 동선은 최대 5일까지인데 지금 일정은 6일이에요."
+    assert make_schedule(client, trip).status_code == 202
+    assert restore(client, trip["trip"]["id"])["trip"]["stage"] == "schedule"

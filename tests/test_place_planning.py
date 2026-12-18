@@ -39,7 +39,7 @@ def requested_place(request_id: str, name: str) -> RequestedPlace:
 def two_day_trip(entry_time: time = time(10, 0)) -> list[TripDay]:
     # 1박 2일(1월 15일 입국, 16일 22:00 출국), 하루 활동 시간은 기본값
     return build_trip_days(
-        date(2027, 1, 15), entry_time, date(2027, 1, 16), time(22, 0), time(9, 0), time(21, 0),
+        date(2027, 1, 15), entry_time, date(2027, 1, 16), time(22, 0), time(9, 0), time(21, 0), 90,
     )
 
 
@@ -218,7 +218,7 @@ def test_draft_planning_passes_airports_hotel_and_trip_days(trip_input, runtime,
 def test_trip_days_text_for_departure_move_only_day_and_day_trip():
     # 10:00 출국은 08:00 공항 도착 마감이라 마지막 날은 숙소→공항 이동만 한다
     trip_days = build_trip_days(
-        date(2027, 1, 15), time(10, 0), date(2027, 1, 16), time(10, 0), time(9, 0), time(21, 0),
+        date(2027, 1, 15), time(10, 0), date(2027, 1, 16), time(10, 0), time(9, 0), time(21, 0), 90,
     )
     assert build_trip_days_text(trip_days, time(10, 0), time(10, 0)).splitlines()[-1] == (
         "- 2일차(2027-01-16, 토): 이동만 하는 날(10:00 출국, 숙소→출국 공항). 도시를 배정하지 않는다."
@@ -226,7 +226,7 @@ def test_trip_days_text_for_departure_move_only_day_and_day_trip():
 
     # 당일치기는 입국 공항 출발과 출국 공항 도착 마감을 함께 적는다
     day_trip = build_trip_days(
-        date(2027, 1, 15), time(8, 0), date(2027, 1, 15), time(22, 0), time(9, 0), time(21, 0),
+        date(2027, 1, 15), time(8, 0), date(2027, 1, 15), time(22, 0), time(9, 0), time(21, 0), 90,
     )
     assert build_trip_days_text(day_trip, time(8, 0), time(22, 0)) == (
         "- 1일차(2027-01-15, 금): 09:00~20:00, 입국 공항에서 출발(08:00 입국), 출국 공항 도착 마감(22:00 출국)"

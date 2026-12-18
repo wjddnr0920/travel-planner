@@ -2,8 +2,10 @@
 
 from datetime import time
 
-from backend.models.routes import DailyRouteInput, PlaceVisitDetails, RoutePlace
+from backend.models.routes import DailyRouteInput, FixedMeal, PlaceVisitDetails, RoutePlace
 from backend.rules import RESTAURANT_RADII_M
+
+MEAL_LABELS = {"lunch": "점심", "dinner": "저녁"}
 
 
 def build_stop_block(
@@ -23,27 +25,37 @@ def build_stop_block(
 해당 요일 정규 영업시간: {details.opening_hours or "미확인"}"""
 
 
-def build_fixed_meal_block(number: int, restaurant: RoutePlace, opening_text: str) -> str:
-    # 직접 일정에서 사용자가 고른 끼니 식당 하나의 번호·이름·좌표·그날 영업시간
+def build_fixed_meal_block(number: int, fixed: FixedMeal, opening_text: str) -> str:
+    # 사용자가 고른 식당 하나의 번호·끼니·이름·좌표·그날 영업시간. 식사 시간을 직접 고쳤으면 그 시간도 적는다
+    minutes_line = "" if fixed.minutes is None else f"\n이 식사의 소요 시간: {fixed.minutes}분"
     return f"""고정 식사 번호: {number}
-식당명: {restaurant.place_name}
-좌표: {restaurant.latitude}, {restaurant.longitude}
-그날 영업시간: {opening_text}"""
+끼니: {MEAL_LABELS[fixed.meal_type]}
+식당명: {fixed.place.place_name}
+좌표: {fixed.place.latitude}, {fixed.place.longitude}
+그날 영업시간: {opening_text}{minutes_line}"""
 
 
-def build_fixed_meals_section(fixed_meals_text: str) -> str:
-    # 고정 끼니가 있는 날(직접 일정)만 동선 최적화 프롬프트 끝에 붙이는 안내
+def build_fixed_meals_section(fixed_meals: list[FixedMeal], opening_texts: list[str]) -> str:
+    # 사용자가 고른 식당이 있는 날만 동선 최적화 프롬프트 끝에 붙이는 안내
+    blocks = "\n\n".join(
+        build_fixed_meal_block(number, fixed, opening_text)
+        for number, (fixed, opening_text) in enumerate(zip(fixed_meals, opening_texts, strict=True), start=1)
+    )
+    minutes_rule = (
+        "- 소요 시간이 따로 적힌 고정 식사는 식사 한 번의 소요 시간 대신 그 시간을 쓴다.\n"
+        if any(fixed.minutes is not None for fixed in fixed_meals)
+        else ""
+    )
     return f"""
 
 [고정 식사]
-- 사용자가 직접 고른 식당이다. 각 식당을 점심·저녁 중 한 식사에 정확히 한 번 넣는다.
+- 사용자가 직접 고른 식당이다. 각 식당은 적힌 끼니(점심 또는 저녁)에 정확히 한 번 넣는다.
 - 그 식사의 fixed_meal_number에 고정 식사 번호를 적는다. 고정 식당이 아닌 식사는 fixed_meal_number를 null로 둔다.
-- 점심과 저녁 중 언제 먹을지는 영업시간과 동선을 보고 정한다.
 - 고정 식사는 식당 좌표를 보고 식당과 가까운 장소의 바로 앞이나 바로 뒤에 넣고, anchor_place_number는 그 장소 번호로 둔다.
 - 영업시간을 아는 고정 식당은 식사 시작부터 식사 소요 시간이 끝날 때까지 영업하는 시각에 넣는다.
-- [음식점 수를 반영하는 규칙]은 고정 식당이 아닌 식사에만 적용한다.
+{minutes_rule}- [음식점 수를 반영하는 규칙]은 고정 식당이 아닌 식사에만 적용한다.
 
-{fixed_meals_text}
+{blocks}
 """
 
 

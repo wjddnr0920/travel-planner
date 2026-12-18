@@ -11,12 +11,12 @@ from datetime import time
 MAX_TRIP_DAYS = 8
 
 # AI에게 보내는 글과 장소 수의 상한(요금이 한없이 커지지 않게 한다).
-# 활동은 사용자가 적은 글만 제한하고 AI가 쓴 활동은 더 길어도 둔다. 화면의 frontend/src/lib/placesDraft.ts의 MAX_ACTIVITY_LENGTH와 같다
+# 활동은 사용자가 적은 글만 제한하고 AI가 쓴 활동은 더 길어도 둔다. 화면의 frontend/src/lib/itinerary.ts의 MAX_ACTIVITY_LENGTH와 같다
 MAX_ACTIVITY_LENGTH = 150
 # 장소 이름·주소. 화면에서 검색으로 고른 장소는 이보다 훨씬 짧다
 MAX_PLACE_NAME_LENGTH = 200
 MAX_PLACE_ADDRESS_LENGTH = 300
-# 하루에 넣는 장소(관광지·식당·카페·바) 수와 AI 계획에 요청하는 장소 수
+# 하루에 넣는 곳(관광지·카페·바와 식사, AI가 동선에서 뺀 곳) 수와 AI 계획에 요청하는 장소 수
 MAX_PLACES_PER_DAY = 20
 MAX_VISIT_PLACES = 20
 
@@ -27,6 +27,11 @@ AI_CREDITS_TIMEZONE_NAME = "Asia/Seoul"
 # 실패 때문에 사용권을 쓰지 않고 넘어가는 하루 횟수. 실패한 실행의 사용권 돌려주기와 실패한 날만 다시 만들기를 합쳐 센다
 # (화면 frontend/src/components/trip/TripRunStatus.tsx의 안내에도 이 수가 적혀 있다)
 AI_FREE_RUNS_DAILY = 3
+
+# 새로 넣은 곳에 채우는 머무는 시간과, 직접 고칠 수 있는 범위(분). 화면의 frontend/src/lib/itinerary.ts와 같다
+DEFAULT_STAY_MINUTES = 60
+MIN_STAY_MINUTES = 10
+MAX_STAY_MINUTES = 600
 
 # 입국 후 공항을 출발하기까지, 출국 전 공항에 도착해야 하는 여유 시간(시간)
 ENTRY_AIRPORT_EXIT_HOURS = 1
@@ -42,10 +47,6 @@ TRANSIT_CACHE_DAYS = 7
 # 식사 후보에서 뺄 술 위주의 바 label. 식사 후보는 종류 범위(식당·이자카야·바)로 거르고,
 # 바 종류 중 식사와 거리가 먼 이 label만 따로 뺀다(식당이 아닌 업종은 종류가 없어 후보에 들지 않는다)
 EXCLUDED_MEAL_BAR_LABELS = ["라운지 바", "와인 바", "칵테일바"]
-
-# 직접 일정의 하루 종료(출국일 제외). 출국일이 아닌 날의 종료는 권장 종료라, 늦게 잡아도 일정이 그만큼 늘어나지 않고
-# 시간이 모자라 고른 장소를 빼는 일만 줄어든다(시각 값에 24:00이 없어 23:59로 둔다)
-MANUAL_DAILY_END_TIME = time(23, 59)
 
 # 식사 시작 허용 시간대(양 끝 포함)
 MEAL_START_WINDOWS = {
@@ -65,16 +66,14 @@ RESTAURANT_RADII_M = (500, 1000)
 # 음식점 반경 조회의 상한(m). 반경 조회 DB 함수가 3,000m를 넘으면 예외를 낸다
 MAX_RESTAURANT_RADIUS_M = 3000
 
-# B 자동 배정에서 식당을 찾는 반경(m). 앞 반경에 식사 시간 내내 영업하는 식당이 없으면 다음 반경으로 넓힌다.
-# 마지막 반경은 그날을 다시 계산할 때 사용자가 고른 식당을 지키는 거리이기도 하다
+# B 자동 배정에서 식당을 찾는 반경(m). 앞 반경에 식사 시간 내내 영업하는 식당이 없으면 다음 반경으로 넓힌다
 MEAL_RESTAURANT_RADII_M = (1000, 2000, 3000)
 
 # 식사 기준 장소와 식당 사이 이동을 생략하는 직선거리 상한(m). 더 먼 식당은 시간표에서 이동을 실제로 조회한다
 MEAL_MOVE_SKIP_MAX_M = 1000
 
-# 식사에 계획 시각보다 일찍 도착하면 계획 시각까지 기다린다. 이보다 오래 기다려야 하면(사용자가 식사를 앞으로 옮긴 경우 등)
-# 계획 시각이 맞지 않는 것으로 보고 식사 시작 허용 시간대의 시작까지만 기다린다(분)
-MEAL_WAIT_MAX_MINUTES = 60
+# 시간표에서 식사가 시작 허용 시간대(MEAL_START_WINDOWS)보다 이만큼(분) 넘게 이르거나 늦게 시작하면 안내한다
+MEAL_TIME_NOTICE_MINUTES = 30
 
 # 출국일에 이동만 하는 날, 숙소 출발 시각을 직선거리 추정보다 더 앞당기는 여유(분)
 DEPARTURE_MOVE_BUFFER_MINUTES = 30

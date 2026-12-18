@@ -1,6 +1,6 @@
 // 여행 화면 카드의 장소 사진: 불러오기 상태와 카드마다 사진 찾기
 
-import type { PlacePhoto, TripSelectedMeal } from "../types";
+import type { PlacePhoto } from "../types";
 
 // 여행 사진 불러오기 상태. 처음 불러오는 동안만 loading이고, 다시 불러오는 동안은 앞의 사진을 그대로 둔다
 export type TripPhotosLoad =
@@ -19,11 +19,6 @@ export function stopPhotoLookup(load: TripPhotosLoad): (placeId: string) => Stop
     }
     return load.status === "loaded" ? (load.photos[placeId] ?? null) : null;
   };
-}
-
-// 식사 식당의 장소 ID. 식당을 정하지 않은 식사는 뺀다
-export function mealPlaceIds(meals: TripSelectedMeal[]): string[] {
-  return meals.flatMap((meal) => (meal.selected ? [meal.selected.restaurant.google_place_id] : []));
 }
 
 // 일차 카드 아래에 사진 출처를 붙일지: 그날 카드에 사진이 하나라도 있으면 붙인다

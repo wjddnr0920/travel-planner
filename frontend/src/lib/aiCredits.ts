@@ -6,7 +6,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import { getAiCredits } from "../api";
-import type { AiCredits } from "../types";
+import type { AiCredits, TripRun } from "../types";
 import { useAuth } from "./auth";
 
 // 칩에 마우스를 올리면 보여 주는 안내
@@ -100,7 +100,7 @@ export function failedDaysUseCredit(credits: AiCredits | null): boolean {
   return credits !== null && !credits.unlimited && credits.free_left <= 0;
 }
 
-// 만들지 못한 날이 있을 때의 안내. 동선이 실패한 날이 있으면(routesFailed) 다시 만들 때 횟수를 쓰는지 누르기 전에 알린다
+// 만들지 못한 날이 있을 때의 안내. 동선이 실패한 날이면(routesFailed) 다시 만들 때 횟수를 쓰는지 누르기 전에 알린다
 export function failedDaysNotice(credits: AiCredits | null, routesFailed: boolean): string {
   const failed = "일정을 만들지 못한 날이 있어요.";
   if (!routesFailed || credits === null || credits.unlimited) {
@@ -114,17 +114,11 @@ export function failedDaysNotice(credits: AiCredits | null, routesFailed: boolea
     : `${failed} 동선을 다시 만들면 AI 플래닝 1회를 써요.`;
 }
 
-// 장소를 확정해 동선을 만들 때 횟수를 쓰는지(서버와 같은 기준). 동선이 아직 없으면(changedDays가 null) 모든 날을 만들어 쓰고,
-// 바뀐 날이 없으면 다시 만들지 않고 넘어가 쓰지 않는다. 바뀐 날이 모두 실패한 날이면 오늘 무료 횟수를 다 썼을 때만 쓴다.
-// 저장하지 않은 편집이 있으면 저장해야 바뀐 날을 알 수 있어 쓰는 것으로 본다
-export function confirmUsesCredit(
-  credits: AiCredits | null,
-  dirty: boolean,
-  changedDays: number[] | null,
-  failedDays: number[]
-): boolean {
-  if (dirty || changedDays === null || changedDays.some((day) => !failedDays.includes(day))) {
-    return true;
+// 실패한 실행을 다시 시도할 때 횟수를 쓰는지(서버와 같은 기준). 시간표는 쓰지 않고, 날짜를 고르지 않은 실행은 모든 날을 만들어 쓴다.
+// 동선이 실패한 날(failedDays)만 다시 만들던 실행은 오늘 무료 횟수를 다 썼을 때만 쓴다
+export function retryUsesCredit(credits: AiCredits | null, { stage, days }: TripRun, failedDays: number[]): boolean {
+  if (stage === "schedule") {
+    return false;
   }
-  return changedDays.length > 0 && failedDaysUseCredit(credits);
+  return days === null || days.some((day) => !failedDays.includes(day)) || failedDaysUseCredit(credits);
 }

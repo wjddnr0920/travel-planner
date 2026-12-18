@@ -1,10 +1,10 @@
 """빈 활동 채우기 프롬프트."""
 
-from backend.models.places import TripPlace
+from backend.models.itinerary import VisitStop
 
 
 # 활동을 비워 둔 관광지마다 할 활동과 관람 범위를 정하게 하는 프롬프트. 작성 기준은 장소 계획과 같다
-def build_activity_filling_prompt(places: list[TripPlace]) -> str:
+def build_activity_filling_prompt(places: list[VisitStop]) -> str:
     places_text = "\n\n".join(
         f"관광지 번호: {number}\n관광지명: {place.place_name}\n주소: {place.address}"
         for number, place in enumerate(places, start=1)

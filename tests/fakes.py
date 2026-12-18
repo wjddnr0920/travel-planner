@@ -12,6 +12,8 @@ from contextlib import contextmanager
 from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID, uuid4
 
+from backend.graphs.route_places import PLACE_FIELDS
+from backend.models.itinerary import ItineraryDay, MealRestaurant, MealStop, StopStay, VisitStop
 from backend.models.llm_outputs import StayTimeResult
 from backend.models.place_photos import PlacePhoto
 from backend.models.places import AirportCandidate, AirportDirectoryItem
@@ -24,11 +26,12 @@ from backend.models.restaurants import (
     RestaurantReviewSample,
     SavedRestaurant,
 )
-from backend.models.routes import DailyRouteInput, RoutePlace
+from backend.models.routes import DailyRouteInput, RoutePlace, RouteStop
 from backend.models.schedule import TransitResult, TransitRoute
+from backend.models.trip_days import required_meals
 from backend.models.trip_document import TripDocument, TripRun
 from backend.repositories.ai_credits import AiCharge, AiCreditStatus, NoAiCredits
-from backend.rules import AI_CREDITS_DAILY, AI_CREDITS_ON_SIGNUP, AI_FREE_RUNS_DAILY
+from backend.rules import AI_CREDITS_DAILY, AI_CREDITS_ON_SIGNUP, AI_FREE_RUNS_DAILY, MEAL_MINUTES
 from backend.services.container import Services
 
 # 도톤보리 부근. 가짜 장소는 모두 이 근처에 둔다
@@ -119,9 +122,12 @@ def activity_filling_response(prompt: str) -> dict:
 
 def route_optimization_response(prompt: str) -> dict:
     # 모든 관광지를 입력 순서대로 방문하고, 첫 관광지 뒤 점심·마지막 관광지 뒤 저녁을 둔다.
-    # 고정 식사(직접 일정)가 있으면 번호 순서대로 점심·저녁 자리에 쓴다
+    # 고정 식사(사용자가 고른 식당)가 있으면 적힌 끼니에 그 번호를 쓴다
     stop_count = prompt.count("관광지 번호: ")
-    fixed_count = prompt.count("고정 식사 번호: ")
+    fixed_numbers = {
+        {"점심": "lunch", "저녁": "dinner"}[label]: int(number)
+        for number, label in re.findall(r"고정 식사 번호: (\d+)\n끼니: (점심|저녁)", prompt)
+    }
     meals = []
     if "점심 포함 대상: 예" in prompt:
         meals.append({
@@ -139,8 +145,8 @@ def route_optimization_response(prompt: str) -> dict:
             "estimated_start_time": "18:00",
             "fixed_meal_number": None,
         })
-    for number, meal in enumerate(meals[:fixed_count], start=1):
-        meal["fixed_meal_number"] = number
+    for meal in meals:
+        meal["fixed_meal_number"] = fixed_numbers.get(meal["meal_type"])
     return {
         "ordered_stop_numbers": list(range(1, stop_count + 1)),
         "excluded_places": [],
@@ -227,11 +233,12 @@ class FakeStayTime:
 
 
 class FakePlaces:
-    """GooglePlacesClient 대신 쓰는 가짜. 검색어별 결과를 돌려주고 검색어를 기록한다."""
+    """GooglePlacesClient 대신 쓰는 가짜. 검색어별 결과를 돌려주고 검색어와 영업시간을 조회한 장소 ID를 기록한다."""
 
     def __init__(self, places: dict | None = None):
         self.places = dict(PLACES if places is None else places)
         self.searches: list[str] = []
+        self.hour_lookups: list[str] = []
         self.weekday_descriptions = [f"{day}: 오전 9:00~오후 9:00" for day in WEEKDAYS]
 
     def search_place(self, search_name: str) -> dict | None:
@@ -240,6 +247,7 @@ class FakePlaces:
 
     def get_regular_opening_hours(self, place_id: str) -> dict:
         # 매일 09:00~21:00(설명 문자열과 같은 시간)
+        self.hour_lookups.append(place_id)
         periods = [
             {"open": {"day": day, "hour": 9, "minute": 0}, "close": {"day": day, "hour": 21, "minute": 0}}
             for day in range(7)
@@ -512,11 +520,11 @@ def build_fake_services(**overrides) -> Services:
 
 
 def new_trip_document(trip_input: dict, mode: str = "ai") -> TripDocument:
-    # 생성 직후의 여행 문서. 입력만 있고 단계 결과는 없다
+    # 생성 직후의 여행 문서. 입력만 있고 일정과 시간표는 없다
     now = datetime.now(timezone.utc)
     return TripDocument(
-        id=uuid4(), mode=mode, stage="input", revision=1, input=trip_input,
-        places=None, routes=None, schedule=None, created_at=now, updated_at=now,
+        id=uuid4(), mode=mode, revision=1, input=trip_input,
+        itinerary=None, opening_hours={}, schedule=None, created_at=now, updated_at=now,
     )
 
 
@@ -607,8 +615,8 @@ class FakeTripRepository:
         self.owners[trip.id] = owner_id
         return trip, self._new_run(trip.id, "places", None, trip.revision, charge is not None)
 
-    def create_manual_trip(self, trip_input, places, owner_id) -> TripDocument:
-        trip = new_trip_document(trip_input, "manual").model_copy(update={"stage": "places", "places": places})
+    def create_manual_trip(self, trip_input, itinerary, owner_id) -> TripDocument:
+        trip = new_trip_document(trip_input, "manual").model_copy(update={"itinerary": itinerary})
         self.trips[trip.id] = trip
         self.owners[trip.id] = owner_id
         return trip
@@ -635,26 +643,14 @@ class FakeTripRepository:
         self.runs[run.id] = run
         return run
 
-    def save_edit(self, trip_id, stage, result, revision, trip_input=None, clear_later_results=False) -> TripDocument | None:
+    def save_edit(self, trip_id, trip_input, itinerary, revision, clear_schedule) -> TripDocument | None:
         trip = self.trips[trip_id]
         if trip.revision != revision or self._has_active_run(trip_id):
             return None
 
-        cleared = {"routes": None, "schedule": None} if clear_later_results else {}
         self.trips[trip_id] = trip.model_copy(update={
-            **cleared,
-            stage: result, "input": trip.input if trip_input is None else trip_input, "stage": stage,
+            "input": trip_input, "itinerary": itinerary, "schedule": None if clear_schedule else trip.schedule,
             "revision": trip.revision + 1, "updated_at": datetime.now(timezone.utc),
-        })
-        return self.trips[trip_id]
-
-    def advance_stage(self, trip_id, stage, revision) -> TripDocument | None:
-        trip = self.trips[trip_id]
-        if trip.revision != revision or self._has_active_run(trip_id):
-            return None
-
-        self.trips[trip_id] = trip.model_copy(update={
-            "stage": stage, "revision": trip.revision + 1, "updated_at": datetime.now(timezone.utc),
         })
         return self.trips[trip_id]
 
@@ -717,15 +713,13 @@ class FakeTripRepository:
         self.progress.append((self.runs[run_id].stage, done_days, total_days))
         self._update_run(run_id, done_days=done_days, total_days=total_days)
 
-    def save_run_result(self, run, result, places=None) -> bool:
+    def save_run_result(self, run, updates) -> bool:
         trip = self.trips[run.trip_id]
         if trip.revision != run.base_revision:
             return False
 
         self.trips[run.trip_id] = trip.model_copy(update={
-            run.stage: result, "stage": run.stage, "revision": trip.revision + 1,
-            "updated_at": datetime.now(timezone.utc),
-            **({} if places is None else {"places": places}),
+            **updates, "revision": trip.revision + 1, "updated_at": datetime.now(timezone.utc),
         })
         self._update_run(run.id, status="succeeded", finished_at=datetime.now(timezone.utc))
         return True
@@ -778,8 +772,46 @@ def route_place(place_id: str, place_type: str = "attraction", **fields) -> Rout
     return RoutePlace(place_type=place_type, place_id=place_id, **values)
 
 
+def route_stop(place_id: str, requested: bool = False, **fields) -> RouteStop:
+    # 동선 입력의 들를 곳
+    return RouteStop(requested=requested, **{**route_place(place_id).model_dump(), **fields})
+
+
+def visit_stop(place_id: str, kind: str = "attraction", minutes: int = 60, source: str = "default", **fields) -> VisitStop:
+    # 일정의 들를 곳(사용자가 넣은 곳). 칸 ID는 장소 ID로 정한다
+    return VisitStop(**{
+        "id": f"stop-{place_id}", "kind": kind, "added_by": "user", "stay": StopStay(minutes=minutes, source=source),
+        **route_place(place_id).model_dump(include=PLACE_FIELDS), **fields,
+    })
+
+
+def meal_stop(
+    meal_type: str,
+    restaurant_id: str | None = "1",
+    google_place_id: str | None = None,
+    minutes: int = 60,
+    source: str = "default",
+    **fields,
+) -> MealStop:
+    # 일정의 식사(사용자가 고른 식당). 지도·검색으로 고른 식당은 restaurant_id 없이 google_place_id만 준다
+    place_id = google_place_id or f"g-{restaurant_id}"
+    return MealStop(**{
+        "id": f"meal-{meal_type}-{place_id}", "kind": "meal", "meal_type": meal_type,
+        "restaurant": MealRestaurant(
+            restaurant_id=restaurant_id, google_place_id=place_id, name=f"식당 {restaurant_id or place_id}",
+            latitude=BASE_LAT + 0.001, longitude=BASE_LNG, address=f"주소 {place_id}",
+            category=None if restaurant_id is None else "라멘",
+        ),
+        "planned_start": None, "chosen": True, "stay": StopStay(minutes=minutes, source=source), **fields,
+    })
+
+
+def itinerary_day(day: int, *stops: VisitStop | MealStop, **fields) -> ItineraryDay:
+    return ItineraryDay(day=day, stops=list(stops), **fields)
+
+
 def daily_input(
-    stops: list[RoutePlace],
+    stops: list[RouteStop],
     day: int = 1,
     travel_date: date = date(2027, 1, 15),
     start_at: time = time(9, 0),
@@ -787,17 +819,19 @@ def daily_input(
     end_time_is_strict: bool = False,
     pace: str = "널널",
 ) -> DailyRouteInput:
-    # 일정 시작·종료는 여행 날짜의 시각으로 받는다
+    # 일정 시작·종료는 여행 날짜의 시각으로 받고, 넣을 끼니는 그 시각으로 정한다
     hotel = route_place("pid-hotel", "hotel", place_name="호텔")
+    start, end = datetime.combine(travel_date, start_at), datetime.combine(travel_date, end_by)
     return DailyRouteInput(
         day=day,
         travel_date=travel_date,
         pace=pace,
-        start_at=datetime.combine(travel_date, start_at),
-        end_by=datetime.combine(travel_date, end_by),
+        start_at=start,
+        end_by=end,
         end_time_is_strict=end_time_is_strict,
         city_order=["오사카시"],
         start=hotel,
         stops=stops,
         end=hotel,
+        meals=required_meals(start, end, end_time_is_strict, MEAL_MINUTES[pace]),
     )

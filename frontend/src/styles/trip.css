@@ -33,19 +33,80 @@
   line-height: 1.2;
 }
 
-.trip-planner-period {
-  margin: 6px 0 0;
-  color: #5b6474;
-  font-size: 14px;
-  font-weight: 700;
-}
-
 .trip-planner-title .trip-badge {
   margin-left: 10px;
   vertical-align: 6px;
 }
 
-/* 진행 상태·실패·확정 안내 */
+/* 여행을 만드는 흐름(장소 확인 → 동선 최적화 → 시간표 작성). 끝난 단계는 초록 체크, 지금 단계는 파랗게, 남은 단계는 흐리게 */
+.trip-flow-steps {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  color: #8a909d;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.trip-flow-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* 단계 사이의 짧은 선 */
+.trip-flow-step + .trip-flow-step::before {
+  content: "";
+  width: 16px;
+  height: 2px;
+  border-radius: 1px;
+  background: #d6dbe4;
+}
+
+.trip-flow-step-mark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 1.5px solid #cfd5df;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.trip-flow-step-mark svg {
+  width: 12px;
+  height: 12px;
+}
+
+.trip-flow-step.is-done {
+  color: #2f8f5b;
+}
+
+.trip-flow-step.is-done .trip-flow-step-mark {
+  border-color: #2f8f5b;
+  background: #f1faf4;
+}
+
+.trip-flow-step.is-current {
+  color: #183f98;
+}
+
+.trip-flow-step.is-current .trip-flow-step-mark {
+  border-color: #2b68eb;
+  background: #2b68eb;
+  color: #ffffff;
+}
+
+/* 진행 상태·실패 안내 */
 .trip-planner-status {
   display: grid;
   gap: 10px;
@@ -115,23 +176,23 @@ a.plan-sidebar-rail-item {
   transform: none;
 }
 
-/* 아직 할 수 없어 흐리게 둔 버튼(장소가 하나도 없는 직접 일정의 동선 버튼) */
+/* 아직 할 수 없어 흐리게 둔 버튼(장소가 하나도 없는 일정의 동선·시간표 버튼, AI 횟수를 다 쓴 동선 버튼) */
 .trip-primary-button.is-locked:disabled,
 .trip-secondary-button.is-locked:disabled {
   cursor: not-allowed;
 }
 
-/* 확인 대기 안내와 확정 버튼 */
+/* 지금 할 일의 안내와 저장·만들기 버튼 */
 .trip-review-bar {
   border: 1px solid #cfe0ff;
   border-radius: 16px;
   background: #f5f9ff;
-  padding: 14px 18px;
+  padding: 10px 12px 10px 18px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
 }
 
 .trip-review-bar p {
@@ -143,11 +204,14 @@ a.plan-sidebar-rail-item {
 }
 
 .trip-review-text {
+  flex: 1 1 120px;
+  min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: 2px;
+  word-break: keep-all;
 }
 
-/* 확정하면 다시 만들 날 */
+/* 안내 아래에 덧붙이는 한 줄(AI 횟수를 다 씀) */
 .trip-review-bar .trip-review-changed {
   color: #2a5bd7;
   font-size: 13px;
@@ -762,6 +826,45 @@ a.plan-sidebar-rail-item {
   background: #4d73d8;
 }
 
+/* 원 아래의 손잡이. 잡고 끌면 순서를 바꾸거나 다른 날로 옮긴다. 흰 바탕으로 세로 선을 가린다 */
+.trip-stop-grip {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--stop-dot-top) + 35px);
+  width: 24px;
+  height: 28px;
+  margin-left: -12px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #7685a1;
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  touch-action: none;
+}
+
+.trip-stop-grip svg {
+  width: 19px;
+  height: 19px;
+}
+
+.trip-stop-grip:hover {
+  background: #eef3fe;
+  color: #1e4bb0;
+}
+
+.trip-stop-grip:focus-visible {
+  outline: 2px solid #3f66ab;
+  outline-offset: 1px;
+}
+
+.trip-stop-grip:disabled {
+  color: #c3ccdb;
+  cursor: default;
+}
+
 .trip-stop-body {
   min-width: 0;
   padding-bottom: 10px;
@@ -788,6 +891,53 @@ a.plan-sidebar-rail-item {
 /* 식당을 정하지 않은 식사 */
 .trip-stop--meal.is-unset .trip-stop-card {
   border-style: dashed;
+}
+
+/* 방금 넣은 곳 */
+.trip-stop.is-new .trip-stop-card {
+  border-color: #2760e2;
+  box-shadow: 0 0 0 3px rgba(39, 96, 226, 0.16);
+}
+
+.trip-stop.is-new .trip-badge {
+  background: #e7efff;
+  color: #1e4bb0;
+}
+
+/* 끄는 동안 원래 자리(놓일 자리)는 점선 칸으로 비워 둔다 */
+.trip-stop.is-dragging .trip-stop-card {
+  border: 1.5px dashed #7ea0ea;
+  background: #f3f7ff;
+  box-shadow: none;
+}
+
+.trip-stop.is-dragging .trip-stop-card > * {
+  visibility: hidden;
+}
+
+/* 키보드로 잡은 카드 */
+.trip-stop.is-lifted .trip-stop-card {
+  border-color: transparent;
+  box-shadow: 0 0 0 2px #2760e2, 0 14px 30px rgba(15, 23, 42, 0.22);
+}
+
+/* 끄는 동안 마우스를 따라다니는 카드. 원과 손잡이는 목록에 남아 있어 카드만 보인다 */
+.trip-stop-flying {
+  cursor: grabbing;
+}
+
+.trip-stop-flying .trip-stop-list {
+  margin: 0;
+}
+
+.trip-stop-flying .trip-stop-rail {
+  visibility: hidden;
+}
+
+.trip-stop-flying .trip-stop-card {
+  border-color: transparent;
+  box-shadow: 0 0 0 2px #2760e2, 0 22px 44px rgba(15, 23, 42, 0.3);
+  transform: rotate(-1.4deg);
 }
 
 .trip-stop--arrival .trip-stop-card,
@@ -966,6 +1116,23 @@ a.plan-sidebar-rail-item {
   font-weight: 800;
 }
 
+/* 머무는 시간 */
+.trip-stop-stay {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #4a5a78;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.trip-stop-stay svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: #6b7a94;
+}
+
 /* 펼칠 수 있는 카드의 글 맨 아래 표시: "자세히 ⌄", 펼치면 "접기 ⌃" */
 .trip-stop-more {
   display: flex;
@@ -1017,99 +1184,121 @@ a.plan-sidebar-rail-item {
   word-break: break-word;
 }
 
-.trip-stop-help {
-  margin: 0;
-  color: #5f6876;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* 펼친 곳의 버튼 줄. 마지막 버튼은 오른쪽 끝에 둔다 */
-.trip-stop-actions {
+/* 펼친 곳의 머무는 시간: 이름표와 시간 단추를 양 끝에 둔다 */
+.trip-stay-field {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-/* 동선 식사의 어디서 먹을까요: 식사 자리 앞뒤 장소 단추를 늘 한 줄에 하나씩 둔다. 고른 쪽은 파란 테두리와 체크 */
-.trip-meal-place {
-  display: grid;
-  justify-items: start;
-  gap: 6px;
+.trip-stay-label {
+  color: #4a5a78;
+  font-size: 13px;
+  font-weight: 700;
 }
 
-.trip-meal-place-label {
-  color: #6b7a94;
-  font-size: 12.5px;
+.trip-stay-button {
+  min-width: 116px;
+  min-height: 40px;
+  border: 1px solid #cfd5de;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #172131;
+  font: inherit;
+  font-size: 15px;
   font-weight: 800;
-}
-
-.trip-meal-place-option {
+  padding: 0 10px 0 14px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  border: 1px solid #d0d4db;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #2f446c;
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 700;
-  text-align: left;
+  justify-content: space-between;
+  gap: 8px;
   cursor: pointer;
 }
 
-.trip-meal-place-option svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
+.trip-stay-button svg {
+  width: 16px;
+  height: 16px;
+  color: #6b7a94;
 }
 
-.trip-meal-place-option[aria-pressed="true"] {
+.trip-stay-button[aria-expanded="true"] {
   border-color: #2b68eb;
-  background: #e9f0ff;
-  color: #183f98;
-  font-weight: 800;
-  cursor: default;
+  box-shadow: 0 0 0 3px rgba(43, 104, 235, 0.15);
 }
 
-.trip-meal-place-option:disabled:not([aria-pressed="true"]) {
-  opacity: 0.5;
+.trip-stay-button:disabled {
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
-.trip-meal-place-distance {
-  color: #6b7a94;
-  font-weight: 700;
-}
-
-.trip-meal-place-option[aria-pressed="true"] .trip-meal-place-distance {
-  color: #3d5fa8;
-}
-
-.trip-stop-actions > :last-child:not(:first-child) {
-  margin-left: auto;
-}
-
-.trip-stop-order {
+/* 펼친 곳의 단추 줄: 왼쪽에 주변 식당·카페나 식당 바꾸기, 오른쪽 끝에 ⋯ */
+.trip-stop-tools {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 
-.trip-stop-order .trip-place-move {
+.trip-near-button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-.trip-stop-order svg {
-  width: 14px;
-  height: 14px;
+.trip-stop-detail .trip-near-button {
+  padding: 0 12px 0 10px;
 }
 
-/* 제목 아래의 작은 글: 장소 페이지의 식당 종류 */
+.trip-near-button svg {
+  width: 15px;
+  height: 15px;
+  color: #e08a2c;
+}
+
+/* 삭제는 오른쪽 끝(⋯ 옆)에 두어 다른 단추와 떨어뜨린다 */
+.trip-remove-button {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trip-remove-button svg {
+  width: 15px;
+  height: 15px;
+}
+
+.trip-more-button {
+  width: 40px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #d5dcea;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #2f446c;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.trip-more-button svg {
+  width: 17px;
+  height: 17px;
+}
+
+.trip-more-button[aria-expanded="true"],
+.trip-day-more[aria-expanded="true"] {
+  border-color: #2760e2;
+  background: #eef3fe;
+  color: #1e4bb0;
+}
+
+.trip-more-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* 제목 아래의 작은 글: 찜한 식당의 음식 종류, 동선에서 뺀 이유 */
 .trip-stop-subtitle {
   color: #8a6a3c;
   font-size: 12.5px;
@@ -1117,9 +1306,8 @@ a.plan-sidebar-rail-item {
   line-height: 1.4;
 }
 
-/* 장소 페이지에 모은 장소: 순서가 없어 세로 줄·번호 없이 카드만 쌓고, 왼쪽에 종류 그림을 둔다 */
+/* 찜한 식당과 동선에서 뺀 곳: 순서가 없어 세로 줄·번호 없이 카드만 쌓고, 왼쪽에 종류 그림을 둔다 */
 .trip-collected-head {
-  margin-top: 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1141,16 +1329,6 @@ a.plan-sidebar-rail-item {
   height: 16px;
   color: #ea4c45;
   stroke-width: 2.2;
-}
-
-.trip-collected-head--restaurant svg {
-  color: #e08a2c;
-}
-
-.trip-collected-count {
-  color: #6b7a94;
-  font-size: 12.5px;
-  font-weight: 800;
 }
 
 .trip-collected-list {
@@ -1204,18 +1382,7 @@ a.plan-sidebar-rail-item {
   border-top-color: #f1e6d0;
 }
 
-/* 관광지 추가로 방금 넣은 먹고 마시는 곳 */
-.trip-collected.is-new .trip-stop-card {
-  border: 2px solid #2b68eb;
-  box-shadow: 0 0 0 4px rgba(43, 104, 235, 0.14);
-}
-
-.trip-collected.is-new .trip-badge {
-  background: #e7efff;
-  color: #1e4bb0;
-}
-
-/* 사이드바 아래에 잠깐 뜨는 알림(먹고 마시는 곳을 넣음, 장소를 지움) */
+/* 사이드바 아래에 잠깐 뜨는 알림(넣음·옮김·삭제함) */
 .trip-place-notice {
   position: sticky;
   bottom: 14px;
@@ -1248,7 +1415,7 @@ a.plan-sidebar-rail-item {
   word-break: break-word;
 }
 
-/* 장소를 지웠을 때: 휴지통 그림과 오른쪽 끝 되돌리기 버튼 */
+/* 되돌릴 수 있는 알림: 오른쪽 끝에 되돌리기 버튼 */
 .trip-place-notice.has-action {
   grid-template-columns: 18px minmax(0, 1fr) auto;
   align-items: center;
@@ -1257,6 +1424,10 @@ a.plan-sidebar-rail-item {
 .trip-place-notice.has-action svg {
   margin-top: 0;
   color: #cbd5e1;
+}
+
+.trip-place-notice.has-action.is-added svg {
+  color: #4ade80;
 }
 
 .trip-place-notice-action {
@@ -1275,25 +1446,6 @@ a.plan-sidebar-rail-item {
 
 .trip-place-notice-action:hover {
   text-decoration: underline;
-}
-
-/* 관광지 칸 아래의 식당 칸(직접 일정) */
-.trip-collected-group {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid #e9edf4;
-}
-
-.trip-collected-group .trip-collected-head {
-  margin-top: 0;
-}
-
-.trip-collected-help {
-  margin: 8px 0 0;
-  color: #6b7a94;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.5;
 }
 
 /* 블록 사이의 한 줄: 시간표의 이동과 여유 시간 */
@@ -1406,7 +1558,7 @@ a.plan-sidebar-rail-item {
   color: #6b7280;
 }
 
-/* 장소 편집 막대(저장·확정). 사이드바를 스크롤해도 위쪽에 붙어 있다 */
+/* 저장·만들기 막대. 사이드바를 스크롤해도 위쪽에 붙어 있다 */
 .trip-edit-sticky {
   position: sticky;
   top: 0;
@@ -1494,7 +1646,7 @@ a.plan-sidebar-rail-item {
   padding: 0 12px;
 }
 
-/* 다른 날로 옮기기 버튼. 목록을 연 동안 테두리를 칠하고 화살표를 뒤집는다 */
+/* 찜한 식당의 일차에 넣기 버튼. 목록을 연 동안 테두리를 칠하고 화살표를 뒤집는다 */
 .trip-move-day {
   display: inline-flex;
   align-items: center;
@@ -1516,13 +1668,12 @@ a.plan-sidebar-rail-item {
   transform: rotate(180deg);
 }
 
-/* 옮길 날 목록(body에 띄움). 지도 카드의 "일정에 담기" 메뉴와 같은 모양이다 */
-.trip-move-day-menu {
+/* 누르면 펼쳐지는 목록(body에 띄움). 지도 카드의 "일정에 담기" 메뉴와 같은 모양이다 */
+.trip-popup-menu {
   position: fixed;
   z-index: 40;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  max-height: min(280px, calc(100vh - 16px));
+  overflow-y: auto;
   padding: 6px;
   border: 1px solid #cfe1ff;
   border-radius: 12px;
@@ -1531,7 +1682,20 @@ a.plan-sidebar-rail-item {
   box-sizing: border-box;
 }
 
-.trip-move-day-item {
+.trip-popup-menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.trip-popup-menu-group + .trip-popup-menu-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid #e6ebf4;
+}
+
+.trip-popup-menu-item {
+  flex: none;
   display: flex;
   align-items: center;
   min-height: 36px;
@@ -1548,11 +1712,26 @@ a.plan-sidebar-rail-item {
   cursor: pointer;
 }
 
-.trip-move-day-item:hover,
-.trip-move-day-item:focus-visible {
+.trip-popup-menu-item:hover,
+.trip-popup-menu-item:focus-visible {
   background: #edf5ff;
   color: #2183f6;
   outline: none;
+}
+
+.trip-popup-menu-item[aria-checked="true"] {
+  background: #e9f0ff;
+  color: #183f98;
+}
+
+.trip-popup-menu-item.is-danger {
+  color: #a23b3b;
+}
+
+.trip-popup-menu-item.is-danger:hover,
+.trip-popup-menu-item.is-danger:focus-visible {
+  background: #fdf0f0;
+  color: #a23b3b;
 }
 
 /* 식사 블록에서 가장 자주 쓰는 식당 고르기 */
@@ -1562,7 +1741,7 @@ a.plan-sidebar-rail-item {
   font-weight: 800;
 }
 
-/* 동선의 식사 블록에 늘 보이는 안내: 기준 장소에서 먼 식당, 유지하지 못한 고른 식당 */
+/* 식사 블록에 늘 보이는 안내: 가까운 장소에서 먼 식당, 유지하지 못한 고른 식당 */
 .trip-meal-note {
   margin: 0;
   color: #8a5a12;
@@ -1601,9 +1780,10 @@ a.plan-sidebar-rail-item {
   gap: 8px;
 }
 
-/* 장소 페이지 맨 위 찜한 식당 칸: 일차 카드와 같은 상자에 칸 머리(하트·곳 수·식당 둘러보기), 안내, 카드 */
-.trip-collected-head--saved {
-  margin-top: 0;
+/* 일정 맨 위 찜한 식당: 평소에는 한 줄(하트·곳 수·식당 둘러보기)이고, 곳 수를 누르면 카드가 펼쳐진다 */
+.trip-saved-pool {
+  padding-top: 10px;
+  padding-bottom: 10px;
 }
 
 .trip-collected-head--saved h4 {
@@ -1615,15 +1795,33 @@ a.plan-sidebar-rail-item {
   fill: currentColor;
 }
 
-/* 안내 글은 낱말 가운데서 줄을 바꾸지 않는다 */
-.trip-saved-pool .trip-collected-help {
-  word-break: keep-all;
+.trip-collected-head--saved .trip-saved-pool-toggle,
+.trip-saved-pool-count {
+  color: #5b6880;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
 }
 
-.trip-saved-pool-side {
+.trip-saved-pool-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 5px;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.trip-collected-head--saved .trip-saved-pool-toggle svg {
+  width: 15px;
+  height: 15px;
+  color: #5b6880;
+  fill: none;
+}
+
+.trip-saved-pool-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
 }
 
 .trip-saved-pool-browse {
@@ -1818,6 +2016,16 @@ a.plan-sidebar-rail-item {
   width: 16px;
   height: 16px;
   color: #2f63da;
+}
+
+/* 고른 곳을 넣는 단추. 점심·저녁을 고를 때는 둘을 나란히 둔다 */
+.restaurant-picker-confirms {
+  display: flex;
+  gap: 8px;
+}
+
+.restaurant-picker-confirms .airport-drawer-confirm {
+  flex: 1 1 0;
 }
 
 .restaurant-picker-chips {
@@ -2068,7 +2276,95 @@ a.plan-sidebar-rail-item {
   cursor: not-allowed;
 }
 
-/* 숙소와 입출국 공항(직접 일정은 여행 날짜도). 장소·동선·시간표가 같은 자리에 보여 준다 */
+/* 여행 정보(날짜·시각·숙소·공항). 평소에는 두 줄로 접어 둔다 */
+.trip-facts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 11px 8px 11px 14px;
+  border: 1px solid #dce4f2;
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.trip-facts ul {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trip-facts li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: #172131;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.trip-facts li svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: #5b6b88;
+}
+
+.trip-facts li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trip-facts li .is-unset {
+  color: #8a93a5;
+}
+
+/* 숙소와 공항 사이의 점 */
+.trip-facts li i {
+  flex: none;
+  width: 3px;
+  height: 3px;
+  margin: 0 2px;
+  border-radius: 999px;
+  background: #9aa6bb;
+}
+
+.trip-facts-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.trip-facts-toggle svg {
+  width: 14px;
+  height: 14px;
+}
+
+.trip-anchor-list.is-open {
+  margin: 0 0 12px;
+  padding: 0 12px 2px;
+}
+
+.trip-facts-head {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #4a5a78;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+/* 펼친 여행 정보의 줄들 */
 .trip-anchor-list {
   list-style: none;
   margin: 12px 0 0;
@@ -2127,6 +2423,12 @@ a.plan-sidebar-rail-item {
   color: #8a5a12;
 }
 
+.trip-anchor-icon--times {
+  background: #e9eef7;
+  border-color: #d3dcea;
+  color: #3f4f6d;
+}
+
 .trip-anchor-label {
   color: #4a5a78;
   font-size: 13px;
@@ -2165,18 +2467,32 @@ a.plan-sidebar-rail-item {
   cursor: not-allowed;
 }
 
-/* 띠 안에 여는 여행 날짜 입력 */
+/* 줄 아래에 펼치는 여행 날짜·시각 입력 */
 .trip-anchor-form {
   padding: 8px 0 10px;
 }
 
-/* 직접 일정의 여행 날짜 입력: 날짜 칸과 한 달 달력(datetime.css) */
+.trip-anchor-list > .trip-anchor-row + .trip-anchor-form {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.trip-times-form {
+  display: grid;
+  gap: 10px;
+}
+
+.trip-times-form .trip-dates-actions {
+  justify-content: flex-end;
+}
+
+/* 여행 정보의 날짜 바꾸기: 날짜 칸과 한 달 달력(datetime.css) */
 .trip-dates-form {
   display: grid;
   gap: 8px;
 }
 
-/* 날짜 창 위 안내: AI 동선이 있으면 날짜를 바꿀 때 지워진다 */
+/* 날짜 칸 위 안내: 시간표가 있으면 날짜를 바꿀 때 지워진다 */
 .trip-dates-notice {
   margin: 0;
   padding: 10px 12px;
@@ -2296,7 +2612,7 @@ a.plan-sidebar-rail-item {
   border-top: 1px solid #edf0f6;
 }
 
-/* 입국 보라, 출국 초록(입력 폼의 입국·출국 칸과 같은 색), 하루 시작 노랑 */
+/* 입국 보라, 출국 초록(입력 폼의 입국·출국 칸과 같은 색), 하루 시작 노랑, 하루 끝 남색 */
 .manual-ai-time-icon {
   width: 28px;
   height: 28px;
@@ -2325,6 +2641,11 @@ a.plan-sidebar-rail-item {
 .manual-ai-time-icon.is-start {
   border: 1px solid #fde3a7;
   background: #fff4d6;
+}
+
+.manual-ai-time-icon.is-end {
+  border: 1px solid #c9d3f5;
+  background: #e6ebff;
 }
 
 .manual-ai-time-label {
@@ -2470,7 +2791,7 @@ a.plan-sidebar-rail-item {
   gap: 8px;
 }
 
-/* 일차에 관광지 더하기 */
+/* 일차에 장소 더하기 */
 .trip-add-place-button {
   margin-top: 12px;
   width: 100%;
@@ -2501,7 +2822,66 @@ a.plan-sidebar-rail-item {
   gap: 8px;
 }
 
-/* 중간 일차의 관광지를 옆 날과 바꾸기 */
+/* 장소 추가나 지도에서 고른 식당을 어느 끼니에 넣을지 묻는 칸(장소 추가 자리) */
+.trip-seat-prompt {
+  margin-top: 12px;
+  border: 1px solid #f1dfc0;
+  border-radius: 14px;
+  background: #fffaf2;
+  padding: 14px;
+  display: grid;
+  gap: 4px;
+}
+
+.trip-seat-prompt p {
+  margin: 0;
+}
+
+.trip-seat-prompt-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #172131;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.3;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.trip-seat-prompt-name svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: #e08a2c;
+}
+
+.trip-seat-prompt-help {
+  color: #6b5a3a;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.trip-seat-prompt-actions {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 일차 머리의 ⋯ */
+.trip-day-more {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+}
+
+.trip-day-more svg {
+  width: 17px;
+  height: 17px;
+}
+
 .trip-day-move-button {
   width: 36px;
   height: 32px;

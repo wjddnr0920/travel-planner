@@ -2,7 +2,7 @@
 
 관람 시간 · 영업시간 · 주변 음식점 후보를 병렬로 모은 뒤 관광지 정보로 합치고,
 LLM으로 관광 순서와 점심·저녁 위치(검색 기준 장소, 예상 시각)를 정한다. 실제 식당은 이후 여행 전체 배정에서 고른다.
-고정 끼니(장소에 고른 식당)는 LLM이 점심·저녁 중 하나에 넣고, 배정에서 그 식당으로 둔다.
+고정 식사(사용자가 고른 식당)는 고른 끼니에 두고 시각과 위치만 정하며, 배정에서 그 식당으로 둔다.
 """
 
 from collections import Counter
@@ -17,7 +17,6 @@ from backend.models.routes import (
     DailyRouteInput,
     ExcludedPlace,
     MealPlan,
-    PlaceOpeningHours,
     PlaceStayTime,
     PlaceVisitDetails,
     RestaurantCandidate,
@@ -26,9 +25,7 @@ from backend.models.routes import (
     RoutePlace,
     meal_neighbors,
 )
-from backend.models.trip_days import required_meals as trip_day_meals
 from backend.prompts.route_optimization import (
-    build_fixed_meal_block,
     build_fixed_meals_section,
     build_route_optimization_prompt,
     build_stop_block,
@@ -48,29 +45,36 @@ from backend.services.opening_hours import google_opening_intervals
 from backend.services.restaurant_candidates import judge_meal_fit, load_restaurant_details
 from backend.services.transit import straight_distance_km
 
+MEAL_LABELS = {"lunch": "점심", "dinner": "저녁"}
+
 
 # 관람 시간 조사: 관광지별 계획 활동과 여행 페이스를 기준으로 LLM·Google 검색으로 조사한다.
 # 관광지마다 한 번씩 동시에 묻고, 결과를 10분 단위로 올린다.
+# 머무는 시간을 이미 정한 곳(직접 고쳤거나 전에 조사한 곳)은 묻지 않고 그 시간을 쓴다.
 def collect_stay_times_node(
     state: DailyPlanState,
     runtime: Runtime[GraphContext],
 ) -> dict:
     daily_input = state["daily_input"]
 
-    if not daily_input.stops:
-        return {"stay_times": {}}
+    stay_times: dict[str, PlaceStayTime] = {
+        place.place_id: PlaceStayTime(stay_minutes=place.stay_minutes, stay_reason="이미 정한 시간")
+        for place in daily_input.stops
+        if place.stay_minutes is not None
+    }
+    unknown_places = [place for place in daily_input.stops if place.stay_minutes is None]
+    if not unknown_places:
+        return {"stay_times": stay_times}
 
     prompts = [
         build_stay_time_prompt(place, daily_input.pace)
-        for place in daily_input.stops
+        for place in unknown_places
     ]
 
     # 입력 순서대로 결과 반환
     results = runtime.context.services.stay_time.research(prompts)
 
-    stay_times: dict[str, PlaceStayTime] = {}
-
-    for place, result in zip(daily_input.stops, results, strict=True):
+    for place, result in zip(unknown_places, results, strict=True):
         stay_minutes = (
             (result.minutes + TIME_BLOCK_MINUTES - 1)
             // TIME_BLOCK_MINUTES
@@ -115,43 +119,48 @@ def select_opening_hours_for_date(
     return None
 
 
-# 관광지 영업시간 조회: Google Places의 regularOpeningHours에서 여행 날짜 요일의 영업시간과 원본 설명,
-# 계산용 영업 구간(periods를 여행 날짜 0시 기준 분 단위로 바꾼 것)을 저장한다.
+# 들를 곳의 영업시간: DB에 있는 카페·바는 DB에서 읽고, 나머지는 Google Places의 regularOpeningHours를 조회한다.
+# 이 여행에서 전에 조회한 곳은 다시 조회하지 않는다. 여행 날짜의 영업시간을 적은 글과 새로 조회한 원본을 저장한다.
 def collect_opening_hours_node(
     state: DailyPlanState,
     runtime: Runtime[GraphContext],
 ) -> dict:
     daily_input = state["daily_input"]
     places = runtime.context.services.places
+    restaurants = runtime.context.services.restaurants
 
-    opening_hours_by_place: dict[str, PlaceOpeningHours] = {}
+    db_details = load_restaurant_details(
+        restaurants,
+        restaurants.fetch_restaurants([place.restaurant_id for place in daily_input.stops if place.restaurant_id]),
+        daily_input.travel_date,
+    )
+    fetched_hours: dict[str, dict] = {}
+    opening_texts: dict[str, str | None] = {}
 
     for place in daily_input.stops:
-        regular_hours = places.get_regular_opening_hours(place.place_id)
+        if place.restaurant_id is not None:
+            details = db_details.get(place.restaurant_id)
+            known = details is not None and details.opening_intervals is not None
+            opening_texts[place.place_id] = format_opening_intervals(details.opening_intervals) if known else None
+            continue
 
-        weekday_descriptions = regular_hours.get(
-            "weekdayDescriptions"
-        )
+        regular_hours = state["opening_hours"].get(place.place_id)
+        if regular_hours is None:
+            regular_hours = fetched_hours[place.place_id] = places.get_regular_opening_hours(place.place_id)
 
-        opening_hours = select_opening_hours_for_date(
-            weekday_descriptions,
+        opening_texts[place.place_id] = select_opening_hours_for_date(
+            regular_hours.get("weekdayDescriptions"),
             daily_input.travel_date,
         )
 
-        opening_hours_by_place[place.place_id] = PlaceOpeningHours(
-            opening_hours=opening_hours,
-            weekday_descriptions=weekday_descriptions,
-            opening_intervals=google_opening_intervals(regular_hours, daily_input.travel_date),
-        )
-
-    return {"place_opening_hours": opening_hours_by_place}
+    return {"opening_texts": opening_texts, "opening_hours": fetched_hours}
 
 
 # 주변 음식점 후보 수집: 출발지·관광지·도착지 좌표로 자동 배정이 넓혀 찾는 가장 큰 반경(3,000m) 안의 식사 후보를
 # 조회하고, 여행 날짜 요일과 전날 요일의 영업 구간을 한 번에 읽어 변환한다(후보 조회 API와 같은 함수).
 # 장소별 후보 관계는 restaurant_candidates, 음식점별 공통 정보는 restaurant_details에 저장한다.
 # LLM에 주는 음식점 수는 이 중 RESTAURANT_RADII_M(1,000m까지) 안에서만 센다.
-# 고정 끼니 식당도 그날 영업 구간과 함께 읽어 fixed_restaurants(Google Place ID별)에 저장한다.
+# 고정 식사의 식당도 그날 영업 구간과 함께 읽어 fixed_restaurants(Google Place ID별)에 저장한다.
 def collect_restaurant_candidates_node(
     state: DailyPlanState,
     runtime: Runtime[GraphContext],
@@ -201,16 +210,17 @@ def collect_restaurant_candidates_node(
             for place_id, rows in rows_by_place.items()
         },
         "restaurant_details": details_by_id,
-        "fixed_restaurants": load_fixed_restaurants(restaurants, daily_input),
+        "fixed_restaurants": load_fixed_restaurants(restaurants, daily_input, state["opening_hours"]),
     }
 
 
 def load_fixed_restaurants(
     restaurants: RestaurantRepository,
     daily_input: DailyRouteInput,
+    opening_hours: dict[str, dict],
 ) -> dict[str, RestaurantDetails]:
-    """고정 끼니 식당의 상세(Google Place ID별). DB 음식점은 그날 영업 구간을 채우고,
-    지도·검색으로 고른 식당이나 DB에서 더는 찾을 수 없는 식당(폐업 등)은 영업시간을 모르는 상세로 둔다."""
+    """고정 식사의 식당 상세(Google Place ID별). DB 음식점은 그날 영업 구간을 채우고, 지도·검색으로 고른 식당은
+    시간표를 만들며 조회해 둔 영업시간이 있으면 그것으로 채운다. 그 밖(DB에서 더는 찾을 수 없는 식당 포함)은 영업시간을 모른다."""
     fixed_meals = daily_input.fixed_meals
     if not fixed_meals:
         return {}
@@ -231,24 +241,21 @@ def load_fixed_restaurants(
             latitude=meal.place.latitude,
             longitude=meal.place.longitude,
             address=meal.place.address,
+            opening_intervals=google_opening_intervals(
+                opening_hours.get(meal.place.place_id, {}), daily_input.travel_date,
+            ),
         )
     return fixed_restaurants
 
 
 # 관광지 정보 합치기: 병렬로 모은 관람 시간과 영업시간을 관광지별 PlaceVisitDetails로 합친다.
 def merge_place_details_node(state: DailyPlanState) -> dict:
-    stay_times = state["stay_times"]
-    opening_hours_by_place = state["place_opening_hours"]
-
-    place_details: dict[str, PlaceVisitDetails] = {}
-
-    for place in state["daily_input"].stops:
-        place_details[place.place_id] = PlaceVisitDetails(
-            **stay_times[place.place_id].model_dump(),
-            **opening_hours_by_place[place.place_id].model_dump(),
-        )
-
-    return {"place_details": place_details}
+    return {
+        "place_details": {
+            place_id: PlaceVisitDetails(**stay_time.model_dump(), opening_hours=state["opening_texts"][place_id])
+            for place_id, stay_time in state["stay_times"].items()
+        }
+    }
 
 
 # 장소별 주변 음식점 수를 LLM에 전달할 텍스트로 구성한다. 음식점 상세 목록은 전달하지 않는다.
@@ -273,7 +280,6 @@ def build_restaurant_context(
     meal_minutes: int,
     meal_types: list[str],
 ) -> str:
-    meal_labels = {"lunch": "점심", "dinner": "저녁"}
     slots_by_meal = {
         meal_type: get_meal_slot_minutes(meal_type)
         for meal_type in meal_types
@@ -321,7 +327,7 @@ def build_restaurant_context(
                     counts.append(f"{format_minutes(slot)} {available}곳")
 
                 lines.append(
-                    f"  {meal_labels[meal_type]} 시작 시각별 식사 가능: "
+                    f"  {MEAL_LABELS[meal_type]} 시작 시각별 식사 가능: "
                     + " | ".join(counts)
                 )
 
@@ -330,15 +336,10 @@ def build_restaurant_context(
     return "\n\n".join(blocks)
 
 
-# 그날 넣을 식사(점심·저녁). 직접 일정의 실행 전 확인과 같은 규칙이다
-# (식사 시작 허용 시간대와 하루 일정 시작·종료, 출국일은 마감 전에 식사를 끝낼 수 있는지)
-def get_required_meals(daily_input: DailyRouteInput) -> list[str]:
-    return trip_day_meals(
-        daily_input.start_at,
-        daily_input.end_by,
-        daily_input.end_time_is_strict,
-        MEAL_MINUTES[daily_input.pace],
-    )
+# 끼니별 식사 시간(분): 여행 페이스로 정하고, 고른 식당의 식사 시간을 직접 고쳤으면 그 끼니만 그 시간을 쓴다
+def meal_minutes_by_type(daily_input: DailyRouteInput) -> dict[str, int]:
+    minutes = dict.fromkeys(daily_input.meals, MEAL_MINUTES[daily_input.pace])
+    return minutes | {fixed.meal_type: fixed.minutes for fixed in daily_input.fixed_meals if fixed.minutes is not None}
 
 
 # 동선 최적화 응답 검증: 관광지 방문·제외 누락과 중복, 식사 포함 정책, 식사 삽입 위치와 검색 기준 장소(위치의 바로 앞·뒤 장소),
@@ -347,10 +348,9 @@ def get_required_meals(daily_input: DailyRouteInput) -> list[str]:
 def validate_route_response(
     result: RouteOrderResponse,
     daily_input: DailyRouteInput,
-    required_meals: list[str],
-    meal_minutes: int,
+    minutes_by_type: dict[str, int],
 ) -> list[str]:
-    meal_labels = {"lunch": "점심", "dinner": "저녁"}
+    required_meals = daily_input.meals
     stop_count = len(daily_input.stops)
     ordered_numbers = result.ordered_stop_numbers
     errors = []
@@ -367,7 +367,7 @@ def validate_route_response(
         for meal in [*result.meal_plans, *result.unallocated_meals]
     ]
     if sorted(accounted_meals) != sorted(required_meals):
-        required_text = ", ".join(meal_labels[meal] for meal in required_meals) or "없음"
+        required_text = ", ".join(MEAL_LABELS[meal] for meal in required_meals) or "없음"
         errors.append(
             "식사 계획·배치 불가 목록이 식사 포함 정책과 일치하지 않습니다"
             f"(포함 대상: {required_text})."
@@ -381,10 +381,11 @@ def validate_route_response(
     previous_visit_count = -1
 
     for meal in result.meal_plans:
-        label = meal_labels[meal.meal_type]
+        label = MEAL_LABELS[meal.meal_type]
         window_start, window_end = MEAL_START_WINDOWS[meal.meal_type]
         meal_start = meal.estimated_start_time.hour * 60 + meal.estimated_start_time.minute
-        meal_end = meal_start + meal_minutes
+        # 포함 대상이 아닌 끼니를 넣은 응답은 위에서 오류로 잡고, 여기서는 시간만 페이스대로 본다
+        meal_end = meal_start + minutes_by_type.get(meal.meal_type, MEAL_MINUTES[daily_input.pace])
 
         # 삽입 위치가 범위 안일 때만 기준 장소를 본다(범위를 고친 다음 응답에서 본다)
         if not 0 <= meal.after_visit_count <= len(ordered_numbers):
@@ -451,45 +452,49 @@ def format_opening_intervals(intervals: list[tuple[int, int]] | None) -> str:
     return ", ".join(f"{format_minutes(start)}~{end_text(end)}" for start, end in intervals)
 
 
-# 고정 끼니 응답 검증: 고정 식당을 한 식사에 한 번씩 썼는지,
+# 고정 식사 응답 검증: 고정 식당을 고른 끼니에 한 번씩 썼는지,
 # 영업시간을 아는 식당이면 그 식사 시간에 영업하는지 확인한다(식사가 기준 장소 바로 앞·뒤인지는 공통 검증이 본다)
 def validate_fixed_meals(
     result: FixedRouteOrderResponse,
     daily_input: DailyRouteInput,
     fixed_restaurants: dict[str, RestaurantDetails],
-    meal_minutes: int,
+    minutes_by_type: dict[str, int],
 ) -> list[str]:
-    meal_labels = {"lunch": "점심", "dinner": "저녁"}
     fixed_meals = daily_input.fixed_meals
     errors = []
 
-    used = Counter(meal.fixed_meal_number for meal in result.meal_plans if meal.fixed_meal_number is not None)
+    used = Counter((meal.fixed_meal_number, meal.meal_type) for meal in result.meal_plans if meal.fixed_meal_number is not None)
     for number, fixed in enumerate(fixed_meals, start=1):
-        if used[number] != 1:
+        count = used.pop((number, fixed.meal_type), 0)
+        if count != 1:
             errors.append(
-                f"고정 식사 {number}({fixed.place.place_name})는 점심·저녁 중 한 식사에 정확히 한 번 넣어야 합니다"
-                f"(지금 {used[number]}번)."
+                f"고정 식사 {number}({fixed.place.place_name})는 {MEAL_LABELS[fixed.meal_type]}에 정확히 한 번 넣어야 합니다"
+                f"(지금 {count}번)."
             )
-    unknown_numbers = sorted(number for number in used if not 1 <= number <= len(fixed_meals))
-    if unknown_numbers:
-        errors.append(
-            f"없는 고정 식사 번호를 썼습니다({', '.join(map(str, unknown_numbers))}). "
-            f"고정 식사 번호는 1~{len(fixed_meals)}입니다."
-        )
+    # 남은 것은 없는 번호이거나 다른 끼니에 적은 번호다
+    for number, meal_type in sorted(used):
+        if 1 <= number <= len(fixed_meals):
+            fixed = fixed_meals[number - 1]
+            errors.append(
+                f"고정 식사 {number}({fixed.place.place_name})는 {MEAL_LABELS[fixed.meal_type]} 식당이라 "
+                f"{MEAL_LABELS[meal_type]}에 넣을 수 없습니다."
+            )
+        else:
+            errors.append(f"없는 고정 식사 번호를 썼습니다({number}). 고정 식사 번호는 1~{len(fixed_meals)}입니다.")
 
     for meal in result.meal_plans:
         number = meal.fixed_meal_number
-        if number is None or not 1 <= number <= len(fixed_meals):
+        if number is None or not 1 <= number <= len(fixed_meals) or fixed_meals[number - 1].meal_type != meal.meal_type:
             continue
         fixed = fixed_meals[number - 1]
-        label = meal_labels[meal.meal_type]
+        minutes = minutes_by_type[meal.meal_type]
 
         intervals = fixed_restaurants[fixed.place.place_id].opening_intervals
         start = meal.estimated_start_time.hour * 60 + meal.estimated_start_time.minute
-        if judge_meal_fit(intervals, start, start + meal_minutes) == "closed":
+        if judge_meal_fit(intervals, start, start + minutes) == "closed":
             errors.append(
-                f"{label}: 고정 식사 {number}({fixed.place.place_name})는 {format_minutes(start)}부터 "
-                f"{meal_minutes}분 동안 영업하지 않습니다(그날 영업시간: {format_opening_intervals(intervals)})."
+                f"{MEAL_LABELS[meal.meal_type]}: 고정 식사 {number}({fixed.place.place_name})는 {format_minutes(start)}부터 "
+                f"{minutes}분 동안 영업하지 않습니다(그날 영업시간: {format_opening_intervals(intervals)})."
             )
 
     return errors
@@ -498,7 +503,7 @@ def validate_fixed_meals(
 # 동선 최적화: 하루 입력, 관광지 정보, 장소별 주변 음식점 수로 관광 순서와 점심·저녁 삽입 위치,
 # 검색 기준 장소, 예상 시각을 정한다. 응답이 검증에 실패하면 오류를 붙여 다시 묻고,
 # 통과한 응답의 번호를 Place ID로 바꿔 optimized_route를 반환한다.
-# 직접 일정은 방문할 곳을 모두 요청 장소로 다루고, 고정 끼니가 있는 날만 [고정 식사] 안내와 응답 칸을 더한다.
+# 고정 식사가 있는 날만 [고정 식사] 안내와 응답 칸을 더한다.
 def optimize_daily_route_node(
     state: DailyPlanState,
     runtime: Runtime[GraphContext],
@@ -513,12 +518,12 @@ def optimize_daily_route_node(
     lunch_start, lunch_end = meal_windows["lunch"]
     dinner_start, dinner_end = meal_windows["dinner"]
 
-    # 1. 식사 시작 허용 시간대 기준으로 식사 포함 여부 결정
-    required_meals = get_required_meals(daily_input)
-    include_lunch = "lunch" in required_meals
-    include_dinner = "dinner" in required_meals
+    # 1. 그날 넣을 끼니와 식사 시간
+    include_lunch = "lunch" in daily_input.meals
+    include_dinner = "dinner" in daily_input.meals
 
     meal_minutes = MEAL_MINUTES[daily_input.pace]
+    minutes_by_type = meal_minutes_by_type(daily_input)
 
     # 2. 입력 번호와 원본 장소 연결
     place_by_number = {
@@ -538,10 +543,9 @@ def optimize_daily_route_node(
 
     for number, place in enumerate(daily_input.stops, start=1):
         details = place_details[place.place_id]
-        requested_text = "예" if place.request_id or daily_input.user_chosen_stops else "아니오"
 
         stop_blocks.append(
-            build_stop_block(number, place, requested_text, details)
+            build_stop_block(number, place, "예" if place.requested else "아니오", details)
         )
 
     stops_text = "\n\n".join(stop_blocks) or "방문할 관광지 없음"
@@ -558,7 +562,7 @@ def optimize_daily_route_node(
         state=state,
         place_by_number=place_by_number,
         meal_minutes=meal_minutes,
-        meal_types=required_meals,
+        meal_types=daily_input.meals,
     )
 
     # 4. 관광지와 식사를 함께 고려하는 프롬프트
@@ -577,18 +581,15 @@ def optimize_daily_route_node(
         restaurant_context=restaurant_context,
     )
 
-    # 고정 끼니(장소에 고른 식당): 식당마다 좌표와 그날 영업시간을 알리고, 어느 장소 옆에서 먹을지는 LLM이 정한다
+    # 고정 식사(사용자가 고른 식당): 식당마다 끼니와 좌표, 그날 영업시간을 알리고, 몇 시에 어느 장소 옆에서 먹을지는 LLM이 정한다
     fixed_meals = daily_input.fixed_meals
     if fixed_meals:
         prompt += build_fixed_meals_section(
-            "\n\n".join(
-                build_fixed_meal_block(
-                    number,
-                    fixed.place,
-                    format_opening_intervals(state["fixed_restaurants"][fixed.place.place_id].opening_intervals),
-                )
-                for number, fixed in enumerate(fixed_meals, start=1)
-            )
+            fixed_meals,
+            [
+                format_opening_intervals(state["fixed_restaurants"][fixed.place.place_id].opening_intervals)
+                for fixed in fixed_meals
+            ],
         )
 
     model = runtime.context.services.llm.create("route_optimization")
@@ -597,17 +598,16 @@ def optimize_daily_route_node(
         method="json_schema",
     )
 
-    # 5. 관광지 방문·제외와 식사 위치·시각(고정 끼니가 있으면 고정 식당 사용) 검증, 실패하면 재질문
+    # 5. 관광지 방문·제외와 식사 위치·시각(고정 식사가 있으면 고정 식당 사용) 검증, 실패하면 재질문
     def validate(response: RouteOrderResponse) -> list[str]:
-        errors = validate_route_response(response, daily_input, required_meals, meal_minutes)
+        errors = validate_route_response(response, daily_input, minutes_by_type)
         if fixed_meals:
-            errors += validate_fixed_meals(response, daily_input, state["fixed_restaurants"], meal_minutes)
+            errors += validate_fixed_meals(response, daily_input, state["fixed_restaurants"], minutes_by_type)
         return errors
 
     result = invoke_validated(structured_model, prompt, validate, "동선 최적화")
 
-    # 6. State에는 번호 대신 실제 Place ID 저장. 고정 끼니는 식사 바로 앞·뒤 장소 중 식당에서 더 가까운 곳을
-    # 기준 장소로 둔다(동선 화면의 "근처"와 시간표의 이동 생략에 쓴다)
+    # 6. State에는 번호 대신 실제 Place ID 저장. 고정 식사는 식사 바로 앞·뒤 장소 중 식당에서 더 가까운 곳을 기준 장소로 둔다
     meal_plans = []
     for meal in result.meal_plans:
         fixed = fixed_meals[meal.fixed_meal_number - 1] if fixed_meals and meal.fixed_meal_number is not None else None
@@ -627,7 +627,7 @@ def optimize_daily_route_node(
                     hour=meal.estimated_start_time.hour,
                     minute=meal.estimated_start_time.minute,
                 ),
-                duration_minutes=meal_minutes,
+                duration_minutes=minutes_by_type[meal.meal_type],
                 fixed_place_id=fixed.place.place_id if fixed is not None else None,
             )
         )

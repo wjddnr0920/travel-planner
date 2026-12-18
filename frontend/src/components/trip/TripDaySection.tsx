@@ -47,7 +47,7 @@ export default function TripDaySection({
   function scrollToDay(sidebar: HTMLElement) {
     const sidebarTop = sidebar.getBoundingClientRect().top;
     sidebar.scrollTop += sectionRef.current!.getBoundingClientRect().top - sidebarTop;
-    // 저장 막대(장소·동선 페이지)는 내린 뒤에야 위에 붙으므로, 붙은 자리를 재어 가린 만큼 다시 올린다
+    // 저장 막대(일정 화면)는 내린 뒤에야 위에 붙으므로, 붙은 자리를 재어 가린 만큼 다시 올린다
     const sticky = sidebar.querySelector<HTMLElement>(".trip-edit-sticky");
     const covered = sticky ? sticky.getBoundingClientRect().bottom - sidebarTop : 0;
     sidebar.scrollTop -= covered + DAY_SCROLL_GAP;

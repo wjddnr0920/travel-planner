@@ -83,7 +83,10 @@ def test_trip_document_and_run_lifecycle(repository, created_trip_ids, owner_id)
     trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, None)
     created_trip_ids.append(str(trip.id))
 
-    assert (trip.mode, trip.stage, trip.revision, trip.input, trip.places) == ("ai", "input", 1, {"prefecture": "오사카"}, None)
+    # 새 여행은 일정과 시간표가 없고, 조회해 둔 영업시간은 비어 있다
+    assert (trip.mode, trip.revision, trip.input, trip.itinerary, trip.opening_hours, trip.schedule) == (
+        "ai", 1, {"prefecture": "오사카"}, None, {}, None,
+    )
     # 첫 실행은 A(장소 계획)이고 날짜를 지정하지 않는다
     assert (run.trip_id, run.status, run.stage, run.days, run.base_revision, run.started_at) == (
         trip.id, "queued", "places", None, 1, None,
@@ -91,10 +94,10 @@ def test_trip_document_and_run_lifecycle(repository, created_trip_ids, owner_id)
 
     repository.start_run(run.id)
     repository.update_run_progress(run.id, 1, 3)
-    assert repository.save_run_result(run, {"day_city_plans": []})
+    assert repository.save_run_result(run, {"itinerary": {"days": []}})
 
     saved = repository.get_trip(trip.id)
-    assert (saved.stage, saved.revision, saved.places, saved.routes) == ("places", 2, {"day_city_plans": []}, None)
+    assert (saved.revision, saved.itinerary, saved.opening_hours, saved.schedule) == (2, {"days": []}, {}, None)
     assert saved.updated_at >= trip.updated_at
 
     finished = repository.get_run(trip.id, run.id)
@@ -128,33 +131,34 @@ def test_run_result_is_not_saved_after_document_changed(engine, repository, crea
             {"trip_id": str(trip.id)},
         )
 
-    assert not repository.save_run_result(run, {"day_city_plans": []})
+    assert not repository.save_run_result(run, {"itinerary": {"days": []}})
     repository.fail_run(run.id, "결과를 저장하지 않음", korea_today())
 
     saved = repository.get_trip(trip.id)
-    assert (saved.stage, saved.revision, saved.places) == ("input", 2, None)
+    assert (saved.revision, saved.itinerary) == (2, None)
     failed = repository.get_run(trip.id, run.id)
     assert (failed.status, failed.error) == ("failed", "결과를 저장하지 않음")
     assert failed.finished_at is not None
 
 
-def test_route_run_saves_filled_places_with_result(repository, created_trip_ids, owner_id):
+def test_run_result_changes_only_given_columns(repository, created_trip_ids, owner_id):
     trip, place_run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, None)
     created_trip_ids.append(str(trip.id))
-    repository.save_run_result(place_run, {"days": [{"day": 1, "places": []}]})
+    repository.save_run_result(place_run, {"itinerary": {"days": [1]}})
 
-    # 동선 단계가 빈 활동을 채웠으면 장소 문서도 같은 저장에서 바꾼다
+    # 동선은 일정과 조회한 영업시간을 함께 바꾼다
     route_run = repository.create_run(trip.id, "routes", None, 2, None)
-    filled = {"days": [{"day": 1, "places": [{"planned_activity": "산책해요."}]}]}
-    assert repository.save_run_result(route_run, {"daily_route_inputs": []}, filled)
+    hours = {"pid-a": {"weekdayDescriptions": ["월요일: 휴무"]}}
+    assert repository.save_run_result(route_run, {"itinerary": {"days": [1, 2]}, "opening_hours": hours})
 
     saved = repository.get_trip(trip.id)
-    assert (saved.stage, saved.revision, saved.places, saved.routes) == ("routes", 3, filled, {"daily_route_inputs": []})
+    assert (saved.revision, saved.itinerary, saved.opening_hours, saved.schedule) == (3, {"days": [1, 2]}, hours, None)
 
-    # 채우지 않았으면(None) 장소 문서는 그대로다
+    # 시간표는 일정을 바꾸지 않는다
     schedule_run = repository.create_run(trip.id, "schedule", None, 3, None)
-    assert repository.save_run_result(schedule_run, {"daily_routes": []}, None)
-    assert repository.get_trip(trip.id).places == filled
+    assert repository.save_run_result(schedule_run, {"schedule": {"daily_routes": []}, "opening_hours": hours})
+    saved = repository.get_trip(trip.id)
+    assert (saved.revision, saved.itinerary, saved.schedule) == (4, {"days": [1, 2]}, {"daily_routes": []})
 
 
 def test_create_run_checks_revision_and_one_active_run(repository, created_trip_ids, owner_id):
@@ -177,72 +181,45 @@ def test_save_edit_checks_revision_and_active_run(repository, created_trip_ids, 
     trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, None)
     created_trip_ids.append(str(trip.id))
 
+    def save(revision: int, **fields):
+        return repository.save_edit(trip.id, **{
+            "trip_input": {"prefecture": "오사카"}, "itinerary": {"days": ["고침"]}, "revision": revision,
+            "clear_schedule": False, **fields,
+        })
+
     # A가 대기 중이면 편집을 저장하지 않는다
-    assert repository.save_edit(trip.id, "places", {"day_city_plans": ["고침"]}, 1) is None
+    assert save(1) is None
 
-    repository.save_run_result(run, {"day_city_plans": []})
+    repository.save_run_result(run, {"itinerary": {"days": []}})
     # 화면이 본 revision이 문서와 다르면 저장하지 않는다
-    assert repository.save_edit(trip.id, "places", {"day_city_plans": ["고침"]}, 1) is None
+    assert save(1) is None
 
-    saved = repository.save_edit(trip.id, "places", {"day_city_plans": ["고침"]}, 2)
-    assert (saved.stage, saved.revision, saved.places) == ("places", 3, {"day_city_plans": ["고침"]})
+    # 고친 일정과 여행 입력을 함께 저장한다
+    saved = save(2, trip_input={"prefecture": "오사카", "entry_date": "2027-01-22"})
+    assert (saved.revision, saved.input, saved.itinerary) == (
+        3, {"prefecture": "오사카", "entry_date": "2027-01-22"}, {"days": ["고침"]},
+    )
     assert repository.get_trip(trip.id) == saved
 
 
-def test_manual_trip_has_no_run_and_saves_input_with_places(repository, created_trip_ids, owner_id):
+def test_save_edit_keeps_schedule_unless_cleared(repository, created_trip_ids, owner_id):
     trip = repository.create_manual_trip({"prefecture": "오사카"}, {"days": []}, owner_id)
     created_trip_ids.append(str(trip.id))
-
-    # 직접 일정은 실행 기록 없이 장소 단계로 시작한다
-    assert (trip.mode, trip.stage, trip.revision, trip.input, trip.places, trip.routes) == (
-        "manual", "places", 1, {"prefecture": "오사카"}, {"days": []}, None,
+    # 직접 일정은 실행 기록 없이 초안의 일정으로 시작한다
+    assert (trip.mode, trip.revision, trip.input, trip.itinerary, trip.schedule) == (
+        "manual", 1, {"prefecture": "오사카"}, {"days": []}, None,
     )
     assert repository.get_latest_run(trip.id) is None
 
-    # 일차를 더하거나 빼면 여행 입력도 장소 문서와 함께 바꾸고, 주지 않으면 그대로 둔다
-    saved = repository.save_edit(trip.id, "places", {"days": [1]}, 1, {"prefecture": "교토"})
-    assert (saved.revision, saved.input, saved.places) == (2, {"prefecture": "교토"}, {"days": [1]})
-    kept = repository.save_edit(trip.id, "places", {"days": [2]}, 2)
-    assert (kept.revision, kept.input, kept.places) == (3, {"prefecture": "교토"}, {"days": [2]})
+    run = repository.create_run(trip.id, "schedule", None, 1, None)
+    hours = {"pid-a": {}}
+    repository.save_run_result(run, {"schedule": {"daily_routes": []}, "opening_hours": hours})
 
-
-def test_save_edit_can_clear_later_results(engine, repository, created_trip_ids, owner_id):
-    trip = repository.create_manual_trip({"prefecture": "오사카"}, {"days": []}, owner_id)
-    created_trip_ids.append(str(trip.id))
-    with engine.begin() as conn:
-        conn.execute(
-            text(
-                "update public.trips set routes = cast(:result as jsonb), schedule = cast(:result as jsonb), "
-                "stage = 'schedule' where id = :trip_id"
-            ),
-            {"result": '{"days": []}', "trip_id": str(trip.id)},
-        )
-
-    # 동선이 있는 직접 일정의 날짜를 바꾸면 장소·여행 입력을 저장하면서 동선·시간표를 지운다
-    cleared = repository.save_edit(
-        trip.id, "places", {"days": [1]}, 1, {"prefecture": "오사카", "entry_date": "2027-01-22", "departure_date": "2027-01-22"},
-        clear_later_results=True,
-    )
-    assert (cleared.stage, cleared.revision, cleared.places, cleared.routes, cleared.schedule, cleared.input) == (
-        "places", 2, {"days": [1]}, None, None, {"prefecture": "오사카", "entry_date": "2027-01-22", "departure_date": "2027-01-22"},
-    )
-
-
-def test_advance_stage_checks_revision_and_active_run(repository, created_trip_ids, owner_id):
-    trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, None)
-    created_trip_ids.append(str(trip.id))
-
-    # A가 대기 중이면 단계를 넘기지 않는다
-    assert repository.advance_stage(trip.id, "routes", 1) is None
-
-    repository.save_run_result(run, {"days": []})
-    # 화면이 본 revision이 문서와 다르면 넘기지 않는다
-    assert repository.advance_stage(trip.id, "routes", 1) is None
-
-    # 단계와 revision만 바뀌고 단계 결과는 그대로다
-    advanced = repository.advance_stage(trip.id, "routes", 2)
-    assert (advanced.stage, advanced.revision, advanced.places, advanced.routes) == ("routes", 3, {"days": []}, None)
-    assert repository.get_trip(trip.id) == advanced
+    kept = repository.save_edit(trip.id, {"prefecture": "오사카"}, {"days": [1]}, 2, clear_schedule=False)
+    assert (kept.revision, kept.schedule) == (3, {"daily_routes": []})
+    # 여행 날짜를 바꾸면 시간표를 지운다. 조회해 둔 영업시간은 다시 쓰도록 남긴다
+    cleared = repository.save_edit(trip.id, {"prefecture": "오사카"}, {"days": [1]}, 3, clear_schedule=True)
+    assert (cleared.revision, cleared.schedule, cleared.opening_hours) == (4, None, hours)
 
 
 def test_fail_active_runs(repository, created_trip_ids, owner_id):
@@ -275,7 +252,7 @@ def test_list_owned_trips_newest_first_with_latest_run(repository, created_trip_
     planned, run = repository.create_trip_with_run("ai", {"prefecture": "교토"}, owner_id, None)
     created_trip_ids.append(str(planned.id))
     # 직접 일정을 고치면 가장 최근에 고친 여행이 된다
-    edited = repository.save_edit(manual.id, "places", {"days": [1]}, 1)
+    edited = repository.save_edit(manual.id, {"prefecture": "오사카"}, {"days": [1]}, 1, clear_schedule=False)
 
     trips, total = repository.list_owned_trips(owner_id, 0, 2)
     assert trips == [(edited, None), (planned, run)]
@@ -390,7 +367,7 @@ def test_interrupted_schedule_run_gives_nothing_back(repository, credits, create
     charge = AiCharge(owner_id, today)
     trip, run = repository.create_trip_with_run("ai", {"prefecture": "오사카"}, owner_id, charge)
     created_trip_ids.append(str(trip.id))
-    repository.save_run_result(run, {"days": []})
+    repository.save_run_result(run, {"itinerary": {"days": []}})
 
     def left() -> tuple[int, int]:
         status = credits.status(owner_id, today)

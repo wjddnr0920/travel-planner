@@ -72,8 +72,6 @@ export interface GooglePlanMapProps {
   routeFitRequestId?: number;
   // 목록에서 고른 장소(Google 장소 ID). 그 핀을 키우고 이름표를 띄워 둔다
   highlightedPlaceId?: string | null;
-  // 관광지 핀에 방문 순서 번호를 붙인다. 순서가 없는 장소 페이지는 false로 번호 대신 흰 점을 찍는다
-  numberedAttractions?: boolean;
   airportDirectoryPoints?: AirportDirectoryMapPoint[];
   showAirportDirectory?: boolean;
   focusedAirport?: AirportDirectoryFocusRequest | null;

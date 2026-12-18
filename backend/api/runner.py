@@ -54,7 +54,7 @@ class TripRunner:
     def fail_if_orphaned(self, run: TripRun | None) -> TripRun | None:
         """작업 스레드가 오류로 끝났는데 대기·실행 중으로 남은 실행이면 실패로 바꿔 돌려준다. 그 밖에는 받은 실행을 그대로 돌려준다.
 
-        실행을 읽는 요청마다 부른다. 남은 실행을 그대로 두면 화면은 계속 진행 중으로 보이고 편집·확정·다시 시도도 막힌다.
+        실행을 읽는 요청마다 부른다. 남은 실행을 그대로 두면 화면은 계속 진행 중으로 보이고 저장·만들기·다시 시도도 막힌다.
         실행기가 모르는 실행이 아니라 오류로 끝났다고 아는 실행만 바꾸므로, 막 만들어 아직 작업 스레드에 넘기기 전인 실행은 건드리지 않는다.
         """
         if run is None or run.status not in ("queued", "running") or run.id not in self._errored_run_ids:
@@ -88,7 +88,7 @@ class TripRunner:
         }
 
         try:
-            outcome = run_stage(
+            updates = run_stage(
                 run.stage,
                 document,
                 run.days,
@@ -104,6 +104,6 @@ class TripRunner:
             self._trips.fail_run(run.id, str(error), korea_today())
             return
 
-        if not self._trips.save_run_result(run, outcome.result, outcome.places):
+        if not self._trips.save_run_result(run, updates):
             logger.warning("[실행 결과 저장 안 함] 문서 revision이 바뀜 trip=%s run=%s", run.trip_id, run.id)
             self._trips.fail_run(run.id, STALE_DOCUMENT_ERROR, korea_today())
