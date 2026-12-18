@@ -3,7 +3,6 @@ import { Link, Navigate, NavigationType, useLocation, useNavigate, useParams } f
 
 import {
   ApiError,
-  confirmTripStage,
   createManualTrip,
   getRestaurantRegionCounts,
   getTrip,
@@ -20,15 +19,9 @@ import LoginDialog from "../../components/auth/LoginDialog";
 import { useLoginDialog } from "../../components/auth/useLoginDialog";
 import { PhotoViewerProvider } from "../../components/PhotoViewer";
 import { BrowseStrip, RunFailure, RunProgress, type BrowseRunState } from "../../components/trip/TripRunStatus";
+import TripFlowSteps from "../../components/trip/TripFlowSteps";
 import TripStageRail from "../../components/trip/TripStageRail";
-import {
-  aiCreditsEmpty,
-  confirmUsesCredit,
-  failedDaysNotice,
-  failedDaysUseCredit,
-  refreshAiCredits,
-  useAiCredits
-} from "../../lib/aiCredits";
+import { aiCreditsEmpty, refreshAiCredits, retryUsesCredit, useAiCredits } from "../../lib/aiCredits";
 import { takeSignInOutcome, useAuth } from "../../lib/auth";
 import { useLeaveConfirm } from "../../lib/leaveGuards";
 import { usePageTitle } from "../../lib/pageTitle";
@@ -52,14 +45,13 @@ import {
   type DraftContinuation,
   type TripDraft
 } from "../../lib/tripDraft";
-import { countTripDays, formatDays, formatMonthDay, formatTime, formatTripDate, formatTripLength } from "../../lib/tripFormat";
+import { countTripDays, formatMonthDay, formatTripLength } from "../../lib/tripFormat";
 import { RUN_POLL_INTERVAL_MS, isRunActive, runDoingText } from "../../lib/tripRuns";
-import { STAGES, STAGE_TEXT, canOpenStage, currentStagePage } from "../../lib/tripStages";
-import type { RunStage, SavedRestaurant, TripDates, TripDocument, TripPlacesDocument, TripWithRun } from "../../types";
-import ManualRoutePage from "./ManualRoutePage";
-import PlaceReviewPage, { type AiDialogRequest, type PlaceDraftHandlers } from "./PlaceReviewPage";
+import { PAGE_TEXT, TRIP_PAGES, canOpenPage, currentFlowStep, currentPage } from "../../lib/tripStages";
+import type { RunStage, SavedRestaurant, TripDocument, TripWithRun } from "../../types";
+import PlanPage, { type PlanDraftHandlers, type PlanRequest } from "./PlanPage";
+import type { PlanEdits } from "./planView";
 import RestaurantBrowsePage from "./RestaurantBrowsePage";
-import RouteReviewPage from "./RouteReviewPage";
 import SchedulePage from "./SchedulePage";
 import type { TripStagePageProps } from "./tripStagePage";
 
@@ -68,7 +60,7 @@ const TRIP_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 const LEAVE_MESSAGE = "저장하지 않은 편집이 있어요. 이 페이지를 떠나면 편집한 내용이 사라져요. 떠날까요?";
 const SIGN_OUT_MESSAGE = "저장하지 않은 편집이 있어요. 로그아웃하면 편집한 내용이 사라져요. 로그아웃할까요?";
-// 다른 탭에서 먼저 저장해 저장·확정이 거절됐을 때, 최신 여행을 다시 불러온 뒤 보여 주는 안내
+// 다른 탭에서 먼저 저장해 저장·만들기가 거절됐을 때, 최신 여행을 다시 불러온 뒤 보여 주는 안내
 const RELOADED_NOTICE = "다른 탭에서 바뀐 내용을 불러왔어요. 다시 눌러 주세요.";
 
 // 여행을 불러오지 못한 이유: 로그인하지 않음(signedOut), 링크가 잘렸거나 없는 여행·남의 여행(notFound),
@@ -101,16 +93,16 @@ function tripTabTitle(data: TripWithRun | null, stage: string | undefined, brows
   if (run && status === "running") {
     return [runDoingText(run), tripTabName(trip)];
   }
-  const viewStage = STAGES.find((item) => item === stage) ?? currentStagePage(trip);
-  return [tripTabName(trip), browsing ? "식당 둘러보기" : STAGE_TEXT[viewStage].name];
+  const viewPage = TRIP_PAGES.find((item) => item === stage) ?? currentPage(trip);
+  return [tripTabName(trip), browsing ? "식당 둘러보기" : PAGE_TEXT[viewPage].name];
 }
 
-// 여행 단계 페이지(/trips/:tripId/:stage): 문서·실행 상태와 찜한 식당을 불러오고 진행 조회·저장·확정·다시 시도·찜을 맡는다.
-// 레일과 사이드바 위쪽은 여기서 만들고, 사이드바 내용·확정 안내와 지도는 단계 페이지가 그린다.
+// 여행 단계 페이지(/trips/:tripId/:stage): 문서·실행 상태와 찜한 식당을 불러오고 진행 조회·저장·만들기·다시 시도·찜을 맡는다.
+// 레일과 사이드바 위쪽은 여기서 만들고, 사이드바 내용·저장 막대와 지도는 단계 페이지가 그린다.
 // 주소에 ?browse=restaurants가 붙으면 여행 지역의 식당 둘러보기를 단계 페이지 위에 띄운다. 단계 페이지는 숨겨만 두어
 // 고치던 내용·보던 위치·지도가 그대로 남고, 둘러보기를 닫으면 다시 보인다.
-// 여행 자리가 new(/trips/new/places)면 직접 일정 초안(처음 저장하기 전, 이 탭에만 있음)의 장소 화면이다. 로그인하지 않아도 쓰고,
-// 저장하는 동작([저장]·순서·AI·하트)을 누르면 로그인한 뒤 초안을 내 여행에 저장하고 그 동작을 이어서 한다.
+// 여행 자리가 new(/trips/new/plan)면 직접 일정 초안(처음 저장하기 전, 이 탭에만 있음)의 일정 화면이다. 로그인하지 않아도 쓰고,
+// 저장하는 동작([저장]·시간표·AI·하트)을 누르면 로그인한 뒤 초안을 내 여행에 저장하고 그 동작을 이어서 한다.
 // 이때 보던 화면은 그대로 두고 주소만 저장한 여행으로 바꾼다
 export default function TripPlannerPage() {
   const { tripId: addressTripId = "", stage } = useParams();
@@ -137,15 +129,13 @@ export default function TripPlannerPage() {
   // 지도에 보여 줄 일차. 단계를 옮겨도 유지한다
   const [selectedDay, setSelectedDay] = useState(1);
   const [mapFitRequestId, setMapFitRequestId] = useState(0);
-  // 장소·동선 페이지에 저장하지 않은 편집이 있는지. 레일·홈·새 여행 만들기로 떠날 때와 브라우저 뒤로·앞으로 가기에 확인한다
+  // 일정 화면에 저장하지 않은 편집이 있는지. 레일·홈·새 여행 만들기로 떠날 때와 브라우저 뒤로·앞으로 가기에 확인한다
   const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
   // 진행 조회가 끝났을 때 저장하지 않은 편집이 있는지 보려고 둔다(조회는 편집이 바뀌어도 이어 간다)
   const hasUnsavedEditsRef = useRef(hasUnsavedEdits);
   useEffect(() => {
     hasUnsavedEditsRef.current = hasUnsavedEdits;
   }, [hasUnsavedEdits]);
-  // 장소 페이지에서 고치는 직접 일정에 장소가 하나도 없는지. 그동안 레일의 ② 동선을 흐리게 둔다
-  const [placesEmpty, setPlacesEmpty] = useState(false);
   const [photos, setPhotos] = useState<TripPhotosLoad>({ status: "loading" });
   // 여행 지역에 식당이 있는지. 있어야 진행 카드에 식당 둘러보기 단추를 둔다(모르는 동안은 숨긴다)
   const [regionHasRestaurants, setRegionHasRestaurants] = useState(false);
@@ -160,7 +150,7 @@ export default function TripPlannerPage() {
   const [savedToggleError, setSavedToggleError] = useState<string | null>(null);
   const savedIds = useMemo<ReadonlySet<string>>(() => new Set(saved?.ids ?? []), [saved]);
   const savedRestaurants = useMemo(() => (saved ? savedRestaurantList(saved) : null), [saved]);
-  // 초안: 장소 화면에서 고친 것(이 탭에도 남긴다). 저장하는 동작을 누르면 이것으로 여행을 만든다
+  // 초안: 일정 화면에서 고친 것(이 탭에도 남긴다). 저장하는 동작을 누르면 이것으로 여행을 만든다
   const draftRef = useRef<TripDraft | null>(null);
   // 비회원이 초안에서 누른 저장하는 동작. 로그인 창을 띄우고, 구글에 다녀와 로그인하면 이어서 한다.
   // failed면 구글에 다녀왔지만 로그인하지 못해 다시 연 창이다
@@ -191,7 +181,7 @@ export default function TripPlannerPage() {
     LEAVE_MESSAGE
   );
 
-  // 단계 페이지를 옮기면 앞 페이지에서 저장·확정하지 못한 이유는 지운다
+  // 단계 페이지를 옮기면 앞 페이지에서 저장하거나 만들지 못한 이유는 지운다
   useEffect(() => {
     setActionError(null);
   }, [stage]);
@@ -205,16 +195,16 @@ export default function TripPlannerPage() {
   }, [topRequestId]);
 
   // 초안 주소에서 저장한 여행을 열었으면 주소도 그 여행으로 바꾼다. 방금 저장했으면 누른 동작을 이어서 한다:
-  // ② 동선이면 순서 화면으로 옮기고, AI면 장소 화면이 AI 창을 열도록 표시한다. 그 밖에는 보던 화면(식당 둘러보기 포함) 그대로다
+  // 시간표·AI면 일정 화면이 그 창을 열도록 표시한다. 그 밖에는 보던 화면(식당 둘러보기 포함) 그대로다
   useEffect(() => {
     if (addressTripId === tripId) {
       return;
     }
     const next = justSavedRef.current?.next;
-    const aiRequest: AiDialogRequest = { openAiDialog: true };
+    const setup: PlanRequest = { openSetup: next === "ai" ? "routes" : "schedule" };
     navigate(
-      next === "routes" ? `/trips/${tripId}/routes` : { pathname: `/trips/${tripId}/places`, search: location.search },
-      { replace: true, state: next === "ai" ? aiRequest : location.state }
+      { pathname: `/trips/${tripId}/plan`, search: location.search },
+      { replace: true, state: next === "ai" || next === "schedule" ? setup : location.state }
     );
   }, [addressTripId, tripId, location, navigate]);
 
@@ -299,7 +289,7 @@ export default function TripPlannerPage() {
     return () => controller.abort();
   }, [loadedTripId, revision]);
 
-  // 찜한 식당은 여행 문서와 따로 불러온다(장소 페이지의 찜한 식당 칸, 식당 고르기 창, 식당 둘러보기가 함께 쓴다).
+  // 찜한 식당은 여행 문서와 따로 불러온다(일정의 찜한 식당 칸, 식당 고르기 창, 식당 둘러보기가 함께 쓴다).
   // 로그인한 계정이 바뀌면 앞 계정으로 불러온 찜을 치우고 다시 불러온다.
   // 초안에는 찜한 식당이 없다(하트를 누르면 초안을 저장한 뒤 찜한다). 방금 저장한 초안이면 찜도 이미 들고 있다
   useEffect(() => {
@@ -328,9 +318,9 @@ export default function TripPlannerPage() {
     return () => controller.abort();
   }, [tripId, loadAttempt, savedLoadAttempt, viewer]);
 
-  // 초안의 장소 화면에서 고칠 때마다 이 탭에 남긴다(새로고침해도 남는다)
-  const changeDraft = useCallback((places: TripPlacesDocument, dates: TripDates | null) => {
-    draftRef.current = { ...draftRef.current!, places, dates };
+  // 초안의 일정 화면에서 고칠 때마다 이 탭에 남긴다(새로고침해도 남는다)
+  const changeDraft = useCallback((edits: PlanEdits) => {
+    draftRef.current = { ...draftRef.current!, ...edits };
     saveTripDraft(draftRef.current);
   }, []);
 
@@ -348,10 +338,10 @@ export default function TripPlannerPage() {
   }, [region]);
 
   // 실행이 끝날 때까지 진행 상태를 주기적으로 조회한다.
-  // 끝나면 문서를 다시 불러오고, 성공했으면 문서의 지금 단계 페이지로 옮긴다(예: 장소 확정 → 동선 페이지).
+  // 끝나면 문서를 다시 불러오고, 성공했으면 문서의 지금 단계 페이지로 옮긴다(예: 시간표 만들기 → 시간표 페이지).
   // 식당을 둘러보는 중이면 보던 목록을 그대로 두고 둘러보기 맨 위 줄로 알린다.
   // 저장하지 않은 편집이 있으면(다른 탭에서 시작한 실행, 고친 채 다시 시도한 실행) 편집이 사라지지 않게 옮기지 않는다
-  // 직접 일정은 AI로 동선을 만들기 전에는 실행 기록이 없다
+  // 직접 일정은 동선이나 시간표를 만들기 전에는 실행 기록이 없다
   const runId = data?.run?.id;
   const runActive = data?.run ? isRunActive(data.run) : false;
   useEffect(() => {
@@ -380,12 +370,12 @@ export default function TripPlannerPage() {
 
           const loaded = await getTrip(tripId, controller.signal);
           setData(loaded);
-          // 실행 중이라 저장·확정하지 못했다는 이유는 실행이 끝나면 지운다
+          // 실행 중이라 저장하지 못했다는 이유는 실행이 끝나면 지운다
           setActionError(null);
           if (latest.status === "failed") {
             scrollToTop();
           }
-          const stagePath = `/trips/${tripId}/${currentStagePage(loaded.trip)}`;
+          const stagePath = `/trips/${tripId}/${currentPage(loaded.trip)}`;
           if (latest.status === "succeeded") {
             if (browsingRef.current) {
               setFinishedStage(latest.stage);
@@ -416,13 +406,13 @@ export default function TripPlannerPage() {
     setTopRequestId((current) => current + 1);
   }
 
-  // 고치던 내용과 다른 탭의 저장이 부딪히면 단계 페이지가 확정 막대로 알리므로, 다시 불러왔다는 안내는 지운다
+  // 고치던 내용과 다른 탭의 저장이 부딪히면 일정 화면이 저장 막대로 알리므로, 다시 불러왔다는 안내는 지운다
   const dropReloadedNotice = useCallback(
     () => setActionError((current) => (current === RELOADED_NOTICE ? null : current)),
     []
   );
 
-  // 저장·확정·다시 시도 요청. 받아들이면 새 문서·실행을 보여 주고 돌려준다. 실행을 시작했으면 맨 위로 올려 진행 카드를 보여 준다.
+  // 저장·만들기·다시 시도 요청. 받아들이면 새 문서·실행을 보여 주고 돌려준다. 실행을 시작했으면 맨 위로 올려 진행 카드를 보여 준다.
   // 거절되면(다른 곳에서 문서가 바뀌었거나 실행 중) 이유를 보여 주고 최신 상태를 다시 불러온 뒤 null을 돌려준다
   async function runAction(request: () => Promise<TripWithRun>): Promise<TripWithRun | null> {
     const requestedRevision = data?.trip.revision;
@@ -435,12 +425,6 @@ export default function TripPlannerPage() {
       if (result.status === "running") {
         scrollToTop();
         void refreshAiCredits();
-      }
-      // 바뀐 날이 없어 실행 없이 다음 단계로 넘어갔으면 그 단계 페이지로 옮긴다. 실행을 시작했으면 끝날 때 옮긴다.
-      // 문서 단계가 보고 있는 페이지보다 앞이면 옮기지 않는다(직접 일정은 동선 페이지에서 저장해도 문서 단계가 장소다)
-      const stagePage = currentStagePage(result.trip);
-      if (result.status !== "running" && STAGES.indexOf(stagePage) > STAGES.indexOf(stage as RunStage)) {
-        navigate(`/trips/${tripId}/${stagePage}`);
       }
       return result;
     } catch (error: unknown) {
@@ -520,7 +504,7 @@ export default function TripPlannerPage() {
 
   // 초안을 내 여행에 저장하고(여행을 한 번 만든다) 누른 동작을 이어서 한다. 만든 여행을 이 화면에 바로 넣고 주소만 바꾸어(위의 효과)
   // 보던 화면이 그대로 남는다. 하트는 저장한 여행에서처럼 누르면 바로 채운다.
-  // 저장하지 못하면 초안을 그대로 두고 이유를 보여 준다(하트는 되돌리고 둘러보기에, 나머지는 확정 막대 아래에)
+  // 저장하지 못하면 초안을 그대로 두고 이유를 보여 준다(하트는 되돌리고 둘러보기에, 나머지는 저장 막대 아래에)
   async function saveDraft(next: DraftContinuation) {
     setActionPending(true);
     setActionError(null);
@@ -569,7 +553,7 @@ export default function TripPlannerPage() {
   }, [draftReady, auth.status]);
 
   // 초안에서 저장하는 동작을 누르면, 로그인했으면 바로 저장하고 이어서 하고 아니면 그 동작의 안내로 로그인 창을 띄운다.
-  // 저장하는 동안 또 누르면(② 동선, 하트) 여행이 하나 더 생기므로 무시한다
+  // 저장하는 동안 또 누르면(하트) 여행이 하나 더 생기므로 무시한다
   function requestDraftSave(next: DraftContinuation) {
     if (actionPending) {
       return;
@@ -663,30 +647,20 @@ export default function TripPlannerPage() {
   }
 
   const { trip, run, status } = data;
-  const currentPage = currentStagePage(trip);
-  const viewStage = STAGES.find((item) => item === stage);
+  const openPage = currentPage(trip);
+  const viewPage = TRIP_PAGES.find((item) => item === stage);
 
-  // 단계가 없거나 아직 열 수 없는 단계 주소는 문서의 지금 단계 페이지로 옮긴다. 초안은 장소 화면만 연다
-  if (!viewStage || !canOpenStage(trip, viewStage) || (isDraft && viewStage !== "places")) {
-    return <Navigate to={`/trips/${tripId}/${currentPage}`} replace />;
+  // 단계가 없거나 아직 열 수 없는 단계 주소는 여행을 열 때 보여 줄 페이지로 옮긴다
+  if (!viewPage || !canOpenPage(trip, viewPage)) {
+    return <Navigate to={`/trips/${tripId}/${openPage}`} replace />;
   }
 
-  // 실행 중이거나 실패한 실행이 있으면 실패한 날 다시 만들기를 숨긴다(실패는 다시 시도로 처리)
-  const idle = status === "review" || status === "done";
-  // 동선이 실패한 날은 동선·시간표 페이지에서, 시간표가 실패한 날은 시간표 페이지에서 다시 만든다.
-  // 문서 단계가 그 단계 앞으로 돌아갔으면(앞 단계를 고쳤거나 다시 만든 뒤) 숨긴다.
-  // 그때는 앞 단계의 확정 버튼이 바뀐 날과 실패한 날을 함께 다시 만든다
-  const failedRouteDays = trip.routes?.failed_route_days.map((item) => item.day) ?? [];
-  const failedScheduleDays = trip.schedule?.failed_schedule_days.map((item) => item.day) ?? [];
-  const routeFailures = viewStage !== "places" && trip.stage !== "places" ? failedRouteDays : [];
-  const scheduleFailures = viewStage === "schedule" && trip.stage === "schedule" ? failedScheduleDays : [];
-  // 오늘 무료 횟수를 다 쓰면 동선이 실패한 날을 다시 만들 때도 횟수를 쓴다. 남은 횟수까지 없으면 버튼을 흐리게 둔다
-  const failedRoutesLocked = aiCreditsEmpty(credits) && failedDaysUseCredit(credits);
+  // 마지막으로 AI 동선을 만들 때 실패한 날. 그날만 다시 시도하는 실행은 오늘 무료 횟수부터 쓴다
+  const failedRouteDays = (trip.itinerary?.days ?? []).filter((day) => day.route_failure !== null).map((day) => day.day);
 
-  const confirm = (confirmedStage: "places" | "routes", days: number[] | null = null) =>
-    runAction(() => confirmTripStage(tripId, confirmedStage, trip.revision, days));
-
-  // 제목과 기간은 로고·버튼 아래 줄을 혼자 쓴다. 옆에 두면 AI 횟수 칩이 있을 때 자리가 모자라 줄이 꺾인다
+  // 제목은 로고·버튼 아래 줄을 혼자 쓴다. 옆에 두면 AI 횟수 칩이 있을 때 자리가 모자라 줄이 꺾인다.
+  // 제목 아래에는 여행을 만드는 흐름에서 지금 차례를 보여 준다(만드는 중에는 진행 카드가 단계를 보여 주어 숨긴다).
+  // 날짜·숙소·공항은 바로 아래 여행 정보에 있다
   const headTop = (
     <div className="plan-sidebar-head">
       <div className="plan-sidebar-head-row">
@@ -716,23 +690,15 @@ export default function TripPlannerPage() {
           </button>
         </div>
       </div>
-      {/* 직접 일정의 날짜는 장소 페이지에서 정하고 고치므로 거기서 보여 준다 */}
-      {trip.mode === "manual" ? (
-        <h2 className="trip-planner-title">
-          {trip.input.prefecture}
-          <span className="trip-badge">직접 만든 일정</span>
-        </h2>
-      ) : (
-        <>
-          <h2 className="trip-planner-title">
-            {trip.input.prefecture} {formatTripLength(countTripDays(trip.input.entry_date, trip.input.departure_date))}
-          </h2>
-          <p className="trip-planner-period">
-            {formatTripDate(trip.input.entry_date)} {formatTime(trip.input.entry_time)} 입국 ~{" "}
-            {formatTripDate(trip.input.departure_date)} {formatTime(trip.input.departure_time)} 출국
-          </p>
-        </>
-      )}
+      <h2 className="trip-planner-title">
+        {trip.input.prefecture}
+        {trip.input.entry_date === null
+          ? ""
+          : ` ${formatTripLength(countTripDays(trip.input.entry_date, trip.input.departure_date))}`}
+      </h2>
+      {trip.itinerary !== null && status !== "running" ? (
+        <TripFlowSteps current={currentFlowStep(trip)} aiRouted={trip.ai_routed} />
+      ) : null}
     </div>
   );
 
@@ -753,60 +719,19 @@ export default function TripPlannerPage() {
           <RunFailure
             run={run}
             pending={actionPending}
-            // 시간표는 횟수를 쓰지 않는다. 동선이 실패한 날만 다시 만들던 실행은 오늘 무료 횟수부터 쓰고,
-            // 장소 계획은 날짜를 고르지 않아 늘 횟수를 쓴다
-            retryLocked={
-              run.stage !== "schedule" &&
-              aiCreditsEmpty(credits) &&
-              confirmUsesCredit(credits, false, run.days, failedRouteDays)
-            }
+            retryLocked={aiCreditsEmpty(credits) && retryUsesCredit(credits, run, failedRouteDays)}
             onRetry={() => runAction(() => retryTripRun(tripId, run.id, trip.revision))}
           />
-        ) : null}
-
-        {idle && (routeFailures.length > 0 || scheduleFailures.length > 0) ? (
-          <section className="trip-retry-days">
-            <p>{failedDaysNotice(credits, routeFailures.length > 0)}</p>
-            <div className="trip-retry-actions">
-              {routeFailures.length > 0 ? (
-                <button
-                  type="button"
-                  className={`trip-secondary-button ${failedRoutesLocked ? "is-locked" : ""}`.trim()}
-                  disabled={actionPending || failedRoutesLocked}
-                  onClick={() => confirm("places", routeFailures)}
-                >
-                  {formatDays(routeFailures)} 동선 다시 만들기
-                </button>
-              ) : null}
-              {scheduleFailures.length > 0 ? (
-                <button
-                  type="button"
-                  className="trip-secondary-button"
-                  disabled={actionPending}
-                  onClick={() => confirm("routes", scheduleFailures)}
-                >
-                  {formatDays(scheduleFailures)} 시간표 다시 만들기
-                </button>
-              ) : null}
-            </div>
-          </section>
         ) : null}
       </div>
     </>
   );
 
   const rail = (
-    <TripStageRail
-      trip={trip}
-      viewStage={viewStage}
-      confirmLeave={confirmLeave}
-      confirmSignOut={confirmSignOut}
-      onDraftRoutes={isDraft ? () => requestDraftSave({ kind: "routes" }) : undefined}
-      routesLocked={trip.mode === "manual" && trip.routes === null && viewStage === "places" && placesEmpty}
-    />
+    <TripStageRail trip={trip} viewPage={viewPage} confirmLeave={confirmLeave} confirmSignOut={confirmSignOut} />
   );
 
-  // 찜한 식당을 불러오지 못했으면 장소 페이지의 찜한 식당 칸과 식당 둘러보기에서 다시 불러온다
+  // 찜한 식당을 불러오지 못했으면 일정의 찜한 식당 칸과 식당 둘러보기에서 다시 불러온다
   const reloadSaved =
     savedLoadError !== null ? () => setSavedLoadAttempt((attempt) => attempt + 1) : undefined;
 
@@ -829,45 +754,27 @@ export default function TripPlannerPage() {
     onOpenBrowse: regionHasRestaurants ? openBrowse : undefined
   };
 
-  // 초안의 장소 화면이 하는 일. 처음 그릴 편집본은 이 탭에 둔 초안이다
-  const placeDraft: PlaceDraftHandlers | undefined = isDraft
-    ? { places: draftRef.current!.places, dates: draftRef.current!.dates, onChange: changeDraft, onSave: requestDraftSave }
+  // 초안의 일정 화면이 하는 일. 처음 그릴 편집본은 이 탭에 둔 초안이다
+  const planDraft: PlanDraftHandlers | undefined = isDraft
+    ? {
+        edits: { itinerary: draftRef.current!.itinerary, period: draftRef.current!.period },
+        onChange: changeDraft,
+        onSave: requestDraftSave
+      }
     : undefined;
 
-  // 위의 주소 확인을 거치면 동선·시간표 페이지는 그 단계 결과가 있다(지금 단계여도 결과를 저장한 뒤에 그 단계가 된다).
-  // 직접 일정만 동선 결과 없이 동선 페이지를 열어, 장소 문서의 순서를 직접 정한다(직접 일정은 장소 문서가 늘 있다)
-  let page: ReactNode;
-  if (viewStage === "places") {
-    page = (
-      <PlaceReviewPage
+  const page =
+    viewPage === "plan" ? (
+      <PlanPage
         {...pageProps}
-        places={trip.places}
         onDirtyChange={setHasUnsavedEdits}
         onEditConflict={dropReloadedNotice}
         onScrollToTop={scrollToTop}
-        tripDraft={placeDraft}
-        onEmptyChange={setPlacesEmpty}
-      />
-    );
-  } else if (viewStage === "routes") {
-    page = trip.routes ? (
-      <RouteReviewPage
-        {...pageProps}
-        routes={trip.routes}
-        onDirtyChange={setHasUnsavedEdits}
-        onEditConflict={dropReloadedNotice}
+        tripDraft={planDraft}
       />
     ) : (
-      <ManualRoutePage
-        {...pageProps}
-        places={trip.places!}
-        onDirtyChange={setHasUnsavedEdits}
-        onEditConflict={dropReloadedNotice}
-      />
+      <SchedulePage {...pageProps} schedule={trip.schedule!} />
     );
-  } else {
-    page = <SchedulePage {...pageProps} routes={trip.routes!} schedule={trip.schedule!} />;
-  }
 
   let browsePage: ReactNode = null;
   if (browsing) {
@@ -879,10 +786,10 @@ export default function TripPlannerPage() {
           ? { kind: "done", stage: finishedStage }
           : run && status === "failed"
             ? { kind: "failed", stage: run.stage }
-            : { kind: "idle", page: viewStage };
+            : { kind: "idle", page: viewPage };
     // 결과 보기: 문서의 지금 단계 페이지로 옮긴다(저장하지 않은 편집이 있으면 묻는다).
     // 둘러보기를 연 페이지가 그 페이지면 둘러보기만 닫는다
-    const resultPath = `/trips/${tripId}/${currentPage}`;
+    const resultPath = `/trips/${tripId}/${openPage}`;
     const viewResult = () => {
       if (location.pathname === resultPath) {
         closeBrowse();
