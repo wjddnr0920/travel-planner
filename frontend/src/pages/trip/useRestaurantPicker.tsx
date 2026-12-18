@@ -10,6 +10,7 @@ import type {
   RestaurantFocusRequest,
   RestaurantSearchArea
 } from "../../components/googlePlanMap/types";
+import { toMealRestaurant } from "../../lib/itinerary";
 import { sortCandidates, type CandidateSort } from "../../lib/restaurantBrowse";
 import { PLACE_LOAD_ERROR, toSelectedPlace } from "../../lib/selectedPlace";
 import type { TripMealRestaurant, TripRestaurantCandidate } from "../../types";
@@ -17,18 +18,26 @@ import type { TripMealRestaurant, TripRestaurantCandidate } from "../../types";
 // 식당 고르기 창이 처음 여는 반경과 넓힐 수 있는 반경(m). 서버 자동 배정의 반경 단계와 같다
 const RADIUS_OPTIONS_M = [1000, 2000, 3000] as const;
 
-// 식당 고르기 창을 여는 쪽이 정하는 내용(동선의 식사 식당 바꾸기, 장소 페이지의 관광지 주변 식당·카페 넣기)
-export interface RestaurantPickRequest {
-  // 후보 묶음: 식사 후보(동선의 식당 바꾸기), 장소 페이지의 주변 식당(바 포함), 주변 카페
+// 고른 곳을 넣는 한 가지 방법(예: 점심 바꾸기). 지도에서 고른 곳이면 Google 장소 종류(mapTypes)를,
+// 목록에서 고른 DB 음식점이면 null을 함께 받는다. 넣을 수 없으면 그 이유를 돌려주고 창을 닫지 않는다
+export interface RestaurantPickAction {
+  label: string;
+  onPick: (restaurant: TripMealRestaurant, mapTypes: string[] | null) => string | null;
+}
+
+// 식당 고르기 창을 여는 쪽이 정하는 내용(점심·저녁의 식당 바꾸기, 관광지 주변 식당·카페 넣기)
+interface RestaurantPickRequest {
+  // 후보 묶음: 식사 후보(식당 바꾸기), 주변 식당(바 포함), 주변 카페
   group: RestaurantCandidateGroup;
   title: string;
   // 안내 첫 줄의 찾는 중심 장소 이름("OO 근처")
   near: string;
-  // 안내 둘째 줄(예: "고른 식당은 식당·카페 칸에 들어가요", "지금 식당 OO")
+  // 안내 둘째 줄(예: "지금 점심 OO · 저녁 OO", "지금 식당 OO")
   note: ReactNode;
-  confirmLabel: string;
-  // 지도 장소 정보창 메뉴 항목 문구(예: "점심 식당으로 고르기", "식당으로 넣기")
-  mapPickLabel: string;
+  // 목록에서 고른 곳을 넣는 방법. 고른 곳의 종류(바는 끼니가 아니다)에 따라 다르다
+  actionsFor: (restaurant: TripMealRestaurant) => RestaurantPickAction[];
+  // 지도에서 고른 곳(DB에 없어 종류를 모른다)을 넣는 방법. 지도 장소 정보창의 메뉴가 된다
+  mapActions: RestaurantPickAction[];
   // 찾는 중심(식사 기준 장소나 관광지)
   center: { latitude: number; longitude: number };
   // 그날 영업시간을 볼 날짜. 날짜를 정하지 않은 직접 일정이면 null
@@ -40,16 +49,12 @@ export interface RestaurantPickRequest {
   usedBy: Map<string, string>;
 }
 
-// 고른 곳을 반영한다. 지도에서 고른 곳이면 Google 장소 종류(mapTypes)를, 목록에서 고른 DB 음식점이면 null을 받는다.
-// 넣을 수 없으면 그 이유를 돌려주고 창을 닫지 않는다
-export type RestaurantPickHandler = (restaurant: TripMealRestaurant, mapTypes: string[] | null) => string | null;
-
 // 식당 고르기 창과 지도 연동. 창을 연 동안 지도에 찾는 반경과 후보 식당을 찍고, 목록 카드에 마우스를 올리면 그 핀에 이름표를 띄운다.
 // 지도 장소 정보창의 메뉴로 목록에 없는 식당(DB에 없는 곳)을 직접 고르게 한다.
 // 이 여행에 찜한 식당(savedIds)은 창 맨 위 묶음에 먼저 보여 준다
 export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
   // 창을 닫는 동안에도 내용을 보여 주도록 마지막으로 연 요청을 남긴다
-  const [session, setSession] = useState<{ request: RestaurantPickRequest; onPick: RestaurantPickHandler } | null>(null);
+  const [request, setRequest] = useState<RestaurantPickRequest | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [radiusM, setRadiusM] = useState<number>(RADIUS_OPTIONS_M[0]);
   const [candidates, setCandidates] = useState<TripRestaurantCandidate[]>([]);
@@ -65,8 +70,6 @@ export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
   // 목록에서 마우스를 올린 후보. 지도에서 그 핀을 맨 위로 올리고 이름표를 띄운다
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [pickError, setPickError] = useState<string | null>(null);
-
-  const request = session?.request ?? null;
 
   // 창을 연 요청의 후보 조회 조건. 값이 같으면 다시 조회하지 않는다
   const query = useMemo<RestaurantCandidateQuery | null>(
@@ -138,11 +141,13 @@ export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
     () => (query ? { lat: query.latitude, lng: query.longitude, radiusM: query.radiusM } : null),
     [query]
   );
-  const mapPickLabel = request?.mapPickLabel ?? "";
-  const poiOptions = useMemo<MapItineraryDayOption[]>(() => [{ dayIndex: 0, label: mapPickLabel }], [mapPickLabel]);
+  const poiOptions = useMemo<MapItineraryDayOption[]>(
+    () => (request?.mapActions ?? []).map(({ label }, index) => ({ dayIndex: index, label })),
+    [request]
+  );
 
-  function open(nextRequest: RestaurantPickRequest, onPick: RestaurantPickHandler) {
-    setSession({ request: nextRequest, onPick });
+  function open(nextRequest: RestaurantPickRequest) {
+    setRequest(nextRequest);
     setIsOpen(true);
     setRadiusM(RADIUS_OPTIONS_M[0]);
     setSelectedCategories([]);
@@ -166,8 +171,8 @@ export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
     setIsOpen(false);
   }
 
-  function pick(restaurant: TripMealRestaurant, mapTypes: string[] | null) {
-    const reason = session!.onPick(restaurant, mapTypes);
+  function pick(action: RestaurantPickAction, restaurant: TripMealRestaurant, mapTypes: string[] | null) {
+    const reason = action.onPick(restaurant, mapTypes);
     if (reason !== null) {
       setPickError(reason);
       return;
@@ -181,9 +186,8 @@ export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
     setFocusRequest((previous) => ({ id: restaurantId, requestId: (previous?.requestId ?? 0) + 1 }));
   }
 
-  function confirm(candidate: TripRestaurantCandidate) {
-    const { restaurant } = candidate;
-    pick({
+  function confirm({ restaurant }: TripRestaurantCandidate, index: number) {
+    pick(request!.actionsFor(restaurant)[index], {
       restaurant_id: restaurant.restaurant_id,
       google_place_id: restaurant.google_place_id,
       name: restaurant.name,
@@ -195,21 +199,13 @@ export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
   }
 
   // 지도에서 누른 장소를 고른다. DB에 없는 곳이라 영업시간과 음식 종류는 모르고, Google 장소 종류를 함께 넘긴다
-  function pickFromMap(_: number, place: MapPlaceSelection) {
+  function pickFromMap(index: number, place: MapPlaceSelection) {
     const selected = toSelectedPlace(place);
     if (!selected) {
       setPickError(PLACE_LOAD_ERROR);
       return;
     }
-    pick({
-      restaurant_id: null,
-      google_place_id: selected.place_id,
-      name: selected.place_name,
-      latitude: selected.latitude,
-      longitude: selected.longitude,
-      address: selected.address,
-      category: null
-    }, place.types ?? []);
+    pick(request!.mapActions[index], toMealRestaurant(selected), place.types ?? []);
   }
 
   const mapProps: Partial<GooglePlanMapProps> = isOpen
@@ -231,8 +227,8 @@ export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
       title={request.title}
       near={request.near}
       note={request.note}
-      confirmLabel={request.confirmLabel}
-      mapPickLabel={request.mapPickLabel}
+      confirmLabels={({ restaurant }) => request.actionsFor(restaurant).map(({ label }) => label)}
+      mapPickLabels={request.mapActions.map(({ label }) => label)}
       groupByMealFit={request.meal !== null}
       travelDateKnown={request.travelDate !== null}
       currentRestaurant={request.currentRestaurant}
