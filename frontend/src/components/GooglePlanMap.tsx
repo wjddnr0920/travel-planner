@@ -1,11 +1,19 @@
 import { useMemo, useRef, useState } from "react";
 
 import { normalizeAirportDirectoryPoints, normalizePlaces } from "./googlePlanMap/normalizers";
-import type { GooglePlanMapProps, RestaurantCandidateMapPoint } from "./googlePlanMap/types";
+import type {
+  GooglePlanMapProps,
+  ItineraryFoodBadge,
+  MapRestaurantPoint,
+  RestaurantCandidateMapPoint
+} from "./googlePlanMap/types";
 import { useGooglePlanMapEngine } from "./googlePlanMap/useGooglePlanMapEngine";
 
 // 식당 고르기 창을 열지 않았을 때의 후보(매번 새 배열을 만들면 지도가 마커를 다시 그린다)
 const NO_RESTAURANT_CANDIDATES: RestaurantCandidateMapPoint[] = [];
+// 식당 보기를 끈 지도(일정 화면 밖의 지도도)의 겹쳐 찍는 식당과 일정 식당 표시
+const NO_OVERLAY_RESTAURANTS: MapRestaurantPoint[] = [];
+const NO_ITINERARY_FOOD_BADGES: ItineraryFoodBadge[] = [];
 
 export default function GooglePlanMap({
   points,
@@ -24,7 +32,11 @@ export default function GooglePlanMap({
   restaurantSearchArea = null,
   focusedRestaurant = null,
   hoveredRestaurantId = null,
-  onSelectRestaurantFromMap
+  onSelectRestaurantFromMap,
+  overlayRestaurants = NO_OVERLAY_RESTAURANTS,
+  selectedOverlayRestaurantId = null,
+  onSelectOverlayRestaurant,
+  itineraryFoodBadges = NO_ITINERARY_FOOD_BADGES
 }: GooglePlanMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,6 +111,10 @@ export default function GooglePlanMap({
     focusedRestaurant,
     hoveredRestaurantId,
     onSelectRestaurantFromMap,
+    overlayRestaurants,
+    selectedOverlayRestaurantId,
+    onSelectOverlayRestaurant,
+    itineraryFoodBadges,
     setError
   });
 

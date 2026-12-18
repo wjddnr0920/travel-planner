@@ -66,6 +66,24 @@ export interface RestaurantFocusRequest {
   requestId: number;
 }
 
+// 식당 보기를 켰을 때 일정 지도에 겹쳐 찍는 식당
+export interface MapRestaurantPoint {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  // 음식 종류(지도에 찍는 그림)
+  category: string;
+}
+
+// 식당 보기를 켰을 때 그날 일정의 식당(점심·저녁, 카페·바)에 붙이는 표시. 겹쳐 찍은 식당과 구분한다
+export interface ItineraryFoodBadge {
+  // 이름표 글(점심, 저녁, 카페, 바)
+  label: string;
+  lat: number;
+  lng: number;
+}
+
 export interface GooglePlanMapProps {
   points: PlanRoutePoint[];
   fallbackQuery: string;
@@ -87,6 +105,12 @@ export interface GooglePlanMapProps {
   // 식당 고르기 창 목록에서 마우스를 올린 후보 식당. 그 마커를 맨 위로 올리고 이름표를 띄운다
   hoveredRestaurantId?: string | null;
   onSelectRestaurantFromMap?: (restaurantId: string) => void;
+  // 식당 보기로 겹쳐 찍는 식당(끄면 빈 목록)과 누른 식당, 식당을 눌렀을 때
+  overlayRestaurants?: MapRestaurantPoint[];
+  selectedOverlayRestaurantId?: string | null;
+  onSelectOverlayRestaurant?: (restaurantId: string) => void;
+  // 식당 보기를 켰을 때 그날 일정의 식당 자리(끄면 빈 목록)
+  itineraryFoodBadges?: ItineraryFoodBadge[];
 }
 
 export type RequiredPadding = { top: number; right: number; bottom: number; left: number };
