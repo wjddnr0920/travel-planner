@@ -147,7 +147,8 @@ def _screen_datetime(half: str, hour: str, minute: str, requested_at: datetime) 
 
 
 def _summary(steps: str) -> str:
-    # 도보는 빼고, 기차·지하철은 노선 이름만, 버스·트램 등 그 밖의 교통수단은 종류를 남긴다
+    # 도보는 빼고, 기차·지하철·신칸센은 노선 이름만, 버스·트램 등 그 밖의 교통수단은 종류를 남긴다.
+    # 신칸센은 한국어 화면에 종류가 "KTX"로 나온다(예: "KTX 산요 신칸센")
     parts = []
     for step in steps.split(" 다음 "):
         names = []
@@ -155,7 +156,7 @@ def _summary(steps: str) -> str:
         for choice in step.split(" 또는 "):
             kind, _, name = choice.partition(" ")
             if kind != "도보":
-                names.append(name if kind in ("기차", "지하철") else choice)
+                names.append(name if kind in ("기차", "지하철", "KTX") else choice)
         if names:
             parts.append(" 또는 ".join(names))
     return " → ".join(parts)
