@@ -14,7 +14,8 @@ const PLANNING_MODES: PlanningMode[] = [
     tone: "ai",
     title: "AI 추천 일정",
     icon: Sparkles,
-    description: "입출국 날짜·시각과 여행 스타일·페이스를 알려 주세요. 장소부터 시간표까지 차례로 만들어 드려요.",
+    description:
+      "입출국 날짜·시각과 여행 스타일·페이스를 알려 주세요. AI가 장소를 골라 드리고, 동선 최적화와 시간표 작성으로 이어 가요.",
     points: ["가고 싶은 곳과 예약한 숙소를 넣을 수 있어요", "공항을 고르지 않으면 여행 지역에 맞춰 정해요"]
   },
   {

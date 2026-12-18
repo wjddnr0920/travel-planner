@@ -19,10 +19,11 @@ type ScheduleItem =
   | { kind: "meal"; time: string; meal: "점심" | "저녁"; name: string; duration: string }
   | { kind: "move"; route: string; duration: string };
 
+// 이름은 일정 화면 제목 아래의 흐름 표시와 같다
 const STAGES: Array<{ id: Stage; label: string }> = [
-  { id: "places", label: "장소" },
-  { id: "routes", label: "동선" },
-  { id: "schedule", label: "시간표" }
+  { id: "places", label: "장소 확인" },
+  { id: "routes", label: "동선 최적화" },
+  { id: "schedule", label: "시간표 작성" }
 ];
 
 // 실제로 만든 여행(도쿄 2박 3일, 2026-12-20~22)의 1일차를 단계별로 옮겨 적었다
@@ -66,16 +67,16 @@ const ROUTE_ITEMS: RouteItem[] = [
   HOTEL
 ];
 
-// 시간표: 관광·식사 시각과 대중교통 이동. 식사 시각까지 기다리는 시간은 카드가 길어져 뺐다
+// 시간표: 관광·식사 시각과 대중교통 이동. 영업 중이면 도착하자마자 먹는 지금 규칙으로 계산한 시각이다
 const SCHEDULE_ITEMS: ScheduleItem[] = [
   { kind: "move", route: "스카이 라이너 · 공항에서", duration: "1시간" },
-  { kind: "meal", time: "12:30", meal: "점심", name: "aun yushima", duration: "1시간" },
-  { kind: "visit", time: "13:30", name: "아키하바라 라디오회관", duration: "관람 1시간 50분" },
+  { kind: "meal", time: "12:00", meal: "점심", name: "aun yushima", duration: "1시간" },
+  { kind: "visit", time: "13:00", name: "아키하바라 라디오회관", duration: "관람 1시간 50분" },
   { kind: "move", route: "쓰쿠바 익스프레스", duration: "30분" },
-  { kind: "visit", time: "15:50", name: "센소지", duration: "관람 1시간" },
-  { kind: "meal", time: "17:10", meal: "저녁", name: "다이코쿠야 본점", duration: "1시간" },
+  { kind: "visit", time: "15:20", name: "센소지", duration: "관람 1시간" },
+  { kind: "meal", time: "16:20", meal: "저녁", name: "다이코쿠야 본점", duration: "1시간" },
   { kind: "move", route: "Tobu Railway Express", duration: "20분" },
-  { kind: "visit", time: "18:30", name: "도쿄 스카이트리", duration: "관람 2시간" },
+  { kind: "visit", time: "17:40", name: "도쿄 스카이트리", duration: "관람 2시간" },
   { kind: "move", route: "Tobu Railway Express → 긴자선 · 숙소까지", duration: "30분" }
 ];
 
@@ -186,7 +187,7 @@ const STAGE_BLOCKS: Record<Stage, ComponentType> = {
   schedule: ScheduleBlocks
 };
 
-// 메인 히어로 오른쪽의 일정 예시: 서비스가 장소 → 동선 → 시간표 순서로 만든 결과를 실제 일정으로 보여 준다.
+// 메인 히어로 오른쪽의 일정 예시: 장소 확인 → 동선 최적화 → 시간표 작성 순서로 만든 결과를 실제 일정으로 보여 준다.
 // 단계 버튼을 누르면 그 단계의 결과로 바뀌고, 처음에는 최종 결과인 시간표를 보여 준다
 export default function SchedulePreview() {
   const [stage, setStage] = useState<Stage>("schedule");
