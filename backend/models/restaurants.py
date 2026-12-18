@@ -41,6 +41,23 @@ class RegionRestaurants(BaseModel):
     restaurants: list[RegionRestaurant]
 
 
+class MapRestaurant(BaseModel):
+    """일정 지도에 겹쳐 보는 식당 하나. 지도에 찍고 거르는 데 필요한 것만 담는다."""
+
+    restaurant_id: str = Field(description="음식점 ID")
+    name: str = Field(description="음식점 이름")
+    scope: str = Field(description="큰 범위(식당, 이자카야·바, 카페·디저트)")
+    category: str = Field(description="음식 종류")
+    latitude: float = Field(ge=-90, le=90, description="위도")
+    longitude: float = Field(ge=-180, le=180, description="경도")
+
+
+class MapRestaurants(BaseModel):
+    """일정 지도에 겹쳐 보는 전국 식당. 지도에 보이는 곳이면 도도부현과 상관없이 보여 주려고 한 번에 준다."""
+
+    restaurants: list[MapRestaurant]
+
+
 class RestaurantOpeningDay(BaseModel):
     """식당 정보의 요일 하나."""
 
@@ -60,9 +77,10 @@ class RestaurantPost(BaseModel):
 
 
 class RestaurantDetail(BaseModel):
-    """식당 둘러보기의 식당 정보."""
+    """식당 둘러보기의 식당 정보. 일정 화면 지도에서 식당을 눌렀을 때도 쓴다."""
 
     restaurant_id: str = Field(description="음식점 ID")
+    google_place_id: str = Field(description="Google 장소 ID. 일정 화면에서 이 식당을 일차에 넣을 때 쓴다")
     name: str = Field(description="음식점 이름")
     prefecture: str = Field(description="도도부현(DB의 영어 이름)")
     scope: str = Field(description="큰 범위(식당, 이자카야·바, 카페·디저트)")
