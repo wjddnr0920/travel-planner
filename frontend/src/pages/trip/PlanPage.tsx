@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowRightLeft, BedDouble, Check, Ellipsis, HeartOff, Info, Trash2 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { saveTrip, startRoutes, startSchedule } from "../../api";
 import GooglePlanMap from "../../components/GooglePlanMap";
+import type { ItineraryFoodBadge, MapRestaurantPoint } from "../../components/googlePlanMap/types";
 import PlannerLayout from "../../components/planner/PlannerLayout";
 import AddPlaceControl from "../../components/trip/AddPlaceControl";
+import MapRestaurantControls from "../../components/trip/MapRestaurantControls";
 import MealSeatPrompt, { type MealSeat } from "../../components/trip/MealSeatPrompt";
 import PopupMenu, { type PopupMenuItem } from "../../components/trip/PopupMenu";
 import SavedRestaurantPool from "../../components/trip/SavedRestaurantPool";
@@ -14,6 +16,7 @@ import { MealControls, VisitControls } from "../../components/trip/StopControls"
 import TripDatesForm from "../../components/trip/TripDatesForm";
 import TripDaySection from "../../components/trip/TripDaySection";
 import TripInfoStrip from "../../components/trip/TripInfoStrip";
+import TripRestaurantDetail from "../../components/trip/TripRestaurantDetail";
 import TripReviewBar, { ConflictReviewBar, StickyReviewBar } from "../../components/trip/TripReviewBar";
 import { FailedDaysRetry } from "../../components/trip/TripRunStatus";
 import TripSetupDialog, { type SetupDraft, type SetupGoal } from "../../components/trip/TripSetupDialog";
@@ -63,8 +66,10 @@ import {
   swapDays,
   toMealRestaurant
 } from "../../lib/itinerary";
+import { useMapRestaurants } from "../../lib/mapRestaurants";
 import { drinkKindFromTypes, foodKindOfPlace, isLodgingPlace } from "../../lib/placeKinds";
 import { hasShownPhoto } from "../../lib/placePhotos";
+import { countCategories } from "../../lib/restaurantBrowse";
 import { savedFoodKind } from "../../lib/savedRestaurants";
 import { PLACE_LOAD_ERROR, toSelectedPlace, type AutocompletePlace } from "../../lib/selectedPlace";
 import type { DraftContinuation } from "../../lib/tripDraft";
@@ -376,6 +381,100 @@ function PlanEditor({
   });
   const restaurantPicker = useRestaurantPicker(savedIds);
   const openStops = useOpenStops(selectedDay, onSelectDay);
+  // 지도의 식당 보기: 켠 범위와 고른 종류(저장하지 않는다), 지도에서 눌러 사이드바에 정보를 연 식당
+  const [overlayScopes, setOverlayScopes] = useState<string[]>([]);
+  const [overlayCategories, setOverlayCategories] = useState<string[]>([]);
+  const [overlayRestaurantId, setOverlayRestaurantId] = useState<string | null>(null);
+  const mapRestaurants = useMapRestaurants(overlayScopes.length > 0);
+  // 식당 정보를 열기 전 일정을 보던 사이드바 스크롤 위치와, 사이드바를 찾는 자리(일정 묶음이나 식당 정보)
+  const itineraryScrollRef = useRef(0);
+  const sidebarAnchorRef = useRef<HTMLDivElement>(null);
+  const shownOverlayIdRef = useRef(overlayRestaurantId);
+  // 식당 고르기 창을 연 동안은 창의 후보와 섞이지 않게 식당 보기를 숨긴다
+  const overlayShown = overlayScopes.length > 0 && !restaurantPicker.isOpen;
+  const overlayInScopes = useMemo(
+    () =>
+      mapRestaurants.load.status === "loaded"
+        ? mapRestaurants.load.data.filter((restaurant) => overlayScopes.includes(restaurant.scope))
+        : [],
+    [mapRestaurants.load, overlayScopes]
+  );
+  const overlayCategoryChoices = useMemo(
+    () => countCategories(overlayInScopes).map(({ category }) => ({ category })),
+    [overlayInScopes]
+  );
+  // 이미 일정에 넣은 식당(음식점 ID). 일정을 고칠 때마다 식당 마커를 다시 찍지 않게 넣은 식당이 바뀔 때만 새로 만든다
+  const usedRestaurantKey = draft.days
+    .flatMap(({ stops }) =>
+      stops.flatMap((stop) => {
+        const restaurantId = isMeal(stop) ? stop.restaurant?.restaurant_id : stop.restaurant_id;
+        return restaurantId ? [restaurantId] : [];
+      })
+    )
+    .sort()
+    .join();
+  // 지도에 겹쳐 찍는 식당. 이미 일정에 넣은 식당은 일정 핀으로 보이니 뺀다
+  const overlayPoints = useMemo<MapRestaurantPoint[]>(() => {
+    if (restaurantPicker.isOpen || mapRestaurants.load.status !== "loaded") {
+      return [];
+    }
+    const used = new Set(usedRestaurantKey.split(","));
+    return mapRestaurants.load.data
+      .filter(
+        (restaurant) =>
+          overlayScopes.includes(restaurant.scope) &&
+          (overlayCategories.length === 0 || overlayCategories.includes(restaurant.category)) &&
+          !used.has(restaurant.restaurant_id)
+      )
+      .map(({ restaurant_id, name, latitude, longitude, category }) => ({
+        id: restaurant_id,
+        name,
+        lat: latitude,
+        lng: longitude,
+        category
+      }));
+  }, [restaurantPicker.isOpen, mapRestaurants.load, usedRestaurantKey, overlayScopes, overlayCategories]);
+  // 식당 보기를 켜면 그날 일정의 식당(점심·저녁, 카페·바)에 표시를 붙여 겹쳐 찍은 식당과 구분한다
+  const foodBadges = useMemo<ItineraryFoodBadge[]>(
+    () =>
+      overlayShown
+        ? draft.days[mapDay - 1].stops.flatMap((stop) => {
+            if (isMeal(stop)) {
+              return stop.restaurant
+                ? [{ label: MEAL_LABELS[stop.meal_type], lat: stop.restaurant.latitude, lng: stop.restaurant.longitude }]
+                : [];
+            }
+            return isFoodVisit(stop)
+              ? [{ label: stop.kind === "cafe" ? "카페" : "바", lat: stop.latitude, lng: stop.longitude }]
+              : [];
+          })
+        : [],
+    [overlayShown, draft, mapDay]
+  );
+
+  // 식당 정보는 사이드바 맨 위부터 보여 주고, 일정으로 돌아오면 보던 위치로 되돌린다
+  useLayoutEffect(() => {
+    if (shownOverlayIdRef.current === overlayRestaurantId) {
+      return;
+    }
+    shownOverlayIdRef.current = overlayRestaurantId;
+    sidebarAnchorRef.current!.closest(".plan-sidebar")!.scrollTop =
+      overlayRestaurantId === null ? itineraryScrollRef.current : 0;
+  }, [overlayRestaurantId]);
+
+  // 지도에서 식당을 누르면 사이드바에 그 식당 정보를 연다. 일정에서 열 때만 보던 위치를 기억한다(정보를 연 채 다른 식당을 누를 수 있다)
+  function openOverlayRestaurant(restaurantId: string) {
+    if (overlayRestaurantId === null) {
+      itineraryScrollRef.current = sidebarAnchorRef.current!.closest(".plan-sidebar")!.scrollTop;
+    }
+    setOverlayRestaurantId(restaurantId);
+  }
+
+  // 켠 범위가 바뀌면 고른 종류는 처음(전체)으로 되돌린다
+  function changeOverlayScopes(scopes: string[]) {
+    setOverlayScopes(scopes);
+    setOverlayCategories([]);
+  }
 
   // 이미 여행에 있는 장소면 그 이유. 숙소도 본다
   function duplicateReason(placeId: string, name: string): string | null {
@@ -436,6 +535,19 @@ function PlanEditor({
           }
         }))
       );
+  }
+
+  // 지도에서 연 식당 정보의 [일차에 넣기]: 찜한 식당과 같은 자리이고, 넣으면 일정으로 돌아가 넣은 칸을 보여 준다
+  function overlayChoices(restaurant: SavedRestaurant): PopupMenuItem[][] {
+    return savedChoices(restaurant).map((group) =>
+      group.map((item) => ({
+        ...item,
+        onSelect: () => {
+          setOverlayRestaurantId(null);
+          item.onSelect();
+        }
+      }))
+    );
   }
 
   // 관광지 주변 식당·카페 창을 연다. 식당은 그날 끼니로, 카페·바는 들를 곳으로 그 관광지 바로 뒤에 넣는다
@@ -965,327 +1077,341 @@ function PlanEditor({
     <PlannerLayout
       rail={rail}
       sidebar={
-        <>
-          {head}
-          {canEdit && failedDays.length > 0 ? (
-            <FailedDaysRetry
-              notice={failedDaysNotice(credits, true)}
-              label={`${formatDays(failedDays)} 동선 다시 만들기`}
-              pending={actionPending}
-              locked={aiLocked && failedDaysUseCredit(credits)}
-              onRetry={() => void planDays(failedDays)}
+        overlayRestaurantId !== null ? (
+          <>
+            {head}
+            <TripRestaurantDetail
+              anchorRef={sidebarAnchorRef}
+              restaurantId={overlayRestaurantId}
+              onBack={() => setOverlayRestaurantId(null)}
+              saved={savedRestaurants === null ? null : { ids: savedIds, onToggle: (id) => void onToggleSaved(id) }}
+              addChoices={canEdit ? overlayChoices : null}
+              disabled={actionPending}
             />
-          ) : null}
-          <StickyReviewBar errors={[canEdit ? editError : null, shownActionError]}>
-            {canEdit ? (
-              conflict ? (
-                <ConflictReviewBar pending={actionPending} onReload={() => setEdits(saved)} onOverwrite={() => void save()} />
-              ) : (
-                <TripReviewBar message={reviewMessage} note={aiLocked ? AI_CREDITS_EMPTY_NOTICE : null}>
-                  {dirty ? (
-                    <button type="button" className="trip-secondary-button" disabled={actionPending} onClick={saveEdits}>
-                      저장
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className={`${recommendAi ? "trip-primary-button" : "trip-secondary-button"} ${
-                      noPlaces || aiLocked ? "is-locked" : ""
-                    }`.trim()}
-                    disabled={actionPending || noPlaces || aiLocked}
-                    onClick={() => void openSetup("routes")}
-                  >
-                    AI로 동선 최적화하기
-                  </button>
-                  <button
-                    type="button"
-                    className={`${recommendAi ? "trip-secondary-button" : "trip-primary-button"} ${
-                      noPlaces ? "is-locked" : ""
-                    }`.trim()}
-                    disabled={actionPending || noPlaces}
-                    onClick={() => (scheduleFresh ? navigate(`/trips/${trip.id}/schedule`) : void makeSchedule())}
-                  >
-                    {scheduleFresh ? "시간표 보기" : "이 동선으로 시간표 만들기"}
-                  </button>
-                </TripReviewBar>
-              )
+          </>
+        ) : (
+            <>
+            {head}
+            {canEdit && failedDays.length > 0 ? (
+              <FailedDaysRetry
+                notice={failedDaysNotice(credits, true)}
+                label={`${formatDays(failedDays)} 동선 다시 만들기`}
+                pending={actionPending}
+                locked={aiLocked && failedDaysUseCredit(credits)}
+                onRetry={() => void planDays(failedDays)}
+              />
             ) : null}
-          </StickyReviewBar>
+            <StickyReviewBar errors={[canEdit ? editError : null, shownActionError]}>
+              {canEdit ? (
+                conflict ? (
+                  <ConflictReviewBar pending={actionPending} onReload={() => setEdits(saved)} onOverwrite={() => void save()} />
+                ) : (
+                  <TripReviewBar message={reviewMessage} note={aiLocked ? AI_CREDITS_EMPTY_NOTICE : null}>
+                    {dirty ? (
+                      <button type="button" className="trip-secondary-button" disabled={actionPending} onClick={saveEdits}>
+                        저장
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className={`${recommendAi ? "trip-primary-button" : "trip-secondary-button"} ${
+                        noPlaces || aiLocked ? "is-locked" : ""
+                      }`.trim()}
+                      disabled={actionPending || noPlaces || aiLocked}
+                      onClick={() => void openSetup("routes")}
+                    >
+                      AI로 동선 최적화하기
+                    </button>
+                    <button
+                      type="button"
+                      className={`${recommendAi ? "trip-secondary-button" : "trip-primary-button"} ${
+                        noPlaces ? "is-locked" : ""
+                      }`.trim()}
+                      disabled={actionPending || noPlaces}
+                      onClick={() => (scheduleFresh ? navigate(`/trips/${trip.id}/schedule`) : void makeSchedule())}
+                    >
+                      {scheduleFresh ? "시간표 보기" : "이 동선으로 시간표 만들기"}
+                    </button>
+                  </TripReviewBar>
+                )
+              ) : null}
+            </StickyReviewBar>
 
-          <TripInfoStrip
-            itinerary={draft}
-            period={period}
-            edit={
-              canEdit
-                ? {
-                    open: infoOpen,
-                    onToggle: () => {
-                      setInfoOpen(!infoOpen);
-                      setInfoForm(null);
-                    },
-                    disabled: actionPending,
-                    form:
-                      infoForm === "dates"
-                        ? {
-                            kind: "dates",
-                            element: (
-                              <TripDatesForm
-                                notice={scheduleLossNotice}
-                                dates={period.dates}
-                                dayCount={lastDay}
-                                disabled={actionPending}
-                                onApply={applyDates}
-                                onCancel={() => setInfoForm(null)}
-                              />
-                            )
-                          }
-                        : infoForm === "times"
+            <TripInfoStrip
+              itinerary={draft}
+              period={period}
+              edit={
+                canEdit
+                  ? {
+                      open: infoOpen,
+                      onToggle: () => {
+                        setInfoOpen(!infoOpen);
+                        setInfoForm(null);
+                      },
+                      disabled: actionPending,
+                      form:
+                        infoForm === "dates"
                           ? {
-                              kind: "times",
+                              kind: "dates",
                               element: (
-                                <TripTimesForm
-                                  times={period.times}
-                                  entryDetail={anchorDetail(period.dates?.entry_date, draft.arrival_airport)}
-                                  departureDetail={anchorDetail(period.dates?.departure_date, draft.departure_airport)}
-                                  onApply={applyTimes}
+                                <TripDatesForm
+                                  notice={scheduleLossNotice}
+                                  dates={period.dates}
+                                  dayCount={lastDay}
+                                  disabled={actionPending}
+                                  onApply={applyDates}
                                   onCancel={() => setInfoForm(null)}
                                 />
                               )
                             }
-                          : null,
-                    onChangeDates: () => setInfoForm("dates"),
-                    onChangeTimes: () => setInfoForm("times"),
-                    onPickAnchor: (kind: AnchorKind) =>
-                      kind === "hotel" ? pickers.openHotelPicker() : pickers.openAirportPicker(kind)
-                  }
-                : undefined
-            }
-          />
-
-          <div className="itinerary-stack">
-            {onOpenBrowse ? (
-              <SavedRestaurantPool
-                restaurants={savedRestaurants}
-                placedDay={(restaurant) => findPlaceDay(draft, restaurant.google_place_id)}
-                error={savedError}
-                onReload={onReloadSaved}
-                addChoices={canEdit ? savedChoices : null}
-                disabled={actionPending}
-                onUnsave={unsaveRestaurant}
-                onOpenBrowse={onOpenBrowse}
-              />
-            ) : null}
-            <StopDragArea
-              itinerary={draft}
-              infos={infos}
-              onDrop={(order, movedMeal) => updateItinerary(applyOrder(draft, order, movedMeal))}
-              onBlocked={(_, day) => setNotice({ kind: "info", text: blockedDayText(infos[day - 1]) })}
-              renderOverlay={(stop, mealType) => {
-                const day = draft.days.find((item) => item.stops.includes(stop))!.day;
-                return renderStop(infos[day - 1], stop, new Map([[stop.id, 0]]), undefined, { mealType });
-              }}
-            >
-              {({ order, numbers }) =>
-                draft.days.map((dayPlan) => {
-                  const { day } = dayPlan;
-                  const info = infos[day - 1];
-                  const anchors = dayAnchorKinds(day, lastDay);
-                  const cities = dayCities(dayPlan);
-                  const choices = dayChoices(day);
-                  const conflictText = dayConflict(dayPlan, info);
-                  const stopsById = new Map(draft.days.flatMap((item) => item.stops.map((stop) => [stop.id, stop] as const)));
-                  const missedMeals = dayPlan.missed_meals.filter((meal) => !findMeal(dayPlan.stops, meal.meal_type));
-                  const placeIds = [...dayPlan.stops, ...dayPlan.excluded.map((item) => item.place)].flatMap(
-                    (stop) => stopPlaceId(stop) ?? []
-                  );
-                  const anchorStop = (kind: AnchorKind) => {
-                    const place = anchorPlace(draft, kind);
-                    return (
-                      <AnchorStop
-                        kind={kind}
-                        placeName={place?.place_name ?? null}
-                        {...openStops.anchor(day, place?.place_id ?? null)}
-                      />
-                    );
-                  };
-
-                  return (
-                    <TripDaySection
-                      key={day}
-                      day={day}
-                      travelDate={info.travelDate}
-                      badge={!dirty && changedDays.includes(day) ? "다시 만들 날" : undefined}
-                      actions={
-                        canEdit ? (
-                          <>
-                            {readyForAi && !info.moveOnly && dayPlan.stops.length > 0 && !dayPlan.route_failure ? (
-                              <button
-                                type="button"
-                                className="trip-day-reoptimize-button"
-                                disabled={actionPending || aiLocked}
-                                onClick={() => void optimizeDay(day)}
-                              >
-                                이 날만 최적화
-                              </button>
-                            ) : null}
-                            {choices.length > 0 ? (
-                              <PopupMenu
-                                className="trip-day-move-button trip-day-more"
-                                buttonLabel={`${day}일차 더 보기`}
-                                menuLabel={`${day}일차 바꾸기와 삭제`}
-                                align="right"
-                                disabled={actionPending}
-                                groups={choices}
-                              >
-                                <Ellipsis aria-hidden="true" strokeWidth={2.6} />
-                              </PopupMenu>
-                            ) : null}
-                          </>
-                        ) : undefined
-                      }
-                      detail={cities.length > 0 ? cities.join(" → ") : undefined}
-                      moveOnly={info.moveOnly}
-                      photoCredit={hasShownPhoto(photoFor, placeIds)}
-                      selected={day === selectedDay}
-                      onSelect={onSelectDay}
-                      returnHere={day === returnDay}
-                    >
-                      {conflictText ? <p className="trip-day-notice is-error">{conflictText}</p> : null}
-                      {dayPlan.route_failure && !info.moveOnly ? (
-                        <p className="trip-day-notice is-error">
-                          동선을 만들지 못했어요. 장소와 순서는 그대로예요.
-                          <span className="trip-day-notice-reason">{dayPlan.route_failure}</span>
-                        </p>
-                      ) : null}
-                      <SortableDay day={day} ids={order[day - 1]}>
-                        {anchorStop(anchors.start)}
-                        {order[day - 1].map((id) => {
-                          const stop = stopsById.get(id)!;
-                          return (
-                            <SortableStop key={id} id={id} name={stopName(stop)} disabled={locked}>
-                              {(drag) => renderStop(info, stop, numbers, canEdit ? drag : undefined)}
-                            </SortableStop>
-                          );
-                        })}
-                        {anchorStop(anchors.end)}
-                      </SortableDay>
-                      {missedMeals.map((meal) => (
-                        <p key={meal.meal_type} className="trip-day-note">
-                          {MEAL_LABELS[meal.meal_type]}을 넣지 못했어요 — {meal.reason}
-                        </p>
-                      ))}
-                      {canEdit && !info.moveOnly ? (
-                        pendingMeal?.day === day ? (
-                          <MealSeatPrompt
-                            name={pendingMeal.restaurant.name}
-                            seats={mealSeats(dayPlan, info)}
-                            onPick={(mealType) => {
-                              setPendingMeal(null);
-                              putMeal(day, mealType, pendingMeal.restaurant, null);
-                            }}
-                            onCancel={() => setPendingMeal(null)}
-                          />
-                        ) : (
-                          <AddPlaceControl
-                            open={addingDay === day}
-                            locationBiasQuery={prefecture}
-                            disabled={actionPending}
-                            onOpen={() => setAddingDay(day)}
-                            onClose={() => setAddingDay(null)}
-                            onSelectPlace={(selection) => addSelectedPlace(day, selection)}
-                          />
-                        )
-                      ) : null}
-                      {dayPlan.excluded.length > 0 ? (
-                        <section className="trip-excluded" aria-label="동선에서 뺀 곳">
-                          <p className="trip-excluded-head">동선에서 뺀 곳</p>
-                          <ul className="trip-excluded-list">
-                            {dayPlan.excluded.map(({ place, reason }) => (
-                              <CollectedStop
-                                key={place.id}
-                                kind={place.kind}
-                                title={place.place_name}
-                                subtitle={reason}
-                                photo={photoFor(place.place_id)}
-                                action={
-                                  canEdit ? (
-                                    <button
-                                      type="button"
-                                      className="trip-place-move"
-                                      disabled={actionPending}
-                                      onClick={() =>
-                                        editWithNotice(
-                                          restoreExcluded(draft, day, place.id),
-                                          "added",
-                                          `${day}일차 맨 뒤에 넣었어요: ${place.place_name}`,
-                                          place.id
-                                        )
-                                      }
-                                    >
-                                      다시 넣기
-                                    </button>
-                                  ) : undefined
-                                }
-                              />
-                            ))}
-                          </ul>
-                        </section>
-                      ) : null}
-                    </TripDaySection>
-                  );
-                })
+                          : infoForm === "times"
+                            ? {
+                                kind: "times",
+                                element: (
+                                  <TripTimesForm
+                                    times={period.times}
+                                    entryDetail={anchorDetail(period.dates?.entry_date, draft.arrival_airport)}
+                                    departureDetail={anchorDetail(period.dates?.departure_date, draft.departure_airport)}
+                                    onApply={applyTimes}
+                                    onCancel={() => setInfoForm(null)}
+                                  />
+                                )
+                              }
+                            : null,
+                      onChangeDates: () => setInfoForm("dates"),
+                      onChangeTimes: () => setInfoForm("times"),
+                      onPickAnchor: (kind: AnchorKind) =>
+                        kind === "hotel" ? pickers.openHotelPicker() : pickers.openAirportPicker(kind)
+                    }
+                  : undefined
               }
-            </StopDragArea>
-            {canEdit ? (
-              lastDay < MAX_TRIP_DAYS ? (
-                <div className="plan-add-schedule-row">
-                  <button type="button" className="plan-add-schedule-button" disabled={actionPending} onClick={addDay}>
-                    <span className="plan-add-schedule-button-content">
-                      <span className="plan-add-schedule-icon" aria-hidden="true">
-                        +
+            />
+
+            <div className="itinerary-stack" ref={sidebarAnchorRef}>
+              {onOpenBrowse ? (
+                <SavedRestaurantPool
+                  restaurants={savedRestaurants}
+                  placedDay={(restaurant) => findPlaceDay(draft, restaurant.google_place_id)}
+                  error={savedError}
+                  onReload={onReloadSaved}
+                  addChoices={canEdit ? savedChoices : null}
+                  disabled={actionPending}
+                  onUnsave={unsaveRestaurant}
+                  onOpenBrowse={onOpenBrowse}
+                />
+              ) : null}
+              <StopDragArea
+                itinerary={draft}
+                infos={infos}
+                onDrop={(order, movedMeal) => updateItinerary(applyOrder(draft, order, movedMeal))}
+                onBlocked={(_, day) => setNotice({ kind: "info", text: blockedDayText(infos[day - 1]) })}
+                renderOverlay={(stop, mealType) => {
+                  const day = draft.days.find((item) => item.stops.includes(stop))!.day;
+                  return renderStop(infos[day - 1], stop, new Map([[stop.id, 0]]), undefined, { mealType });
+                }}
+              >
+                {({ order, numbers }) =>
+                  draft.days.map((dayPlan) => {
+                    const { day } = dayPlan;
+                    const info = infos[day - 1];
+                    const anchors = dayAnchorKinds(day, lastDay);
+                    const cities = dayCities(dayPlan);
+                    const choices = dayChoices(day);
+                    const conflictText = dayConflict(dayPlan, info);
+                    const stopsById = new Map(draft.days.flatMap((item) => item.stops.map((stop) => [stop.id, stop] as const)));
+                    const missedMeals = dayPlan.missed_meals.filter((meal) => !findMeal(dayPlan.stops, meal.meal_type));
+                    const placeIds = [...dayPlan.stops, ...dayPlan.excluded.map((item) => item.place)].flatMap(
+                      (stop) => stopPlaceId(stop) ?? []
+                    );
+                    const anchorStop = (kind: AnchorKind) => {
+                      const place = anchorPlace(draft, kind);
+                      return (
+                        <AnchorStop
+                          kind={kind}
+                          placeName={place?.place_name ?? null}
+                          {...openStops.anchor(day, place?.place_id ?? null)}
+                        />
+                      );
+                    };
+
+                    return (
+                      <TripDaySection
+                        key={day}
+                        day={day}
+                        travelDate={info.travelDate}
+                        badge={!dirty && changedDays.includes(day) ? "다시 만들 날" : undefined}
+                        actions={
+                          canEdit ? (
+                            <>
+                              {readyForAi && !info.moveOnly && dayPlan.stops.length > 0 && !dayPlan.route_failure ? (
+                                <button
+                                  type="button"
+                                  className="trip-day-reoptimize-button"
+                                  disabled={actionPending || aiLocked}
+                                  onClick={() => void optimizeDay(day)}
+                                >
+                                  이 날만 최적화
+                                </button>
+                              ) : null}
+                              {choices.length > 0 ? (
+                                <PopupMenu
+                                  className="trip-day-move-button trip-day-more"
+                                  buttonLabel={`${day}일차 더 보기`}
+                                  menuLabel={`${day}일차 바꾸기와 삭제`}
+                                  align="right"
+                                  disabled={actionPending}
+                                  groups={choices}
+                                >
+                                  <Ellipsis aria-hidden="true" strokeWidth={2.6} />
+                                </PopupMenu>
+                              ) : null}
+                            </>
+                          ) : undefined
+                        }
+                        detail={cities.length > 0 ? cities.join(" → ") : undefined}
+                        moveOnly={info.moveOnly}
+                        photoCredit={hasShownPhoto(photoFor, placeIds)}
+                        selected={day === selectedDay}
+                        onSelect={onSelectDay}
+                        returnHere={day === returnDay}
+                      >
+                        {conflictText ? <p className="trip-day-notice is-error">{conflictText}</p> : null}
+                        {dayPlan.route_failure && !info.moveOnly ? (
+                          <p className="trip-day-notice is-error">
+                            동선을 만들지 못했어요. 장소와 순서는 그대로예요.
+                            <span className="trip-day-notice-reason">{dayPlan.route_failure}</span>
+                          </p>
+                        ) : null}
+                        <SortableDay day={day} ids={order[day - 1]}>
+                          {anchorStop(anchors.start)}
+                          {order[day - 1].map((id) => {
+                            const stop = stopsById.get(id)!;
+                            return (
+                              <SortableStop key={id} id={id} name={stopName(stop)} disabled={locked}>
+                                {(drag) => renderStop(info, stop, numbers, canEdit ? drag : undefined)}
+                              </SortableStop>
+                            );
+                          })}
+                          {anchorStop(anchors.end)}
+                        </SortableDay>
+                        {missedMeals.map((meal) => (
+                          <p key={meal.meal_type} className="trip-day-note">
+                            {MEAL_LABELS[meal.meal_type]}을 넣지 못했어요 — {meal.reason}
+                          </p>
+                        ))}
+                        {canEdit && !info.moveOnly ? (
+                          pendingMeal?.day === day ? (
+                            <MealSeatPrompt
+                              name={pendingMeal.restaurant.name}
+                              seats={mealSeats(dayPlan, info)}
+                              onPick={(mealType) => {
+                                setPendingMeal(null);
+                                putMeal(day, mealType, pendingMeal.restaurant, null);
+                              }}
+                              onCancel={() => setPendingMeal(null)}
+                            />
+                          ) : (
+                            <AddPlaceControl
+                              open={addingDay === day}
+                              locationBiasQuery={prefecture}
+                              disabled={actionPending}
+                              onOpen={() => setAddingDay(day)}
+                              onClose={() => setAddingDay(null)}
+                              onSelectPlace={(selection) => addSelectedPlace(day, selection)}
+                            />
+                          )
+                        ) : null}
+                        {dayPlan.excluded.length > 0 ? (
+                          <section className="trip-excluded" aria-label="동선에서 뺀 곳">
+                            <p className="trip-excluded-head">동선에서 뺀 곳</p>
+                            <ul className="trip-excluded-list">
+                              {dayPlan.excluded.map(({ place, reason }) => (
+                                <CollectedStop
+                                  key={place.id}
+                                  kind={place.kind}
+                                  title={place.place_name}
+                                  subtitle={reason}
+                                  photo={photoFor(place.place_id)}
+                                  action={
+                                    canEdit ? (
+                                      <button
+                                        type="button"
+                                        className="trip-place-move"
+                                        disabled={actionPending}
+                                        onClick={() =>
+                                          editWithNotice(
+                                            restoreExcluded(draft, day, place.id),
+                                            "added",
+                                            `${day}일차 맨 뒤에 넣었어요: ${place.place_name}`,
+                                            place.id
+                                          )
+                                        }
+                                      >
+                                        다시 넣기
+                                      </button>
+                                    ) : undefined
+                                  }
+                                />
+                              ))}
+                            </ul>
+                          </section>
+                        ) : null}
+                      </TripDaySection>
+                    );
+                  })
+                }
+              </StopDragArea>
+              {canEdit ? (
+                lastDay < MAX_TRIP_DAYS ? (
+                  <div className="plan-add-schedule-row">
+                    <button type="button" className="plan-add-schedule-button" disabled={actionPending} onClick={addDay}>
+                      <span className="plan-add-schedule-button-content">
+                        <span className="plan-add-schedule-icon" aria-hidden="true">
+                          +
+                        </span>
+                        <span className="plan-add-schedule-label">일차 추가</span>
                       </span>
-                      <span className="plan-add-schedule-label">일차 추가</span>
-                    </span>
-                  </button>
-                </div>
-              ) : (
-                <p className="trip-day-note">일정은 최대 {MAX_TRIP_DAYS}일까지 만들 수 있어요.</p>
-              )
-            ) : null}
-          </div>
-
-          {exclusions.length > 0 ? (
-            <section className="trip-summary-section trip-planner-section">
-              <h3 className="trip-summary-title">일정에 넣지 못한 요청 장소</h3>
-              <ul className="trip-summary-list">
-                {exclusions.map((exclusion, index) => (
-                  <li key={`${exclusion.request_id}-${index}`} className="trip-summary-item">
-                    <strong>{exclusion.place_name}</strong>
-                    <span className="trip-summary-subtext">{exclusion.reason}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-
-          {/* 사이드바 아래에 붙는 알림. 맨 끝에 두어야 스크롤해도 보이는 영역 아래에 붙는다 */}
-          {notice ? (
-            <div
-              className={`trip-place-notice ${noticeButton ? "has-action" : ""} ${
-                notice.kind === "edit" && notice.icon === "added" ? "is-added" : ""
-              }`.trim()}
-              role="status"
-            >
-              <NoticeIcon aria-hidden="true" />
-              <p>{notice.text}</p>
-              {noticeButton ? (
-                <button type="button" className="trip-place-notice-action" onClick={noticeButton.run}>
-                  {noticeButton.label}
-                </button>
+                    </button>
+                  </div>
+                ) : (
+                  <p className="trip-day-note">일정은 최대 {MAX_TRIP_DAYS}일까지 만들 수 있어요.</p>
+                )
               ) : null}
             </div>
-          ) : null}
-        </>
+
+            {exclusions.length > 0 ? (
+              <section className="trip-summary-section trip-planner-section">
+                <h3 className="trip-summary-title">일정에 넣지 못한 요청 장소</h3>
+                <ul className="trip-summary-list">
+                  {exclusions.map((exclusion, index) => (
+                    <li key={`${exclusion.request_id}-${index}`} className="trip-summary-item">
+                      <strong>{exclusion.place_name}</strong>
+                      <span className="trip-summary-subtext">{exclusion.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
+            {/* 사이드바 아래에 붙는 알림. 맨 끝에 두어야 스크롤해도 보이는 영역 아래에 붙는다 */}
+            {notice ? (
+              <div
+                className={`trip-place-notice ${noticeButton ? "has-action" : ""} ${
+                  notice.kind === "edit" && notice.icon === "added" ? "is-added" : ""
+                }`.trim()}
+                role="status"
+              >
+                <NoticeIcon aria-hidden="true" />
+                <p>{notice.text}</p>
+                {noticeButton ? (
+                  <button type="button" className="trip-place-notice-action" onClick={noticeButton.run}>
+                    {noticeButton.label}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </>
+        )
       }
       drawers={
         canEdit ? (
@@ -1311,18 +1437,35 @@ function PlanEditor({
         ) : null
       }
       map={
-        <GooglePlanMap
-          points={mapPoints}
-          fallbackQuery={mapFallbackQuery(prefecture)}
-          routeFitRequestId={mapFitRequestId}
-          highlightedPlaceId={openStops.highlightedPlaceId}
-          itineraryDayOptions={openDays.map(({ day }) => ({ dayIndex: day, label: `${day}일차` }))}
-          // 지도에서 장소를 눌러 "N일차에 추가"할 수 있다(고칠 수 있을 때만)
-          onAddPlaceToDayFromMap={locked ? undefined : addSelectedPlace}
-          {...pickers.mapProps}
-          // 식당 창을 연 동안은 지도에서 누른 장소를 그 창의 방법으로 넣는다
-          {...restaurantPicker.mapProps}
-        />
+        <>
+          <GooglePlanMap
+            points={mapPoints}
+            fallbackQuery={mapFallbackQuery(prefecture)}
+            routeFitRequestId={mapFitRequestId}
+            highlightedPlaceId={openStops.highlightedPlaceId}
+            itineraryDayOptions={openDays.map(({ day }) => ({ dayIndex: day, label: `${day}일차` }))}
+            // 지도에서 장소를 눌러 "N일차에 추가"할 수 있다(고칠 수 있을 때만)
+            onAddPlaceToDayFromMap={locked ? undefined : addSelectedPlace}
+            {...pickers.mapProps}
+            // 식당 창을 연 동안은 지도에서 누른 장소를 그 창의 방법으로 넣는다
+            {...restaurantPicker.mapProps}
+            overlayRestaurants={overlayPoints}
+            selectedOverlayRestaurantId={overlayRestaurantId}
+            onSelectOverlayRestaurant={openOverlayRestaurant}
+            itineraryFoodBadges={foodBadges}
+          />
+          {restaurantPicker.isOpen ? null : (
+            <MapRestaurantControls
+              scopes={overlayScopes}
+              onScopesChange={changeOverlayScopes}
+              load={mapRestaurants.load}
+              onReload={mapRestaurants.reload}
+              categories={overlayCategoryChoices}
+              selectedCategories={overlayCategories}
+              onCategoriesChange={setOverlayCategories}
+            />
+          )}
+        </>
       }
     />
   );
