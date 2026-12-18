@@ -8,7 +8,7 @@ export const AIRPORT_DEADLINE_GRACE_MINUTES = 30;
 export function airportDeadlineNotice(blocks: TripScheduleBlock[]): TripScheduleNotice | null {
   return (
     blocks
-      .flatMap((block) => (block.type === "wait" ? [] : (block.notices ?? [])))
+      .flatMap((block) => (block.type === "wait" ? [] : block.notices))
       .find((notice) => notice.kind === "airport_deadline") ?? null
   );
 }
