@@ -1,8 +1,8 @@
 """여행 문서와 실행 기록 저장·조회(trips, trip_runs)와 여행의 찜한 식당(trip_saved_restaurants).
 
 여행에는 만든 계정(주인)이 있다. API는 주인이 맞는지 확인하고 여행을 읽고 쓰며, 내 여행 목록과 지우기도 주인 기준이다.
-문서의 입력과 A·B·C 결과는 JSON으로 다룬다. 그래프 결과를 JSON으로 바꾸는 일은 실행 코드가 한다.
-실행 만들기·편집 저장·단계 넘기기·실행 결과 저장은 문서 revision이 기대한 값 그대로일 때만 한다.
+문서의 입력·일정·시간표는 JSON으로 다룬다. 그래프 결과를 JSON으로 바꾸는 일은 실행 코드가 한다.
+실행 만들기·편집 저장·실행 결과 저장은 문서 revision이 기대한 값 그대로일 때만 한다.
 요청이 겹쳐도 확인과 쓰기가 SQL 한 문장 안에서 일어나게 하고, 여행당 대기·실행 중인 실행 하나는 DB 인덱스가 보장한다.
 AI 실행을 만들 때는 같은 트랜잭션에서 주인의 AI 사용권을 쓰고(남은 횟수가 없으면 만들지 않는다),
 실패로 바꿀 때 돌려준다. 실패 때문에 사용권 없이 넘어가는 횟수에는 하루 상한이 있다(규칙은 ai_credits 저장소).
@@ -25,7 +25,7 @@ from backend.repositories.ai_credits import (
     use_free_run,
 )
 
-TRIP_COLUMNS = "id, mode, stage, revision, input, places, routes, schedule, created_at, updated_at"
+TRIP_COLUMNS = "id, mode, revision, input, itinerary, opening_hours, schedule, created_at, updated_at"
 RUN_COLUMNS = (
     "id, trip_id, status, stage, days, done_days, total_days, error, base_revision, charged, "
     "created_at, started_at, finished_at"
@@ -76,20 +76,20 @@ class TripRepository:
 
         return TripDocument(**trip), TripRun(**run)
 
-    def create_manual_trip(self, trip_input: dict[str, Any], places: dict[str, Any], owner_id: UUID) -> TripDocument:
-        """직접 일정 만들기의 여행 문서를 장소 단계로 만든다. 실행할 단계가 없어 실행 기록은 만들지 않는다."""
+    def create_manual_trip(self, trip_input: dict[str, Any], itinerary: dict[str, Any], owner_id: UUID) -> TripDocument:
+        """직접 일정의 초안으로 여행 문서를 만든다. 실행할 단계가 없어 실행 기록은 만들지 않는다."""
         with self._engine.begin() as conn:
             row = conn.execute(
                 text(
                     f"""
-                    insert into public.trips (mode, stage, input, places, owner_id)
-                    values ('manual', 'places', cast(:input as jsonb), cast(:places as jsonb), :owner_id)
+                    insert into public.trips (mode, input, itinerary, owner_id)
+                    values ('manual', cast(:input as jsonb), cast(:itinerary as jsonb), :owner_id)
                     returning {TRIP_COLUMNS}
                     """
                 ),
                 {
                     "input": json.dumps(trip_input, ensure_ascii=False),
-                    "places": json.dumps(places, ensure_ascii=False),
+                    "itinerary": json.dumps(itinerary, ensure_ascii=False),
                     "owner_id": str(owner_id),
                 },
             ).mappings().one()
@@ -276,7 +276,7 @@ class TripRepository:
                     else:
                         use_ai_credit(conn, charge)
 
-        # 여행당 실행 하나 인덱스에 걸림(확정·다시 시도가 동시에 들어온 경우)
+        # 여행당 실행 하나 인덱스에 걸림(만들기·다시 시도가 동시에 들어온 경우)
         except IntegrityError:
             return None
 
@@ -285,28 +285,23 @@ class TripRepository:
     def save_edit(
         self,
         trip_id: UUID,
-        stage: Literal["places", "routes"],
-        result: dict[str, Any],
+        trip_input: dict[str, Any],
+        itinerary: dict[str, Any],
         revision: int,
-        trip_input: dict[str, Any] | None = None,
-        clear_later_results: bool = False,
+        clear_schedule: bool,
     ) -> TripDocument | None:
-        """편집한 단계 결과를 저장하고 문서 단계를 그 단계로 바꾼다. 뒤 단계 결과는 남긴다.
+        """고친 여행 입력(날짜·시각·페이스)과 일정을 저장한다. clear_schedule이면 시간표를 지운다(여행 날짜를 바꾼 경우).
 
-        trip_input을 주면 여행 입력도 함께 바꾼다(직접 일정에서 날짜·AI 설정을 정하거나 바꾼 경우).
-        clear_later_results면 장소 저장과 함께 동선·시간표를 지운다(동선이 있는 직접 일정의 날짜를 바꾼 경우).
         문서 revision이 화면의 revision과 다르거나 대기·실행 중인 실행이 있으면 저장하지 않고 None을 돌려준다.
         """
-        clear_sql = "routes = null, schedule = null," if clear_later_results else ""
         with self._engine.begin() as conn:
             row = conn.execute(
                 text(
                     f"""
                     update public.trips
-                    set {stage} = cast(:result as jsonb),
-                        input = coalesce(cast(:input as jsonb), input),
-                        {clear_sql}
-                        stage = :stage,
+                    set input = cast(:input as jsonb),
+                        itinerary = cast(:itinerary as jsonb),
+                        schedule = case when :clear_schedule then null else schedule end,
                         revision = revision + 1,
                         updated_at = now()
                     where id = :trip_id
@@ -321,39 +316,11 @@ class TripRepository:
                 ),
                 {
                     "trip_id": str(trip_id),
-                    "stage": stage,
                     "revision": revision,
-                    "result": json.dumps(result, ensure_ascii=False),
-                    "input": None if trip_input is None else json.dumps(trip_input, ensure_ascii=False),
+                    "input": json.dumps(trip_input, ensure_ascii=False),
+                    "itinerary": json.dumps(itinerary, ensure_ascii=False),
+                    "clear_schedule": clear_schedule,
                 },
-            ).mappings().one_or_none()
-
-        return TripDocument(**row) if row else None
-
-    def advance_stage(self, trip_id: UUID, stage: RunStage, revision: int) -> TripDocument | None:
-        """실행 없이 문서 단계만 바꾼다. 단계를 다시 확정했는데 바뀐 날이 없어 다음 단계 결과를 그대로 쓸 때 쓴다.
-
-        문서 revision이 화면의 revision과 다르거나 대기·실행 중인 실행이 있으면 바꾸지 않고 None을 돌려준다.
-        """
-        with self._engine.begin() as conn:
-            row = conn.execute(
-                text(
-                    f"""
-                    update public.trips
-                    set stage = :stage,
-                        revision = revision + 1,
-                        updated_at = now()
-                    where id = :trip_id
-                      and revision = :revision
-                      and not exists (
-                          select 1
-                          from public.trip_runs
-                          where trip_id = :trip_id and status in ('queued', 'running')
-                      )
-                    returning {TRIP_COLUMNS}
-                    """
-                ),
-                {"trip_id": str(trip_id), "stage": stage, "revision": revision},
             ).mappings().one_or_none()
 
         return TripDocument(**row) if row else None
@@ -385,37 +352,28 @@ class TripRepository:
                 {"run_id": str(run_id), "done_days": done_days, "total_days": total_days},
             )
 
-    def save_run_result(self, run: TripRun, result: dict[str, Any], places: dict[str, Any] | None = None) -> bool:
-        """단계 결과를 같은 이름의 칼럼에 저장하고 실행을 완료로 끝낸다(한 트랜잭션).
+    def save_run_result(self, run: TripRun, updates: dict[str, Any]) -> bool:
+        """단계 결과를 문서에 저장하고 실행을 완료로 끝낸다(한 트랜잭션).
 
-        문서 단계를 실행한 단계로 바꾸고 revision을 올린다. 동선 단계가 빈 활동을 채웠으면 장소 문서도 함께 바꾼다.
+        updates는 바꿀 칸(itinerary·opening_hours·schedule)의 새 값이다. 저장하면 revision을 올린다.
         실행을 만든 뒤 문서 revision이 바뀌었으면 아무것도 바꾸지 않고 False를 돌려준다.
         """
-        params = {
-            "trip_id": str(run.trip_id),
-            "stage": run.stage,
-            "base_revision": run.base_revision,
-            "result": json.dumps(result, ensure_ascii=False),
-        }
-        places_update = ""
-        if places is not None:
-            places_update = "places = cast(:places as jsonb),"
-            params["places"] = json.dumps(places, ensure_ascii=False)
-
         with self._engine.begin() as conn:
             saved = conn.execute(
                 text(
                     f"""
                     update public.trips
-                    set {run.stage} = cast(:result as jsonb),
-                        {places_update}
-                        stage = :stage,
+                    set {", ".join(f"{column} = cast(:{column} as jsonb)" for column in updates)},
                         revision = revision + 1,
                         updated_at = now()
                     where id = :trip_id and revision = :base_revision
                     """
                 ),
-                params,
+                {
+                    "trip_id": str(run.trip_id),
+                    "base_revision": run.base_revision,
+                    **{column: json.dumps(value, ensure_ascii=False) for column, value in updates.items()},
+                },
             ).rowcount == 1
 
             if not saved:
