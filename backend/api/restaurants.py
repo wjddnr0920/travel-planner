@@ -88,15 +88,27 @@ def list_map_restaurants(request: Request) -> MapRestaurants:
 
 @router.get("/restaurants/{restaurant_id}")
 def get_restaurant_detail(request: Request, restaurant_id: int) -> RestaurantDetail:
-    """식당 둘러보기의 식당 정보. 영업 중이 아니거나 종류가 정해지지 않은 식당은 찾을 수 없다고 응답한다."""
+    """식당 둘러보기의 식당 정보. 영업 중이 아니거나 종류가 정해지지 않은 식당은 찾을 수 없다고 응답한다.
+
+    원문 게시글 주소는 원문 링크를 보여 주는 서버(설정 show_post_links)에서만 넣는다.
+    """
     services = request.app.state.services
     detail = services.restaurants.get_restaurant_detail(restaurant_id, services.place_photos.public_url)
     if detail is None:
         raise HTTPException(status_code=404, detail="식당을 찾을 수 없습니다.")
-    return detail
+    if request.app.state.show_post_links:
+        return detail
+    # 원문 링크를 보여 주지 않는 서버는 주소만 비운다(게시글 수는 그대로 센다)
+    return detail.model_copy(update={"posts": [post.model_copy(update={"post_url": None}) for post in detail.posts]})
 
 
 @router.get("/restaurant-review-samples")
 def list_restaurant_review_samples(request: Request) -> list[RestaurantReviewSample]:
-    """메인 화면 식당 섹션의 후기: 둘러보기 대상 식당의 만족·보통 후기를 식당마다 하나씩, 부를 때마다 무작위로 고른다."""
-    return request.app.state.services.restaurants.pick_review_samples(REVIEW_SAMPLE_COUNT)
+    """메인 화면 식당 섹션의 후기: 둘러보기 대상 식당의 만족·보통 후기를 식당마다 하나씩, 부를 때마다 무작위로 고른다.
+
+    원문 게시글 주소는 원문 링크를 보여 주는 서버(설정 show_post_links)에서만 넣는다.
+    """
+    samples = request.app.state.services.restaurants.pick_review_samples(REVIEW_SAMPLE_COUNT)
+    if request.app.state.show_post_links:
+        return samples
+    return [sample.model_copy(update={"post_url": None}) for sample in samples]
