@@ -67,7 +67,6 @@ def city_result(**fields) -> CityPlanningResult:
             DayCityPlan(day=2, cities=["교토시"], reason="이유"),
         ],
         "hotel_area": "난바역 주변",
-        "hotel_reason": "이유",
         "requested_place_cities": [RequestedPlaceCity(request_id="R1", city="교토시", reason="주소")],
         "excluded_requested_places": [],
     }

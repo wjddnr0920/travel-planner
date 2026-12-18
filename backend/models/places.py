@@ -196,5 +196,4 @@ class PlaceAiNotes(BaseModel):
     requested_place_exclusions: list[RequestedPlaceExclusion]
     day_city_plans: list[DayCityPlan]
     hotel_area: str
-    hotel_reason: str
     day_place_plans: list[DayPlacePlan]

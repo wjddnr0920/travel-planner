@@ -75,7 +75,6 @@ class PlaceStageState(TypedDict, total=False):
     # 도시 계획 노드가 생성
     day_city_plans: list[DayCityPlan]
     hotel_area: str
-    hotel_reason: str
     requested_place_cities: list[RequestedPlaceCity]
 
     # 관광지 계획 노드가 생성
@@ -103,7 +102,6 @@ class PlaceStageOutput(TypedDict):
 
     day_city_plans: list[DayCityPlan]
     hotel_area: str
-    hotel_reason: str
 
     day_place_plans: list[DayPlacePlan]
     google_maps_places: list[GoogleMapsPlace]
@@ -117,7 +115,6 @@ class PlaceStageOutput(TypedDict):
 class CityPlanningUpdate(TypedDict):
     day_city_plans: list[DayCityPlan]
     hotel_area: str
-    hotel_reason: str
     requested_place_cities: list[RequestedPlaceCity]
     requested_place_exclusions: list[RequestedPlaceExclusion]
 

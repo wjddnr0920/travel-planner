@@ -76,7 +76,6 @@ def city_planning_response(prompt: str) -> dict:
             for day in days
         ],
         "hotel_area": "난바역 주변",
-        "hotel_reason": "교통 거점",
         "requested_place_cities": [{"request_id": "R1", "city": "오사카시", "reason": "주소 기준"}],
         "excluded_requested_places": [],
     }

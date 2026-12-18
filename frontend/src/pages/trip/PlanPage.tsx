@@ -375,7 +375,7 @@ function PlanEditor({
     hotel: draft.hotel,
     arrivalAirport: draft.arrival_airport,
     departureAirport: draft.departure_airport,
-    hotelAreaNote: draft.ai_notes ? `AI 추천 숙박 권역: ${draft.ai_notes.hotel_area} · ${draft.ai_notes.hotel_reason}` : null,
+    hotelArea: draft.ai_notes?.hotel_area ?? null,
     onChange: (change) => updateItinerary({ ...draft, ...change }),
     onError: setEditError
   });
