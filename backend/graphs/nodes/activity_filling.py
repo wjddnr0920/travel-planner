@@ -1,6 +1,6 @@
 """B(동선 계획) 맨 앞의 빈 활동 채우기 노드.
 
-활동을 비워 둔 관광지(직접 일정, AI 계획의 장소 확인에서 직접 추가한 곳)의 활동을 LLM으로 정한다.
+할 활동을 비워 둔 관광지(사용자가 직접 넣은 곳)의 활동을 LLM으로 정해 일정 문서에 채운다.
 관람 시간 조사가 활동 범위로 시간을 잡으므로 날짜별 계획보다 먼저 채운다.
 """
 
@@ -8,6 +8,7 @@ from langgraph.runtime import Runtime
 
 from backend.graphs.context import GraphContext
 from backend.graphs.state import RouteStageState
+from backend.models.itinerary import ItineraryDay, VisitStop
 from backend.models.llm_outputs import ActivityFillingResult
 from backend.prompts.activity_filling import build_activity_filling_prompt
 from backend.services.llm import invoke_validated
@@ -34,22 +35,30 @@ def validate_activity_filling(response: ActivityFillingResult, place_count: int)
     return errors
 
 
-# 이번에 계산하는 날의 관광지 중 활동이 빈 곳만 모아 한 번에 묻고, 빈 곳이 없으면 묻지 않는다.
-# 다른 날의 장소를 바꾸면 그날도 장소가 바뀐 날로 보이므로 계산하는 날만 채운다
+def fill_day(day: ItineraryDay, activities: dict[str, str]) -> ItineraryDay:
+    """활동을 정한 관광지(칸 ID별)의 활동을 채운다. AI가 동선에서 뺀 곳도 채운다."""
+
+    def filled(stop: VisitStop) -> VisitStop:
+        return stop.model_copy(update={"planned_activity": activities[stop.id]}) if stop.id in activities else stop
+
+    return day.model_copy(update={
+        "stops": [filled(stop) if isinstance(stop, VisitStop) else stop for stop in day.stops],
+        "excluded": [item.model_copy(update={"place": filled(item.place)}) for item in day.excluded],
+    })
+
+
+# 이번에 계산하는 날의 관광지 중 활동이 빈 곳만 모아 한 번에 묻고, 빈 곳이 없으면 묻지 않는다
 def fill_blank_activities_node(
     state: RouteStageState,
     runtime: Runtime[GraphContext],
 ) -> dict:
-    days = set(state["days"])
-    day_places = state["day_places"]
-
-    # 빈 활동이 있는 관광지의 위치(일차 목록 순서, 그날 장소 순서)
+    itinerary = state["itinerary"]
     blanks = [
-        (day_index, place_index)
-        for day_index, day in enumerate(day_places)
-        if day.day in days
-        for place_index, place in enumerate(day.places)
-        if place.kind == "attraction" and not place.planned_activity
+        stop
+        for day in itinerary.days
+        if day.day in state["days"]
+        for stop in day.visits_with_excluded()
+        if stop.kind == "attraction" and not stop.planned_activity
     ]
     if not blanks:
         return {}
@@ -60,15 +69,9 @@ def fill_blank_activities_node(
     )
     response = invoke_validated(
         model,
-        build_activity_filling_prompt([day_places[day_index].places[place_index] for day_index, place_index in blanks]),
+        build_activity_filling_prompt(blanks),
         lambda result: validate_activity_filling(result, len(blanks)),
         "빈 활동 채우기",
     )
-    activities = {activity.place_number: activity.planned_activity for activity in response.activities}
-
-    filled_days = [day.model_copy(update={"places": list(day.places)}) for day in day_places]
-    for number, (day_index, place_index) in enumerate(blanks, start=1):
-        places = filled_days[day_index].places
-        places[place_index] = places[place_index].model_copy(update={"planned_activity": activities[number]})
-
-    return {"day_places": filled_days}
+    activities = {blanks[item.place_number - 1].id: item.planned_activity for item in response.activities}
+    return {"itinerary": itinerary.model_copy(update={"days": [fill_day(day, activities) for day in itinerary.days]})}
