@@ -5,10 +5,9 @@ from uuid import uuid4
 import pytest
 
 from backend.api.runner import INTERRUPTED_RUN_ERROR, RUN_RECORD_ERROR, STALE_DOCUMENT_ERROR, TripRunner
-from backend.graphs.pipeline import StageRunResult
+from backend.api.trips import trip_view
 from backend.graphs.route_stage import ROUTE_DAY_FAILURE_REASON
-from backend.models.trip_document import trip_status
-from tests.fakes import FakeTripRepository, ImmediateExecutor, route_optimization_response
+from tests.fakes import FakeTripRepository, ImmediateExecutor, fail_second_day_route
 
 
 @pytest.fixture
@@ -30,9 +29,16 @@ def test_runs_stage_of_each_run_and_saves_result(trips, runner, trip_input):
     runner.submit(schedule_run)
 
     saved = trips.get_trip(trip.id)
-    # 실행마다 그 단계 결과를 저장하고 문서 단계와 revision을 올린다
-    assert (saved.stage, saved.revision) == ("schedule", 4)
+    # 실행마다 그 단계 결과를 저장하고 revision을 올린다. 동선은 일정 문서의 순서와 식당을 바꾼다
+    assert saved.revision == 4
+    assert [[stop["kind"] for stop in day["stops"]] for day in saved.itinerary["days"]] == [
+        ["attraction", "meal", "meal"],
+        ["attraction", "meal", "attraction", "attraction", "meal"],
+        ["attraction", "meal", "meal"],
+    ]
     assert [route["day"] for route in saved.schedule["daily_routes"]] == [1, 3]
+    # 조회한 영업시간도 남겨, 동선이 조회한 곳을 시간표가 다시 조회하지 않는다
+    assert set(saved.opening_hours) == {"pid-dotonbori", "pid-castle", "pid-kuromon", "pid-shinsaibashi", "pid-ebisubashi"}
     assert [trips.runs[run.id].status for run in (place_run, route_run, schedule_run)] == ["succeeded"] * 3
     # 날짜를 지정한 실행은 지정한 일차만 계산하고 센다
     assert trips.progress == [
@@ -43,12 +49,7 @@ def test_runs_stage_of_each_run_and_saves_result(trips, runner, trip_input):
 
 def test_route_run_with_failed_day_still_succeeds(trips, runner, trip_input, services):
     # 2일차 동선 최적화에서 외부 오류가 나면 그날만 실패한다
-    def respond(prompt: str) -> dict:
-        if "여행 날짜: 2027-01-16" in prompt:
-            raise RuntimeError("LLM 호출 실패")
-        return route_optimization_response(prompt)
-
-    services.llm.responses["route_optimization"] = respond
+    services.llm.responses["route_optimization"] = fail_second_day_route
     trip, place_run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4(), None)
     runner.submit(place_run)
     route_run = trips.create_run(trip.id, "routes", None, 2, None)
@@ -56,7 +57,7 @@ def test_route_run_with_failed_day_still_succeeds(trips, runner, trip_input, ser
     runner.submit(route_run)
 
     assert trips.runs[route_run.id].status == "succeeded"
-    assert trips.get_trip(trip.id).routes["failed_route_days"] == [{"day": 2, "reason": ROUTE_DAY_FAILURE_REASON}]
+    assert [day["route_failure"] for day in trips.get_trip(trip.id).itinerary["days"]] == [None, ROUTE_DAY_FAILURE_REASON, None]
 
 
 def test_result_is_not_saved_when_document_changed(trips, runner, trip_input):
@@ -67,7 +68,7 @@ def test_result_is_not_saved_when_document_changed(trips, runner, trip_input):
     runner.submit(run)
 
     saved = trips.get_trip(trip.id)
-    assert (saved.stage, saved.revision, saved.places) == ("input", 2, None)
+    assert (saved.revision, saved.itinerary) == (2, None)
     assert (trips.runs[run.id].status, trips.runs[run.id].error) == ("failed", STALE_DOCUMENT_ERROR)
 
 
@@ -80,7 +81,7 @@ def test_fail_interrupted_runs(trips, runner, trip_input):
     interrupted = trips.runs[run.id]
     assert (interrupted.status, interrupted.error) == ("failed", INTERRUPTED_RUN_ERROR)
     # 화면에서는 실패로 보여 다시 시도할 수 있다
-    assert trip_status(trips.get_trip(trip.id), interrupted) == "failed"
+    assert trip_view(trips.get_trip(trip.id), interrupted).status == "failed"
 
 
 @pytest.mark.parametrize(
@@ -110,7 +111,7 @@ def test_run_left_active_by_record_error_fails_when_read(
     orphaned = runner.fail_if_orphaned(trips.runs[run.id])
     assert (orphaned.status, orphaned.error) == ("failed", RUN_RECORD_ERROR)
     assert trips.runs[run.id] == orphaned
-    assert trip_status(trips.get_trip(trip.id), orphaned) == "failed"
+    assert trip_view(trips.get_trip(trip.id), orphaned).status == "failed"
 
 
 def test_fail_if_orphaned_keeps_runs_not_ended_by_error(trips, runner, trip_input):
@@ -132,7 +133,7 @@ def test_run_names_trace_and_attaches_trip_ids(trips, runner, trip_input, monkey
 
     def record_run_stage(stage, document, days, services, on_progress, config):
         configs.append(config)
-        return StageRunResult({"day_city_plans": []}, None)
+        return {}
 
     monkeypatch.setattr("backend.api.runner.run_stage", record_run_stage)
     trip, run = trips.create_trip_with_run("ai", trip_input.model_dump(mode="json"), uuid4(), None)
