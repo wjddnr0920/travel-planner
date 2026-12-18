@@ -25,8 +25,8 @@ interface PlaceAnchorPickersOptions {
   hotel: SelectedPlace | null;
   arrivalAirport: SelectedPlace | null;
   departureAirport: SelectedPlace | null;
-  // 숙소 선택 창에 보여 줄 AI 추천 숙박 권역 설명. 직접 일정은 null
-  hotelAreaNote: string | null;
+  // 숙소 선택 창에 보여 줄 AI 추천 숙박 권역 이름. 직접 일정은 null
+  hotelArea: string | null;
   onChange: (change: AnchorChange) => void;
   onError: (message: string) => void;
 }
@@ -38,7 +38,7 @@ export function usePlaceAnchorPickers({
   hotel,
   arrivalAirport,
   departureAirport,
-  hotelAreaNote,
+  hotelArea,
   onChange,
   onError
 }: PlaceAnchorPickersOptions) {
@@ -210,7 +210,7 @@ export function usePlaceAnchorPickers({
         <HotelPickerDrawer
           open={hotelPickerOpen}
           currentHotelName={hotel?.place_name}
-          areaNote={hotelAreaNote}
+          hotelArea={hotelArea}
           locationBiasQuery={prefecture}
           onClose={() => setHotelPickerOpen(false)}
           onConfirm={confirmHotel}
