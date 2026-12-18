@@ -1,4 +1,5 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { X } from "lucide-react";
 
 import aeroKLogo from "../assets/airlines/aero_k.svg";
 import airBusanLogo from "../assets/airlines/air_busan.svg";
@@ -11,11 +12,9 @@ import jinAirLogo from "../assets/airlines/jin_air.svg";
 import koreanAirLogo from "../assets/airlines/korean_air.svg";
 import parataAirLogo from "../assets/airlines/parata_air.svg";
 import tWayLogo from "../assets/airlines/t_way.svg";
-import airportIcon from "../assets/airport_panel.svg";
-import markerMapIcon from "../assets/marker/marker-map.svg";
-import rightArrowIcon from "../assets/right-arrow.svg";
 import { matchesAirportKeyword } from "../lib/plannerHelpers";
 import { useDrawerKeyboard } from "../lib/useDrawerKeyboard";
+import DrawerPickFooter from "./DrawerPickFooter";
 import ReloadButton from "./ReloadButton";
 import { ANCHOR_META } from "./trip/TripStops";
 
@@ -332,39 +331,9 @@ export default function AirportPickerDrawer({
     );
   }
 
+  // 카드의 위치 줄(예: "도쿄 · 치바"). 카드를 누르면 지도가 그 공항으로 간다
   function renderLocationHint(airport: AirportOption) {
-    const hasLocationHint = Boolean(airport.locationHint);
-    const canFocusOnMap =
-      typeof airport.lat === "number" && typeof airport.lng === "number" && Boolean(onFocusAirportOnMap);
-
-    if (!hasLocationHint && !canFocusOnMap) {
-      return null;
-    }
-
-    return (
-      <div className="airport-location-row">
-        {hasLocationHint ? <p className="airport-distance">{airport.locationHint}</p> : <span className="airport-distance" />}
-        {canFocusOnMap ? (
-          <button
-            type="button"
-            className="airport-map-focus-button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onFocusAirportOnMap?.(airport);
-            }}
-            // 카드의 Enter·Space 고르기와 겹치지 않게 막는다(Tab·Esc는 창이 받는다)
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.stopPropagation();
-              }
-            }}
-            aria-label={`${airport.code} view on map`}
-          >
-            <img src={markerMapIcon} alt="" aria-hidden="true" loading="lazy" decoding="async" />
-          </button>
-        ) : null}
-      </div>
-    );
+    return airport.locationHint ? <p className="airport-distance">{airport.locationHint}</p> : null;
   }
 
   if (!isMounted) {
@@ -394,14 +363,16 @@ export default function AirportPickerDrawer({
             <h3>{headerTitle}</h3>
           </div>
           <button ref={keyboard.closeButtonRef} type="button" className="airport-drawer-close" onClick={onClose} aria-label="닫기">
-            <img className="airport-drawer-close-icon" src={rightArrowIcon} alt="" aria-hidden="true" />
+            <X aria-hidden="true" />
           </button>
         </header>
 
         <div className="airport-drawer-current-airport" aria-live="polite">
-          <img className="airport-drawer-current-airport-icon" src={airportIcon} alt="" aria-hidden="true" />
+          <span className={`trip-anchor-icon trip-anchor-icon--${target}`} aria-hidden="true">
+            <img src={ANCHOR_META[target].icon} alt="" />
+          </span>
           <p className="airport-drawer-current-airport-text">
-            현재 공항 <strong>{currentAirportLabel}</strong>
+            지금 공항 <strong>{currentAirportLabel}</strong>
           </p>
         </div>
 
@@ -431,7 +402,7 @@ export default function AirportPickerDrawer({
         <div className="airport-drawer-content" ref={drawerContentRef}>
           {loading ? (
             <section className="airport-drawer-empty">
-              <p>공항 목록을 불러오는 중입니다...</p>
+              <p>공항 목록을 불러오고 있어요.</p>
             </section>
           ) : null}
 
@@ -461,8 +432,7 @@ export default function AirportPickerDrawer({
                       >
                         <div className="airport-option-card-head">
                           <div className="airport-code-chip">{airport.code}</div>
-                          <div className="airport-recommend-chip">추천</div>
-                          <span className={`airport-radio ${isSelected ? "is-selected" : ""}`} aria-hidden="true" />
+                          <span className="trip-badge">추천</span>
                         </div>
                         <h5>{airport.nameKo}</h5>
                         {airport.nameEn ? <p className="airport-name-en">{airport.nameEn}</p> : null}
@@ -495,7 +465,6 @@ export default function AirportPickerDrawer({
                       >
                         <div className="airport-option-card-head">
                           <div className="airport-code-chip">{airport.code}</div>
-                          <span className={`airport-radio ${isSelected ? "is-selected" : ""}`} aria-hidden="true" />
                         </div>
                         <h5>{airport.nameKo}</h5>
                         {airport.nameEn ? <p className="airport-name-en">{airport.nameEn}</p> : null}
@@ -511,38 +480,30 @@ export default function AirportPickerDrawer({
 
           {!loading && !errorMessage && filteredAirports.length === 0 ? (
             <section className="airport-drawer-empty">
-              <p>검색 결과가 없습니다.</p>
+              <p>검색 결과가 없어요.</p>
             </section>
           ) : null}
         </div>
 
         {selectedAirport && hasPickedAirport ? (
-          <footer className="airport-drawer-footer">
-            <div className="airport-drawer-selection-card">
-              <img className="airport-drawer-selection-icon" src={airportIcon} alt="" aria-hidden="true" />
-              <div className="airport-drawer-selection-body">
-                <p className="airport-drawer-selection-label">선택한 공항</p>
-                <p className="airport-drawer-selection-value">{selectedAirportDisplay}</p>
-              </div>
-            </div>
-            <label className="airport-drawer-sync-checkbox">
-              <input
-                type="checkbox"
-                checked={syncBothAirports}
-                onChange={(event) => setSyncBothAirports(event.target.checked)}
-              />
-              <span>{syncBothAirportsLabel}</span>
-            </label>
-            <button
-              type="button"
-              className="airport-drawer-confirm"
-              onClick={() => {
-                onConfirm(selectedAirport, { syncBothAirports });
-              }}
-            >
+          <DrawerPickFooter
+            label="고른 공항"
+            name={selectedAirportDisplay}
+            before={
+              <label className="airport-drawer-sync-checkbox">
+                <input
+                  type="checkbox"
+                  checked={syncBothAirports}
+                  onChange={(event) => setSyncBothAirports(event.target.checked)}
+                />
+                <span>{syncBothAirportsLabel}</span>
+              </label>
+            }
+          >
+            <button type="button" className="trip-primary-button" onClick={() => onConfirm(selectedAirport, { syncBothAirports })}>
               {targetLabel}으로 정하기
             </button>
-          </footer>
+          </DrawerPickFooter>
         ) : null}
       </aside>
     </div>
