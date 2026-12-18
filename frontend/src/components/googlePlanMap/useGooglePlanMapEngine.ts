@@ -9,13 +9,16 @@ import { buildPoiInfoContent } from "./infoContent";
 import { attachHoverLabel, hideHoverLabel } from "./markerHoverLabel";
 import { createSelectedHotelMarkerIcon } from "./markerIcons";
 import { createRestaurantCandidateService } from "./restaurantCandidateService";
+import { createRestaurantOverlayService } from "./restaurantOverlayService";
 import { createRouteMarkerService } from "./routeMarkerService";
 import type {
   AirportDirectoryFocusRequest,
   AirportDirectoryMapPoint,
   FocusedHotelRequest,
+  ItineraryFoodBadge,
   MapItineraryDayOption,
   MapPlaceSelection,
+  MapRestaurantPoint,
   RestaurantCandidateMapPoint,
   RestaurantFocusRequest,
   RestaurantSearchArea,
@@ -31,6 +34,9 @@ type FocusSelectedHotelFn = (hotel: FocusedHotelRequest) => void;
 type FocusRestaurantFn = (request: RestaurantFocusRequest) => void;
 type HoverRestaurantFn = (restaurantId: string | null) => void;
 type HighlightRouteMarkerFn = (placeId: string | null) => void;
+type SyncOverlayRestaurantsFn = (restaurants: MapRestaurantPoint[]) => void;
+type SelectOverlayRestaurantFn = (restaurantId: string | null) => void;
+type BadgeItineraryFoodsFn = (badges: ItineraryFoodBadge[]) => void;
 type AddPlaceToDayFromMapFn = (dayIndex: number, place: MapPlaceSelection) => void;
 
 interface UseGooglePlanMapEngineParams {
@@ -53,6 +59,10 @@ interface UseGooglePlanMapEngineParams {
   focusedRestaurant: RestaurantFocusRequest | null;
   hoveredRestaurantId: string | null;
   onSelectRestaurantFromMap?: (restaurantId: string) => void;
+  overlayRestaurants: MapRestaurantPoint[];
+  selectedOverlayRestaurantId: string | null;
+  onSelectOverlayRestaurant?: (restaurantId: string) => void;
+  itineraryFoodBadges: ItineraryFoodBadge[];
   setError: Dispatch<SetStateAction<string | null>>;
 }
 
@@ -76,6 +86,10 @@ export function useGooglePlanMapEngine({
   focusedRestaurant,
   hoveredRestaurantId,
   onSelectRestaurantFromMap,
+  overlayRestaurants,
+  selectedOverlayRestaurantId,
+  onSelectOverlayRestaurant,
+  itineraryFoodBadges,
   setError
 }: UseGooglePlanMapEngineParams): void {
   const pointsRef = useRef<PlanRoutePoint[]>(points);
@@ -100,6 +114,13 @@ export function useGooglePlanMapEngine({
   const focusRestaurantRef = useRef<FocusRestaurantFn | null>(null);
   const hoverRestaurantRef = useRef<HoverRestaurantFn | null>(null);
   const highlightRouteMarkerRef = useRef<HighlightRouteMarkerFn | null>(null);
+  const overlayRestaurantsRef = useRef<MapRestaurantPoint[]>(overlayRestaurants);
+  const selectedOverlayRestaurantIdRef = useRef<string | null>(selectedOverlayRestaurantId);
+  const onSelectOverlayRestaurantRef = useRef<typeof onSelectOverlayRestaurant>(onSelectOverlayRestaurant);
+  const itineraryFoodBadgesRef = useRef<ItineraryFoodBadge[]>(itineraryFoodBadges);
+  const syncOverlayRestaurantsRef = useRef<SyncOverlayRestaurantsFn | null>(null);
+  const selectOverlayRestaurantRef = useRef<SelectOverlayRestaurantFn | null>(null);
+  const badgeItineraryFoodsRef = useRef<BadgeItineraryFoodsFn | null>(null);
 
   useEffect(() => {
     pointsRef.current = points;
@@ -191,6 +212,25 @@ export function useGooglePlanMapEngine({
   }, [hoveredRestaurantId]);
 
   useEffect(() => {
+    overlayRestaurantsRef.current = overlayRestaurants;
+    syncOverlayRestaurantsRef.current?.(overlayRestaurants);
+  }, [overlayRestaurants]);
+
+  useEffect(() => {
+    selectedOverlayRestaurantIdRef.current = selectedOverlayRestaurantId;
+    selectOverlayRestaurantRef.current?.(selectedOverlayRestaurantId);
+  }, [selectedOverlayRestaurantId]);
+
+  useEffect(() => {
+    onSelectOverlayRestaurantRef.current = onSelectOverlayRestaurant;
+  }, [onSelectOverlayRestaurant]);
+
+  useEffect(() => {
+    itineraryFoodBadgesRef.current = itineraryFoodBadges;
+    badgeItineraryFoodsRef.current?.(itineraryFoodBadges);
+  }, [itineraryFoodBadges]);
+
+  useEffect(() => {
     let disposed = false;
     focusAirportDirectoryRef.current = null;
     focusSelectedHotelRef.current = null;
@@ -201,6 +241,9 @@ export function useGooglePlanMapEngine({
     focusRestaurantRef.current = null;
     hoverRestaurantRef.current = null;
     highlightRouteMarkerRef.current = null;
+    syncOverlayRestaurantsRef.current = null;
+    selectOverlayRestaurantRef.current = null;
+    badgeItineraryFoodsRef.current = null;
 
     async function drawMap(): Promise<(() => void) | undefined> {
       if (!mapRef.current) {
@@ -255,6 +298,13 @@ export function useGooglePlanMapEngine({
         map,
         onSelectRestaurantFromMap: (restaurantId) => {
           onSelectRestaurantFromMapRef.current?.(restaurantId);
+        }
+      });
+
+      const restaurantOverlayService = createRestaurantOverlayService({
+        map,
+        onSelect: (restaurantId) => {
+          onSelectOverlayRestaurantRef.current?.(restaurantId);
         }
       });
 
@@ -396,12 +446,24 @@ export function useGooglePlanMapEngine({
       highlightRouteMarkerRef.current = (placeId) => {
         routeService.highlight(placeId);
       };
+      syncOverlayRestaurantsRef.current = (restaurants) => {
+        restaurantOverlayService.render(restaurants);
+      };
+      selectOverlayRestaurantRef.current = (restaurantId) => {
+        restaurantOverlayService.select(restaurantId);
+      };
+      badgeItineraryFoodsRef.current = (badges) => {
+        restaurantOverlayService.badge(badges);
+      };
 
       // 지도를 처음 열면 그날 장소에 맞춘다
       void routeService.sync(pointsRef.current, fallbackQueryRef.current, true);
       airportDirectoryService.render(airportDirectoryPointsRef.current, showAirportDirectoryRef.current);
       syncSelectedHotelMarkers(selectedHotelPointsRef.current);
       restaurantCandidateService.render(restaurantCandidatePointsRef.current, restaurantSearchAreaRef.current);
+      restaurantOverlayService.select(selectedOverlayRestaurantIdRef.current);
+      restaurantOverlayService.render(overlayRestaurantsRef.current);
+      restaurantOverlayService.badge(itineraryFoodBadgesRef.current);
       if (focusedAirportRef.current) {
         airportDirectoryService.focus(focusedAirportRef.current);
       }
@@ -419,9 +481,13 @@ export function useGooglePlanMapEngine({
         focusRestaurantRef.current = null;
         hoverRestaurantRef.current = null;
         highlightRouteMarkerRef.current = null;
+        syncOverlayRestaurantsRef.current = null;
+        selectOverlayRestaurantRef.current = null;
+        badgeItineraryFoodsRef.current = null;
         routeService.dispose();
         airportDirectoryService.dispose();
         restaurantCandidateService.dispose();
+        restaurantOverlayService.dispose();
         clearSelectedHotelMarkers();
         clickListener.remove();
         infoWindow.close();
@@ -457,6 +523,9 @@ export function useGooglePlanMapEngine({
       focusRestaurantRef.current = null;
       hoverRestaurantRef.current = null;
       highlightRouteMarkerRef.current = null;
+      syncOverlayRestaurantsRef.current = null;
+      selectOverlayRestaurantRef.current = null;
+      badgeItineraryFoodsRef.current = null;
       if (detachMapListeners) {
         detachMapListeners();
       }

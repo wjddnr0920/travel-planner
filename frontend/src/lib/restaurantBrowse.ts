@@ -83,7 +83,7 @@ export function matchesName(restaurant: RegionRestaurant, query: string): boolea
 }
 
 // 종류별 곳 수. 많은 순, 같으면 이름순
-export function countCategories(restaurants: RegionRestaurant[]): Array<{ category: string; count: number }> {
+export function countCategories(restaurants: Array<{ category: string }>): Array<{ category: string; count: number }> {
   const counts = new Map<string, number>();
   for (const restaurant of restaurants) {
     counts.set(restaurant.category, (counts.get(restaurant.category) ?? 0) + 1);

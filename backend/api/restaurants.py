@@ -1,4 +1,4 @@
-"""음식점 API: 음식점 후보 조회(일정 화면의 식당 바꾸기와 주변 식당·카페·바), 식당 둘러보기, 메인 화면 후기."""
+"""음식점 API: 음식점 후보 조회(일정 화면의 식당 바꾸기와 주변 식당·카페·바), 식당 둘러보기, 일정 지도에 겹쳐 보는 식당, 메인 화면 후기."""
 
 from datetime import date, time
 from typing import Annotated
@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from backend.models.restaurants import (
+    MapRestaurants,
     RegionRestaurants,
     RestaurantDetail,
     RestaurantRegionCounts,
@@ -77,6 +78,12 @@ def list_region_restaurants(request: Request, prefecture: str) -> RegionRestaura
     return RegionRestaurants(
         restaurants=services.restaurants.list_region_restaurants(prefecture, services.place_photos.public_url)
     )
+
+
+@router.get("/restaurants")
+def list_map_restaurants(request: Request) -> MapRestaurants:
+    """일정 지도에 겹쳐 보는 전국 식당. 지도에 보이는 곳이면 도도부현과 상관없이 보여 주려고 한 번에 준다."""
+    return MapRestaurants(restaurants=request.app.state.services.restaurants.list_map_restaurants())
 
 
 @router.get("/restaurants/{restaurant_id}")

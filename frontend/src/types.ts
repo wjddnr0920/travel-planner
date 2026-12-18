@@ -451,6 +451,22 @@ export interface RegionRestaurants {
   restaurants: RegionRestaurant[];
 }
 
+// 일정 지도에 겹쳐 보는 식당 하나. 지도에 찍고 거르는 데 필요한 것만 있다
+export interface MapRestaurant {
+  restaurant_id: string;
+  name: string;
+  // 큰 범위(식당, 이자카야·바, 카페·디저트)
+  scope: string;
+  category: string;
+  latitude: number;
+  longitude: number;
+}
+
+// 일정 지도에 겹쳐 보는 전국 식당. 지도에 보이는 곳이면 도도부현과 상관없이 보여 준다
+export interface MapRestaurants {
+  restaurants: MapRestaurant[];
+}
+
 // 여행에 찜한 식당 하나. 일정 화면 찜한 식당의 카드와, 일차에 넣을 때 만드는 칸에 쓴다
 export interface SavedRestaurant {
   restaurant_id: string;
@@ -489,6 +505,8 @@ export interface RestaurantPost {
 // 식당 둘러보기의 식당 정보
 export interface RestaurantDetail {
   restaurant_id: string;
+  // Google 장소 ID. 일정 화면에서 이 식당을 일차에 넣을 때 쓴다
+  google_place_id: string;
   name: string;
   // 도도부현(DB의 영어 이름)
   prefecture: string;

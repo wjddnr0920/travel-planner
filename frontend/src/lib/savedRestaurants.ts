@@ -1,6 +1,6 @@
 // 여행에 찜한 식당: 화면이 들고 있는 찜 상태와, 찜한 식당을 장소로 넣을 때의 규칙
 
-import type { FoodKind, SavedRestaurant } from "../types";
+import type { FoodKind, RestaurantDetail, SavedRestaurant } from "../types";
 
 // 찜 상태: 찜한 순서의 식당 ID와 서버가 준 식당 정보. 하트는 ID로 바로 바꿔 보여 주고(저장하지 못하면 되돌린다),
 // 식당 정보는 서버 응답으로 채운다. 정보가 오기 전의 식당은 찜한 식당 칸에 아직 나오지 않는다
@@ -43,4 +43,19 @@ export function savedFoodKind(restaurant: SavedRestaurant): FoodKind {
     return "cafe";
   }
   return restaurant.category === "바" ? "bar" : "restaurant";
+}
+
+// 일정 지도에서 누른 식당의 정보를 찜한 식당과 같은 모양으로 바꾼다. 찜한 식당과 같은 [일차에 넣기] 메뉴로 넣는다
+export function detailAsSaved({
+  restaurant_id,
+  google_place_id,
+  name,
+  address,
+  scope,
+  category,
+  latitude,
+  longitude,
+  photo
+}: RestaurantDetail): SavedRestaurant {
+  return { restaurant_id, google_place_id, name, address, scope, category, latitude, longitude, photo };
 }

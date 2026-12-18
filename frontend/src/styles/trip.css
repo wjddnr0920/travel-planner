@@ -580,10 +580,12 @@ a.plan-sidebar-rail-item {
   gap: 12px;
 }
 
+/* 일정 지도에서 연 식당 정보처럼 [일차에 넣기]가 없을 때도 오른쪽에 둔다 */
 .trip-browse-detail-save {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
   padding: 7px 14px;
   border: 1px solid #f1c4c6;
   border-radius: 999px;
@@ -641,6 +643,84 @@ a.plan-sidebar-rail-item {
 .trip-browse-map-chip svg {
   width: 16px;
   height: 16px;
+}
+
+/* 일정 지도의 식당 보기: 사이드바 오른쪽의 보이는 지도 왼쪽 위에 범위 버튼을 두고, 켜면 그 아래에 종류 칩 칸을 띄운다 */
+.map-restaurant-controls {
+  position: absolute;
+  top: 16px;
+  left: calc(var(--map-panel-width) + 16px);
+  z-index: 2;
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.map-restaurant-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.map-restaurant-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 15px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1b263c;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  cursor: pointer;
+}
+
+.map-restaurant-scope:hover {
+  background: #f5f7fb;
+}
+
+.map-restaurant-scope:focus-visible {
+  outline: 2px solid #2760e2;
+  outline-offset: 2px;
+}
+
+.map-restaurant-scope svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: #f97316;
+}
+
+.map-restaurant-scope[aria-pressed="true"] {
+  background: #151c2c;
+  color: #ffffff;
+}
+
+.map-restaurant-scope[aria-pressed="true"] svg {
+  color: #fdba74;
+}
+
+.map-restaurant-card {
+  width: 540px;
+  max-width: calc(100vw - var(--map-panel-width) - 32px);
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.05);
+}
+
+.map-restaurant-card .trip-browse {
+  display: block;
+}
+
+.map-restaurant-card .restaurants-status {
+  margin: 0;
 }
 
 .trip-failure {

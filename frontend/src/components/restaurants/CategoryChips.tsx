@@ -3,16 +3,16 @@ import { ChevronDown } from "lucide-react";
 import { CATEGORY_ICON_URLS } from "./categoryMarkerIcons";
 
 interface CategoryChipsProps {
-  // 고른 범위의 종류별 곳 수(많은 순)
-  categories: Array<{ category: string; count: number }>;
-  // 고른 범위의 전체 곳 수
-  total: number;
+  // 고른 범위의 종류(많은 순)와 곳 수. 곳 수가 없으면 칩에 숫자를 붙이지 않는다(일정 지도의 식당 보기)
+  categories: Array<{ category: string; count?: number }>;
+  // 고른 범위의 전체 곳 수. 없으면 [전체]에 숫자를 붙이지 않는다
+  total?: number;
   // 고른 종류들. 비어 있으면 전체
   selected: string[];
   onChange: (selected: string[]) => void;
 }
 
-// 음식 종류 칩(식당 둘러보기 지역 화면, 여행의 식당 둘러보기, 식당 고르기 창). 여러 종류를 고를 수 있다: 칩을 누르면 켜고 끄고,
+// 음식 종류 칩(식당 둘러보기 지역 화면, 여행의 식당 둘러보기, 식당 고르기 창, 일정 지도의 식당 보기). 여러 종류를 고를 수 있다: 칩을 누르면 켜고 끄고,
 // [전체]를 누르거나 다 끄면 전체다. 넓은 화면의 패널에서는 한 줄로 두고, 넘치면 옆으로 밀어 보거나 "더 보기"로 펼친다.
 // 펼친 줄은 칩을 골라도 그대로 두고 "접기"를 누를 때 접는다. 좁은 화면에서는 "더 보기" 없이 보여 준다(배치는 CSS가 가린다)
 export default function CategoryChips({ categories, total, selected, onChange }: CategoryChipsProps) {
@@ -65,7 +65,7 @@ export default function CategoryChips({ categories, total, selected, onChange }:
           onClick={() => onChange([])}
         >
           전체
-          <span className="restaurants-category-count">{total}</span>
+          {total === undefined ? null : <span className="restaurants-category-count">{total}</span>}
         </button>
         {categories.map((item) => (
           <button
@@ -78,7 +78,7 @@ export default function CategoryChips({ categories, total, selected, onChange }:
             {/* 지도에 찍는 것과 같은 음식 그림. 칩 글자가 종류를 알려 주니 그림은 읽지 않게 둔다 */}
             <img className="restaurants-category-icon" src={CATEGORY_ICON_URLS[item.category]} alt="" />
             {item.category}
-            <span className="restaurants-category-count">{item.count}</span>
+            {item.count === undefined ? null : <span className="restaurants-category-count">{item.count}</span>}
           </button>
         ))}
       </div>
