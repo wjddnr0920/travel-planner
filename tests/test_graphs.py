@@ -7,17 +7,24 @@ from zoneinfo import ZoneInfo
 from langchain_core.callbacks import BaseCallbackHandler
 
 from backend.graphs.context import GraphContext
-from backend.graphs.pipeline import STAGE_OUTPUT_ADAPTERS, find_changed_days, run_stage
+from backend.graphs.pipeline import DAILY_ROUTES, find_changed_schedule_days, run_stage
 from backend.graphs.place_stage import place_stage_graph
 from backend.graphs.route_stage import ROUTE_DAY_FAILURE_REASON
-from backend.graphs.schedule_stage import SCHEDULE_DAY_FAILURE_REASON, schedule_stage_graph
-from backend.models.places import ArrivalAirportInfo, DepartureAirportInfo
+from backend.graphs.schedule_stage import SCHEDULE_DAY_FAILURE_REASON
+from backend.models.itinerary import Itinerary, StopStay
+from backend.models.places import ArrivalAirportInfo, DepartureAirportInfo, HotelInfo
+from backend.models.schedule import DailyRouteResult
 from backend.models.trip_document import TripDocument
+from backend.models.trip_input import ManualTripInput
 from tests.fakes import (
+    PLACES,
     fail_second_day_route,
+    itinerary_day,
+    meal_stop,
     new_trip_document,
     place_planning_response,
     route_optimization_response,
+    visit_stop,
 )
 
 
@@ -29,22 +36,47 @@ def run_stages(
     progress: list | None = None,
     config: dict | None = None,
 ) -> TripDocument:
-    """단계를 차례로 실행하고 결과(JSON)를 문서에 넣는다(동선 단계가 채운 장소 문서 포함). 저장소 없이 문서만 바꾼다."""
+    """단계를 차례로 실행하고 바뀐 칸을 문서에 넣는다. 저장소 없이 문서만 바꾼다."""
     progress = [] if progress is None else progress
     for stage in stages:
-        outcome = run_stage(
+        updates = run_stage(
             stage, document, days, services,
             lambda done_days, total_days: progress.append((stage, done_days, total_days)),
             config or {},
         )
-        places = {} if outcome.places is None else {"places": outcome.places}
-        document = document.model_copy(update={stage: outcome.result, "stage": stage, **places})
+        document = document.model_copy(update=updates)
     return document
 
 
-def load(document: TripDocument, stage: str) -> dict:
-    # 문서에 저장된 단계 결과(JSON)를 단계 출력 모델로 다시 읽는다
-    return STAGE_OUTPUT_ADAPTERS[stage].validate_python(getattr(document, stage))
+def itinerary_of(document: TripDocument) -> Itinerary:
+    return Itinerary.model_validate(document.itinerary)
+
+
+def edited(document: TripDocument, edit) -> TripDocument:
+    # 일정을 고쳐 저장한 문서
+    itinerary = itinerary_of(document)
+    edit(itinerary)
+    return document.model_copy(update={"itinerary": itinerary.model_dump(mode="json")})
+
+
+def daily_routes(document: TripDocument) -> list[DailyRouteResult]:
+    return DAILY_ROUTES.validate_python(document.schedule["daily_routes"])
+
+
+def visit_ids(itinerary: Itinerary) -> list[list[str]]:
+    return [[stop.place_id for stop in day.visits()] for day in itinerary.days]
+
+
+def fail_lookup_on(services, monkeypatch, failing_date: date) -> None:
+    # 그 날짜의 교통 조회만 오류를 낸다
+    lookup = services.transit.lookup
+
+    def failing_lookup(origin, destination, departure_at):
+        if departure_at.date() == failing_date:
+            raise RuntimeError("교통 조회 오류")
+        return lookup(origin, destination, departure_at)
+
+    monkeypatch.setattr(services.transit, "lookup", failing_lookup)
 
 
 class RootRunRecorder(BaseCallbackHandler):
@@ -60,52 +92,52 @@ class RootRunRecorder(BaseCallbackHandler):
 
 def test_runs_each_stage_from_document(trip_input, services):
     progress = []
-    document = run_stages(
-        new_trip_document(trip_input.model_dump(mode="json")), services,
-        "places", "routes", "schedule", progress=progress,
-    )
+    planned = run_stages(new_trip_document(trip_input.model_dump(mode="json")), services, "places", progress=progress)
+    routed = run_stages(planned, services, "routes", progress=progress)
+    document = run_stages(routed, services, "schedule", progress=progress)
 
     # A는 진행 일차가 없고, B·C는 시작할 때와 날짜별 작업이 끝날 때마다 알린다
     assert progress == [
         ("routes", 0, 3), ("routes", 1, 3), ("routes", 2, 3), ("routes", 3, 3),
         ("schedule", 0, 3), ("schedule", 1, 3), ("schedule", 2, 3), ("schedule", 3, 3),
     ]
-    places, routes, schedule = (load(document, stage) for stage in ("places", "routes", "schedule"))
 
-    # A: 장소 문서는 모든 일차를 담고, 요청 장소(R1)는 2일차 맨 앞에 온다. 숙소·공항을 고르지 않아
+    # A: 일정은 모든 일차를 담고, 요청 장소(R1)는 2일차 맨 앞에 온다. 머무는 시간은 기본 1시간이다. 숙소·공항을 고르지 않아
     # 숙박 권역 호텔과 LLM이 고른 공항을 쓰며, LLM 계획과 요청 장소 처리 기록은 A의 기록으로 남는다
-    assert [[place.place_id for place in day.places] for day in places.days] == [
-        ["pid-dotonbori"], ["pid-castle", "pid-kuromon", "pid-shinsaibashi"], ["pid-ebisubashi"],
-    ]
-    assert [(day.day, place.request_id) for day in places.days for place in day.places if place.request_id] == [
-        (2, "R1"),
-    ]
+    places = itinerary_of(planned)
+    assert visit_ids(places) == [["pid-dotonbori"], ["pid-castle", "pid-kuromon", "pid-shinsaibashi"], ["pid-ebisubashi"]]
+    stops = [stop for day in places.days for stop in day.stops]
+    assert [(stop.place_id, stop.request_id) for stop in stops if stop.request_id] == [("pid-castle", "R1")]
+    assert {(stop.kind, stop.added_by, stop.stay.minutes, stop.stay.source) for stop in stops} == {("attraction", "ai", 60, "default")}
+    assert len({stop.id for stop in stops}) == len(stops)
     assert places.hotel.place_id == "pid-hotel"
     assert places.arrival_airport.place_id == "pid-kix"
     assert places.ai_notes.requested_place_exclusions == []
     assert [plan.day for plan in places.ai_notes.day_city_plans] == [1, 2, 3]
 
-    # B: 입국 1시간 뒤 공항 출발, 출국 2시간 전 공항 도착 마감
-    inputs = routes["daily_route_inputs"]
-    assert [item.day for item in inputs] == [1, 2, 3]
-    assert inputs[0].start_at == datetime(2027, 1, 15, 11, 0)
-    assert inputs[0].start.place_type == "airport"
-    assert inputs[-1].end_by == datetime(2027, 1, 17, 20, 0)
-    assert inputs[-1].end_time_is_strict
-    assert [len(item.stops) for item in inputs] == [1, 3, 1]
-    # 권장 도시 방문 순서는 그날 관광지들의 도시로 만든다
-    assert [item.city_order for item in inputs] == [["오사카시"], ["오사카시"], ["오사카시"]]
+    # B: 순서에 점심·저녁 식당과 시각을 넣고, 머무는 시간을 조사한 시간(45분 → 50분)으로 바꾼다
+    routes = itinerary_of(routed)
+    assert [[(meal.meal_type, meal.planned_start, meal.restaurant is not None) for meal in day.meals()] for day in routes.days] == [
+        [("lunch", "12:00", True), ("dinner", "18:00", True)],
+    ] * 3
+    assert {(stop.stay.minutes, stop.stay.source) for day in routes.days for stop in day.visits()} == {(50, "ai")}
+    assert [(day.ai_routed, day.route_failure) for day in routes.days] == [(True, None)] * 3
 
-    # C: 날짜마다 점심·저녁 식당이 배정되고 이동부터 시작하는 시간표가 만들어진다
-    assert routes["failed_route_days"] == []
-    assert schedule["failed_schedule_days"] == []
-    assert [route.day for route in schedule["daily_routes"]] == [1, 2, 3]
-    for route in schedule["daily_routes"]:
-        assert [item.meal_type for item in route.selected_meals] == ["lunch", "dinner"]
+    # C: 일정의 순서대로 이동부터 시작하는 시간표를 만들고 일정은 바꾸지 않는다
+    assert document.itinerary == routed.itinerary
+    assert document.schedule["failed_schedule_days"] == []
+    results = daily_routes(document)
+    assert [route.day for route in results] == [1, 2, 3]
+    for route, day in zip(results, routes.days, strict=True):
+        assert [leg.destination.activity_type for leg in route.transit_legs] == [
+            "meal" if stop.kind == "meal" else "visit" for stop in day.stops
+        ] + ["end"]
         assert route.daily_schedule[0].type == "move"
     # 조회한 구간에는 고르지 않은 경로까지 모두 남는다. 이동을 생략한 구간은 조회하지 않아 없다
-    legs = [leg for route in schedule["daily_routes"] for leg in route.transit_legs]
+    legs = [leg for route in results for leg in route.transit_legs]
     assert {(leg.move_skipped, len(leg.transit.routes)) for leg in legs} == {(False, 2), (True, 0)}
+    # B가 조회한 영업시간을 문서에 남겨, C는 같은 곳을 다시 조회하지 않는다
+    assert sorted(services.places.hour_lookups) == sorted(document.opening_hours)
 
 
 def test_place_stage_returns_only_place_results(trip_input, services):
@@ -145,21 +177,23 @@ def test_all_stages_with_move_only_first_and_last_days(trip_input, services):
 
     services.llm.responses["place_planning"] = respond
     trip = trip_input.model_copy(update={"entry_time": time(21, 0), "departure_time": time(10, 30)})
+    progress = []
 
-    document = run_stages(new_trip_document(trip.model_dump(mode="json")), services, "places", "routes", "schedule")
+    document = run_stages(
+        new_trip_document(trip.model_dump(mode="json")), services, "places", "routes", "schedule", progress=progress,
+    )
 
-    # 이동만 하는 날도 장소 문서에 빈 일차로 들어 있다
-    assert [len(day.places) for day in load(document, "places").days] == [0, 3, 0]
-    assert [item.move_only for item in load(document, "routes")["daily_route_inputs"]] == [True, False, True]
-    # 동선 최적화는 2일차만 실행한다
+    # 이동만 하는 날도 일정에 빈 일차로 들어 있다. 동선은 2일차만, 시간표는 이동만 하는 날까지 모두 만든다
+    assert [len(day.stops) for day in itinerary_of(document).days] == [0, 5, 0]
+    assert [day.ai_routed for day in itinerary_of(document).days] == [False, True, False]
     assert len(services.llm.prompts["route_optimization"]) == 1
+    assert (("routes", 0, 1) in progress, ("schedule", 0, 3) in progress) == (True, True)
 
     tokyo = ZoneInfo("Asia/Tokyo")
-    first, _, last = load(document, "schedule")["daily_routes"]
+    first, _, last = daily_routes(document)
     # 1일차: 22:00에 공항을 출발해 숙소로 이동만 한다
     assert [block.type for block in first.daily_schedule] == ["move"]
     assert first.transit_legs[0].requested_departure_at == datetime(2027, 1, 15, 22, 0, tzinfo=tokyo)
-    assert first.selected_meals == []
     # 3일차: 08:30 공항 도착 마감에서 추정 62분과 여유 30분을 빼 06:50에 숙소를 출발한다
     assert [block.type for block in last.daily_schedule] == ["move"]
     assert last.transit_legs[0].requested_departure_at == datetime(2027, 1, 17, 6, 50, tzinfo=tokyo)
@@ -168,80 +202,56 @@ def test_all_stages_with_move_only_first_and_last_days(trip_input, services):
     )
 
 
-def test_failed_route_day_does_not_stop_other_days(trip_input, services):
+def test_failed_route_day_keeps_its_order_and_still_gets_schedule(trip_input, services):
     services.llm.responses["route_optimization"] = fail_second_day_route
 
     document = run_stages(
         new_trip_document(trip_input.model_dump(mode="json")), services, "places", "routes", "schedule",
     )
-    routes, schedule = load(document, "routes"), load(document, "schedule")
 
-    assert [(item.day, item.reason) for item in routes["failed_route_days"]] == [(2, ROUTE_DAY_FAILURE_REASON)]
-    # 음식점 배정과 시간표는 성공한 날끼리만 한다
-    assert [plan.daily_input.day for plan in routes["assigned_daily_plans"]] == [1, 3]
-    assert [route.day for route in schedule["daily_routes"]] == [1, 3]
-    assert schedule["failed_schedule_days"] == []
+    itinerary = itinerary_of(document)
+    # 실패한 2일차는 장소 계획의 순서 그대로이고 식사가 없다. 나머지 날은 동선대로 바뀐다
+    assert [(day.ai_routed, day.route_failure) for day in itinerary.days] == [
+        (True, None), (False, ROUTE_DAY_FAILURE_REASON), (True, None),
+    ]
+    assert [len(day.meals()) for day in itinerary.days] == [2, 0, 2]
+    assert visit_ids(itinerary)[1] == ["pid-castle", "pid-kuromon", "pid-shinsaibashi"]
+    # 시간표는 AI 동선이 없는 날도 일정의 순서대로 만든다
+    assert [route.day for route in daily_routes(document)] == [1, 2, 3]
+    assert document.schedule["failed_schedule_days"] == []
 
 
 def test_failed_schedule_day_does_not_stop_other_days(trip_input, services, monkeypatch):
     # 3일차 교통 조회에서 오류가 나면 그날 시간표만 실패한다
-    lookup = services.transit.lookup
-
-    def failing_lookup(origin, destination, departure_at):
-        if departure_at.date() == date(2027, 1, 17):
-            raise RuntimeError("교통 조회 오류")
-        return lookup(origin, destination, departure_at)
-
-    monkeypatch.setattr(services.transit, "lookup", failing_lookup)
+    fail_lookup_on(services, monkeypatch, date(2027, 1, 17))
 
     document = run_stages(
         new_trip_document(trip_input.model_dump(mode="json")), services, "places", "routes", "schedule",
     )
-    schedule = load(document, "schedule")
 
-    assert [(item.day, item.reason) for item in schedule["failed_schedule_days"]] == [(3, SCHEDULE_DAY_FAILURE_REASON)]
-    assert [route.day for route in schedule["daily_routes"]] == [1, 2]
-    assert load(document, "routes")["failed_route_days"] == []
-
-
-def test_schedule_stage_returns_empty_lists_without_plans(services):
-    # B에서 모든 날이 실패해 시간표로 보낼 날이 없는 경우
-    output = schedule_stage_graph.invoke({"assigned_daily_plans": []}, context=GraphContext(services=services))
-
-    assert output == {"daily_routes": [], "failed_schedule_days": []}
+    assert document.schedule["failed_schedule_days"] == [{"day": 3, "reason": SCHEDULE_DAY_FAILURE_REASON}]
+    assert [route.day for route in daily_routes(document)] == [1, 2]
 
 
 def test_route_stage_recalculates_only_selected_days(trip_input, services):
     document = run_stages(new_trip_document(trip_input.model_dump(mode="json")), services, "places", "routes")
-    before = load(document, "routes")
-
-    # 다시 계산한 날을 알아볼 수 있게 동선 최적화 이유를 바꾼다
-    def respond(prompt: str) -> dict:
-        return {**route_optimization_response(prompt), "reason": "다시 계산한 동선"}
-
-    services.llm.responses["route_optimization"] = respond
+    before = itinerary_of(document)
     services.llm.prompts["route_optimization"].clear()
+    services.stay_time.prompts.clear()
+    services.places.hour_lookups.clear()
     progress = []
 
-    after = load(run_stages(document, services, "routes", days=[2], progress=progress), "routes")
+    after = itinerary_of(run_stages(document, services, "routes", days=[2], progress=progress))
 
-    # 2일차만 동선을 다시 짜고, 1·3일차 결과는 그대로 둔다
+    # 2일차만 동선을 다시 짜고, 1·3일차는 그대로 둔다
     assert len(services.llm.prompts["route_optimization"]) == 1
     assert progress == [("routes", 0, 1), ("routes", 1, 1)]
-    assert [plan.optimized_route.reason for plan in after["assigned_daily_plans"]] == [
-        "테스트 동선", "다시 계산한 동선", "테스트 동선",
-    ]
-    assert [after["assigned_daily_plans"][index] for index in (0, 2)] == [
-        before["assigned_daily_plans"][index] for index in (0, 2)
-    ]
-    assert [item.day for item in after["daily_route_inputs"]] == [1, 2, 3]
+    assert [after.days[index] for index in (0, 2)] == [before.days[index] for index in (0, 2)]
+    # 이미 조사한 머무는 시간과 조회한 영업시간은 다시 쓰고, 묻지 않는다
+    assert (services.stay_time.prompts, services.places.hour_lookups) == ([], [])
 
     # 그대로 둔 날의 식당을 세고 2일차를 배정하므로, 여행 전체에서 세 식당을 두 번씩 쓴다
-    usage = Counter(
-        meal.selected.restaurant.google_place_id
-        for plan in after["assigned_daily_plans"]
-        for meal in plan.selected_meals
-    )
+    usage = Counter(meal.restaurant.google_place_id for day in after.days for meal in day.meals())
     assert usage == {"g-1": 2, "g-2": 2, "g-3": 2}
 
 
@@ -251,47 +261,33 @@ def test_route_stage_retry_replaces_failed_day(trip_input, services):
 
     # 실패한 2일차만 다시 실행하면 실패 기록이 새 계획으로 바뀐다
     services.llm.responses["route_optimization"] = route_optimization_response
-    routes = load(run_stages(document, services, "routes", days=[2]), "routes")
+    itinerary = itinerary_of(run_stages(document, services, "routes", days=[2]))
 
-    assert routes["failed_route_days"] == []
-    assert [plan.daily_input.day for plan in routes["assigned_daily_plans"]] == [1, 2, 3]
+    assert [(day.ai_routed, day.route_failure, len(day.meals())) for day in itinerary.days] == [(True, None, 2)] * 3
 
 
-def test_schedule_stage_recalculates_only_selected_days(trip_input, services):
+def test_schedule_stage_recalculates_only_selected_days(trip_input, services, monkeypatch):
     document = run_stages(
         new_trip_document(trip_input.model_dump(mode="json")), services, "places", "routes", "schedule",
     )
-    before = load(document, "schedule")
+    before = daily_routes(document)
     services.transit.calls.clear()
 
-    after = load(run_stages(document, services, "schedule", days=[3]), "schedule")
+    after = run_stages(document, services, "schedule", days=[3])
 
     # 3일차 구간만 다시 조회하고, 1·2일차 시간표는 그대로 둔다
     assert {departure_at.date() for _, _, departure_at in services.transit.calls} == {date(2027, 1, 17)}
-    assert [route.day for route in after["daily_routes"]] == [1, 2, 3]
-    assert after["daily_routes"][:2] == before["daily_routes"][:2]
+    assert [route.day for route in daily_routes(after)] == [1, 2, 3]
+    assert daily_routes(after)[:2] == before[:2]
 
-
-def test_schedule_stage_drops_old_schedule_of_day_without_route_plan(trip_input, services):
-    document = run_stages(
-        new_trip_document(trip_input.model_dump(mode="json")), services, "places", "routes", "schedule",
-    )
-
-    # 2일차만 동선을 다시 짰는데 실패하면 예전 2일차 계획은 실패 기록으로 바뀐다
-    services.llm.responses["route_optimization"] = fail_second_day_route
-    document = run_stages(document, services, "routes", days=[2])
-    routes = load(document, "routes")
-
-    assert [plan.daily_input.day for plan in routes["assigned_daily_plans"]] == [1, 3]
-    assert [(item.day, item.reason) for item in routes["failed_route_days"]] == [(2, ROUTE_DAY_FAILURE_REASON)]
-    # 시간표는 C를 다시 실행하기 전까지 예전 2일차를 그대로 둔다
-    assert [route.day for route in load(document, "schedule")["daily_routes"]] == [1, 2, 3]
-
-    schedule = load(run_stages(document, services, "schedule"), "schedule")
-
-    # 2일차는 B 계획이 없어 시간표를 만들 수 없으므로 예전 시간표만 지운다
-    assert [route.day for route in schedule["daily_routes"]] == [1, 3]
-    assert schedule["failed_schedule_days"] == []
+    # 다시 만들다 실패한 날은 예전 시간표를 지우고 실패한 날로 남기며, 다시 만들면 실패 기록이 사라진다
+    with monkeypatch.context() as patched:
+        fail_lookup_on(services, patched, date(2027, 1, 17))
+        failed = run_stages(after, services, "schedule", days=[3])
+    assert [route.day for route in daily_routes(failed)] == [1, 2]
+    assert [item["day"] for item in failed.schedule["failed_schedule_days"]] == [3]
+    retried = run_stages(failed, services, "schedule", days=[3])
+    assert ([route.day for route in daily_routes(retried)], retried.schedule["failed_schedule_days"]) == ([1, 2, 3], [])
 
 
 def test_stage_runs_carry_trace_name_and_metadata(trip_input, services):
@@ -310,23 +306,20 @@ def test_stage_runs_carry_trace_name_and_metadata(trip_input, services):
     ]
 
 
-def test_route_stage_uses_edited_places_document(trip_input, services):
-    # 사용자가 2일차 구로몬 시장을 1일차로 옮기고 도시가 비어 있는 상태로 저장한 문서
-    document = run_stages(new_trip_document(trip_input.model_dump(mode="json")), services, "places")
-    places = load(document, "places")
-    moved = places.days[1].places.pop(1).model_copy(update={"city": None})
-    places.days[0].places.append(moved)
-    document = document.model_copy(
-        update={"places": STAGE_OUTPUT_ADAPTERS["places"].dump_python(places, mode="json")},
+def test_route_stage_uses_edited_itinerary(trip_input, services):
+    # 사용자가 2일차 구로몬 시장을 1일차로 옮기고 도시가 비어 있는 상태로 저장했다
+    def move_kuromon(itinerary: Itinerary) -> None:
+        moved = itinerary.days[1].stops.pop(1)
+        itinerary.days[0].stops.append(moved.model_copy(update={"city": None}))
+
+    document = edited(
+        run_stages(new_trip_document(trip_input.model_dump(mode="json")), services, "places"), move_kuromon,
     )
 
-    inputs = load(run_stages(document, services, "routes"), "routes")["daily_route_inputs"]
+    routed = itinerary_of(run_stages(document, services, "routes"))
 
-    assert [[stop.place_id for stop in item.stops] for item in inputs] == [
-        ["pid-dotonbori", "pid-kuromon"], ["pid-castle", "pid-shinsaibashi"], ["pid-ebisubashi"],
-    ]
-    # 도시가 없는 관광지는 권장 도시 방문 순서에서 빠지고, 동선 최적화 프롬프트에는 "미확인"으로 들어간다
-    assert [item.city_order for item in inputs] == [["오사카시"], ["오사카시"], ["오사카시"]]
+    assert visit_ids(routed) == [["pid-dotonbori", "pid-kuromon"], ["pid-castle", "pid-shinsaibashi"], ["pid-ebisubashi"]]
+    # 도시가 없는 관광지는 동선 최적화 프롬프트에 "미확인"으로 들어간다
     first_day_prompt = next(
         prompt for prompt in services.llm.prompts["route_optimization"] if "여행 날짜: 2027-01-15" in prompt
     )
@@ -334,96 +327,109 @@ def test_route_stage_uses_edited_places_document(trip_input, services):
     assert "도시: 미확인" in kuromon_block
 
 
-def test_changed_route_days_compare_places_with_route_inputs(trip_input, services):
+def test_route_stage_keeps_chosen_restaurant_and_edited_times(trip_input, services):
+    # 동선을 만든 뒤 2일차 저녁에 지도에서 고른 식당을 넣고, 신사이바시의 머무는 시간을 직접 고쳤다
     document = run_stages(new_trip_document(trip_input.model_dump(mode="json")), services, "places", "routes")
-    itm = services.airports.list_candidates()[0].model_dump(exclude={"airport_code"})
 
-    def changed(edit) -> list[int]:
-        # 동선을 만든 뒤 장소 문서를 고쳐 저장한 문서에서 동선을 다시 만들 날을 찾는다
-        places = load(document, "places")
-        edit(places)
-        return find_changed_days(
-            document.model_copy(update={"places": STAGE_OUTPUT_ADAPTERS["places"].dump_python(places, mode="json")}),
-            "routes",
-        )
+    def choose(itinerary: Itinerary) -> None:
+        stops = itinerary.days[1].stops
+        stops[-1] = meal_stop("dinner", None, "pid-map", minutes=120, source="user")
+        stops[-2] = stops[-2].model_copy(update={"stay": StopStay(minutes=30, source="user")})
 
-    # 고치지 않았거나 그날 관광지 순서만 바꿨으면(B가 방문 순서를 다시 정한다) 바뀐 날이 없다
-    assert changed(lambda places: None) == []
-    assert changed(lambda places: places.days[1].places.reverse()) == []
-    # 관광지를 다른 날로 옮기면 두 날이, 활동이나 도시를 바꾸면 그날이 바뀐다
-    assert changed(lambda places: places.days[0].places.append(places.days[1].places.pop())) == [1, 2]
-    assert changed(lambda places: setattr(places.days[2].places[0], "planned_activity", "야경 감상")) == [3]
-    assert changed(lambda places: setattr(places.days[1].places[0], "city", None)) == [2]
-    # 숙소는 모든 날의 출발이나 도착이고, 입국 공항은 첫날 출발, 출국 공항은 마지막 날 도착이다
-    assert changed(
-        lambda places: setattr(places, "hotel", places.hotel.model_copy(update={"place_id": "pid-hotel-2"})),
-    ) == [1, 2, 3]
-    assert changed(lambda places: setattr(places, "arrival_airport", ArrivalAirportInfo(**itm))) == [1]
-    assert changed(lambda places: setattr(places, "departure_airport", DepartureAirportInfo(**itm))) == [3]
+    document = edited(document, choose)
+    day = itinerary_of(run_stages(document, services, "routes", days=[2])).days[1]
 
-    # 권장 도시 순서는 관광지의 도시에서 나오는 값이라, 동선 입력의 순서가 달라도(예전 여행은 A의 도시 계획) 바뀐 날이 아니다
-    routes = load(document, "routes")
-    routes["daily_route_inputs"][0].city_order = ["교토시", "오사카시"]
-    old = document.model_copy(update={"routes": STAGE_OUTPUT_ADAPTERS["routes"].dump_python(routes, mode="json")})
-    assert find_changed_days(old, "routes") == []
+    last_visit, dinner = day.stops[-2:]
+    assert (last_visit.place_id, last_visit.stay.minutes, last_visit.stay.source) == ("pid-shinsaibashi", 30, "user")
+    assert (dinner.restaurant.google_place_id, dinner.chosen, dinner.planned_start, dinner.stay.minutes) == (
+        "pid-map", True, "18:00", 120,
+    )
 
 
 def test_route_stage_fills_blank_activities_of_run_days(trip_input, services):
     # 1일차와 3일차 관광지 하나씩의 활동을 비워 저장한 뒤 1일차 동선만 다시 만든다
-    document = run_stages(new_trip_document(trip_input.model_dump(mode="json")), services, "places", "routes")
-    places = load(document, "places")
-    places.days[0].places[0].planned_activity = ""
-    places.days[2].places[0].planned_activity = ""
-    document = document.model_copy(update={"places": STAGE_OUTPUT_ADAPTERS["places"].dump_python(places, mode="json")})
+    def clear_activities(itinerary: Itinerary) -> None:
+        for index in (0, 2):
+            itinerary.days[index].stops[0].planned_activity = ""
 
-    outcome = run_stage("routes", document, [1], services, lambda done_days, total_days: None, {})
+    document = edited(
+        run_stages(new_trip_document(trip_input.model_dump(mode="json")), services, "places"), clear_activities,
+    )
 
-    # 계산하는 1일차의 빈 활동만 채워 장소 문서로 돌려주고, 그 활동으로 동선을 계산한다
-    filled = STAGE_OUTPUT_ADAPTERS["places"].validate_python(outcome.places)
-    assert (filled.days[0].places[0].planned_activity, filled.days[2].places[0].planned_activity) == ("테스트 활동 1", "")
-    first_day = next(item for item in load(document.model_copy(update={"routes": outcome.result}), "routes")["daily_route_inputs"] if item.day == 1)
-    assert next(stop for stop in first_day.stops if stop.place_id == filled.days[0].places[0].place_id).planned_activity == "테스트 활동 1"
+    routed = itinerary_of(run_stages(document, services, "routes", days=[1]))
 
-    # 동선 결과와 채운 장소를 함께 저장하면 1일차는 바뀐 날이 아니고, 아직 빈 3일차만 바뀐 날이다
-    saved = document.model_copy(update={"places": outcome.places, "routes": outcome.result})
-    assert find_changed_days(saved, "routes") == [3]
-    # 계산하는 날에 빈 활동이 없으면 장소 문서를 돌려주지 않는다
-    assert run_stage("routes", saved, [1], services, lambda done_days, total_days: None, {}).places is None
+    # 계산하는 1일차의 빈 활동만 채우고, 그 활동으로 관람 시간을 조사한다
+    assert [day.visits()[0].planned_activity for day in routed.days] == ["테스트 활동 1", "성 외관 산책", ""]
+    assert "테스트 활동 1" in services.stay_time.prompts[0]
 
 
-def test_changed_schedule_days_compare_route_plans_with_schedule(trip_input, services, monkeypatch):
+def manual_document() -> TripDocument:
+    # 직접 만든 2박 3일 일정. 1일차만 장소가 있고 3일차는 비어 있다
+    trip_input = ManualTripInput(
+        prefecture="오사카", entry_date=date(2027, 1, 15), departure_date=date(2027, 1, 17),
+        entry_time=time(10, 0), departure_time=time(22, 0), daily_start_time=time(9, 0), daily_end_time=time(21, 0),
+    )
+    airport = dict(place_name="간사이 국제공항", place_id="pid-kix", latitude=34.4320, longitude=135.2304, address="공항 주소")
+    itinerary = Itinerary(
+        days=[
+            itinerary_day(1, visit_stop("pid-a"), visit_stop("pid-b"), meal_stop("dinner", "1")),
+            itinerary_day(2, visit_stop("pid-c", minutes=120, source="user")),
+            itinerary_day(3),
+        ],
+        hotel=HotelInfo(**PLACES["난바역 주변 호텔"]),
+        arrival_airport=ArrivalAirportInfo(**airport), departure_airport=DepartureAirportInfo(**airport),
+    )
+    return new_trip_document(trip_input.model_dump(mode="json"), "manual").model_copy(
+        update={"itinerary": itinerary.model_dump(mode="json")},
+    )
+
+
+def test_schedule_is_made_without_ai(services):
+    document = run_stages(manual_document(), services, "schedule")
+
+    # AI를 부르지 않고 일정의 순서와 머무는 시간 그대로 시간표를 만든다. 빈 날도 출발지에서 도착지로 이동한다
+    assert all(prompts == [] for prompts in services.llm.prompts.values())
+    assert services.stay_time.prompts == []
+    first, second, third = daily_routes(document)
+    assert [(block.title, block.minutes) for block in first.daily_schedule if block.type in ("visit", "meal")] == [
+        ("pid-a", 60), ("pid-b", 60), ("식당 1", 60),
+    ]
+    assert [(block.title, block.minutes) for block in second.daily_schedule if block.type == "visit"] == [("pid-c", 120)]
+    assert [block.type for block in third.daily_schedule] == ["move"]
+    assert find_changed_schedule_days(document) == []
+
+
+def test_changed_schedule_days_compare_itinerary_with_schedule(trip_input, services, monkeypatch):
     document = run_stages(
         new_trip_document(trip_input.model_dump(mode="json")), services, "places", "routes", "schedule",
     )
-    routes, schedule = load(document, "routes"), load(document, "schedule")
+    itm = services.airports.list_candidates()[0].model_dump(exclude={"airport_code"})
 
-    # 시간표에는 그 시간표를 만든 동선 계획의 하루 입력이 함께 저장되고, 동선을 다시 짜지 않았으면 바뀐 날이 없다
-    assert [route.daily_input for route in schedule["daily_routes"]] == [
-        plan.daily_input for plan in routes["assigned_daily_plans"]
-    ]
-    assert find_changed_days(document, "schedule") == []
+    def changed(edit) -> list[int]:
+        return find_changed_schedule_days(edited(document, edit))
 
-    # 2일차 동선을 다시 짜 계획이 달라지면 2일차 시간표가 지금 동선을 반영하지 않는다
-    def respond(prompt: str) -> dict:
-        return {**route_optimization_response(prompt), "reason": "다시 계산한 동선"}
+    # 고치지 않았거나 할 일만 고쳤으면 시간표를 다시 만들 날이 없다
+    assert find_changed_schedule_days(document) == []
+    assert changed(lambda itinerary: setattr(itinerary.days[2].stops[0], "planned_activity", "야경 감상")) == []
+    # 순서나 머무는 시간을 바꾸면 그날, 장소를 다른 날로 옮기면 두 날이다
+    assert changed(lambda itinerary: itinerary.days[1].stops.reverse()) == [2]
+    assert changed(lambda itinerary: setattr(itinerary.days[2].stops[0], "stay", StopStay(minutes=90, source="user"))) == [3]
+    assert changed(lambda itinerary: itinerary.days[0].stops.append(itinerary.days[1].stops.pop())) == [1, 2]
+    # 숙소는 모든 날의 출발이나 도착이고, 입국 공항은 첫날 출발, 출국 공항은 마지막 날 도착이다. 비우면 모든 날이다
+    assert changed(
+        lambda itinerary: setattr(itinerary, "hotel", itinerary.hotel.model_copy(update={"place_id": "pid-hotel-2"})),
+    ) == [1, 2, 3]
+    assert changed(lambda itinerary: setattr(itinerary, "arrival_airport", ArrivalAirportInfo(**itm))) == [1]
+    assert changed(lambda itinerary: setattr(itinerary, "departure_airport", DepartureAirportInfo(**itm))) == [3]
+    assert changed(lambda itinerary: setattr(itinerary, "hotel", None)) == [1, 2, 3]
 
-    services.llm.responses["route_optimization"] = respond
-    assert find_changed_days(run_stages(document, services, "routes", days=[2]), "schedule") == [2]
+    # 입국 시각을 바꾸면 첫날, 하루 시작 시각을 바꾸면 나머지 날이 바뀐다
+    def with_input(**fields) -> TripDocument:
+        return document.model_copy(update={"input": {**document.input, **fields}})
 
-    # 2일차 동선이 실패하면 예전 2일차 시간표를 지워야 하고, C로 지운 뒤에는 바뀐 날이 없다
-    services.llm.responses["route_optimization"] = fail_second_day_route
-    failed = run_stages(document, services, "routes", days=[2])
-    assert find_changed_days(failed, "schedule") == [2]
-    assert find_changed_days(run_stages(failed, services, "schedule", days=[2]), "schedule") == []
+    assert find_changed_schedule_days(with_input(entry_time="11:00:00")) == [1]
+    assert find_changed_schedule_days(with_input(daily_start_time="10:00:00")) == [2, 3]
 
-    # 3일차 시간표가 실패하면 그날은 시간표가 없어 바뀐 날이다
-    services.llm.responses["route_optimization"] = route_optimization_response
-    lookup = services.transit.lookup
-
-    def failing_lookup(origin, destination, departure_at):
-        if departure_at.date() == date(2027, 1, 17):
-            raise RuntimeError("교통 조회 오류")
-        return lookup(origin, destination, departure_at)
-
-    monkeypatch.setattr(services.transit, "lookup", failing_lookup)
-    assert find_changed_days(run_stages(document, services, "schedule", days=[3]), "schedule") == [3]
+    # 3일차 시간표가 실패하면 그날은 시간표가 없어 다시 만들 날이다
+    fail_lookup_on(services, monkeypatch, date(2027, 1, 17))
+    assert find_changed_schedule_days(run_stages(document, services, "schedule", days=[3])) == [3]
