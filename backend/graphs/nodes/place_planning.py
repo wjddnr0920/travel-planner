@@ -205,7 +205,6 @@ def draft_planning_node(
     return {
         "day_city_plans": response.day_city_plans,
         "hotel_area": response.hotel_area,
-        "hotel_reason": response.hotel_reason,
         "requested_place_cities": response.requested_place_cities,
         # 제외 기록의 단계 표시와 요청 장소명은 코드가 붙임
         "requested_place_exclusions": [
