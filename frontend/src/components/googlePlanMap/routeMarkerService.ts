@@ -26,8 +26,6 @@ interface CreateRouteMarkerServiceParams {
   infoWindow: google.maps.InfoWindow;
   getItineraryDayOptions: () => MapItineraryDayOption[];
   getOnAddPlaceToDayFromMap: () => ((dayIndex: number, place: MapPlaceSelection) => void) | undefined;
-  // 관광지 핀에 방문 순서 번호를 붙일지. 아니면 번호 대신 흰 점을 찍는다
-  isAttractionNumbered: () => boolean;
   isDisposed: () => boolean;
 }
 
@@ -54,7 +52,6 @@ export function createRouteMarkerService({
   infoWindow,
   getItineraryDayOptions,
   getOnAddPlaceToDayFromMap,
-  isAttractionNumbered,
   isDisposed
 }: CreateRouteMarkerServiceParams): RouteMarkerService {
   const routeMarkers: RouteMarkerEntry[] = [];
@@ -102,7 +99,6 @@ export function createRouteMarkerService({
     if (routePoints.length > 0) {
       const bounds = new google.maps.LatLngBounds();
       const locationKeys = new Set<string>();
-      const numbered = isAttractionNumbered();
       // 관광지·식당이 있는 날은 공항을 빼고 맞춘다. 먼 공항까지 담으면 관광지가 한 점에 뭉친다.
       // 공항 핀은 그대로 찍는다. 이동만 하는 날(공항↔숙소)은 둘 다 담는다
       const hasVisits = routePoints.some((point) => point.pointType !== "airport" && point.pointType !== "hotel");
@@ -133,10 +129,9 @@ export function createRouteMarkerService({
           map,
           position: location,
           icon: defaultIcon,
+          // 관광지 핀에는 방문 순서 번호를 붙인다
           label: isAttraction
-            ? numbered
-              ? { text: String(attractionCount), color: "#ffffff", fontSize: "16px", fontWeight: "700" }
-              : { text: "●", color: "#ffffff", fontSize: "11px", fontWeight: "700" }
+            ? { text: String(attractionCount), color: "#ffffff", fontSize: "16px", fontWeight: "700" }
             : undefined,
           title: point.placeName,
           zIndex: defaultZIndex

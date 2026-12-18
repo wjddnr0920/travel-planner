@@ -40,7 +40,6 @@ interface UseGooglePlanMapEngineParams {
   fallbackQuery: string;
   routeFitRequestId: number;
   highlightedPlaceId: string | null;
-  numberedAttractions: boolean;
   airportDirectoryPoints: AirportDirectoryMapPoint[];
   showAirportDirectory: boolean;
   focusedAirport: AirportDirectoryFocusRequest | null;
@@ -64,7 +63,6 @@ export function useGooglePlanMapEngine({
   fallbackQuery,
   routeFitRequestId,
   highlightedPlaceId,
-  numberedAttractions,
   airportDirectoryPoints,
   showAirportDirectory,
   focusedAirport,
@@ -82,7 +80,6 @@ export function useGooglePlanMapEngine({
 }: UseGooglePlanMapEngineParams): void {
   const pointsRef = useRef<PlanRoutePoint[]>(points);
   const fallbackQueryRef = useRef<string>(fallbackQuery);
-  const numberedAttractionsRef = useRef<boolean>(numberedAttractions);
   const focusedAirportRef = useRef<AirportDirectoryFocusRequest | null>(focusedAirport);
   const focusedHotelRef = useRef<FocusedHotelRequest | null>(focusedHotel);
   const selectedHotelPointsRef = useRef<SelectedHotelMapPoint[]>(selectedHotelPoints);
@@ -111,10 +108,6 @@ export function useGooglePlanMapEngine({
   useEffect(() => {
     fallbackQueryRef.current = fallbackQuery;
   }, [fallbackQuery]);
-
-  useEffect(() => {
-    numberedAttractionsRef.current = numberedAttractions;
-  }, [numberedAttractions]);
 
   useEffect(() => {
     airportDirectoryPointsRef.current = airportDirectoryPoints;
@@ -247,7 +240,6 @@ export function useGooglePlanMapEngine({
         infoWindow,
         getItineraryDayOptions: () => itineraryDayOptionsRef.current,
         getOnAddPlaceToDayFromMap: () => onAddPlaceToDayFromMapRef.current,
-        isAttractionNumbered: () => numberedAttractionsRef.current,
         isDisposed: () => disposed
       });
 
