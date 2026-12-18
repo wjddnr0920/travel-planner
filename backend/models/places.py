@@ -6,16 +6,12 @@
 - `RequestedPlace*`: 사용자 요청 장소(R1, R2…), 도시 판단·일차 배정, 단계별 제외 기록
 - `HotelInfo`, `ArrivalAirportInfo`, `DepartureAirportInfo`, `AirportCandidate`: 숙소·공항 정보
 - `AirportDirectoryItem`: 공항 선택 화면의 공항 목록 항목(취항 항공사 포함)
-- `TripPlace`, `DayPlaces`, `PlaceAiNotes`, `PlacesDocument`: 편집용 장소 문서(trips.places).
-  A는 결과를 이 형태로 저장하고, B 입력은 이 문서에서 만든다
+- `PlaceAiNotes`: 일정 문서에 함께 남기는 A의 기록
 """
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, ValidationInfo, field_validator
-
-# 장소에 넣은 식당·카페·바의 활동(활동을 받지 않는다)
-FOOD_ACTIVITIES = {"restaurant": "식사", "cafe": "카페·디저트", "bar": "술 한잔"}
+from pydantic import BaseModel, Field
 
 
 class DayCityPlan(BaseModel):
@@ -192,70 +188,7 @@ class AirportDirectoryItem(BaseModel):
     airlines: list[str] = Field(description="운항 중이거나 운항 예정인 항공사 이름")
 
 
-# 편집용 장소 문서(trips.places)
-class TripPlace(BaseModel):
-    place_id: str = Field(min_length=1, description="Google Maps Place ID")
-    place_name: str = Field(min_length=1, description="Google Maps 기준 장소명")
-    latitude: float = Field(ge=-90, le=90, description="위도")
-    longitude: float = Field(ge=-180, le=180, description="경도")
-    address: str = Field(min_length=1, description="Google Maps 기준 주소")
-    city: str | None = Field(
-        default=None,
-        description="관광지가 속한 도시. A가 고른 관광지는 LLM이 정한 도시이고, 직접 추가한 관광지는 비어 있을 수 있다",
-    )
-    kind: Literal["attraction", "restaurant", "cafe", "bar"] = Field(
-        default="attraction",
-        description=(
-            "관광지, 식당(끼니), 카페(카페·디저트·빵·화과자), 바. 식당은 동선을 만들 때 그날 끼니로 고정하고, "
-            "카페·바는 관광지처럼 들를 곳으로 넣는다"
-        ),
-    )
-    planned_activity: str = Field(
-        description=(
-            "할 활동. 비우면 관광지는 빈 칸 그대로 저장하고 동선을 만들 때 AI가 채운다. "
-            "식당·카페·바는 종류별 활동(식사, 카페·디저트, 술 한잔)으로 저장한다"
-        ),
-    )
-    request_id: str | None = Field(default=None, description="사용자 요청 장소이면 요청 장소 번호")
-    restaurant_id: str | None = Field(
-        default=None,
-        description="식당·카페·바이면 DB 음식점 고유 ID. 지도·검색으로 고른 곳(DB에 없음)과 관광지는 None",
-    )
-    category: str | None = Field(
-        default=None,
-        description="식당·카페·바이면 음식 종류(restaurant_categories의 name). 지도·검색으로 고른 곳과 관광지는 None",
-    )
-
-    @field_validator("planned_activity")
-    @classmethod
-    def fill_blank_activity(cls, value: str, info: ValidationInfo) -> str:
-        # 활동은 선택 입력이다. 비워 둔 관광지는 빈 칸 그대로 두고, 식당·카페·바는 활동을 받지 않는다
-        return value.strip() or FOOD_ACTIVITIES.get(info.data.get("kind"), "")
-
-
-class DayPlaces(BaseModel):
-    day: int = Field(ge=1, description="여행 일차")
-    places: list[TripPlace] = Field(
-        description=(
-            "그날 방문할 관광지와 넣은 식당·카페·바. AI 계획은 순서를 B가 정하고, 직접 일정은 동선 페이지의 순서다. "
-            "이동만 하는 날은 비어 있다"
-        ),
-    )
-    custom_order: bool = Field(
-        default=False,
-        description=(
-            "직접 일정에서 동선 페이지의 앞으로·뒤로로 순서를 바꾼 날이면 True. "
-            "바꾸지 않은 날은 화면이 장소를 더하거나 뺄 때마다 규칙대로(관광지는 넣은 순서, 식당은 가장 가까운 관광지 뒤) "
-            "다시 놓고, 바꾼 날은 그 순서를 지키며 새 장소만 규칙대로 끼워 넣는다. AI 계획은 쓰지 않는다"
-        ),
-    )
-
-    def cities(self) -> list[str]:
-        """그날 관광지들의 도시를 처음 나온 순서대로 중복 없이 모은다. 도시가 없는 관광지는 건너뛴다."""
-        return list(dict.fromkeys(place.city for place in self.places if place.city))
-
-
-# A(장소 계획)의 기록. 편집 대상이 아니며 직접 일정 만들기에는 없다
+# A(장소 계획)의 기록. 편집 대상이 아니며 직접 일정에는 없다
 class PlaceAiNotes(BaseModel):
     requested_places: list[RequestedPlace]
     requested_place_cities: list[RequestedPlaceCity]
@@ -265,12 +198,3 @@ class PlaceAiNotes(BaseModel):
     hotel_area: str
     hotel_reason: str
     day_place_plans: list[DayPlacePlan]
-
-
-class PlacesDocument(BaseModel):
-    days: list[DayPlaces] = Field(description="모든 일차의 관광지. 이동만 하는 날도 빈 목록으로 들어 있다")
-    # AI 계획은 A가 항상 정하고, 직접 일정은 사용자가 고르기 전까지 None이다
-    hotel: HotelInfo | None = Field(default=None, description="숙소")
-    arrival_airport: ArrivalAirportInfo | None = Field(default=None, description="입국 공항")
-    departure_airport: DepartureAirportInfo | None = Field(default=None, description="출국 공항")
-    ai_notes: PlaceAiNotes | None = Field(default=None, description="A의 기록. 직접 일정 만들기는 None")
