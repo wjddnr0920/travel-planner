@@ -1277,6 +1277,7 @@ function PlanEditor({
                             </>
                           ) : undefined
                         }
+                        mapsPlaceIds={dayPlan.stops.flatMap((stop) => stopPlaceId(stop) ?? [])}
                         detail={cities.length > 0 ? cities.join(" → ") : undefined}
                         moveOnly={info.moveOnly}
                         photoCredit={hasShownPhoto(photoFor, placeIds)}

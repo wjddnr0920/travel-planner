@@ -2345,6 +2345,31 @@ a.plan-sidebar-rail-item {
   cursor: not-allowed;
 }
 
+/* 일차 머리의 구글맵 저장 링크(새 탭). 이동 줄의 길찾기 링크와 같은 색·굵기이고, 글자 크기는 옆 버튼(13px)에 맞춘다 */
+.trip-day-maps-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #1d66c4;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.trip-day-maps-link svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.trip-day-maps-link:hover,
+.trip-day-maps-link:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* 여행 정보(날짜·시각·숙소·공항). 평소에는 두 줄로 접어 둔다 */
 .trip-facts {
   display: flex;
