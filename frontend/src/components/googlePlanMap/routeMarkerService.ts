@@ -3,12 +3,14 @@ import {
   fitSinglePointWithPadding,
   getOverlayAwareViewportPadding,
   revealPoint,
-  waitForCameraIdle
+  waitForCameraIdle,
+  withDayLegendRoom
 } from "./geometry";
 import { buildPoiInfoContent, type PlaceGuideAction } from "./infoContent";
 import { attachHoverLabel, hideHoverLabel, pinHoverLabel } from "./markerHoverLabel";
-import { createRouteMarkerIcon } from "./markerIcons";
+import { createDayPinIcon, createRouteMarkerIcon } from "./markerIcons";
 import { createCategoryMarkerIcon, ITINERARY_RING_COLOR } from "../restaurants/categoryMarkerIcons";
+import { dayColor, dayInk } from "../../lib/dayColors";
 import type { PlanRoutePoint } from "../../types";
 import type { MapItineraryDayOption, MapPlaceSelection } from "./types";
 
@@ -95,7 +97,10 @@ export function createRouteMarkerService({
     const requestSeq = ++routeRenderSeq;
     fitting = shouldFit;
     clearRouteMarkers();
-    const viewportPadding = getOverlayAwareViewportPadding(map);
+    // 전체 일정 보기(일차가 붙은 장소)는 지도 위 날 색 범례 아래로 맞춘다
+    const viewportPadding = routePoints.some((point) => point.day)
+      ? withDayLegendRoom(map, getOverlayAwareViewportPadding(map))
+      : getOverlayAwareViewportPadding(map);
 
     if (routePoints.length > 0) {
       const bounds = new google.maps.LatLngBounds();
@@ -118,21 +123,30 @@ export function createRouteMarkerService({
         if (isAttraction) {
           attractionCount += 1;
         }
+        // 전체 일정 보기는 관광지 핀과 식당 테두리를 날 색으로 찍는다
+        const ringColor = point.day ? dayColor(point.day) : ITINERARY_RING_COLOR;
+        const pinIcon = (size?: number) =>
+          isAttraction && point.day ? createDayPinIcon(dayColor(point.day), size) : createRouteMarkerIcon(pointType, size);
         const defaultIcon = point.category
-          ? createCategoryMarkerIcon(point.category, FOOD_MARKER_SIZE, ITINERARY_RING_COLOR)
-          : createRouteMarkerIcon(pointType);
+          ? createCategoryMarkerIcon(point.category, FOOD_MARKER_SIZE, ringColor)
+          : pinIcon();
         const hoverIcon = point.category
-          ? createCategoryMarkerIcon(point.category, FOOD_MARKER_HOVER_SIZE, ITINERARY_RING_COLOR)
-          : createRouteMarkerIcon(pointType, ROUTE_MARKER_HOVER_SIZE);
+          ? createCategoryMarkerIcon(point.category, FOOD_MARKER_HOVER_SIZE, ringColor)
+          : pinIcon(ROUTE_MARKER_HOVER_SIZE);
         const defaultZIndex = ROUTE_MARKER_BASE_Z_INDEX + markerCount;
         const hoverZIndex = defaultZIndex + ROUTE_MARKER_HOVER_Z_INDEX_OFFSET;
         const marker = new google.maps.Marker({
           map,
           position: location,
           icon: defaultIcon,
-          // 관광지 핀에는 방문 순서 번호를 붙인다
+          // 관광지 핀에는 방문 순서 번호를, 전체 일정 보기에서는 몇 일차를 적는다
           label: isAttraction
-            ? { text: String(attractionCount), color: "#ffffff", fontSize: "16px", fontWeight: "700" }
+            ? {
+                text: String(point.day ?? attractionCount),
+                color: point.day ? dayInk(point.day) : "#ffffff",
+                fontSize: "16px",
+                fontWeight: "700"
+              }
             : undefined,
           title: point.placeName,
           zIndex: defaultZIndex
