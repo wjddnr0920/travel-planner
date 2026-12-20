@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { ExternalLink } from "lucide-react";
 
+import { googleMapsListUrl } from "../../lib/googleMapsList";
 import { formatTripDate } from "../../lib/tripFormat";
 
 // 그날로 내릴 때, 위에 붙는 저장 막대(없으면 사이드바 위 끝)와 일차 머리 사이(px)
@@ -13,6 +15,8 @@ interface TripDaySectionProps {
   badge?: string;
   // 일차 오른쪽 버튼(예: 일차 순서 바꾸기)
   actions?: ReactNode;
+  // 그날 장소의 Google 장소 ID(순서대로). 있으면 버튼 앞에 그날 장소를 Google 지도 목록으로 여는 링크를 둔다
+  mapsPlaceIds: string[];
   // 일차 아래에 덧붙이는 한 줄(예: 그날 방문하는 도시)
   detail?: string;
   // 활동 시간이 없어 공항↔숙소 이동만 하는 날
@@ -33,6 +37,7 @@ export default function TripDaySection({
   travelDate,
   badge,
   actions,
+  mapsPlaceIds,
   detail,
   moveOnly,
   photoCredit = false,
@@ -80,7 +85,23 @@ export default function TripDaySection({
           {travelDate ? <span className="trip-day-date">{formatTripDate(travelDate)}</span> : null}
           {badge ? <span className="trip-badge">{badge}</span> : null}
         </button>
-        {actions ? <div className="day-header-actions">{actions}</div> : null}
+        {mapsPlaceIds.length > 0 || actions ? (
+          <div className="day-header-actions">
+            {mapsPlaceIds.length > 0 ? (
+              <a
+                className="trip-day-maps-link"
+                href={googleMapsListUrl(mapsPlaceIds)}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${day}일차 장소를 Google 지도에 저장(새 탭)`}
+              >
+                구글맵에 저장
+                <ExternalLink aria-hidden="true" strokeWidth={2.4} />
+              </a>
+            ) : null}
+            {actions}
+          </div>
+        ) : null}
       </div>
       {detail ? <p className="itinerary-reason">{detail}</p> : null}
       {moveOnly ? (
