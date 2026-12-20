@@ -8,14 +8,15 @@ import {
 import { buildPoiInfoContent, type PlaceGuideAction } from "./infoContent";
 import { attachHoverLabel, hideHoverLabel, pinHoverLabel } from "./markerHoverLabel";
 import { createRouteMarkerIcon } from "./markerIcons";
-import { createCategoryMarkerIcon } from "../restaurants/categoryMarkerIcons";
+import { createCategoryMarkerIcon, ITINERARY_RING_COLOR } from "../restaurants/categoryMarkerIcons";
 import type { PlanRoutePoint } from "../../types";
 import type { MapItineraryDayOption, MapPlaceSelection } from "./types";
 
 const ROUTE_MARKER_HOVER_SIZE = 38;
-// 음식 종류를 아는 식당은 핀 대신 음식 그림으로 찍는다(가운데가 식당 자리). 관광지 핀 폭(34px)에 맞춘 크기(px)
-const FOOD_MARKER_SIZE = 36;
-const FOOD_MARKER_HOVER_SIZE = 40;
+// 음식 종류를 아는 식당은 핀 대신 주황 테두리 음식 그림으로 찍는다(가운데가 식당 자리).
+// 테두리까지의 지름(px)이고, 둘러보는 식당(확대 16에서 36px)보다 6px 크게 그린다
+const FOOD_MARKER_SIZE = 42;
+const FOOD_MARKER_HOVER_SIZE = 46;
 const ROUTE_MARKER_BASE_Z_INDEX = 12;
 const ROUTE_MARKER_HOVER_Z_INDEX_OFFSET = 20;
 // 마커가 모두 한 곳일 때의 확대 수준
@@ -118,10 +119,10 @@ export function createRouteMarkerService({
           attractionCount += 1;
         }
         const defaultIcon = point.category
-          ? createCategoryMarkerIcon(point.category, FOOD_MARKER_SIZE)
+          ? createCategoryMarkerIcon(point.category, FOOD_MARKER_SIZE, ITINERARY_RING_COLOR)
           : createRouteMarkerIcon(pointType);
         const hoverIcon = point.category
-          ? createCategoryMarkerIcon(point.category, FOOD_MARKER_HOVER_SIZE)
+          ? createCategoryMarkerIcon(point.category, FOOD_MARKER_HOVER_SIZE, ITINERARY_RING_COLOR)
           : createRouteMarkerIcon(pointType, ROUTE_MARKER_HOVER_SIZE);
         const defaultZIndex = ROUTE_MARKER_BASE_Z_INDEX + markerCount;
         const hoverZIndex = defaultZIndex + ROUTE_MARKER_HOVER_Z_INDEX_OFFSET;
