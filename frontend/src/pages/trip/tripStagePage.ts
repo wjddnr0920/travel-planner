@@ -11,6 +11,9 @@ export interface TripStagePageProps {
   onSelectDay: (day: number, fitMap?: boolean) => void;
   // 일차를 고를 때마다 바뀌어 지도를 그날 장소에 맞춘다
   mapFitRequestId: number;
+  // 지도의 전체 일정 보기(여행 전체 장소를 날 색으로 찍기)인지와 켜고 끄기. 일차를 고르면 꺼진다
+  allDays: boolean;
+  onToggleAllDays: () => void;
   rail: ReactNode;
   head: ReactNode;
   // 저장·만들기 요청이 처리 중인지
