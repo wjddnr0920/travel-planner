@@ -29,6 +29,8 @@ interface PlaceAnchorPickersOptions {
   hotelArea: string | null;
   onChange: (change: AnchorChange) => void;
   onError: (message: string) => void;
+  // drawer를 열 때 부른다(지도의 전체 일정 보기를 끄고 고른 날 보기로 돌아간다)
+  onOpen: () => void;
 }
 
 // 숙소·공항을 바꾸는 drawer와 지도 연동. drawer를 연 동안 지도에 숙소 후보나 공항 목록을 보여 주고,
@@ -40,7 +42,8 @@ export function usePlaceAnchorPickers({
   departureAirport,
   hotelArea,
   onChange,
-  onError
+  onError,
+  onOpen
 }: PlaceAnchorPickersOptions) {
   const [hotelPickerOpen, setHotelPickerOpen] = useState(false);
   const [airportPickerOpen, setAirportPickerOpen] = useState(false);
@@ -181,11 +184,13 @@ export function usePlaceAnchorPickers({
 
   return {
     openHotelPicker() {
+      onOpen();
       closeAirportPicker();
       setPreviewHotels([]);
       setHotelPickerOpen(true);
     },
     openAirportPicker(target: AirportSelectionTarget) {
+      onOpen();
       setHotelPickerOpen(false);
       setMapSelectedAirport(null);
       setAirportTarget(target);
