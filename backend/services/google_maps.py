@@ -45,7 +45,8 @@ WEEKDAYS = "월화수목금토일"
 MAX_WINDOWS = 4
 # 빌린 브라우저를 닫지 못해도 저절로 닫히는 시간(분). 요금은 실제로 연 시간만큼만 든다
 RENT_TIMEOUT_MINUTES = 30
-# 로봇 확인 화면이 뜨면 브라우저를 새로 빌리는 횟수(시간표 단계 하나에). 새로 빌린 브라우저는 IP가 다르다
+# 브라우저를 새로 빌리는 횟수(시간표 단계 하나에). 로봇 확인 화면이 뜨거나 첫 조회에서 페이지가 뜨지 않으면 새로 빌린다.
+# 새로 빌린 브라우저는 IP가 다르다
 MAX_RENEWALS = 1
 # 브라우저에 연결하거나 명령의 답을 받기까지 기다리는 시간(초). 주소 열기는 페이지가 바뀌어야 답이 온다
 REPLY_LIMIT_SECONDS = 30
@@ -388,7 +389,7 @@ class MapsWindow:
 class MapsBrowser:
     """빌린 브라우저 하나를 여러 날짜가 함께 쓰게 한다. 처음 창을 열 때 빌리고 close에서 돌려준다.
 
-    로봇 확인 화면이 뜨면 브라우저를 새로 빌리고, 그 뒤로 여는 창은 새 브라우저에 연다.
+    로봇 확인 화면이 뜨거나 첫 조회에서 페이지가 뜨지 않으면 브라우저를 새로 빌리고, 그 뒤로 여는 창은 새 브라우저에 연다.
     """
 
     def __init__(self, api_key: str):
@@ -396,9 +397,9 @@ class MapsBrowser:
         self._rent_lock = Lock()
         self._windows = Semaphore(MAX_WINDOWS)
         self._rented: _RentedBrowser | None = None
-        # 로봇 확인 화면이 떠서 더 쓰지 않는 브라우저. 다른 날 창이 아직 쓰고 있을 수 있어 close에서 함께 닫는다
+        # 새로 빌려서 더 쓰지 않는 브라우저. 다른 날 창이 아직 쓰고 있을 수 있어 close에서 함께 닫는다
         self._retired: list[_RentedBrowser] = []
-        # 새로 빌린 브라우저까지 로봇 확인 화면이 떴으면 True
+        # 새로 빌린 브라우저에서도 읽지 못했으면 True
         self.blocked = False
 
     def open_window(self) -> MapsWindow:
@@ -414,7 +415,7 @@ class MapsBrowser:
             raise
 
     def renew(self, window: MapsWindow) -> bool:
-        """창에 로봇 확인 화면이 뜨면 부른다. 그 창의 브라우저를 아직 쓰고 있으면 새로 빌린다.
+        """창에 로봇 확인 화면이 뜨거나 첫 조회에서 페이지가 뜨지 않으면 부른다. 그 창의 브라우저를 아직 쓰고 있으면 새로 빌린다.
 
         새로 빌렸거나 다른 날이 이미 새로 빌렸으면 True(창을 다시 열어 이어서 읽는다), 더 빌릴 수 없으면 False.
         """
@@ -424,11 +425,11 @@ class MapsBrowser:
             if window._browser is not self._rented:
                 return True
             if len(self._retired) == MAX_RENEWALS:
-                logger.warning("[구글 로봇 확인] 새로 빌린 브라우저도 막혀 남은 구간은 조회하지 않고 직선거리로 추정합니다.")
+                logger.warning("[브라우저 새로 빌리기 끝] 새로 빌린 브라우저에서도 읽지 못해 남은 구간은 조회하지 않고 직선거리로 추정합니다.")
                 self.blocked = True
                 return False
 
-            logger.warning("[구글 로봇 확인] 브라우저를 새로 빌려 이어서 읽습니다.")
+            logger.warning("[브라우저 새로 빌림] 새 브라우저에서 이어서 읽습니다.")
             # 빌리지 못하면 처음 빌릴 때처럼 오류를 그대로 낸다
             renewed = _RentedBrowser(self._api_key)
             self._retired.append(self._rented)
