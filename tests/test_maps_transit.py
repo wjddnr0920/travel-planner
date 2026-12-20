@@ -1,4 +1,4 @@
-"""빌린 브라우저 조회의 경로 선택·재시도·추정(가짜 창 사용)."""
+"""빌린 브라우저 조회의 경로 선택·재시도·로봇 확인 처리·추정(가짜 창 사용)."""
 
 import logging
 from datetime import datetime, timedelta
@@ -8,7 +8,7 @@ import pytest
 from websockets.exceptions import ConnectionClosedError
 
 import backend.services.maps_transit as maps_transit
-from backend.services.google_maps import BrowserCommandError
+from backend.services.google_maps import BrowserCommandError, GoogleBlockedError
 from backend.services.maps_transit import MapsTransitProvider
 from tests.fakes import route_place
 
@@ -17,6 +17,9 @@ ORIGIN = route_place("ChIJs-w9sog5AWARk0WDN0cPgxE", latitude=34.6663, longitude=
 DESTINATION = route_place("ChIJ3XYIepA5AWARjzzVnT-skPg", latitude=34.6873, longitude=135.5262)
 TIMEOUT = TimeoutError("제한 시간 안에 경로 목록이 뜨지 않았습니다.")
 NOT_OPENED = BrowserCommandError("주소를 열지 못했습니다: net::ERR_CONNECTION_RESET")
+BLOCKED = GoogleBlockedError(
+    "이 브라우저에서 1번째로 연 주소, 열린 창 1개, 빌린 지 2초\n화면: Our systems have detected unusual traffic"
+)
 
 
 def route(departure: str, arrival: str, steps: str, fare: str = "JP¥240 도보 5분") -> list[str]:
@@ -50,6 +53,9 @@ class FakeMapsBrowser:
     script: list = []
     windows: list[FakeWindow] = []
     closed = 0
+    # 로봇 확인 화면이 떴을 때 새로 빌렸는지를 차례로 답한다. 못 빌렸다고 답한 뒤로는 막힌 상태다
+    renew_answers: list[bool] = []
+    blocked = False
 
     def __init__(self, api_key: str):
         pass
@@ -58,6 +64,11 @@ class FakeMapsBrowser:
         window = FakeWindow(self.script)
         self.windows.append(window)
         return window
+
+    def renew(self, window: FakeWindow) -> bool:
+        renewed = self.renew_answers.pop(0)
+        FakeMapsBrowser.blocked = not renewed
+        return renewed
 
     def close(self) -> None:
         FakeMapsBrowser.closed += 1
@@ -68,6 +79,8 @@ def browser(monkeypatch):
     monkeypatch.setattr(FakeMapsBrowser, "script", [])
     monkeypatch.setattr(FakeMapsBrowser, "windows", [])
     monkeypatch.setattr(FakeMapsBrowser, "closed", 0)
+    monkeypatch.setattr(FakeMapsBrowser, "renew_answers", [])
+    monkeypatch.setattr(FakeMapsBrowser, "blocked", False)
     monkeypatch.setattr(maps_transit, "MapsBrowser", FakeMapsBrowser)
     monkeypatch.setattr(maps_transit, "sleep", lambda seconds: None)
     return FakeMapsBrowser
@@ -132,6 +145,36 @@ def test_tells_to_switch_when_no_leg_could_be_read(browser, caplog):
 
     assert "구간 2개를 하나도 읽지 못했습니다" in caplog.text
     assert "TRANSIT_LOOKUP=agent" in caplog.text
+
+
+def test_reads_in_a_renewed_browser_after_robot_check(browser, caplog):
+    browser.script.extend([BLOCKED, screen(route("오전 10:05", "오전 10:20", "버스 12"))])
+    browser.renew_answers.append(True)
+
+    with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
+        result = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+
+    assert result.route_summary == "버스 12"
+    # 막힌 창은 닫고, 새로 빌린 브라우저에 연 창에서 같은 주소를 다시 읽는다
+    assert [window.closed for window in browser.windows] == [True, True]
+    assert browser.windows[0].urls == browser.windows[1].urls
+    assert "[구글 로봇 확인]" in caplog.text
+    assert "1번째로 연 주소" in caplog.text
+
+
+def test_estimates_the_rest_without_reading_when_the_renewed_browser_is_also_blocked(browser, caplog):
+    browser.script.extend([BLOCKED, BLOCKED])
+    browser.renew_answers.extend([True, False])
+
+    with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
+        blocked = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+        rest = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+
+    assert (blocked.is_estimated, rest.is_estimated) == (True, True)
+    # 새 브라우저도 막힌 뒤로는 주소를 열지 않는다
+    assert [len(window.urls) for window in browser.windows] == [1, 1]
+    # 구글맵이 바뀐 것이 아니므로 에이전트 조회로 바꾸라고 하지 않는다
+    assert "TRANSIT_LOOKUP=agent" not in caplog.text
 
 
 def test_fails_the_day_when_the_browser_is_disconnected(browser):
