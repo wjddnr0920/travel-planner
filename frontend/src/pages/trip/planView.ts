@@ -44,6 +44,36 @@ export function planMapPoints(itinerary: TripItinerary, day: number): PlanRouteP
   return [...anchorPoints(anchors.start), ...itinerary.days[day - 1].stops.flatMap(stopPoints), ...anchorPoints(anchors.end)];
 }
 
+// 전체 일정 보기의 마커 순서. 뒤에 찍은 마커가 위에 오므로 식당 그림, 관광지 핀, 숙소·공항(같은 곳은 한 번) 차례로 둔다
+export function allDaysPointOrder(dayPoints: PlanRoutePoint[], anchors: PlanRoutePoint[]): PlanRoutePoint[] {
+  return [
+    ...dayPoints.filter((point) => point.pointType === "restaurant"),
+    ...dayPoints.filter((point) => point.pointType !== "restaurant"),
+    ...new Map(anchors.map((point) => [point.placeId, point])).values()
+  ];
+}
+
+// 전체 일정 보기의 지도 마커: 모든 날의 장소에 일차를 붙이고, 숙소·공항은 한 번씩 찍는다. 아직 고르지 않은 숙소·공항은 뺀다
+export function allDaysMapPoints(itinerary: TripItinerary): PlanRoutePoint[] {
+  const dayPoints = itinerary.days.flatMap((day, index) =>
+    day.stops.flatMap(stopPoints).map((point) => ({ ...point, day: index + 1 }))
+  );
+  const anchors: Array<[SelectedPlace | null, "hotel" | "airport"]> = [
+    [itinerary.hotel, "hotel"],
+    [itinerary.arrival_airport, "airport"],
+    [itinerary.departure_airport, "airport"]
+  ];
+  return allDaysPointOrder(
+    dayPoints,
+    anchors.flatMap(([place, type]) => (place ? [toMapPoint(place, type)] : []))
+  );
+}
+
+// 전체 일정 보기의 범례에 넣을 날: 장소가 있는 날(이동만 하는 날은 빠진다)
+export function allDaysLegend(points: PlanRoutePoint[]): number[] {
+  return [...new Set(points.flatMap((point) => (point.day ? [point.day] : [])))].sort((a, b) => a - b);
+}
+
 // 편집본: 일정 문서와 여행 기간(날짜·시각·페이스)
 export interface PlanEdits {
   itinerary: TripItinerary;
