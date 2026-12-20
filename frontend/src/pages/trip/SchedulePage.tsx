@@ -4,12 +4,14 @@ import { useNavigate } from "react-router-dom";
 import { startSchedule } from "../../api";
 import GooglePlanMap from "../../components/GooglePlanMap";
 import PlannerLayout from "../../components/planner/PlannerLayout";
+import { AllDaysButton, DayLegend } from "../../components/trip/MapAllDaysControls";
 import TripDaySection from "../../components/trip/TripDaySection";
 import TripInfoStrip from "../../components/trip/TripInfoStrip";
 import { StickyReviewBar } from "../../components/trip/TripReviewBar";
 import { FailedDaysRetry } from "../../components/trip/TripRunStatus";
 import { AnchorStop, MealStop, PlaceStop, StopGap, dayAnchorKinds } from "../../components/trip/TripStops";
 import { failedDaysNotice } from "../../lib/aiCredits";
+import { dayColor } from "../../lib/dayColors";
 import { isMeal } from "../../lib/itinerary";
 import { hasShownPhoto, type StopPhoto } from "../../lib/placePhotos";
 import { haversineDistanceMeters } from "../../lib/plannerHelpers";
@@ -27,7 +29,7 @@ import type {
   TripScheduleNotice,
   TripScheduleResult
 } from "../../types";
-import { planMapPoints } from "./planView";
+import { allDaysLegend, allDaysPointOrder, planMapPoints } from "./planView";
 import type { TripStagePageProps } from "./tripStagePage";
 import { type OpenStops, useOpenStops } from "./useOpenStops";
 
@@ -64,6 +66,23 @@ function scheduleMapPoints(itinerary: TripItinerary, day: number, route: TripDai
         ? toMapPoint(visit.place, "restaurant", foodCategory(visit))
         : toMapPoint(visit.place, visit.place.place_type, visit.category)
     );
+}
+
+// 전체 일정 보기의 지도 마커: 날마다 위의 마커에 일차를 붙이고, 숙소·공항은 한 번씩 찍는다
+function scheduleAllDaysMapPoints(itinerary: TripItinerary, schedule: TripScheduleResult): PlanRoutePoint[] {
+  const dayPoints: PlanRoutePoint[] = [];
+  const anchors: PlanRoutePoint[] = [];
+  itinerary.days.forEach((_, index) => {
+    const day = index + 1;
+    for (const point of scheduleMapPoints(itinerary, day, schedule.daily_routes.find((item) => item.day === day))) {
+      if (point.pointType === "hotel" || point.pointType === "airport") {
+        anchors.push(point);
+      } else {
+        dayPoints.push({ ...point, day });
+      }
+    }
+  });
+  return allDaysPointOrder(dayPoints, anchors);
 }
 
 // 시간표 시각. 그날이 아니면 "다음 날"이나 "전날"을 붙인다(서버 시각은 일본 현지 시각이라 문자열의 날짜가 현지 날짜다).
@@ -278,6 +297,8 @@ export default function SchedulePage({
   selectedDay,
   onSelectDay,
   mapFitRequestId,
+  allDays,
+  onToggleAllDays,
   rail,
   head,
   actionPending,
@@ -286,7 +307,7 @@ export default function SchedulePage({
   photoFor
 }: SchedulePageProps) {
   const navigate = useNavigate();
-  const openStops = useOpenStops(selectedDay, onSelectDay);
+  const openStops = useOpenStops(selectedDay, onSelectDay, allDays);
   const { trip, status } = data;
   // 시간표가 있으면 일정 문서와 일차 정보(날짜·시각), 다시 만들 날도 있다
   const itinerary = trip.itinerary!;
@@ -301,9 +322,14 @@ export default function SchedulePage({
     [itinerary]
   );
   const mapPoints = useMemo(
-    () => scheduleMapPoints(itinerary, selectedDay, schedule.daily_routes.find((item) => item.day === selectedDay)),
-    [itinerary, schedule, selectedDay]
+    () =>
+      allDays
+        ? scheduleAllDaysMapPoints(itinerary, schedule)
+        : scheduleMapPoints(itinerary, selectedDay, schedule.daily_routes.find((item) => item.day === selectedDay)),
+    [allDays, itinerary, schedule, selectedDay]
   );
+  // 전체 일정 보기의 범례와 일차 머리 점에 넣을 날(장소가 있는 날)
+  const legendDays = allDays ? allDaysLegend(mapPoints) : [];
   // 다시 만들 날(만드는 중에는 알리지 않는다): 시간표를 만들지 못한 날은 여기서 다시 만들고(실패한 실행이 있으면 다시 시도로 처리),
   // 그 뒤로 일정을 고친 날은 일정 화면에서 다시 만든다
   const changedDays = status === "running" ? [] : data.changed_days!;
@@ -380,7 +406,8 @@ export default function SchedulePage({
                   mapsPlaceIds={placeIds}
                   moveOnly={movesOnly}
                   photoCredit={hasShownPhoto(photoFor, placeIds)}
-                  selected={info.day === selectedDay}
+                  dotColor={legendDays.includes(info.day) ? dayColor(info.day) : undefined}
+                  selected={!allDays && info.day === selectedDay}
                   onSelect={onSelectDay}
                 >
                   {airportNotice ? (
@@ -412,12 +439,21 @@ export default function SchedulePage({
         </>
       }
       map={
-        <GooglePlanMap
-          points={mapPoints}
-          fallbackQuery={mapFallbackQuery(trip.input.prefecture)}
-          routeFitRequestId={mapFitRequestId}
-          highlightedPlaceId={openStops.highlightedPlaceId}
-        />
+        <>
+          <GooglePlanMap
+            points={mapPoints}
+            fallbackQuery={mapFallbackQuery(trip.input.prefecture)}
+            routeFitRequestId={mapFitRequestId}
+            highlightedPlaceId={openStops.highlightedPlaceId}
+          />
+          {/* 시간표 지도에는 식당 보기가 없어 같은 자리에 [전체 일정] 버튼만 둔다 */}
+          <div className="map-top-controls">
+            <div className="map-control-row">
+              <AllDaysButton on={allDays} onToggle={onToggleAllDays} />
+            </div>
+            {allDays ? <DayLegend days={legendDays} /> : null}
+          </div>
+        </>
       }
     />
   );
