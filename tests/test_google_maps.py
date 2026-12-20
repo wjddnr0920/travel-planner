@@ -450,7 +450,7 @@ def test_gives_up_when_the_renewed_browser_is_also_blocked(chrome, caplog):
     browser.close()
 
     assert len(FakeBrowserUse.created) == 1 + MAX_RENEWALS
-    assert "새로 빌린 브라우저도 막혀" in caplog.text
+    assert "새로 빌린 브라우저에서도 읽지 못해" in caplog.text
 
 
 def test_fails_at_once_and_returns_browser_when_the_connection_is_lost(chrome, caplog):

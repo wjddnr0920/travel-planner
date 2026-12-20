@@ -111,21 +111,74 @@ def test_picks_earliest_arrival_leaving_after_request(browser):
 
 
 def test_reads_again_in_the_same_window_after_failures(browser):
-    browser.script.extend([TIMEOUT, NOT_OPENED, screen(route("오전 10:05", "오전 10:20", "버스 12"))])
+    browser.script.extend([
+        screen(route("오전 10:05", "오전 10:40", "지하철 미도스지선")),
+        TIMEOUT,
+        NOT_OPENED,
+        screen(route("오전 10:05", "오전 10:20", "버스 12")),
+    ])
+
+    with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
+        day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+        # 첫 조회가 아니면 페이지가 뜨지 않아도 새로 빌리지 않고 같은 창에서 다시 읽는다
+        result = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+
+    assert result.route_summary == "버스 12"
+    assert len(browser.windows) == 1
+    assert len(browser.windows[0].urls) == 4
+
+
+def test_reads_the_first_lookup_in_a_new_browser_when_the_page_does_not_load(browser):
+    browser.script.extend([TIMEOUT, screen(route("오전 10:05", "오전 10:20", "버스 12"))])
+    browser.renew_answers.append(True)
 
     with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
         result = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
 
     assert result.route_summary == "버스 12"
-    assert len(browser.windows) == 1
-    assert len(browser.windows[0].urls) == 3
+    # 첫 조회는 같은 창에서 다시 읽지 않고, 새로 빌린 브라우저에 연 창에서 읽는다
+    assert [(len(window.urls), window.closed) for window in browser.windows] == [(1, True), (1, True)]
+
+
+def test_first_lookup_does_not_renew_when_the_screen_does_not_fit(browser):
+    wrong_day = {**screen(), "departure": "12월 15일 (화) 오전 10:00"}
+    browser.script.extend([wrong_day, screen(route("오전 10:05", "오전 10:20", "버스 12"))])
+
+    with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
+        result = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+
+    # 화면은 떴는데 경로가 맞지 않은 것은 새 브라우저에서도 같으므로 같은 창에서 다시 읽는다
+    assert result.route_summary == "버스 12"
+    assert [len(window.urls) for window in browser.windows] == [2]
+
+
+def test_tells_to_switch_when_the_first_lookup_fails_in_both_browsers(browser, caplog):
+    browser.script.extend([TIMEOUT, TIMEOUT])
+    browser.renew_answers.extend([True, False])
+
+    with caplog.at_level(logging.ERROR), MapsTransitProvider("TEST-KEY").open_session() as session:
+        for _ in range(2):
+            with session.open_day() as day:
+                assert day.lookup(ORIGIN, DESTINATION, DEPARTURE).is_estimated
+
+    # 새로 빌린 브라우저에서도 페이지가 뜨지 않으면 다른 날은 묻지 않고, 구글맵이 바뀌었을 수 있다고 알린다
+    assert [len(window.urls) for window in browser.windows] == [1, 1]
+    assert "구간 1개를 하나도 읽지 못했습니다" in caplog.text
+    assert "TRANSIT_LOOKUP=agent" in caplog.text
 
 
 def test_estimates_by_straight_distance_after_three_failures(browser, caplog):
     wrong_day = {**screen(), "departure": "12월 15일 (화) 오전 10:00"}
-    browser.script.extend([TIMEOUT, wrong_day, {"error": "TypeError"}] + [screen(route("오전 10:05", "오전 10:20", "버스 12"))])
+    browser.script.extend([
+        screen(route("오전 10:05", "오전 10:40", "지하철 미도스지선")),
+        TIMEOUT,
+        wrong_day,
+        {"error": "TypeError"},
+        screen(route("오전 10:05", "오전 10:20", "버스 12")),
+    ])
 
     with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
+        day.lookup(ORIGIN, DESTINATION, DEPARTURE)
         failed = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
         read = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
 
@@ -138,7 +191,8 @@ def test_estimates_by_straight_distance_after_three_failures(browser, caplog):
 
 
 def test_tells_to_switch_when_no_leg_could_be_read(browser, caplog):
-    browser.script.extend([TIMEOUT] * 6)
+    # 화면 글의 형식이 모두 다르면 구글맵이 바뀐 것이다
+    browser.script.extend([{"error": "TypeError"}] * 6)
 
     with caplog.at_level(logging.ERROR), MapsTransitProvider("TEST-KEY").open_session() as session:
         for _ in range(2):
