@@ -157,8 +157,8 @@ interface DayScheduleProps {
   endNote?: string;
 }
 
-// 하루 시간표에서 사진을 보여 주는 장소: 들른 곳과 식당
-function scheduleDayPhotoIds(dailyRoute: TripDailyRoute): string[] {
+// 하루 시간표에서 들르는 곳과 식당의 장소 ID(순서대로). 사진 출처와 구글맵 목록 링크에 쓴다
+function scheduleDayPlaceIds(dailyRoute: TripDailyRoute): string[] {
   return routeVisits(dailyRoute)
     .filter((visit) => visit.activity_type === "visit" || (visit.activity_type === "meal" && !isMealWithoutRestaurant(visit)))
     .map((visit) => visit.place.place_id);
@@ -352,6 +352,7 @@ export default function SchedulePage({
               const noticeCount = dailyRoute ? countDayNotices(dailyRoute.daily_schedule) : 0;
               const airportNotice = dailyRoute ? missedAirportDeadline(dailyRoute.daily_schedule) : null;
               const failure = failures.get(info.day);
+              const placeIds = dailyRoute ? scheduleDayPlaceIds(dailyRoute) : [];
               // 이동만 하는 날이라도 장소를 넣었으면 보통 날처럼 들른 곳과 안내를 보여 준다
               const movesOnly = info.move_only && !(dailyRoute && dailyRoute.transit_legs.length > 1);
 
@@ -376,8 +377,9 @@ export default function SchedulePage({
                       </button>
                     ) : undefined
                   }
+                  mapsPlaceIds={placeIds}
                   moveOnly={movesOnly}
-                  photoCredit={dailyRoute !== undefined && hasShownPhoto(photoFor, scheduleDayPhotoIds(dailyRoute))}
+                  photoCredit={hasShownPhoto(photoFor, placeIds)}
                   selected={info.day === selectedDay}
                   onSelect={onSelectDay}
                 >
