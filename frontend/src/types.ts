@@ -18,6 +18,8 @@ export interface PlanRoutePoint {
   pointType?: "airport" | "hotel" | "attraction" | "restaurant";
   // 식당의 음식 종류. 있으면 음식 그림으로 찍고, 지도에서 직접 고른 식당처럼 없으면 주황 식당 핀으로 찍는다
   category?: string | null;
+  // 전체 일정 보기에서 몇 일차 장소인지. 있으면 날 색으로 찍고 관광지 핀에 몇 일차를 적는다(숙소·공항은 없음)
+  day?: number;
 }
 
 // 새 API(/api/v2)의 여행 입력·문서·실행 타입. 칸 이름은 백엔드 모델과 같다
