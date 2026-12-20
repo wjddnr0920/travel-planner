@@ -645,8 +645,9 @@ a.plan-sidebar-rail-item {
   height: 16px;
 }
 
-/* 일정 지도의 식당 보기: 사이드바 오른쪽의 보이는 지도 왼쪽 위에 범위 버튼을 두고, 켜면 그 아래에 종류 칩 칸을 띄운다 */
-.map-restaurant-controls {
+/* 일정·시간표 지도 왼쪽 위의 버튼 줄: 사이드바 오른쪽의 보이는 지도에 [전체 일정] 버튼과 식당 보기 범위 버튼을 두고,
+   그 아래에 날 색 범례와 종류 칩 칸을 띄운다 */
+.map-top-controls {
   position: absolute;
   top: 16px;
   left: calc(var(--map-panel-width) + 16px);
@@ -654,6 +655,42 @@ a.plan-sidebar-rail-item {
   display: grid;
   justify-items: start;
   gap: 10px;
+}
+
+.map-control-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+/* 전체 일정 보기의 날 색 범례 */
+.map-day-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(21, 28, 44, 0.14);
+  color: #1b263c;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.map-day-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-day-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
 }
 
 .map-restaurant-scopes {

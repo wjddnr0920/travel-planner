@@ -23,6 +23,8 @@ interface TripDaySectionProps {
   moveOnly: boolean;
   // 그날 카드에 장소 사진을 보여 주면 카드 맨 아래에 사진 출처를 붙인다
   photoCredit?: boolean;
+  // 전체 일정 보기에서 일차 이름 앞에 두는 날 색 점(지도 범례와 같은 색). 장소가 없는 날이나 하루 보기에서는 없다
+  dotColor?: string;
   selected: boolean;
   onSelect: (day: number) => void;
   // 참이 되면 사이드바를 그날로 다시 내린다(다시 최적화를 마친 날). 그사이 다른 곳으로 내려 보고 있으면 그대로 둔다
@@ -41,6 +43,7 @@ export default function TripDaySection({
   detail,
   moveOnly,
   photoCredit = false,
+  dotColor,
   selected,
   onSelect,
   returnHere = false,
@@ -81,6 +84,7 @@ export default function TripDaySection({
     <article ref={sectionRef} className={`itinerary-section ${selected ? "active" : ""}`.trim()}>
       <div className="itinerary-header">
         <button type="button" className="day-select-button" aria-pressed={selected} onClick={() => onSelect(day)}>
+          {dotColor ? <span className="trip-day-dot" style={{ background: dotColor }} aria-hidden="true" /> : null}
           <strong>{day}일차</strong>
           {travelDate ? <span className="trip-day-date">{formatTripDate(travelDate)}</span> : null}
           {badge ? <span className="trip-badge">{badge}</span> : null}

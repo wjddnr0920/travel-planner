@@ -7,6 +7,7 @@ import GooglePlanMap from "../../components/GooglePlanMap";
 import type { ItineraryFoodBadge, MapRestaurantPoint } from "../../components/googlePlanMap/types";
 import PlannerLayout from "../../components/planner/PlannerLayout";
 import AddPlaceControl from "../../components/trip/AddPlaceControl";
+import { AllDaysButton, DayLegend } from "../../components/trip/MapAllDaysControls";
 import MapRestaurantControls from "../../components/trip/MapRestaurantControls";
 import MealSeatPrompt, { type MealSeat } from "../../components/trip/MealSeatPrompt";
 import PopupMenu, { type PopupMenuItem } from "../../components/trip/PopupMenu";
@@ -38,6 +39,7 @@ import {
   failedDaysUseCredit,
   useAiCredits
 } from "../../lib/aiCredits";
+import { dayColor } from "../../lib/dayColors";
 import {
   MAX_TRIP_DAYS,
   MEAL_NEARBY_MAX_M,
@@ -91,7 +93,15 @@ import type {
   TripWithRun,
   VisitStop
 } from "../../types";
-import { anchorPlace, isSameEdits, planMapPoints, savedEdits, type PlanEdits } from "./planView";
+import {
+  allDaysLegend,
+  allDaysMapPoints,
+  anchorPlace,
+  isSameEdits,
+  planMapPoints,
+  savedEdits,
+  type PlanEdits
+} from "./planView";
 import type { TripStagePageProps } from "./tripStagePage";
 import { useEditDraft } from "./useEditDraft";
 import { useOpenStops } from "./useOpenStops";
@@ -218,6 +228,8 @@ function PlanEditor({
   selectedDay,
   onSelectDay,
   mapFitRequestId,
+  allDays,
+  onToggleAllDays,
   rail,
   head,
   actionPending,
@@ -295,7 +307,12 @@ function PlanEditor({
   const openDays = infos.filter((info) => !info.moveOnly);
   // 다른 곳에서 일차를 줄였으면 고른 날이 여행보다 뒤일 수 있어 마지막 날로 보여 준다
   const mapDay = Math.min(selectedDay, lastDay);
-  const mapPoints = useMemo(() => planMapPoints(draft, mapDay), [draft, mapDay]);
+  const mapPoints = useMemo(
+    () => (allDays ? allDaysMapPoints(draft) : planMapPoints(draft, mapDay)),
+    [allDays, draft, mapDay]
+  );
+  // 전체 일정 보기의 범례와 일차 머리 점에 넣을 날(장소가 있는 날)
+  const legendDays = allDays ? allDaysLegend(mapPoints) : [];
   const requestIds = new Map((draft.ai_notes?.requested_places ?? []).map((item) => [item.place_id, item.request_id]));
   // 요청 장소를 다시 넣었으면 넣지 못한 요청 장소에서 뺀다
   const includedRequestIds = new Set(
@@ -377,10 +394,12 @@ function PlanEditor({
     departureAirport: draft.departure_airport,
     hotelArea: draft.ai_notes?.hotel_area ?? null,
     onChange: (change) => updateItinerary({ ...draft, ...change }),
-    onError: setEditError
+    onError: setEditError,
+    // 고르기 창을 열면 전체 일정 보기를 끄고 고른 날 보기로 돌아간다(지도는 창이 맞춘다)
+    onOpen: () => onSelectDay(selectedDay, false)
   });
   const restaurantPicker = useRestaurantPicker(savedIds);
-  const openStops = useOpenStops(selectedDay, onSelectDay);
+  const openStops = useOpenStops(selectedDay, onSelectDay, allDays);
   // 지도의 식당 보기: 켠 범위와 고른 종류(저장하지 않는다), 지도에서 눌러 사이드바에 정보를 연 식당
   const [overlayScopes, setOverlayScopes] = useState<string[]>([]);
   const [overlayCategories, setOverlayCategories] = useState<string[]>([]);
@@ -438,10 +457,11 @@ function PlanEditor({
         category
       }));
   }, [restaurantPicker.isOpen, overlayInScopes, usedRestaurantKey, overlayCategories]);
-  // 식당 보기를 켜면 그날 일정의 식당(점심·저녁, 카페·바)에 표시를 붙여 겹쳐 찍은 식당과 구분한다
+  // 식당 보기를 켜면 그날 일정의 식당(점심·저녁, 카페·바)에 표시를 붙여 겹쳐 찍은 식당과 구분한다.
+  // 전체 일정 보기에서는 붙이지 않는다(날 색 테두리와 회색 테두리로 구분된다)
   const foodBadges = useMemo<ItineraryFoodBadge[]>(
     () =>
-      overlayShown
+      overlayShown && !allDays
         ? draft.days[mapDay - 1].stops.flatMap((stop) => {
             if (isMeal(stop)) {
               return stop.restaurant
@@ -453,7 +473,7 @@ function PlanEditor({
               : [];
           })
         : [],
-    [overlayShown, draft, mapDay]
+    [overlayShown, allDays, draft, mapDay]
   );
 
   // 식당 정보는 사이드바 맨 위부터 보여 주고, 일정으로 돌아오면 보던 위치로 되돌린다
@@ -563,10 +583,8 @@ function PlanEditor({
   function openNearbyPicker(info: DayInfo, stop: VisitStop, target: "restaurant" | "cafe") {
     const { day } = info;
     const { stops } = draft.days[day - 1];
-    // 다른 날에서 열면 날만 바꾸고 지도는 찾는 반경에 맞춘다
-    if (day !== selectedDay) {
-      onSelectDay(day, false);
-    }
+    // 그날 보기로 바꾸고(다른 날이면 날도, 전체 일정 보기면 끄고) 지도는 찾는 반경에 맞춘다
+    onSelectDay(day, false);
     const once = (pick: (restaurant: TripMealRestaurant) => void) => (restaurant: TripMealRestaurant) => {
       const reason = duplicateReason(restaurant.google_place_id, restaurant.name);
       if (reason === null) {
@@ -636,9 +654,8 @@ function PlanEditor({
   // 점심·저녁의 식당 바꾸기 창을 연다. 식사 자리에서 가까운 장소 주변에서 찾는다
   function openMealPicker(info: DayInfo, meal: MealStop, near: ReturnType<typeof nearMeal>) {
     const { day } = info;
-    if (day !== selectedDay) {
-      onSelectDay(day, false);
-    }
+    // 그날 보기로 바꾸고(다른 날이면 날도, 전체 일정 보기면 끄고) 지도는 찾는 반경에 맞춘다
+    onSelectDay(day, false);
     const label = MEAL_LABELS[meal.meal_type];
     // 시각이 정해지지 않은 식사는 흔한 식사 시각으로 그때 여는 식당인지 본다
     const start = meal.planned_start ?? (meal.meal_type === "lunch" ? "12:00" : "18:00");
@@ -1281,7 +1298,8 @@ function PlanEditor({
                         detail={cities.length > 0 ? cities.join(" → ") : undefined}
                         moveOnly={info.moveOnly}
                         photoCredit={hasShownPhoto(photoFor, placeIds)}
-                        selected={day === selectedDay}
+                        dotColor={legendDays.includes(day) ? dayColor(day) : undefined}
+                        selected={!allDays && day === selectedDay}
                         onSelect={onSelectDay}
                         returnHere={day === returnDay}
                       >
@@ -1476,6 +1494,8 @@ function PlanEditor({
               categories={overlayCategoryChoices}
               selectedCategories={overlayCategories}
               onCategoriesChange={setOverlayCategories}
+              leading={<AllDaysButton on={allDays} onToggle={onToggleAllDays} />}
+              legend={allDays ? <DayLegend days={legendDays} /> : undefined}
             />
           )}
         </>
