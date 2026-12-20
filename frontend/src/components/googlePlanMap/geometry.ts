@@ -1,5 +1,18 @@
 import type { RequiredPadding } from "./types";
 
+// 범례 아래에 남길 높이: 맞춘 관광지 핀(46px)이 범례에 가리지 않게 핀 높이와 여유 10px
+const DAY_LEGEND_PIN_ROOM = 56;
+
+// 전체 일정 보기에서 지도 위 날 색 범례 아래로 핀이 들어오게 위 여백을 늘린다
+export function withDayLegendRoom(map: google.maps.Map, padding: RequiredPadding): RequiredPadding {
+  const legend = document.querySelector<HTMLElement>(".map-day-legend")!;
+  const mapTop = map.getDiv().getBoundingClientRect().top;
+  return {
+    ...padding,
+    top: Math.max(padding.top, Math.round(legend.getBoundingClientRect().bottom - mapTop + DAY_LEGEND_PIN_ROOM))
+  };
+}
+
 export function getOverlayAwareViewportPadding(map: google.maps.Map): RequiredPadding {
   const basePadding = 72;
   const safeGap = 24;
