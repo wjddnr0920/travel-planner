@@ -10,6 +10,16 @@ export type MapRestaurantsLoad =
   | { status: "loaded"; data: MapRestaurant[] }
   | { status: "failed"; message: string };
 
+// 식당이 지도 범위(북·남·동·서 끝) 안에 있는지
+export function isInMapArea(area: google.maps.LatLngBoundsLiteral, restaurant: MapRestaurant): boolean {
+  return (
+    restaurant.latitude <= area.north &&
+    restaurant.latitude >= area.south &&
+    restaurant.longitude <= area.east &&
+    restaurant.longitude >= area.west
+  );
+}
+
 // 식당 보기를 처음 켤 때 전국 식당을 한 번 받아 둔다. 껐다 켜도 다시 받지 않고, 받지 못했으면 다시 받기를 누를 때 다시 받는다
 export function useMapRestaurants(enabled: boolean): { load: MapRestaurantsLoad; reload: () => void } {
   const [load, setLoad] = useState<MapRestaurantsLoad>({ status: "idle" });
