@@ -4,12 +4,15 @@
 브라우저는 처음 조회할 때 빌리므로, 모든 구간이 교통 구간 캐시에 있으면 빌리지 않는다. 단계가 끝나면 닫는다.
 구간을 3번 읽지 못하면 직선거리로 이동 시간을 추정한다. 브라우저를 빌리지 못하거나 연결이 끊기면 오류를 그대로 내 그날을 실패로 남긴다.
 구글이 로봇 확인 화면을 띄우면 브라우저를 새로 빌려 이어서 읽고, 새 브라우저도 막히면 남은 구간은 조회하지 않고 추정한다.
+구글맵 조회는 처음 한 번을 혼자 하고, 그 조회가 끝나면 다른 날도 조회를 시작한다. 로봇 확인 화면이 첫 단독 조회부터 뜨는지,
+여러 날을 함께 조회한 직후에 뜨는지, 여러 구간을 조회한 뒤에 뜨는지 로그로 가리려는 것이다.
 """
 
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
+from threading import Event, Lock
 from time import sleep
 
 from backend.models.routes import RoutePlace
@@ -39,6 +42,31 @@ def pick_route(routes: list[TransitRoute], departure_at: datetime) -> TransitRou
     return min(leaving, key=lambda route: route.arrival_at)
 
 
+class _FirstLookup:
+    """시간표 단계의 첫 구글맵 조회를 혼자 하게 한다. 다른 날은 그 조회가 끝난 뒤 조회한다."""
+
+    def __init__(self):
+        self._lock = Lock()
+        self._started = False
+        self._finished = Event()
+
+    @contextmanager
+    def turn(self) -> Iterator[None]:
+        with self._lock:
+            first = not self._started
+            self._started = True
+        if not first:
+            self._finished.wait()
+            yield
+            return
+
+        # 첫 조회가 읽었든 못 읽었든 끝나면 다른 날을 들여보낸다
+        try:
+            yield
+        finally:
+            self._finished.set()
+
+
 class MapsTransitProvider:
     def __init__(self, api_key: str | None):
         if not api_key:
@@ -63,11 +91,12 @@ class MapsTransitSession:
         self._browser = browser
         # 조회한 구간마다 읽었으면 True
         self._read_legs: list[bool] = []
+        self._first_lookup = _FirstLookup()
 
     @contextmanager
     def open_day(self) -> Iterator["MapsTransitDay"]:
         """하루치 구간을 순서대로 조회할 창을 연다. 끝나면 닫는다."""
-        day = MapsTransitDay(self._browser, self._read_legs)
+        day = MapsTransitDay(self._browser, self._read_legs, self._first_lookup)
         try:
             yield day
         finally:
@@ -87,9 +116,10 @@ class MapsTransitSession:
 class MapsTransitDay:
     """하루치 구간을 창 하나에서 순서대로 조회한다. 창은 처음 조회할 때 연다."""
 
-    def __init__(self, browser: MapsBrowser, read_legs: list[bool]):
+    def __init__(self, browser: MapsBrowser, read_legs: list[bool], first_lookup: _FirstLookup):
         self._browser = browser
         self._read_legs = read_legs
+        self._first_lookup = first_lookup
         self._window: MapsWindow | None = None
 
     def lookup(self, origin: RoutePlace, destination: RoutePlace, departure_at: datetime) -> TransitResult:
@@ -99,6 +129,10 @@ class MapsTransitDay:
             logger.warning("[장소 번호 없음] %s → %s", origin.place_name, destination.place_name)
             return estimate_transit(origin, destination, departure_at)
 
+        with self._first_lookup.turn():
+            return self._read(url, origin, destination, departure_at)
+
+    def _read(self, url: str, origin: RoutePlace, destination: RoutePlace, departure_at: datetime) -> TransitResult:
         # 새로 빌린 브라우저까지 로봇 확인 화면이 떴으면 남은 구간은 묻지 않는다
         if self._browser.blocked:
             return estimate_transit(origin, destination, departure_at)
