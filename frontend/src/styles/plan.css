@@ -188,6 +188,17 @@
   color: #162036;
 }
 
+/* 전체 일정 보기에서 일차 이름 앞에 두는 날 색 점(지도 범례와 같은 색) */
+.trip-day-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: 2px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 3px rgba(21, 28, 44, 0.14);
+}
+
 .day-header-actions {
   display: inline-flex;
   align-items: center;
