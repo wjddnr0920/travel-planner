@@ -129,6 +129,8 @@ export default function TripPlannerPage() {
   // 지도에 보여 줄 일차. 단계를 옮겨도 유지한다
   const [selectedDay, setSelectedDay] = useState(1);
   const [mapFitRequestId, setMapFitRequestId] = useState(0);
+  // 지도의 전체 일정 보기. 일정·시간표 화면이 함께 쓰고, 일차를 고르면 꺼진다
+  const [allDays, setAllDays] = useState(false);
   // 일정 화면에 저장하지 않은 편집이 있는지. 레일·홈·새 여행 만들기로 떠날 때와 브라우저 뒤로·앞으로 가기에 확인한다
   const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
   // 진행 조회가 끝났을 때 저장하지 않은 편집이 있는지 보려고 둔다(조회는 편집이 바뀌어도 이어 간다)
@@ -460,12 +462,19 @@ export default function TripPlannerPage() {
     }
   }
 
-  // 일차를 고르면 지도를 그날 장소에 맞춘다. fitMap이 false면 날만 바꾸고 지도는 그대로 둔다
+  // 일차를 고르면 전체 일정 보기를 끄고 지도를 그날 장소에 맞춘다. fitMap이 false면 날만 바꾸고 지도는 그대로 둔다
   function selectDay(day: number, fitMap = true) {
     setSelectedDay(day);
+    setAllDays(false);
     if (fitMap) {
       setMapFitRequestId((current) => current + 1);
     }
+  }
+
+  // 전체 일정 보기를 켜면 여행 전체에, 끄면 고른 날 장소에 지도를 맞춘다
+  function toggleAllDays() {
+    setAllDays((on) => !on);
+    setMapFitRequestId((current) => current + 1);
   }
 
   // 저장하지 않은 편집이 있으면 떠날지 묻는다. 떠나도 되면 true
@@ -740,6 +749,8 @@ export default function TripPlannerPage() {
     selectedDay,
     onSelectDay: selectDay,
     mapFitRequestId,
+    allDays,
+    onToggleAllDays: toggleAllDays,
     rail,
     head,
     actionPending,
