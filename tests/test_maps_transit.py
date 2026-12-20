@@ -1,6 +1,7 @@
 """빌린 브라우저 조회의 경로 선택·재시도·로봇 확인 처리·추정(가짜 창 사용)."""
 
 import logging
+import threading
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -43,7 +44,8 @@ class FakeWindow:
         result = self.script.pop(0)
         if isinstance(result, Exception):
             raise result
-        return result
+        # 함수면 불러서 그 결과를 돌려준다(읽는 중에 멈춰 있게 할 때)
+        return result() if callable(result) else result
 
     def close(self) -> None:
         self.closed = True
@@ -175,6 +177,57 @@ def test_estimates_the_rest_without_reading_when_the_renewed_browser_is_also_blo
     assert [len(window.urls) for window in browser.windows] == [1, 1]
     # 구글맵이 바뀐 것이 아니므로 에이전트 조회로 바꾸라고 하지 않는다
     assert "TRANSIT_LOOKUP=agent" not in caplog.text
+
+
+def test_other_days_start_after_the_first_google_maps_lookup(browser):
+    started, release = threading.Event(), threading.Event()
+
+    def first_read() -> dict:
+        started.set()
+        release.wait(5)
+        return screen(route("오전 10:05", "오전 10:20", "버스 12"))
+
+    browser.script.extend([first_read, screen(route("오전 10:05", "오전 10:30", "지하철 미도스지선"))])
+    results: dict[str, str] = {}
+
+    def look_up(name: str, day) -> None:
+        results[name] = day.lookup(ORIGIN, DESTINATION, DEPARTURE).route_summary
+
+    with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as first, session.open_day() as second:
+        first_reader = threading.Thread(target=look_up, args=("first", first), daemon=True)
+        first_reader.start()
+        assert started.wait(5)
+        second_reader = threading.Thread(target=look_up, args=("second", second), daemon=True)
+        second_reader.start()
+        second_reader.join(timeout=0.2)
+        # 첫 조회가 끝나기 전에는 다른 날이 창을 열지 않는다
+        assert second_reader.is_alive()
+        assert len(browser.windows) == 1
+
+        release.set()
+        for reader in (first_reader, second_reader):
+            reader.join(timeout=5)
+
+    assert results == {"first": "버스 12", "second": "미도스지선"}
+    assert len(browser.windows) == 2
+
+
+def test_other_days_start_even_when_the_first_lookup_fails(browser):
+    browser.script.extend([ConnectionClosedError(None, None), screen(route("오전 10:05", "오전 10:20", "버스 12"))])
+    results = []
+
+    with MapsTransitProvider("TEST-KEY").open_session() as session:
+        with pytest.raises(ConnectionClosedError), session.open_day() as first:
+            first.lookup(ORIGIN, DESTINATION, DEPARTURE)
+        # 첫 조회를 한 날이 실패해도 다른 날이 계속 기다리지 않는다
+        with session.open_day() as second:
+            reader = threading.Thread(
+                target=lambda: results.append(second.lookup(ORIGIN, DESTINATION, DEPARTURE).route_summary), daemon=True,
+            )
+            reader.start()
+            reader.join(timeout=5)
+
+    assert results == ["버스 12"]
 
 
 def test_fails_the_day_when_the_browser_is_disconnected(browser):
