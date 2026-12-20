@@ -3,6 +3,7 @@
 출발 일시가 든 주소를 열고, 페이지 안에서 코드를 돌려 경로마다 화면 글과 요금을 읽는다. 에이전트와 LLM은 쓰지 않는다.
 공식 길찾기 주소(api=1)에는 출발 일시 칸이 없어, 구글맵이 화면 주소창에 스스로 쓰는 data= 형식으로 주소를 만든다.
 브라우저는 Browser Use에서 빌린다. 브라우저 하나에 날짜마다 창을 하나씩 열고, 창 하나에서는 주소만 바꿔 가며 읽는다.
+구글이 요청을 자동 요청으로 보고 로봇 확인 화면(google.com/sorry/)으로 보내면, 브라우저를 새로 빌려 IP를 바꾼다.
 빌린 브라우저에는 크롬의 원격 조종 명령(CDP)을 웹소켓으로 직접 보내고 그 답만 받는다. Playwright는 지도 조각을 받은 것까지
 브라우저에서 일어나는 일을 모두 이 서버로 전달받아, 시간표 하나에 메모리를 150MB쯤 더 쓰므로 쓰지 않는다.
 
@@ -44,6 +45,8 @@ WEEKDAYS = "월화수목금토일"
 MAX_WINDOWS = 4
 # 빌린 브라우저를 닫지 못해도 저절로 닫히는 시간(분). 요금은 실제로 연 시간만큼만 든다
 RENT_TIMEOUT_MINUTES = 30
+# 로봇 확인 화면이 뜨면 브라우저를 새로 빌리는 횟수(시간표 단계 하나에). 새로 빌린 브라우저는 IP가 다르다
+MAX_RENEWALS = 1
 # 브라우저에 연결하거나 명령의 답을 받기까지 기다리는 시간(초). 주소 열기는 페이지가 바뀌어야 답이 온다
 REPLY_LIMIT_SECONDS = 30
 # 경로 목록이 뜨기, 경로를 모두 읽기를 기다리는 시간과 다시 물어보는 간격(초).
@@ -52,7 +55,13 @@ LIST_LIMIT_SECONDS = 30
 READ_LIMIT_SECONDS = 30
 POLL_SECONDS = 0.2
 
-LIST_SHOWN = "!!document.querySelector('[role][data-trip-index]')"
+# 경로 목록이 떴으면 "list", 구글이 로봇 확인 화면(google.com/sorry/)으로 보냈으면 "blocked"
+PAGE_STATE = (
+    "location.pathname.startsWith('/sorry/') ? 'blocked'"
+    " : document.querySelector('[role][data-trip-index]') ? 'list' : ''"
+)
+# 로봇 확인 화면의 글(로그용). 막힌 IP와 시각이 들어 있다
+PAGE_TEXT = "document.body.innerText.replace(/\\s+/g, ' ').trim()"
 
 # 경로마다 화면 글을 줄 단위로 읽어 window.routeRows에 담는다.
 # - 승차 역, 요금, 걷는 시간은 선택한 경로에만 나오므로 위에서부터 하나씩 눌러 읽는다. 처음부터 선택된 경로를 또 누르면
@@ -215,6 +224,10 @@ class BrowserCommandError(Exception):
     """빌린 브라우저가 명령을 거절했거나 주소를 열지 못했다."""
 
 
+class GoogleBlockedError(Exception):
+    """구글이 빌린 브라우저의 요청을 자동 요청으로 보고 로봇 확인 화면으로 보냈다. 같은 브라우저로는 다시 열어도 막힌다."""
+
+
 def _connect(cdp_url: str) -> ClientConnection:
     # 빌린 브라우저의 주소에 물으면 명령을 주고받을 웹소켓 주소를 알려 준다. 주소 뒤의 인증 값(?token=)은 그대로 둬야 한다.
     # httpx는 요청 주소를 서버 로그에 남겨 인증 값이 드러나므로 requests로 묻는다
@@ -237,6 +250,10 @@ class _RentedBrowser:
         session = self._client.browsers.create(proxy_country_code=None, timeout=RENT_TIMEOUT_MINUTES)
         logger.info("[브라우저 빌림] %s", session.id)
         self._session_id = session.id
+        self.rented_at = monotonic()
+        # 이 브라우저에서 연 주소의 순번과 지금 열린 창. 로봇 확인 화면이 뜨면 로그에 남긴다
+        self.page_numbers = count(1)
+        self.windows: set[str] = set()
         self._numbers = count(1)
         self._waiting: dict[int, Future] = {}
         try:
@@ -318,17 +335,26 @@ class MapsWindow:
         self._target_id = opened["targetId"]
         attached = browser.send("Target.attachToTarget", {"targetId": self._target_id, "flatten": True})
         self._cdp_session = attached["sessionId"]
+        browser.windows.add(self._target_id)
 
     def read(self, url: str) -> dict[str, Any]:
         """주소를 열고 화면의 출발 일시와 경로마다 읽은 글을 돌려준다.
 
-        제한 시간을 넘기면 TimeoutError, 주소를 열지 못하면 BrowserCommandError, 연결이 끊기면 ConnectionClosed.
+        제한 시간을 넘기면 TimeoutError, 주소를 열지 못하면 BrowserCommandError, 연결이 끊기면 ConnectionClosed,
+        로봇 확인 화면이 뜨면 GoogleBlockedError.
         """
+        page_number = next(self._browser.page_numbers)
         opened = self._browser.send("Page.navigate", {"url": url}, self._cdp_session)
         if "errorText" in opened:
             raise BrowserCommandError(f"주소를 열지 못했습니다: {opened['errorText']}")
 
-        self._wait_for(LIST_SHOWN, LIST_LIMIT_SECONDS, "경로 목록이 뜨지 않았습니다.")
+        if self._wait_for(PAGE_STATE, LIST_LIMIT_SECONDS, "경로 목록이 뜨지 않았습니다.") == "blocked":
+            # 요청이 몰려서 막히는지, 처음부터 막힌 IP인지 가릴 수 있게 남긴다
+            rented_seconds = monotonic() - self._browser.rented_at
+            raise GoogleBlockedError(
+                f"이 브라우저에서 {page_number}번째로 연 주소, 열린 창 {len(self._browser.windows)}개, "
+                f"빌린 지 {rented_seconds:.0f}초\n화면: {self._evaluate(PAGE_TEXT, REPLY_LIMIT_SECONDS)}"
+            )
         self._evaluate(READ_ROUTES, REPLY_LIMIT_SECONDS)
         return self._wait_for(ROUTE_ROWS, READ_LIMIT_SECONDS, "경로를 모두 읽지 못했습니다.")
 
@@ -355,17 +381,25 @@ class MapsWindow:
         except (BrowserCommandError, ConnectionClosed, TimeoutError) as error:
             logger.warning("[창 닫기 실패]\n%s", error)
         finally:
+            self._browser.windows.discard(self._target_id)
             self._on_close()
 
 
 class MapsBrowser:
-    """빌린 브라우저 하나를 여러 날짜가 함께 쓰게 한다. 처음 창을 열 때 빌리고 close에서 돌려준다."""
+    """빌린 브라우저 하나를 여러 날짜가 함께 쓰게 한다. 처음 창을 열 때 빌리고 close에서 돌려준다.
+
+    로봇 확인 화면이 뜨면 브라우저를 새로 빌리고, 그 뒤로 여는 창은 새 브라우저에 연다.
+    """
 
     def __init__(self, api_key: str):
         self._api_key = api_key
         self._rent_lock = Lock()
         self._windows = Semaphore(MAX_WINDOWS)
         self._rented: _RentedBrowser | None = None
+        # 로봇 확인 화면이 떠서 더 쓰지 않는 브라우저. 다른 날 창이 아직 쓰고 있을 수 있어 close에서 함께 닫는다
+        self._retired: list[_RentedBrowser] = []
+        # 새로 빌린 브라우저까지 로봇 확인 화면이 떴으면 True
+        self.blocked = False
 
     def open_window(self) -> MapsWindow:
         """창을 하나 연다. 이미 최대로 열려 있으면 하나가 닫힐 때까지 기다린다."""
@@ -379,6 +413,30 @@ class MapsBrowser:
             self._windows.release()
             raise
 
+    def renew(self, window: MapsWindow) -> bool:
+        """창에 로봇 확인 화면이 뜨면 부른다. 그 창의 브라우저를 아직 쓰고 있으면 새로 빌린다.
+
+        새로 빌렸거나 다른 날이 이미 새로 빌렸으면 True(창을 다시 열어 이어서 읽는다), 더 빌릴 수 없으면 False.
+        """
+        with self._rent_lock:
+            if self.blocked:
+                return False
+            if window._browser is not self._rented:
+                return True
+            if len(self._retired) == MAX_RENEWALS:
+                logger.warning("[구글 로봇 확인] 새로 빌린 브라우저도 막혀 남은 구간은 조회하지 않고 직선거리로 추정합니다.")
+                self.blocked = True
+                return False
+
+            logger.warning("[구글 로봇 확인] 브라우저를 새로 빌려 이어서 읽습니다.")
+            # 빌리지 못하면 처음 빌릴 때처럼 오류를 그대로 낸다
+            renewed = _RentedBrowser(self._api_key)
+            self._retired.append(self._rented)
+            self._rented = renewed
+            return True
+
     def close(self) -> None:
+        for browser in self._retired:
+            browser.close()
         if self._rented is not None:
             self._rented.close()
