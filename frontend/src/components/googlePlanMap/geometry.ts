@@ -70,6 +70,19 @@ export function getOverlayAwareViewportPadding(map: google.maps.Map): RequiredPa
   return padding;
 }
 
+// 지도에서 왼쪽 사이드바에 가리지 않고 보이는 곳의 범위. 사이드바는 지도 왼쪽에 위아래로 붙어 있어 서쪽 끝만 줄어든다
+export function getVisibleBounds(map: google.maps.Map): google.maps.LatLngBoundsLiteral {
+  const { north, south, east, west } = map.getBounds()!.toJSON();
+  const sidebar = document.querySelector<HTMLElement>(".page--plan .plan-sidebar-overlay")!;
+  const covered = sidebar.getBoundingClientRect().right - map.getDiv().getBoundingClientRect().left;
+  const projection = map.getProjection()!;
+  const westPoint = projection.fromLatLngToPoint({ lat: north, lng: west })!;
+  const visibleWest = projection.fromPointToLatLng(
+    new google.maps.Point(westPoint.x + covered / 2 ** map.getZoom()!, westPoint.y)
+  )!;
+  return { north, south, east, west: visibleWest.lng() };
+}
+
 export function fitSinglePointWithPadding(
   map: google.maps.Map,
   location: google.maps.LatLng | google.maps.LatLngLiteral,

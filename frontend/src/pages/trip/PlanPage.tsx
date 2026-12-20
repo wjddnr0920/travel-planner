@@ -66,7 +66,7 @@ import {
   swapDays,
   toMealRestaurant
 } from "../../lib/itinerary";
-import { useMapRestaurants } from "../../lib/mapRestaurants";
+import { isInMapArea, useMapRestaurants } from "../../lib/mapRestaurants";
 import { drinkKindFromTypes, foodKindOfPlace, isLodgingPlace } from "../../lib/placeKinds";
 import { hasShownPhoto } from "../../lib/placePhotos";
 import { countCategories } from "../../lib/restaurantBrowse";
@@ -385,6 +385,9 @@ function PlanEditor({
   const [overlayScopes, setOverlayScopes] = useState<string[]>([]);
   const [overlayCategories, setOverlayCategories] = useState<string[]>([]);
   const [overlayRestaurantId, setOverlayRestaurantId] = useState<string | null>(null);
+  // 지금 지도에 보이는 곳(왼쪽 사이드바에 가린 곳은 뺌)과, 식당 보기를 켤 때 기억한 그 범위. 켠 동안은 이 범위 안 식당만 보인다
+  const mapViewRef = useRef<google.maps.LatLngBoundsLiteral | null>(null);
+  const [overlayArea, setOverlayArea] = useState<google.maps.LatLngBoundsLiteral | null>(null);
   const mapRestaurants = useMapRestaurants(overlayScopes.length > 0);
   // 식당 정보를 열기 전 일정을 보던 사이드바 스크롤 위치와, 사이드바를 찾는 자리(일정 묶음이나 식당 정보)
   const itineraryScrollRef = useRef(0);
@@ -394,10 +397,12 @@ function PlanEditor({
   const overlayShown = overlayScopes.length > 0 && !restaurantPicker.isOpen;
   const overlayInScopes = useMemo(
     () =>
-      mapRestaurants.load.status === "loaded"
-        ? mapRestaurants.load.data.filter((restaurant) => overlayScopes.includes(restaurant.scope))
+      mapRestaurants.load.status === "loaded" && overlayArea
+        ? mapRestaurants.load.data.filter(
+            (restaurant) => overlayScopes.includes(restaurant.scope) && isInMapArea(overlayArea, restaurant)
+          )
         : [],
-    [mapRestaurants.load, overlayScopes]
+    [mapRestaurants.load, overlayScopes, overlayArea]
   );
   const overlayCategoryChoices = useMemo(
     () => countCategories(overlayInScopes).map(({ category }) => ({ category })),
@@ -415,14 +420,13 @@ function PlanEditor({
     .join();
   // 지도에 겹쳐 찍는 식당. 이미 일정에 넣은 식당은 일정 핀으로 보이니 뺀다
   const overlayPoints = useMemo<MapRestaurantPoint[]>(() => {
-    if (restaurantPicker.isOpen || mapRestaurants.load.status !== "loaded") {
+    if (restaurantPicker.isOpen) {
       return [];
     }
     const used = new Set(usedRestaurantKey.split(","));
-    return mapRestaurants.load.data
+    return overlayInScopes
       .filter(
         (restaurant) =>
-          overlayScopes.includes(restaurant.scope) &&
           (overlayCategories.length === 0 || overlayCategories.includes(restaurant.category)) &&
           !used.has(restaurant.restaurant_id)
       )
@@ -433,7 +437,7 @@ function PlanEditor({
         lng: longitude,
         category
       }));
-  }, [restaurantPicker.isOpen, mapRestaurants.load, usedRestaurantKey, overlayScopes, overlayCategories]);
+  }, [restaurantPicker.isOpen, overlayInScopes, usedRestaurantKey, overlayCategories]);
   // 식당 보기를 켜면 그날 일정의 식당(점심·저녁, 카페·바)에 표시를 붙여 겹쳐 찍은 식당과 구분한다
   const foodBadges = useMemo<ItineraryFoodBadge[]>(
     () =>
@@ -470,8 +474,13 @@ function PlanEditor({
     setOverlayRestaurantId(restaurantId);
   }
 
-  // 켠 범위가 바뀌면 고른 종류는 처음(전체)으로 되돌린다
+  // 켠 범위가 바뀌면 고른 종류는 처음(전체)으로 되돌린다. 식당 보기를 켤 때 지금 보이는 곳을 기억하고, 모두 끄면 잊는다
   function changeOverlayScopes(scopes: string[]) {
+    if (overlayScopes.length === 0) {
+      setOverlayArea(mapViewRef.current);
+    } else if (scopes.length === 0) {
+      setOverlayArea(null);
+    }
     setOverlayScopes(scopes);
     setOverlayCategories([]);
   }
@@ -1453,6 +1462,9 @@ function PlanEditor({
             selectedOverlayRestaurantId={overlayRestaurantId}
             onSelectOverlayRestaurant={openOverlayRestaurant}
             itineraryFoodBadges={foodBadges}
+            onViewportChange={(area) => {
+              mapViewRef.current = area;
+            }}
           />
           {restaurantPicker.isOpen ? null : (
             <MapRestaurantControls
