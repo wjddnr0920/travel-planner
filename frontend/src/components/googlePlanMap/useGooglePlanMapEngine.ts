@@ -4,7 +4,7 @@ import { getGoogleMapsLoader, MAP_KEY_MISSING_ERROR, MAP_LOAD_ERROR } from "../.
 import { fetchPlaceById } from "../../lib/selectedPlace";
 import type { PlanRoutePoint } from "../../types";
 import { createAirportDirectoryService } from "./airportDirectoryService";
-import { fitSinglePointWithPadding, getOverlayAwareViewportPadding } from "./geometry";
+import { fitSinglePointWithPadding, getOverlayAwareViewportPadding, getVisibleBounds } from "./geometry";
 import { buildPoiInfoContent } from "./infoContent";
 import { attachHoverLabel, hideHoverLabel } from "./markerHoverLabel";
 import { createSelectedHotelMarkerIcon } from "./markerIcons";
@@ -63,6 +63,7 @@ interface UseGooglePlanMapEngineParams {
   selectedOverlayRestaurantId: string | null;
   onSelectOverlayRestaurant?: (restaurantId: string) => void;
   itineraryFoodBadges: ItineraryFoodBadge[];
+  onViewportChange?: (area: google.maps.LatLngBoundsLiteral) => void;
   setError: Dispatch<SetStateAction<string | null>>;
 }
 
@@ -90,6 +91,7 @@ export function useGooglePlanMapEngine({
   selectedOverlayRestaurantId,
   onSelectOverlayRestaurant,
   itineraryFoodBadges,
+  onViewportChange,
   setError
 }: UseGooglePlanMapEngineParams): void {
   const pointsRef = useRef<PlanRoutePoint[]>(points);
@@ -118,6 +120,7 @@ export function useGooglePlanMapEngine({
   const selectedOverlayRestaurantIdRef = useRef<string | null>(selectedOverlayRestaurantId);
   const onSelectOverlayRestaurantRef = useRef<typeof onSelectOverlayRestaurant>(onSelectOverlayRestaurant);
   const itineraryFoodBadgesRef = useRef<ItineraryFoodBadge[]>(itineraryFoodBadges);
+  const onViewportChangeRef = useRef<typeof onViewportChange>(onViewportChange);
   const syncOverlayRestaurantsRef = useRef<SyncOverlayRestaurantsFn | null>(null);
   const selectOverlayRestaurantRef = useRef<SelectOverlayRestaurantFn | null>(null);
   const badgeItineraryFoodsRef = useRef<BadgeItineraryFoodsFn | null>(null);
@@ -229,6 +232,10 @@ export function useGooglePlanMapEngine({
     itineraryFoodBadgesRef.current = itineraryFoodBadges;
     badgeItineraryFoodsRef.current?.(itineraryFoodBadges);
   }, [itineraryFoodBadges]);
+
+  useEffect(() => {
+    onViewportChangeRef.current = onViewportChange;
+  }, [onViewportChange]);
 
   useEffect(() => {
     let disposed = false;
@@ -419,6 +426,11 @@ export function useGooglePlanMapEngine({
         infoWindow.open({ map });
       });
 
+      // 보이는 곳을 알려 받는 화면(일정 화면의 식당 보기)에만 계산해 알린다
+      const idleListener = map.addListener("idle", () => {
+        onViewportChangeRef.current?.(getVisibleBounds(map));
+      });
+
       syncRouteMarkersRef.current = (routePoints, nextFallbackQuery, shouldFit) => {
         void routeService.sync(routePoints, nextFallbackQuery, shouldFit);
       };
@@ -490,6 +502,7 @@ export function useGooglePlanMapEngine({
         restaurantOverlayService.dispose();
         clearSelectedHotelMarkers();
         clickListener.remove();
+        idleListener.remove();
         infoWindow.close();
       };
     }

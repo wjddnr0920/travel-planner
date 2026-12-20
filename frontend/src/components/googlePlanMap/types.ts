@@ -111,6 +111,8 @@ export interface GooglePlanMapProps {
   onSelectOverlayRestaurant?: (restaurantId: string) => void;
   // 식당 보기를 켰을 때 그날 일정의 식당 자리(끄면 빈 목록)
   itineraryFoodBadges?: ItineraryFoodBadge[];
+  // 지도 이동이 멈출 때마다 왼쪽 사이드바에 가리지 않고 보이는 곳의 범위를 알린다
+  onViewportChange?: (area: google.maps.LatLngBoundsLiteral) => void;
 }
 
 export type RequiredPadding = { top: number; right: number; bottom: number; left: number };
