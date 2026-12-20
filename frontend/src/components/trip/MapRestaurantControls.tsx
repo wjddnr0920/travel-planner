@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Beer, Coffee, Utensils, type LucideIcon } from "lucide-react";
 
 import ReloadButton from "../ReloadButton";
@@ -23,6 +24,9 @@ interface MapRestaurantControlsProps {
   categories: Array<{ category: string }>;
   selectedCategories: string[];
   onCategoriesChange: (categories: string[]) => void;
+  // 범위 버튼 앞에 같은 줄로 두는 버튼([전체 일정])과, 그 줄 아래 종류 칩 칸보다 위에 두는 날 색 범례(전체 일정 보기에서만)
+  leading: ReactNode;
+  legend?: ReactNode;
 }
 
 // 일정 지도 왼쪽 위의 식당 보기: 범위 버튼을 켜면 그 범위의 식당을 보던 자리 그대로 지도에 겹쳐 보고, 아래 종류 칩으로 거른다.
@@ -34,31 +38,37 @@ export default function MapRestaurantControls({
   onReload,
   categories,
   selectedCategories,
-  onCategoriesChange
+  onCategoriesChange,
+  leading,
+  legend
 }: MapRestaurantControlsProps) {
   function toggle(scope: string) {
     onScopesChange(scopes.includes(scope) ? scopes.filter((item) => item !== scope) : [...scopes, scope]);
   }
 
   return (
-    <div className="map-restaurant-controls">
-      <div className="map-restaurant-scopes" role="group" aria-label="지도에 식당 보기">
-        {RESTAURANT_SCOPES.map((scope) => {
-          const ScopeIcon = SCOPE_ICONS[scope];
-          return (
-            <button
-              key={scope}
-              type="button"
-              className="map-restaurant-scope"
-              aria-pressed={scopes.includes(scope)}
-              onClick={() => toggle(scope)}
-            >
-              <ScopeIcon aria-hidden="true" />
-              {scope}
-            </button>
-          );
-        })}
+    <div className="map-top-controls">
+      <div className="map-control-row">
+        {leading}
+        <div className="map-restaurant-scopes" role="group" aria-label="지도에 식당 보기">
+          {RESTAURANT_SCOPES.map((scope) => {
+            const ScopeIcon = SCOPE_ICONS[scope];
+            return (
+              <button
+                key={scope}
+                type="button"
+                className="map-restaurant-scope"
+                aria-pressed={scopes.includes(scope)}
+                onClick={() => toggle(scope)}
+              >
+                <ScopeIcon aria-hidden="true" />
+                {scope}
+              </button>
+            );
+          })}
+        </div>
       </div>
+      {legend}
       {scopes.length > 0 ? (
         <div className="map-restaurant-card">
           {load.status === "loaded" ? (
