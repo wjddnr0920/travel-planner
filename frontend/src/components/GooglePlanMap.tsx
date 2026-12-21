@@ -37,7 +37,8 @@ export default function GooglePlanMap({
   selectedOverlayRestaurantId = null,
   onSelectOverlayRestaurant,
   itineraryFoodBadges = NO_ITINERARY_FOOD_BADGES,
-  onViewportChange
+  onViewportChange,
+  onMapReady
 }: GooglePlanMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +118,7 @@ export default function GooglePlanMap({
     onSelectOverlayRestaurant,
     itineraryFoodBadges,
     onViewportChange,
+    onMapReady,
     setError
   });
 
