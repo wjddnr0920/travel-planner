@@ -1,4 +1,4 @@
-"""빌린 브라우저 조회의 경로 선택·재시도·로봇 확인 처리·추정(가짜 창 사용)."""
+"""빌린 브라우저 조회의 경로 선택·대중교통이 없는 구간·먼 날짜·재시도·로봇 확인 처리·추정(가짜 창 사용)."""
 
 import logging
 import threading
@@ -9,8 +9,8 @@ import pytest
 from websockets.exceptions import ConnectionClosedError
 
 import backend.services.maps_transit as maps_transit
-from backend.services.google_maps import BrowserCommandError, GoogleBlockedError
-from backend.services.maps_transit import MapsTransitProvider
+from backend.services.google_maps import BrowserCommandError, GoogleBlockedError, build_map_url
+from backend.services.maps_transit import MapsTransitProvider, nearest_same_weekday
 from tests.fakes import route_place
 
 DEPARTURE = datetime(2026, 12, 18, 10, 0, tzinfo=ZoneInfo("Asia/Tokyo"))
@@ -28,7 +28,12 @@ def route(departure: str, arrival: str, steps: str, fare: str = "JP¥240 도보 
 
 
 def screen(*rows: list[str]) -> dict:
-    return {"departure": "12월 18일 (금) 오전 10:00", "rows": list(rows)}
+    return {"departure": "12월 18일 (금) 오전 10:00", "rows": list(rows), "no_routes": False}
+
+
+def no_routes_screen(drive: str | None) -> dict:
+    # 대중교통 경로가 없다는 글과 자동차 시간이 나온 화면
+    return {**screen(), "no_routes": True, "drive": drive}
 
 
 class FakeWindow:
@@ -85,6 +90,8 @@ def browser(monkeypatch):
     monkeypatch.setattr(FakeMapsBrowser, "blocked", False)
     monkeypatch.setattr(maps_transit, "MapsBrowser", FakeMapsBrowser)
     monkeypatch.setattr(maps_transit, "sleep", lambda seconds: None)
+    # 이틀 뒤 여행이다. 먼 여행은 테스트에서 따로 정한다
+    monkeypatch.setattr(maps_transit, "japan_now", lambda: DEPARTURE - timedelta(days=2))
     return FakeMapsBrowser
 
 
@@ -108,6 +115,92 @@ def test_picks_earliest_arrival_leaving_after_request(browser):
     # 하루가 끝나면 창을, 단계가 끝나면 브라우저를 닫는다
     assert [window.closed for window in browser.windows] == [True]
     assert browser.closed == 1
+
+
+def test_uses_taxi_time_where_there_is_no_transit(browser):
+    browser.script.extend([no_routes_screen("26분"), screen(route("오전 10:05", "오전 10:20", "버스 12"))])
+
+    with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
+        taxi = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+        rest = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+
+    assert (taxi.no_transit, taxi.is_estimated, taxi.route_summary) == (True, False, "택시 기준")
+    assert (taxi.departure_at, taxi.arrival_at) == (DEPARTURE, DEPARTURE + timedelta(minutes=26))
+    # 첫 조회여도 실패로 보지 않아 다시 읽거나 새로 빌리지 않고, 다음 구간은 평소처럼 조회한다
+    assert (rest.no_transit, rest.route_summary) == (False, "버스 12")
+    assert [len(window.urls) for window in browser.windows] == [2]
+
+
+def test_estimates_where_there_is_neither_transit_nor_road(browser, caplog):
+    browser.script.append(no_routes_screen(None))
+
+    with caplog.at_level(logging.ERROR), MapsTransitProvider("TEST-KEY").open_session() as session:
+        with session.open_day() as day:
+            result = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+
+    # 직선거리 약 3.3km
+    assert (result.no_transit, result.is_estimated) == (True, True)
+    assert result.arrival_at == DEPARTURE + timedelta(minutes=22)
+    # 화면은 제대로 읽은 것이므로 에이전트 조회로 바꾸라고 하지 않는다
+    assert "TRANSIT_LOOKUP=agent" not in caplog.text
+
+
+def test_does_not_trust_a_no_transit_screen_opened_with_other_departure(browser):
+    other_day = {**no_routes_screen("26분"), "departure": "12월 15일 (화) 오전 10:00"}
+    browser.script.extend([other_day, screen(route("오전 10:05", "오전 10:20", "버스 12"))])
+
+    with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
+        result = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+
+    assert (result.no_transit, result.route_summary) == (False, "버스 12")
+
+
+@pytest.fixture
+def far_trip(monkeypatch):
+    # 47주 이틀 뒤 여행이라 시간표가 아직 없다. 요일이 같은 가장 가까운 날짜는 1월 23일이다
+    monkeypatch.setattr(maps_transit, "japan_now", lambda: DEPARTURE - timedelta(weeks=47, days=2))
+
+
+def test_uses_the_nearest_week_timetable_for_a_far_trip(browser, far_trip):
+    nearest = {**screen(route("오전 10:05", "오전 10:20", "버스 12")), "departure": "1월 23일 (금) 오전 10:00"}
+    browser.script.extend([no_routes_screen("26분"), nearest])
+
+    with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
+        result = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+
+    assert (result.route_summary, result.fare_yen) == ("버스 12", 240)
+    assert (result.uses_current_timetable, result.no_transit, result.is_estimated) == (True, False, False)
+    # 시각은 가까운 날짜에서 읽고 날짜는 여행 날짜다
+    assert (result.departure_at, result.arrival_at) == (DEPARTURE + timedelta(minutes=5), DEPARTURE + timedelta(minutes=20))
+    assert browser.windows[0].urls == [
+        build_map_url(ORIGIN, DESTINATION, opened_at) for opened_at in (DEPARTURE, DEPARTURE - timedelta(weeks=47))
+    ]
+
+
+def test_uses_taxi_time_when_the_nearest_week_has_no_transit_either(browser, far_trip):
+    nearest = {**no_routes_screen("26분"), "departure": "1월 23일 (금) 오전 10:00"}
+    browser.script.extend([no_routes_screen("26분"), nearest])
+
+    with MapsTransitProvider("TEST-KEY").open_session() as session, session.open_day() as day:
+        result = day.lookup(ORIGIN, DESTINATION, DEPARTURE)
+
+    assert (result.no_transit, result.uses_current_timetable) == (True, False)
+    assert result.arrival_at == DEPARTURE + timedelta(minutes=26)
+
+
+@pytest.mark.parametrize(
+    ("ahead", "expected"),
+    [
+        # 일주일 안이면 그대로
+        (timedelta(days=6, hours=23), timedelta(days=6, hours=23)),
+        (timedelta(weeks=1, hours=1), timedelta(hours=1)),
+        (timedelta(weeks=47, days=2), timedelta(days=2)),
+        # 지난 날짜면 다음에 오는 같은 요일
+        (timedelta(days=-1), timedelta(days=6)),
+    ],
+)
+def test_nearest_same_weekday(ahead, expected):
+    assert nearest_same_weekday(DEPARTURE + ahead, now=DEPARTURE) == DEPARTURE + expected
 
 
 def test_reads_again_in_the_same_window_after_failures(browser):

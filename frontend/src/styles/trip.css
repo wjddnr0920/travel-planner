@@ -1649,8 +1649,8 @@ a.plan-sidebar-rail-item {
   text-underline-offset: 2px;
 }
 
-/* 시간표 맨 위에 한 번만 두는 요금 안내 */
-.trip-fare-note {
+/* 시간표 맨 위에 한 번만 두는 안내(1인 요금, 지금 시간표 기준) */
+.trip-schedule-note {
   margin: 2px 2px 0;
   color: #5f6876;
   font-size: 12px;

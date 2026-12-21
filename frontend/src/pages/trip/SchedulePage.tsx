@@ -203,11 +203,12 @@ function DaySchedule({ dailyRoute, lastDay, openStops, activities, photoFor, end
       />
       {blockViews(dailyRoute).map(({ block, visit, number }, index) => {
         if (block.type === "move") {
-          // 추정 이동은 조회 과정을 적은 긴 설명 대신 추정 표시·확인 필요 안내·길찾기만 보여 준다
+          // 추정 이동은 조회 과정을 적은 긴 설명 대신 추정 표시·안내·길찾기만 보여 준다.
+          // 대중교통이 없는 구간은 택시 시간이면 택시 그림을, 그 시간도 몰라 추정했으면 추정 이동처럼 보여 준다
           return (
             <StopGap
               key={`move-${index}`}
-              kind="move"
+              kind={block.no_transit && !block.is_estimated ? "taxi" : "move"}
               lead={`${block.minutes}분 이동`}
               badge={block.is_estimated ? "추정" : undefined}
               text={block.is_estimated ? undefined : block.description}
@@ -344,6 +345,10 @@ export default function SchedulePage({
   const hasFare = schedule.daily_routes.some((route) =>
     route.daily_schedule.some((block) => block.type === "move" && block.fare_yen != null)
   );
+  // 여행이 멀어 가까운 날짜의 시간표로 조회한 이동이 있는지
+  const usesCurrentTimetable = schedule.daily_routes.some((route) =>
+    route.daily_schedule.some((block) => block.type === "move" && block.uses_current_timetable)
+  );
   const lastDay = infos.length;
 
   return (
@@ -371,7 +376,8 @@ export default function SchedulePage({
             <p className="trip-day-notice is-error">{formatDays(airportLateDays)}는 공항 도착 마감을 넘겨요.</p>
           ) : null}
           <TripInfoStrip itinerary={itinerary} period={periodOf(trip.input)} />
-          {hasFare ? <p className="trip-fare-note">교통비는 1인 요금이에요.</p> : null}
+          {hasFare ? <p className="trip-schedule-note">교통비는 1인 요금이에요.</p> : null}
+          {usesCurrentTimetable ? <p className="trip-schedule-note">이동 시간은 지금 시간표 기준이에요.</p> : null}
           <div className="itinerary-stack">
             {infos.map((info) => {
               const dailyRoute = schedule.daily_routes.find((route) => route.day === info.day);

@@ -123,13 +123,19 @@ class TransitResult(BaseModel):
     routes: list[TransitRoute] = Field(
         default_factory=list,
         description=(
-            "조회한 경로 전체(고른 경로 포함, 화면 순서). 이동 생략·추정·에이전트 조회이거나 "
+            "조회한 경로 전체(고른 경로 포함, 화면 순서). 이동 생략·대중교통 경로 없음·추정·에이전트 조회이거나 "
             "전체 경로를 남기기 전에 저장한 결과이면 빈 목록"
         ),
     )
 
     # 직선거리 추정이면 True
     is_estimated: bool = False
+
+    # 대중교통 경로가 없는 구간이면 True. 도착 시각은 택시 기준이고, 택시 시간도 모르면 직선거리 추정이다
+    no_transit: bool = False
+
+    # 여행 날짜의 시간표가 아직 없어 요일이 같은 가장 가까운 날짜의 시간표를 썼으면 True
+    uses_current_timetable: bool = False
 
 
 class TransitLeg(BaseModel):
@@ -180,12 +186,14 @@ class ScheduleNotice(BaseModel):
         "airport_deadline",
         "early_meal",
         "late_meal",
+        "no_transit",
         "estimated_move",
         "no_restaurant",
     ] = Field(
         description=(
             "시작할 때 영업 안 함, 관람·식사 중 영업 종료, 요청 시각에 탈 교통편 없음(한참 늦은 출발), "
-            "출국일 공항 도착 마감 초과, 식사 시간대보다 이른 시작·늦은 시작, 추정 이동 시간, 추천 식당 없음"
+            "출국일 공항 도착 마감 초과, 식사 시간대보다 이른 시작·늦은 시작, 대중교통 경로가 없는 구간, "
+            "추정 이동 시간, 추천 식당 없음"
         ),
     )
     level: Literal["notice", "check"] = Field(
@@ -209,12 +217,16 @@ class MoveBlock(BaseModel):
         description="1인 요금(엔). 요금을 모르거나 요금을 저장하기 전에 만든 시간표면 None",
     )
     is_estimated: bool = Field(description="직선거리 추정이면 True")
+    no_transit: bool = Field(description="대중교통 경로가 없는 구간이면 True. 추정이 아니면 택시 기준 시간이다")
+    uses_current_timetable: bool = Field(
+        description="여행 날짜의 시간표가 아직 없어 요일이 같은 가장 가까운 날짜의 시간표를 썼으면 True",
+    )
     directions_url: str = Field(
-        description="Google Maps 대중교통 길찾기 URL",
+        description="Google Maps 길찾기 URL. 대중교통 경로가 없는 구간이면 자동차 경로로 연다",
     )
     notices: list[ScheduleNotice] = Field(
         default_factory=list,
-        description="추정 이동 시간, 요청 시각에 탈 교통편 없음, 출국일 공항 도착 마감 초과",
+        description="대중교통 경로가 없는 구간, 추정 이동 시간, 요청 시각에 탈 교통편 없음, 출국일 공항 도착 마감 초과",
     )
 
 
