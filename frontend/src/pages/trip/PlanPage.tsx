@@ -4,11 +4,16 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { saveTrip, startRoutes, startSchedule } from "../../api";
 import GooglePlanMap from "../../components/GooglePlanMap";
-import type { ItineraryFoodBadge, MapRestaurantPoint } from "../../components/googlePlanMap/types";
+import type {
+  ItineraryFoodBadge,
+  MapItineraryDayOption,
+  MapReady,
+  MapRestaurantPoint
+} from "../../components/googlePlanMap/types";
 import PlannerLayout from "../../components/planner/PlannerLayout";
-import AddPlaceControl from "../../components/trip/AddPlaceControl";
 import { AllDaysButton, DayLegend } from "../../components/trip/MapAllDaysControls";
 import MapRestaurantControls from "../../components/trip/MapRestaurantControls";
+import MapSearch, { showDayPlaces } from "../../components/trip/MapSearch";
 import MealSeatPrompt, { type MealSeat } from "../../components/trip/MealSeatPrompt";
 import PopupMenu, { type PopupMenuItem } from "../../components/trip/PopupMenu";
 import SavedRestaurantPool from "../../components/trip/SavedRestaurantPool";
@@ -264,8 +269,8 @@ function PlanEditor({
   // 여행 정보를 펼쳤는지와, 그 안에 펼친 칸(날짜·시각)
   const [infoOpen, setInfoOpen] = useState(false);
   const [infoForm, setInfoForm] = useState<"dates" | "times" | null>(null);
-  // 장소 검색창을 연 일차, 끼니를 묻고 있는 식당
-  const [addingDay, setAddingDay] = useState<number | null>(null);
+  // [+ 장소 추가]를 누른 일차(누를 때마다 새 값이라 지도 검색을 처음부터 다시 한다), 끼니를 묻고 있는 식당
+  const [addingDay, setAddingDay] = useState<{ day: number } | null>(null);
   const [pendingMeal, setPendingMeal] = useState<PendingMeal | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [notice, setNotice] = useState<PlanNotice | null>(null);
@@ -305,6 +310,12 @@ function PlanEditor({
   const locked = !canEdit || actionPending;
   const infos = useMemo(() => dayInfos(period, lastDay), [period, lastDay]);
   const openDays = infos.filter((info) => !info.moveOnly);
+  // 지도에서 고른 곳을 바로 담을 날. 날짜·시각을 바꿔 그날이 없어지거나 이동만 하는 날이 되면 그만둔다
+  const searchDay = openDays.some(({ day }) => day === addingDay?.day) ? addingDay : null;
+  // 지도(장소 카드와 검색 결과)에서 담을 수 있는 날
+  const mapDayOptions: MapItineraryDayOption[] = searchDay
+    ? [{ dayIndex: searchDay.day, label: `${searchDay.day}일차에 담기`, direct: true }]
+    : openDays.map(({ day }) => ({ dayIndex: day, label: `${day}일차` }));
   // 다른 곳에서 일차를 줄였으면 고른 날이 여행보다 뒤일 수 있어 마지막 날로 보여 준다
   const mapDay = Math.min(selectedDay, lastDay);
   const mapPoints = useMemo(
@@ -404,6 +415,8 @@ function PlanEditor({
   const [overlayScopes, setOverlayScopes] = useState<string[]>([]);
   const [overlayCategories, setOverlayCategories] = useState<string[]>([]);
   const [overlayRestaurantId, setOverlayRestaurantId] = useState<string | null>(null);
+  // 다 만들어진 지도(지도 검색이 쓴다)
+  const [mapReady, setMapReady] = useState<MapReady | null>(null);
   // 지금 지도에 보이는 곳(왼쪽 사이드바에 가린 곳은 뺌)과, 식당 보기를 켤 때 기억한 그 범위. 켠 동안은 이 범위 안 식당만 보인다
   const mapViewRef = useRef<google.maps.LatLngBoundsLiteral | null>(null);
   const [overlayArea, setOverlayArea] = useState<google.maps.LatLngBoundsLiteral | null>(null);
@@ -412,6 +425,8 @@ function PlanEditor({
   const itineraryScrollRef = useRef(0);
   const sidebarAnchorRef = useRef<HTMLDivElement>(null);
   const shownOverlayIdRef = useRef(overlayRestaurantId);
+  // 지도 검색에서 담을 때마다 늘린다
+  const [searchAddCount, setSearchAddCount] = useState(0);
   // 식당 고르기 창을 연 동안은 창의 후보와 섞이지 않게 식당 보기를 숨긴다
   const overlayShown = overlayScopes.length > 0 && !restaurantPicker.isOpen;
   const overlayInScopes = useMemo(
@@ -486,6 +501,14 @@ function PlanEditor({
       overlayRestaurantId === null ? itineraryScrollRef.current : 0;
   }, [overlayRestaurantId]);
 
+  // 지도 검색에서 담으면 넣은 카드(식당이면 끼니를 묻는 칸)가 사이드바 가운데에 오게 옮긴다. 숙소로 정했으면 넣은 카드가 없다
+  useEffect(() => {
+    if (searchAddCount > 0) {
+      const sidebar = sidebarAnchorRef.current!.closest(".plan-sidebar")!;
+      sidebar.querySelector(".trip-seat-prompt, .is-new")?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }, [searchAddCount]);
+
   // 지도에서 식당을 누르면 사이드바에 그 식당 정보를 연다. 일정에서 열 때만 보던 위치를 기억한다(정보를 연 채 다른 식당을 누를 수 있다)
   function openOverlayRestaurant(restaurantId: string) {
     if (overlayRestaurantId === null) {
@@ -503,6 +526,15 @@ function PlanEditor({
     }
     setOverlayScopes(scopes);
     setOverlayCategories([]);
+  }
+
+  // 지도 검색에서 담기 전에 본다. 이름을 알기 전이라 어디에 있는지만 알린다
+  function placedReason(placeId: string): string | null {
+    const day = findPlaceDay(draft, placeId);
+    if (day !== null) {
+      return `이미 ${day}일차에 있어요.`;
+    }
+    return draft.hotel?.place_id === placeId ? "이미 숙소로 정한 곳이에요." : null;
   }
 
   // 이미 여행에 있는 장소면 그 이유. 숙소도 본다
@@ -585,6 +617,7 @@ function PlanEditor({
     const { stops } = draft.days[day - 1];
     // 그날 보기로 바꾸고(다른 날이면 날도, 전체 일정 보기면 끄고) 지도는 찾는 반경에 맞춘다
     onSelectDay(day, false);
+    setAddingDay(null);
     const once = (pick: (restaurant: TripMealRestaurant) => void) => (restaurant: TripMealRestaurant) => {
       const reason = duplicateReason(restaurant.google_place_id, restaurant.name);
       if (reason === null) {
@@ -656,6 +689,7 @@ function PlanEditor({
     const { day } = info;
     // 그날 보기로 바꾸고(다른 날이면 날도, 전체 일정 보기면 끄고) 지도는 찾는 반경에 맞춘다
     onSelectDay(day, false);
+    setAddingDay(null);
     const label = MEAL_LABELS[meal.meal_type];
     // 시각이 정해지지 않은 식사는 흔한 식사 시각으로 그때 여는 식당인지 본다
     const start = meal.planned_start ?? (meal.meal_type === "lunch" ? "12:00" : "18:00");
@@ -688,8 +722,8 @@ function PlanEditor({
 
   // 검색하거나 지도에서 고른 장소를 넣는다. 이미 여행에 있는 장소(숙소 포함)는 넣지 않는다.
   // 관광지·카페·바는 그날 맨 뒤에 넣고, 식당은 어느 끼니에 넣을지 묻는다. 호텔(숙박하는 곳)은 숙소가 비어 있으면 숙소로 정하고,
-  // 숙소가 있으면 바꾸지 않고 들를 곳으로 넣어 알린다
-  function addSelectedPlace(day: number, selection: AutocompletePlace) {
+  // 숙소가 있으면 바꾸지 않고 들를 곳으로 넣어 알린다. 지도는 그날 장소에 맞춘다(fitMap이 false면 그대로 둔다)
+  function addSelectedPlace(day: number, selection: AutocompletePlace, fitMap = true) {
     const selected = toSelectedPlace(selection);
     if (!selected) {
       setEditError(PLACE_LOAD_ERROR);
@@ -700,8 +734,7 @@ function PlanEditor({
       setEditError(reason);
       return;
     }
-    setAddingDay(null);
-    onSelectDay(day);
+    onSelectDay(day, fitMap);
     const foodKind = foodKindOfPlace(selection.primaryType, selection.types ?? []);
     if (foodKind === "restaurant") {
       const info = infos[day - 1];
@@ -729,6 +762,26 @@ function PlanEditor({
       return;
     }
     putVisit(day, visit, null);
+  }
+
+  // [+ 장소 추가]: 지도 검색창에서 찾은 곳을 이 날에 바로 담게 한다. 검색은 보이는 지도 안에서 하므로 지도를 이 날 관광지에 맞춘다.
+  // 숙소와 식당은 관광지와 다른 도시에 있을 수 있어 넣지 않고, 관광지가 없으면 식당에 맞춘다. 둘 다 없는 날이면 보던 지도를 그대로 둔다
+  function startAddPlace(day: number) {
+    onSelectDay(day, false);
+    setAddingDay({ day });
+    const { stops } = draft.days[day - 1];
+    const visits = stops.filter((stop) => !isMeal(stop));
+    const places = visits.length > 0 ? visits : stops.flatMap((stop) => (isMeal(stop) ? (stop.restaurant ?? []) : []));
+    if (mapReady && places.length > 0) {
+      showDayPlaces(mapReady.map, places.map(({ latitude, longitude }) => ({ lat: latitude, lng: longitude })));
+    }
+  }
+
+  // 지도 검색에서 담는다. 지도와 결과 목록은 그대로 두고, 왼쪽은 일정으로 돌아와 넣은 곳이 보이게 옮긴다
+  function addFromSearch(day: number, place: AutocompletePlace) {
+    setOverlayRestaurantId(null);
+    setSearchAddCount((count) => count + 1);
+    addSelectedPlace(day, place, false);
   }
 
   // 카드의 ⋯에서 옮길 수 있는 다른 날. 식사는 끼니가 빈 날만 나온다
@@ -814,6 +867,7 @@ function PlanEditor({
     }
     updateEdits({ itinerary: clearPlannedStarts(removeDay(draft, day)), period: shiftDeparture(-1) });
     keepSelectedDayWithin(lastDay - 1);
+    setAddingDay(null);
   }
 
   // 일차의 ⋯: 옆 날과 바꾸기, 일차 삭제. 첫날·마지막 날은 입출국 공항 때문에 순서를 바꾸지 않아,
@@ -823,7 +877,10 @@ function PlanEditor({
     const swaps = middle(day)
       ? [day - 1, day + 1].filter(middle).map((target) => ({
           label: `${target}일차와 바꾸기`,
-          onSelect: () => updateItinerary(swapDays(draft, day, target))
+          onSelect: () => {
+            updateItinerary(swapDays(draft, day, target));
+            setAddingDay(null);
+          }
         }))
       : [];
     const removal = lastDay > 1 ? [{ label: "일차 삭제", danger: true, onSelect: () => deleteDay(day) }] : [];
@@ -1339,14 +1396,14 @@ function PlanEditor({
                               onCancel={() => setPendingMeal(null)}
                             />
                           ) : (
-                            <AddPlaceControl
-                              open={addingDay === day}
-                              locationBiasQuery={prefecture}
+                            <button
+                              type="button"
+                              className="trip-add-place-button"
                               disabled={actionPending}
-                              onOpen={() => setAddingDay(day)}
-                              onClose={() => setAddingDay(null)}
-                              onSelectPlace={(selection) => addSelectedPlace(day, selection)}
-                            />
+                              onClick={() => startAddPlace(day)}
+                            >
+                              + 장소 추가
+                            </button>
                           )
                         ) : null}
                         {dayPlan.excluded.length > 0 ? (
@@ -1471,9 +1528,9 @@ function PlanEditor({
             fallbackQuery={mapFallbackQuery(prefecture)}
             routeFitRequestId={mapFitRequestId}
             highlightedPlaceId={openStops.highlightedPlaceId}
-            itineraryDayOptions={openDays.map(({ day }) => ({ dayIndex: day, label: `${day}일차` }))}
-            // 지도에서 장소를 눌러 "N일차에 추가"할 수 있다(고칠 수 있을 때만)
-            onAddPlaceToDayFromMap={locked ? undefined : addSelectedPlace}
+            itineraryDayOptions={mapDayOptions}
+            // 지도에서 장소를 눌러 담을 수 있다(고칠 수 있을 때만)
+            onAddPlaceToDayFromMap={locked ? undefined : searchDay ? addFromSearch : addSelectedPlace}
             {...pickers.mapProps}
             // 식당 창을 연 동안은 지도에서 누른 장소를 그 창의 방법으로 넣는다
             {...restaurantPicker.mapProps}
@@ -1484,19 +1541,35 @@ function PlanEditor({
             onViewportChange={(area) => {
               mapViewRef.current = area;
             }}
+            onMapReady={setMapReady}
           />
           {restaurantPicker.isOpen ? null : (
-            <MapRestaurantControls
-              scopes={overlayScopes}
-              onScopesChange={changeOverlayScopes}
-              load={mapRestaurants.load}
-              onReload={mapRestaurants.reload}
-              categories={overlayCategoryChoices}
-              selectedCategories={overlayCategories}
-              onCategoriesChange={setOverlayCategories}
-              leading={<AllDaysButton on={allDays} onToggle={onToggleAllDays} />}
-              legend={allDays ? <DayLegend days={legendDays} /> : undefined}
-            />
+            <div className="map-tools">
+              {mapReady ? (
+                <MapSearch
+                  map={mapReady.map}
+                  mapCard={mapReady.card}
+                  searchDay={searchDay}
+                  onEndSearchDay={() => setAddingDay(null)}
+                  dayOptions={mapDayOptions}
+                  locked={locked}
+                  placedIds={draft.days.flatMap(({ stops }) => stops.flatMap((stop) => stopPlaceId(stop) ?? [])).join()}
+                  placedReason={placedReason}
+                  onAdd={addFromSearch}
+                />
+              ) : null}
+              <MapRestaurantControls
+                scopes={overlayScopes}
+                onScopesChange={changeOverlayScopes}
+                load={mapRestaurants.load}
+                onReload={mapRestaurants.reload}
+                categories={overlayCategoryChoices}
+                selectedCategories={overlayCategories}
+                onCategoriesChange={setOverlayCategories}
+                leading={<AllDaysButton on={allDays} onToggle={onToggleAllDays} />}
+                legend={allDays ? <DayLegend days={legendDays} /> : undefined}
+              />
+            </div>
           )}
         </>
       }
