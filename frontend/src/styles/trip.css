@@ -7,6 +7,11 @@
   gap: 18px;
 }
 
+/* 지도를 화면 전체에 깔아 사이드바가 그 폭만큼 덮는다 */
+.planner-layout {
+  --map-left-cover: var(--map-panel-width);
+}
+
 /* 사이드바 폭: 식당 지역 화면의 패널과 같은 폭을 쓴다(/plan은 840px 그대로) */
 .planner-layout .plan-sidebar-overlay {
   width: var(--map-panel-width);
@@ -612,6 +617,8 @@ a.plan-sidebar-rail-item {
 
 /* 지도: 사이드바 오른쪽의 보이는 곳에만 그 지역 식당 지도를 깔고, 가운데 위에 둘러보기 중임을 띄운다 */
 .trip-browse-map {
+  /* 지도를 사이드바의 모서리 반지름만큼 밑으로 넣어, 둥근 모서리 바깥에도 지도가 보이게 한다 */
+  --map-left-cover: 22px;
   position: absolute;
   top: 0;
   right: 0;

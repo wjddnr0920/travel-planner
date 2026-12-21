@@ -745,7 +745,7 @@ export default function MapSearch({
       </div>
 
       {listOpen && moved ? (
-        <button type="button" className={`map-search-here ${folded ? "is-wide" : ""}`} onClick={() => void searchHere()}>
+        <button type="button" className="map-search-here" onClick={() => void searchHere()}>
           <Search aria-hidden="true" />이 지역 검색
         </button>
       ) : null}

@@ -605,9 +605,11 @@ a.restaurants-prefecture-chip:hover {
   height: 100%;
 }
 
+/* 왼쪽 패널 옆에 깔 때는 덮일 폭(--map-left-cover)만큼 패널 밑으로 넣는다 */
 .restaurants-map-canvas {
-  width: 100%;
+  width: calc(100% + var(--map-left-cover, 0px));
   height: 100%;
+  margin-left: calc(-1 * var(--map-left-cover, 0px));
 }
 
 .restaurants-map-error {
