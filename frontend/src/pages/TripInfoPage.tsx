@@ -17,6 +17,7 @@ import {
 import { NavigationType, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 
 import { ApiError, checkTripDays, createTrip, listAirportDirectory } from "../api";
+import { useAiSoonDialog } from "../components/AiSoon";
 import AirportDropdownField from "../components/AirportDropdownField";
 import type { AirportOption, AirportSelectionTarget } from "../components/AirportPickerDrawer";
 import DateRangeCalendar, { rangePickHint } from "../components/DateRangeCalendar";
@@ -34,6 +35,7 @@ import {
   refreshAiCredits,
   useAiCredits
 } from "../lib/aiCredits";
+import { AI_ENABLED } from "../lib/aiFeatures";
 import { dropKeptBeforeSignIn, keptBeforeSignIn, takeSignInOutcome, useAuth } from "../lib/auth";
 import { keepForSignIn, TRIP_INFO_KEPT } from "../lib/googleSignIn";
 import { useBeforeUnloadWarning, useLeaveConfirm } from "../lib/leaveGuards";
@@ -196,6 +198,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   const [loginNext, setLoginNext] = useState<"details" | "create" | null>(null);
   // 구글에 다녀왔지만 로그인하지 못해 다시 연 로그인 창인지
   const [loginFailed, setLoginFailed] = useState(false);
+  const { aiSoonDialog, openAiSoonDialog } = useAiSoonDialog();
   const navigationType = useNavigationType();
   // 구글에 로그인하러 다녀온 화면이면 떠나기 전의 단계와 입력을 되살린다(돌아온 주소에는 단계가 적혀 있지 않다)
   const [kept] = useState(() => keptBeforeSignIn<KeptTripInfo>(TRIP_INFO_KEPT));
@@ -464,8 +467,12 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
   const recheckTripDays = () => setTripDaysAttempt((attempt) => attempt + 1);
 
   // 여행지 선택의 [AI 추천 일정 만들기]: AI는 로그인해야 써서, 로그인하지 않았으면 입력 폼으로 넘어가기 전에 로그인 창을 띄운다.
-  // 로그인하면 입력 폼으로 넘어가고, 창을 닫으면 그 자리에서 직접 일정을 고를 수 있다
+  // 로그인하면 입력 폼으로 넘어가고, 창을 닫으면 그 자리에서 직접 일정을 고를 수 있다. AI 기능이 아직 열리지 않았으면 알리기만 한다
   function startAiPlan() {
+    if (!AI_ENABLED) {
+      openAiSoonDialog();
+      return;
+    }
     if (auth.status !== "signedIn") {
       setLoginNext("details");
       return;
@@ -800,6 +807,7 @@ export default function TripInfoPage({ destination, onChangeDestination }: TripI
           }}
         />
       ) : null}
+      {aiSoonDialog}
     </main>
   );
 }
