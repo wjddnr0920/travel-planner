@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     site_url: str | None = None
     # 교통 조회 방식. browser: 빌린 브라우저(평소), agent: 구글맵이 바뀌어 browser가 먹통일 때 쓰는 에이전트 조회
     transit_lookup: Literal["browser", "agent"] = "browser"
+    # AI 기능(AI 추천 일정, AI 동선)을 여는지. 서비스에서는 아직 열지 않아 적지 않으면 AI 실행을 거절하고, 개발용은 .env에 true를 적는다.
+    # 시간표는 AI를 쓰지 않아 상관없다. 화면에도 같은 뜻의 값(VITE_AI_ENABLED)이 있어 함께 바꾼다
+    ai_enabled: bool = False
     # AI 사용권을 세지 않는 계정 ID(마스터 계정). 쉼표로 나눈다. 저장소에는 적지 않고 .env에만 둔다
     ai_unlimited_user_ids: str = ""
     # AI로 만들 수 있는 여행의 최대 일수(AI 추천 일정, AI 동선). 배포용은 5일이고 개발용은 .env에 8을 적는다.

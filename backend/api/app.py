@@ -4,7 +4,7 @@
 `--env-file .env`를 붙여 .env의 LANGSMITH_* 값을 환경변수로 올린다(설정은 .env를 환경변수로 올리지 않고 읽는다).
 프론트 개발 서버는 `/api/v2` 요청을 이 서버로 보낸다.
 시작할 때 DB 연결 하나로 외부 서비스 묶음·여행 저장소·AI 사용권 저장소·실행기를 만들고, 로그인 확인기·구글 로그인과
-AI 사용권을 세지 않는 계정(마스터)·AI 최대 일수를 읽고, 지난번에 멈춘 실행을 실패로 바꾼다(사용권을 쓴 실행은 돌려준다).
+AI 기능을 여는지·AI 사용권을 세지 않는 계정(마스터)·AI 최대 일수를 읽고, 지난번에 멈춘 실행을 실패로 바꾼다(사용권을 쓴 실행은 돌려준다).
 끝날 때 정리한다.
 """
 
@@ -53,6 +53,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.services = build_services(settings, engine)
     app.state.trips = TripRepository(engine)
     app.state.ai_credits = AiCreditRepository(engine)
+    app.state.ai_enabled = settings.ai_enabled
     app.state.unlimited_ai_users = frozenset(
         UUID(user_id.strip()) for user_id in settings.ai_unlimited_user_ids.split(",") if user_id.strip()
     )
