@@ -196,6 +196,24 @@ function createGuideButton(actions: PlaceGuideAction[]): HTMLDivElement {
   return root;
 }
 
+// 이미 띄운 장소 카드의 아래 줄 왼쪽에 버튼을 붙인다(지도 검색으로 찾은 우리 식당의 후기 버튼)
+export function addCardButton(card: HTMLElement, label: string, className: string, onClick: () => void): void {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className;
+  button.append(label, createButtonIcon("m9 18 6-6-6-6"));
+  button.addEventListener("click", onClick);
+
+  let row = card.querySelector(".map-poi-guide-action");
+  if (!row) {
+    // 담을 수 없어 담는 버튼이 없는 카드
+    row = document.createElement("div");
+    row.className = "map-poi-guide-action";
+    card.appendChild(row);
+  }
+  row.prepend(button);
+}
+
 function cleanupFloatingGuideMenus(root: HTMLElement): void {
   for (const item of root.querySelectorAll("[data-has-floating-guide-menu='true']")) {
     (item as HTMLElement & { cleanupFloatingGuideMenu?: () => void }).cleanupFloatingGuideMenu?.();
