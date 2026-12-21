@@ -9,7 +9,8 @@
 일정을 고쳐 저장하고, 원하면 AI로 순서와 식당을 정하고, 일정의 순서대로 시간표를 만든다(AI 동선 없이도 만든다).
 시간표가 있으면 일정이 달라진 날만 다시 만들고, 여행 날짜를 바꾸면 시간표를 지운다.
 
-AI 실행(장소 계획·동선)을 만들 때마다 AI 사용권 1회를 쓰고, 남은 횟수가 없으면 실행을 만들지 않는다(429).
+AI 기능을 열지 않은 서버(설정 ai_enabled)는 AI 실행(장소 계획·동선)을 만들지 않는다(403). 시간표와 이미 만든 여행은 그대로 쓴다.
+AI 실행을 만들 때마다 AI 사용권 1회를 쓰고, 남은 횟수가 없으면 실행을 만들지 않는다(429).
 AI를 쓰지 않는 시간표와 제한 없는 계정(마스터)은 세지 않는다.
 실패한 날만 다시 만드는 실행은 사용권을 쓰지 않고, 사용권을 쓴 실행이 실패로 끝나면 돌려준다. 둘을 합쳐 하루 AI_FREE_RUNS_DAILY번까지이고,
 다 쓰면 다시 만들 때 사용권을 쓰고 실패해도 돌려주지 않는다(서버 문제로 끊긴 실행은 늘 돌려준다).
@@ -57,6 +58,8 @@ NO_ITINERARY_ERROR = "장소 계획이 끝난 뒤에 다시 시도해 주세요.
 # 내 여행을 한 번에 받는 최대 수(내 여행 페이지 한 쪽)
 MY_TRIPS_MAX_LIMIT = 6
 NO_AI_CREDITS_ERROR = "오늘 AI 플래닝 횟수를 다 썼어요. 내일 3회가 채워져요."
+# AI 기능을 열지 않은 서버. 화면의 '개발 중' 창과 같은 말이다
+AI_NOT_OPEN_ERROR = "AI 기능은 아직 개발 중이에요."
 
 # 문서의 단계: AI 장소 계획 전(input), 일정(plan), 시간표까지 만들고 그 뒤로 일정이 달라지지 않음(schedule, 만들지 못한 날만 있어도)
 TripStage = Literal["input", "plan", "schedule"]
@@ -202,6 +205,12 @@ def check_plan(request: Request, trip: TripDocument, goal: PlanGoal, days: list[
         raise HTTPException(status_code=422, detail=" ".join(problem.message for problem in problems))
 
 
+def require_ai(request: Request) -> None:
+    """AI 기능을 열지 않은 서버면 403."""
+    if not request.app.state.ai_enabled:
+        raise HTTPException(status_code=403, detail=AI_NOT_OPEN_ERROR)
+
+
 def ai_charge(request: Request, user: AuthUser) -> AiCharge | None:
     """AI 실행에 쓸 사용권(계정과 오늘 날짜). 제한 없는 계정(마스터)은 세지 않아 None이다."""
     if user.id in request.app.state.unlimited_ai_users:
@@ -223,12 +232,16 @@ def submit_run(
 ) -> TripWithRun:
     """화면이 본 문서 revision으로 실행을 만들고 백그라운드 실행을 시작한다. 실행 결과는 기다리지 않는다.
 
+    AI 기능을 열지 않은 서버면 AI 실행을 만들지 않는다(403).
     AI 실행을 만들 때 사용권 1회를 쓰고, 남은 횟수가 없으면 실행을 만들지 않는다(429).
     동선이 실패한 날만 다시 만드는 실행은 오늘 무료 횟수가 남아 있으면 사용권 대신 무료 1번을 쓴다.
     시간표는 AI를 쓰지 않아 사용권도 무료 횟수도 쓰지 않는다.
     """
     state = request.app.state
-    charge = None if stage == "schedule" else ai_charge(request, user)
+    charge = None
+    if stage != "schedule":
+        require_ai(request)
+        charge = ai_charge(request, user)
     # 날짜를 고르지 않은 실행(장소 계획, 처음 만드는 동선)은 모든 날을 만들어 늘 사용권을 쓴다
     failed_days_only = stage == "routes" and days is not None and failed_route_days(trip).issuperset(days)
 
@@ -247,8 +260,10 @@ def submit_run(
 def create_trip(trip_input: TravelPlanningInput, user: CurrentUser, request: Request) -> TripWithRun:
     """입력을 검증하고 문서와 첫 실행(A 장소 계획)을 만든 뒤 백그라운드 실행을 시작한다. 실행 결과는 기다리지 않는다.
 
+    AI 기능을 열지 않은 서버면 여행을 만들지 않는다(403).
     AI 최대 일수를 넘는 기간은 받지 않는다(422). AI 사용권 1회를 쓰고, 남은 횟수가 없으면 여행을 만들지 않는다(429).
     """
+    require_ai(request)
     state = request.app.state
 
     if len(trip_input.trip_days()) > state.ai_max_trip_days:
