@@ -97,6 +97,11 @@
   color: var(--main-accent);
 }
 
+/* '개발 중' 표시가 붙으면 두 줄이 되어, 지금 쓸 수 있는 것을 앞에 두고 표시가 붙은 것을 맨 뒤로 보낸다 */
+.main-hero-points li:has(> .trip-badge) {
+  order: 1;
+}
+
 /* 지역 찾기 */
 
 .main-search {
@@ -1119,6 +1124,9 @@
 
 .main-mode-copy h3 {
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 24px;
   font-weight: 800;
 }

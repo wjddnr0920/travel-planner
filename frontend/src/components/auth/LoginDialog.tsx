@@ -2,13 +2,14 @@ import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { AI_ENABLED } from "../../lib/aiFeatures";
 import { goToGoogleSignIn, type SignInNext } from "../../lib/googleSignIn";
 import { useDrawerKeyboard } from "../../lib/useDrawerKeyboard";
 import BrandLogo from "../BrandLogo";
 import GoogleSignInButton from "./GoogleSignInButton";
 
 const SIGN_IN_ERROR = "로그인하지 못했어요. 잠시 후 다시 시도해 주세요.";
-const DEFAULT_MESSAGE = "로그인하면 일정을 저장하고 AI로 만들 수 있어요.";
+const DEFAULT_MESSAGE = `로그인하면 일정을 저장하고 ${AI_ENABLED ? "AI로 만들" : "시간표를 만들"} 수 있어요.`;
 const STAY: SignInNext = { kind: "stay" };
 
 interface LoginDialogProps {

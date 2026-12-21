@@ -1,5 +1,6 @@
 import { ChevronDown, Coffee, Ellipsis, Trash2, Utensils } from "lucide-react";
 
+import { AI_ENABLED } from "../../lib/aiFeatures";
 import { MAX_ACTIVITY_LENGTH, STAY_CHOICES } from "../../lib/itinerary";
 import { formatMinutes } from "../../lib/tripFormat";
 import type { VisitStop } from "../../types";
@@ -111,7 +112,7 @@ export function VisitControls({
             rows={3}
             maxLength={MAX_ACTIVITY_LENGTH}
             value={stop.planned_activity}
-            placeholder="비워 두면 동선을 만들 때 AI가 채워요"
+            placeholder={AI_ENABLED ? "비워 두면 동선을 만들 때 AI가 채워요" : "예: 전망대에서 야경 보기"}
             disabled={disabled}
             onChange={(event) => onActivityChange(event.target.value)}
           />

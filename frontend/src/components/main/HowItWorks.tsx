@@ -1,7 +1,11 @@
 import { Check, Clock, MapPin, Route, type LucideIcon } from "lucide-react";
 
+import { AiSoonBadge } from "../AiSoon";
+
 interface PlanningStep {
   title: string;
+  // AI가 하는 단계인지
+  ai?: boolean;
   icon: LucideIcon;
   description: string;
   // 이 단계에서 고치거나 안내받을 수 있는 것
@@ -18,6 +22,7 @@ const PLANNING_STEPS: PlanningStep[] = [
   },
   {
     title: "동선 최적화",
+    ai: true,
     icon: Route,
     description:
       "AI가 하루의 관광 순서와 점심·저녁 위치를 정하고 근처 식당을 골라요. 여행 중 같은 식당은 되도록 겹치지 않게 해요.",
@@ -54,6 +59,7 @@ export default function HowItWorks() {
                   {index + 1}
                 </span>
                 <h3>{step.title}</h3>
+                {step.ai ? <AiSoonBadge /> : null}
                 <StepIcon className="main-how-step-icon" aria-hidden="true" />
               </div>
               <p className="main-how-step-text">{step.description}</p>

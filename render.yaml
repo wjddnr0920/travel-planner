@@ -31,6 +31,9 @@ services:
       mountPath: /var/data
       sizeGB: 1
     envVars:
+      # AI 기능을 여는지. 열 때는 Vercel에도 VITE_AI_ENABLED=true를 적고 화면을 다시 올린다
+      - key: AI_ENABLED
+        value: "false"
       - key: AI_MAX_TRIP_DAYS
         value: "5"
       - key: AI_MAX_CONCURRENT_RUNS
