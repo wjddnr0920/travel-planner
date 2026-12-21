@@ -224,6 +224,7 @@
 }
 
 .map-search-results {
+  position: relative;
   flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
@@ -256,6 +257,65 @@
   display: block;
   border: 0;
   color-scheme: light;
+}
+
+/* 우리 식당의 후기 버튼. 결과 목록에서는 가게 칸의 담는 버튼과 같은 줄 오른쪽 끝에, 장소 카드에서는 아래 줄 왼쪽에 둔다 */
+.plate-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 30px;
+  padding: 0 9px 0 12px;
+  box-sizing: border-box;
+  border: 1.5px solid #f6bd8b;
+  border-radius: 999px;
+  background: #fff7ee;
+  color: #b4530a;
+  font-family: var(--font-main);
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 후기가 없어 식당 정보만 있는 곳 */
+.plate-mark.is-plain {
+  border-color: #d3dae6;
+  background: #ffffff;
+  color: #4e5d77;
+}
+
+.plate-mark:hover {
+  background: #ffedd9;
+}
+
+.plate-mark.is-plain:hover {
+  background: #f1f4f9;
+}
+
+.plate-mark:focus-visible {
+  outline: 2px solid #2760e2;
+  outline-offset: 2px;
+}
+
+.plate-mark svg {
+  width: 13px;
+  height: 13px;
+}
+
+.plate-mark svg * {
+  stroke-width: 3;
+}
+
+.map-search-results > .plate-mark {
+  position: absolute;
+  right: 12px;
+  margin-top: -43px;
+}
+
+.map-poi-guide-action > .plate-mark {
+  margin-right: auto;
 }
 
 /* [이 지역 검색]: 결과 목록 오른쪽에 남은 지도의 위쪽 가운데 */
