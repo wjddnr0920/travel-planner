@@ -8,6 +8,7 @@ import type {
   MyTrips,
   RegionRestaurants,
   RestaurantDetail,
+  RestaurantMatches,
   RestaurantRegionCounts,
   RestaurantReviewSample,
   SavedRestaurants,
@@ -313,6 +314,16 @@ export function listRegionRestaurants(prefecture: string, signal?: AbortSignal):
 // 일정 지도에 겹쳐 보는 전국 식당
 export function listMapRestaurants(signal?: AbortSignal): Promise<MapRestaurants> {
   return requestJson<MapRestaurants>("/api/v2/restaurants", { method: "GET", signal }, "식당 목록을 불러오지 못했어요.");
+}
+
+// 일정 지도의 장소 검색 결과(장소 ID 최대 20개) 중 우리 식당
+export function matchRestaurants(placeIds: string[]): Promise<RestaurantMatches> {
+  const query = new URLSearchParams(placeIds.map((placeId) => ["place_id", placeId]));
+  return requestJson<RestaurantMatches>(
+    `/api/v2/restaurant-matches?${query}`,
+    { method: "GET" },
+    "식당을 찾지 못했어요."
+  );
 }
 
 export function getRestaurantDetail(restaurantId: string, signal?: AbortSignal): Promise<RestaurantDetail> {
