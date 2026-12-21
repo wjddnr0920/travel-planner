@@ -3065,6 +3065,20 @@ a.plan-sidebar-rail-item {
   font-weight: 900;
 }
 
+/* 버튼의 오른쪽 위 모서리에 걸쳐 붙이는 표시(AI 버튼의 '개발 중'). 버튼 크기는 그대로다 */
+button:has(> .trip-badge.is-corner) {
+  position: relative;
+}
+
+.trip-badge.is-corner {
+  position: absolute;
+  top: -9px;
+  right: -4px;
+  padding: 0 7px;
+  box-shadow: 0 0 0 1px #f3d9a6;
+  line-height: 16px;
+}
+
 /* 사이드바 아래쪽 보조 목록(일정에 넣지 못한 요청 장소) */
 .trip-summary-section {
   border: 1px solid #e3e7ee;

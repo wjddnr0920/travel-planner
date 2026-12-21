@@ -207,6 +207,23 @@
   height: 18px;
 }
 
+/* AI 버튼을 누르면 뜨는 '개발 중' 창(로그인 창과 같은 모양) */
+.ai-soon-dialog {
+  width: min(360px, 100%);
+}
+
+.ai-soon-dialog-icon {
+  width: 34px;
+  height: 34px;
+  color: #2b68eb;
+}
+
+.ai-soon-dialog .trip-primary-button {
+  justify-self: center;
+  min-width: 120px;
+  margin-top: 22px;
+}
+
 /* 구글 로그인 버튼. 색·테두리·로고 여백·글자 크기는 구글의 버튼 규칙을 따른다(글꼴은 한글이 있는 앱 글꼴) */
 .google-sign-in-button {
   position: relative;
