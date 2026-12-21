@@ -45,8 +45,7 @@ export function getOverlayAwareViewportPadding(map: google.maps.Map): RequiredPa
 
   const isLeftDock = touchesLeft && overlapHeight >= mapRect.height * 0.6;
   if (isLeftDock) {
-    // 사이드바 옆에 장소 검색 결과 목록이 열려 있으면 그만큼 더 가린다
-    padding.left = Math.max(padding.left, Math.round(getCoveredWidth(map, ".map-search-results") + safeGap));
+    padding.left = Math.max(padding.left, Math.round(getCoveredWidth(map, RESULT_LIST) + safeGap));
     return padding;
   }
 
@@ -85,6 +84,8 @@ export function getOverlayAwareViewportPadding(map: google.maps.Map): RequiredPa
 }
 
 const SIDEBAR = ".page--plan .plan-sidebar-overlay";
+// 장소 검색 결과 목록. 펼쳐져 있으면 사이드바 옆을 그만큼 더 가리고, 접으면 버튼만 남아 가리지 않는다
+export const RESULT_LIST = ".map-search-results:not(.is-folded)";
 
 // 지도 왼쪽이 가려진 폭(px). 사이드바는 늘 왼쪽을 위아래로 가린다. 그 옆을 더 가리는 것이 있으면 선택자(also)로 준다
 export function getCoveredWidth(map: google.maps.Map, also?: string): number {
