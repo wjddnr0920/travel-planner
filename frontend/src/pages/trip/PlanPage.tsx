@@ -3,6 +3,7 @@ import { ArrowRightLeft, BedDouble, Check, Ellipsis, HeartOff, Info, Trash2 } fr
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { saveTrip, startRoutes, startSchedule } from "../../api";
+import { AiSoonBadge, useAiSoonDialog } from "../../components/AiSoon";
 import GooglePlanMap from "../../components/GooglePlanMap";
 import type {
   ItineraryFoodBadge,
@@ -44,6 +45,7 @@ import {
   failedDaysUseCredit,
   useAiCredits
 } from "../../lib/aiCredits";
+import { AI_ENABLED } from "../../lib/aiFeatures";
 import { dayColor } from "../../lib/dayColors";
 import {
   MAX_TRIP_DAYS,
@@ -258,6 +260,7 @@ function PlanEditor({
   const navigate = useNavigate();
   const location = useLocation();
   const credits = useAiCredits();
+  const { aiSoonDialog, openAiSoonDialog } = useAiSoonDialog();
   // 저장된 일정·여행 기간과 편집본. 고치는 사이 다른 탭에서 여행이 바뀌면 conflict(저장 대신 알림)
   const saved = useMemo(() => savedEdits(itinerary, trip.input), [itinerary, trip.input]);
   const {
@@ -938,8 +941,12 @@ function PlanEditor({
   }
 
   // 창은 저장한 일정으로 확인하므로, 저장하지 않은 편집이 있으면 먼저 저장하고 연다.
-  // 초안은 내 여행에 저장한 뒤 저장된 여행의 일정 화면에서 연다
+  // 초안은 내 여행에 저장한 뒤 저장된 여행의 일정 화면에서 연다. AI 기능이 아직 열리지 않았으면 저장하지 않고 알리기만 한다
   async function openSetup(goal: SetupGoal) {
+    if (goal === "routes" && !AI_ENABLED) {
+      openAiSoonDialog();
+      return;
+    }
     if (tripDraft) {
       tripDraft.onSave({ kind: goal === "routes" ? "ai" : "schedule" });
       return;
@@ -1015,6 +1022,10 @@ function PlanEditor({
 
   // 그날 동선만 AI가 정한다. AI를 쓰므로 확인을 받는다. 횟수를 세는 계정에는 1회를 쓴다고 함께 알린다
   async function optimizeDay(day: number) {
+    if (!AI_ENABLED) {
+      openAiSoonDialog();
+      return;
+    }
     const question = [
       `${day}일차 순서와 식당만 AI가 정해요. 1~3분쯤 걸려요.`,
       "직접 정한 순서는 바뀌고, 고른 식당과 직접 고친 머무는 시간은 그대로 둬요."
@@ -1055,13 +1066,15 @@ function PlanEditor({
   // 시간표가 지금 일정 그대로인지. 그때는 만들기 대신 보기를 둔다
   const scheduleFresh = trip.schedule !== null && !dirty && changedDays.length === 0;
   const aiLocked = aiCreditsEmpty(credits);
+  // AI 동선을 지금은 만들 수 없는지(장소가 없거나 횟수를 다 씀). AI 기능이 아직 열리지 않았으면 누를 수 있게 두고 개발 중이라고 알린다
+  const routesLocked = AI_ENABLED && (noPlaces || aiLocked);
   // 횟수를 다 써서 거절됐으면 같은 안내가 막대에 보이므로 이유를 또 보여 주지 않는다
   const shownActionError = aiLocked && actionError === AI_CREDITS_EMPTY_NOTICE ? null : actionError;
-  // 권할 다음 행동(파란 버튼): AI로 최적화하기 전에는 AI 최적화(횟수가 남았을 때), 그 뒤에는 시간표 만들기,
+  // 권할 다음 행동(파란 버튼): AI로 최적화하기 전에는 AI 최적화(AI 기능이 열려 있고 횟수가 남았을 때), 그 뒤에는 시간표 만들기,
   // 시간표가 지금 일정 그대로면 시간표 보기. 버튼을 쓸 수 있는지는 이와 상관없이 지금 일정 상태로만 정한다
-  const recommendAi = !trip.ai_routed && !scheduleFresh && !aiLocked;
+  const recommendAi = AI_ENABLED && !trip.ai_routed && !scheduleFresh && !aiLocked;
   const reviewMessage = noPlaces
-    ? "장소를 넣으면 동선과 시간표를 만들 수 있어요."
+    ? `장소를 넣으면 ${AI_ENABLED ? "동선과 시간표를" : "시간표를"} 만들 수 있어요.`
     : dirty
       ? "저장하지 않은 편집이 있어요."
       : scheduleFresh
@@ -1220,12 +1233,13 @@ function PlanEditor({
                     <button
                       type="button"
                       className={`${recommendAi ? "trip-primary-button" : "trip-secondary-button"} ${
-                        noPlaces || aiLocked ? "is-locked" : ""
+                        routesLocked ? "is-locked" : ""
                       }`.trim()}
-                      disabled={actionPending || noPlaces || aiLocked}
+                      disabled={actionPending || routesLocked}
                       onClick={() => void openSetup("routes")}
                     >
                       AI로 동선 최적화하기
+                      <AiSoonBadge corner />
                     </button>
                     <button
                       type="button"
@@ -1523,6 +1537,7 @@ function PlanEditor({
       drawers={
         canEdit ? (
           <>
+            {aiSoonDialog}
             {pickers.drawers}
             {restaurantPicker.drawer}
             {setupGoal ? (
