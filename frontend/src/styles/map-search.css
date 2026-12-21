@@ -205,7 +205,7 @@
   line-height: 17px;
 }
 
-/* 안내 한 줄과 결과 목록. 목록은 내용만큼만 커지고, 넘치면 그 안에서 내려 본다 */
+/* 안내 한 줄과 결과 목록 */
 .map-search-body {
   grid-area: results;
   display: flex;
@@ -223,21 +223,96 @@
   font-weight: 600;
 }
 
-/* 구글 목록은 폭이 350px보다 좁으면 사진을 숨긴다. 스크롤바가 자리를 차지해 좁아지지 않게 스크롤바를 숨긴다 */
+/* 결과 목록: 맨 위에 접고 펴는 줄이 있다. 내용만큼만 커지고, 넘치면 그 줄 아래에서 내려 본다 */
 .map-search-results {
-  position: relative;
+  display: flex;
   flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.map-search-results.is-closed {
+  display: none;
+}
+
+.map-search-fold {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  height: 42px;
+  padding: 0 12px 0 16px;
+  border: 0;
+  border-bottom: 1px solid #e3e8f1;
+  background: #ffffff;
+  color: #1b263c;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.map-search-fold:hover {
+  background: #f7f9fc;
+}
+
+.map-search-fold:focus-visible {
+  outline: 2px solid #2760e2;
+  outline-offset: -2px;
+}
+
+.map-search-fold span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #2349c4;
+  font-size: 13px;
+}
+
+.map-search-fold svg {
+  width: 17px;
+  height: 17px;
+  transform: rotate(180deg);
+}
+
+/* 구글 목록은 폭이 350px보다 좁으면 사진을 숨긴다. 스크롤바가 자리를 차지해 좁아지지 않게 스크롤바를 숨긴다 */
+.map-search-scroll {
+  position: relative;
   min-height: 0;
   overflow: auto;
   scrollbar-width: none;
 }
 
-.map-search-results::-webkit-scrollbar {
+.map-search-scroll::-webkit-scrollbar {
   display: none;
 }
 
-.map-search-results.is-closed {
-  display: none;
+/* 접으면 [펼치기]만 남고, 목록이 있던 자리에서는 지도를 누를 수 있다.
+   구글 목록은 자리가 없으면 결과를 불러오지 않아, 접은 채로도 [이 지역 검색]을 할 수 있게 자리는 두고 보이지만 않게 한다 */
+.map-search-results.is-folded {
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.is-folded > .map-search-scroll {
+  visibility: hidden;
+}
+
+.is-folded > .map-search-fold {
+  align-self: flex-start;
+  height: 38px;
+  border-bottom: 0;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+
+.is-folded > .map-search-fold svg {
+  transform: none;
 }
 
 /* 구글 결과 목록의 글꼴·색·간격을 앱에 맞춘다 */
@@ -313,7 +388,7 @@
   stroke-width: 3;
 }
 
-.map-search-results > .plate-mark {
+.map-search-scroll > .plate-mark {
   position: absolute;
   right: 12px;
   margin-top: -43px;
@@ -323,7 +398,7 @@
   margin-right: auto;
 }
 
-/* [이 지역 검색]: 결과 목록 오른쪽에 남은 지도의 위쪽 가운데 */
+/* [이 지역 검색]: 결과 목록 오른쪽에 남은 지도의 위쪽 가운데. 목록을 접으면 넓어진 지도의 가운데 */
 .map-search-here {
   grid-area: here;
   align-self: start;
@@ -344,6 +419,10 @@
   line-height: 1;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.06);
   cursor: pointer;
+}
+
+.map-search-here.is-wide {
+  grid-column: 1 / -1;
 }
 
 .map-search-here:focus-visible {
