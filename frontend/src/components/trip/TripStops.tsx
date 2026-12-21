@@ -1,5 +1,6 @@
 import { useId, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
 import {
+  CarTaxiFront,
   ChevronDown,
   Clock3,
   Coffee,
@@ -406,8 +407,13 @@ export function CollectedStop({ kind, action, ...card }: CollectedStopProps) {
   );
 }
 
+// 이동, 택시 시간을 쓴 이동(대중교통이 없는 구간), 여유 시간
+type GapKind = "move" | "taxi" | "wait";
+
+const GAP_ICONS: Record<GapKind, LucideIcon> = { move: TrainFront, taxi: CarTaxiFront, wait: Hourglass };
+
 interface StopGapProps {
-  kind: "move" | "wait";
+  kind: GapKind;
   // 굵게 보여 주는 앞머리(예: "70분 이동")
   lead: string;
   badge?: string;
@@ -422,7 +428,7 @@ interface StopGapProps {
 
 // 블록 사이의 한 줄: 시간표의 이동과 여유 시간
 export function StopGap({ kind, lead, badge, text, fare, directions, children }: StopGapProps) {
-  const Icon = kind === "move" ? TrainFront : Hourglass;
+  const Icon = GAP_ICONS[kind];
 
   return (
     <li className="trip-stop-gap">
