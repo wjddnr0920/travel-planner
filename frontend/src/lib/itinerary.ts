@@ -183,6 +183,17 @@ export function removeStop(itinerary: TripItinerary, day: number, stopId: string
   return updateStops(itinerary, day, (stops) => stops.filter((stop) => stop.id !== stopId));
 }
 
+// 숙소나 공항으로 정한 곳이 들를 곳에도 있으면 뺀다
+export function removeVisit(itinerary: TripItinerary, placeId: string): TripItinerary {
+  for (const { day, stops } of itinerary.days) {
+    const visit = stops.find((stop) => !isMeal(stop) && stop.place_id === placeId);
+    if (visit) {
+      return removeStop(itinerary, day, visit.id);
+    }
+  }
+  return itinerary;
+}
+
 // 그 끼니의 식당만 바꾼다. 자리와 머무는 시간은 그대로 둔다. 지금 식당을 다시 고르면 바꾸지 않는다
 export function replaceMealRestaurant(
   itinerary: TripItinerary,
