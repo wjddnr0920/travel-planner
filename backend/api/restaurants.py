@@ -1,4 +1,6 @@
-"""음식점 API: 음식점 후보 조회(일정 화면의 식당 바꾸기와 주변 식당·카페·바), 식당 둘러보기, 일정 지도에 겹쳐 보는 식당, 메인 화면 후기."""
+"""음식점 API: 음식점 후보 조회(일정 화면의 식당 바꾸기와 주변 식당·카페·바), 식당 둘러보기, 일정 지도에 겹쳐 보는 식당,
+일정 지도의 장소 검색 결과에서 식당 찾기, 메인 화면 후기.
+"""
 
 from datetime import date, time
 from typing import Annotated
@@ -9,11 +11,12 @@ from backend.models.restaurants import (
     MapRestaurants,
     RegionRestaurants,
     RestaurantDetail,
+    RestaurantMatches,
     RestaurantRegionCounts,
     RestaurantReviewSample,
 )
 from backend.models.routes import RestaurantCandidateGroup, RestaurantCandidateItem
-from backend.rules import MAX_RESTAURANT_RADIUS_M
+from backend.rules import MAX_PLACE_MATCHES, MAX_RESTAURANT_RADIUS_M
 from backend.services.restaurant_candidates import find_restaurant_candidates
 
 router = APIRouter(tags=["restaurants"])
@@ -84,6 +87,19 @@ def list_region_restaurants(request: Request, prefecture: str) -> RegionRestaura
 def list_map_restaurants(request: Request) -> MapRestaurants:
     """일정 지도에 겹쳐 보는 전국 식당. 지도에 보이는 곳이면 도도부현과 상관없이 보여 주려고 한 번에 준다."""
     return MapRestaurants(restaurants=request.app.state.services.restaurants.list_map_restaurants())
+
+
+@router.get("/restaurant-matches")
+def list_restaurant_matches(
+    request: Request,
+    place_ids: Annotated[
+        list[str], Query(alias="place_id", max_length=MAX_PLACE_MATCHES, description="검색 결과의 Google 장소 ID")
+    ],
+) -> RestaurantMatches:
+    """일정 지도의 장소 검색 결과 중 DB에 있는 식당(식당 둘러보기에 나오는 식당)과 후기 수. DB에 없는 장소는 빠진다."""
+    return RestaurantMatches(
+        restaurants=request.app.state.services.restaurants.fetch_restaurants_by_place_ids(place_ids)
+    )
 
 
 @router.get("/restaurants/{restaurant_id}")
