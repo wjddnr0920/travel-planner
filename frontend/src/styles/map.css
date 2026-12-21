@@ -301,6 +301,17 @@
   min-height: 760px;
 }
 
+/* 지도 왼쪽 아래의 Google 로고는 가리면 안 된다(구글 지도 약관). 왼쪽 패널이 지도를 덮은 폭(--map-left-cover)만큼 옮겨 패널 옆에 보이게 한다.
+   자리가 요소에 적혀 있어 !important로 바꾼다 */
+.gm-style div:has(> a[href^="https://maps.google.com/maps"]) {
+  left: var(--map-left-cover, 0) !important;
+}
+
+/* 지도를 전체 화면으로 볼 때는 패널이 없다 */
+:fullscreen {
+  --map-left-cover: 0px;
+}
+
 .map-fallback {
   position: absolute;
   left: 16px;
