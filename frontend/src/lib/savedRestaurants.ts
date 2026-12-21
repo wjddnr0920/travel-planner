@@ -37,8 +37,8 @@ export function savedRestaurantList(state: SavedState): SavedRestaurant[] {
   });
 }
 
-// 찜한 식당을 일차에 넣을 때의 종류. 주변 식당·카페로 넣을 때와 같은 규칙이다: 카페·디저트는 카페, 바는 바, 나머지는 식당(끼니)
-export function savedFoodKind(restaurant: SavedRestaurant): FoodKind {
+// 찜한 식당이나 지도에서 찾은 우리 식당을 일차에 넣을 때의 종류. 주변 식당·카페로 넣을 때와 같은 규칙이다: 카페·디저트는 카페, 바는 바, 나머지는 식당(끼니)
+export function savedFoodKind(restaurant: Pick<SavedRestaurant, "scope" | "category">): FoodKind {
   if (restaurant.scope === "카페·디저트") {
     return "cafe";
   }
