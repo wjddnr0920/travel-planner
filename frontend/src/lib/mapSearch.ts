@@ -1,6 +1,8 @@
 // 일정 지도에서 장소를 찾을 때 구글에 묻는 규칙.
 // 글자를 칠 때는 이름이 맞는 곳을 묻고, Enter로 찾을 때는 친 말이 가리키는 곳(지역 이름, 다른 지역, 보이는 지도 안)을 정한다
 
+import type { MatchedRestaurant } from "../types";
+
 // 결과 목록에 한 번에 받는 곳 수(구글 한도)
 export const SEARCH_RESULT_LIMIT = 20;
 
@@ -37,6 +39,13 @@ export interface PlaceSearch {
   where: SearchArea;
   // 지도를 옮겨 [이 지역 검색]을 누르면 찾을 말
   hereWords: string;
+}
+
+// 검색 결과의 우리 식당에 붙이는 버튼의 글과 모양. 구글 평점 수와 헷갈리지 않게 plate를 붙이고, 후기가 없으면 회색으로 정보만 있다고 알린다
+export function restaurantMark({ review_count: reviewCount }: MatchedRestaurant): { label: string; className: string } {
+  return reviewCount > 0
+    ? { label: `plate 후기 ${reviewCount}개`, className: "plate-mark" }
+    : { label: "plate 식당 정보", className: "plate-mark is-plain" };
 }
 
 // 연결이 끊기면 다시 묻고, 끝내 답을 받지 못하면 null

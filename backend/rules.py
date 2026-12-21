@@ -63,6 +63,9 @@ MEAL_SLOT_INTERVAL_MINUTES = 30
 # 음식점 수를 집계하는 반경(m). 작은 반경부터 나열
 RESTAURANT_RADII_M = (500, 1000)
 
+# 지도 검색 결과에서 우리 식당을 찾을 때 한 번에 보내는 장소 ID 수. 구글 결과 목록이 한 번에 주는 곳 수(20곳)와 같다
+MAX_PLACE_MATCHES = 20
+
 # 음식점 반경 조회의 상한(m). 반경 조회 DB 함수가 3,000m를 넘으면 예외를 낸다
 MAX_RESTAURANT_RADIUS_M = 3000
 

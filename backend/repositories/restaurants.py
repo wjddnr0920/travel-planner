@@ -1,5 +1,5 @@
-"""음식점 반경 조회, 요일별 영업 상태·영업 구간 조회, 식당 둘러보기 조회, 찜한 식당 조회, 메인 화면 후기 고르기,
-후기 다듬기 대상 조회·저장.
+"""음식점 반경 조회, 요일별 영업 상태·영업 구간 조회, 식당 둘러보기 조회, 찜한 식당 조회, 장소 ID로 식당 찾기,
+메인 화면 후기 고르기, 후기 다듬기 대상 조회·저장.
 
 반경·영업 조회의 반환 형식은 v5가 PostgREST로 받던 값과 같고, 반경 조회에는 음식 종류(category)를 더했다.
 음식점 ID와 영업 시각은 문자열이며, 영업 시각은 "HH:MM:SS" 형식이다. 요일 번호는 Google 기준(일요일=0)이다.
@@ -15,6 +15,7 @@ from sqlalchemy import Engine, text
 from backend.models.place_photos import to_place_photo
 from backend.models.restaurants import (
     MapRestaurant,
+    MatchedRestaurant,
     RegionRestaurant,
     RestaurantDetail,
     RestaurantOpeningDay,
@@ -354,6 +355,26 @@ class RestaurantRepository:
             for restaurant_id in restaurant_ids
             if restaurant_id in rows
         ]
+
+    def fetch_restaurants_by_place_ids(self, place_ids: list[str]) -> list[MatchedRestaurant]:
+        """Google 장소 ID로 식당 둘러보기에 나오는 식당을 찾는다(일정 지도의 장소 검색 결과). 순서는 정하지 않는다."""
+        query = text(
+            f"""
+            select r.restaurant_id::text as restaurant_id, r.google_place_id, r.display_name as name, r.address,
+                   c.scope, c.name as category,
+                   ST_Y(r.location::geometry) as latitude, ST_X(r.location::geometry) as longitude,
+                   count(*) filter (where vi.has_review) as review_count
+            from {BROWSE_TABLES}
+            left join public.restaurant_visits vi on vi.restaurant_id = r.restaurant_id
+            where r.business_status = 'OPERATIONAL'
+              and r.google_place_id = any(:place_ids)
+            group by r.restaurant_id, c.category_id
+            """
+        )
+        with self._engine.connect() as conn:
+            rows = conn.execute(query, {"place_ids": place_ids}).mappings().all()
+
+        return [MatchedRestaurant(**row) for row in rows]
 
     def get_restaurant_detail(self, restaurant_id: int, photo_url: Callable[[str], str]) -> RestaurantDetail | None:
         """식당 둘러보기의 식당 정보. 영업 중이 아니거나 종류가 정해지지 않은 식당이면 None이다.

@@ -44,8 +44,8 @@ export function createDayPinIcon(color: string, size = ROUTE_MARKER_BASE_WIDTH):
   return pinIcon(`data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`, size);
 }
 
-// 지도 검색 핀의 파란색(검색창·담는 버튼과 같은 색)
-const SEARCH_PIN_COLOR = "#2760e2";
+// 지도 검색 핀의 파란색(검색창·담는 버튼과 같은 색). 우리 식당은 이 색 테두리의 음식 그림으로 찍는다
+export const SEARCH_PIN_COLOR = "#2760e2";
 
 // 지도 검색으로 찾은 곳의 핀: 기본 관광지 핀과 같은 모양의 흰 바탕에 파란 테두리를 둘러, 속이 찬 일정 핀과 구분한다.
 // 고른 곳(picked)은 파랗게 채운다. 숫자 대신 가운데에 점을 찍고, 굵은 테두리가 잘리지 않게 그림 둘레를 조금 넓힌다

@@ -473,6 +473,20 @@ export interface MapRestaurants {
   restaurants: MapRestaurant[];
 }
 
+// 일정 지도의 장소 검색 결과 중 DB에 있는 우리 식당 하나
+export interface MatchedRestaurant extends MapRestaurant {
+  // Google 장소 ID. 검색 결과와 이 식당을 잇는다
+  google_place_id: string;
+  address: string;
+  // 평가가 있는 게시글(후기) 수. 게시글만 있고 후기가 없으면 0
+  review_count: number;
+}
+
+// 장소 ID로 찾은 우리 식당. DB에 없는 장소는 빠진다
+export interface RestaurantMatches {
+  restaurants: MatchedRestaurant[];
+}
+
 // 여행에 찜한 식당 하나. 일정 화면 찜한 식당의 카드와, 일차에 넣을 때 만드는 칸에 쓴다
 export interface SavedRestaurant {
   restaurant_id: string;
