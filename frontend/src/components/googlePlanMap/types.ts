@@ -29,6 +29,14 @@ export interface FocusedHotelRequest extends SelectedHotelMapPoint {
 export interface MapItineraryDayOption {
   dayIndex: number;
   label: string;
+  // 담을 날이 이미 정해져 있으면(일정의 [+ 장소 추가]) 메뉴를 펼치지 않고 이 이름의 버튼으로 바로 담는다
+  direct?: boolean;
+}
+
+// 다 만들어진 지도와, 지도에서 핀이나 장소를 누르면 뜨는 카드. 지도 위의 장소 검색이 쓴다
+export interface MapReady {
+  map: google.maps.Map;
+  card: google.maps.InfoWindow;
 }
 
 export interface MapPlaceSelection {
@@ -113,6 +121,8 @@ export interface GooglePlanMapProps {
   itineraryFoodBadges?: ItineraryFoodBadge[];
   // 지도 이동이 멈출 때마다 왼쪽 사이드바에 가리지 않고 보이는 곳의 범위를 알린다
   onViewportChange?: (area: google.maps.LatLngBoundsLiteral) => void;
+  // 지도를 다 만들면 알리고, 지도를 치우면 null을 알린다
+  onMapReady?: (ready: MapReady | null) => void;
 }
 
 export type RequiredPadding = { top: number; right: number; bottom: number; left: number };
