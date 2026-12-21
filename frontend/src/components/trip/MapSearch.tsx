@@ -30,13 +30,13 @@ const TYPING_PAUSE_MS = 500;
 const MIN_TYPED_LENGTH = 2;
 // 한 곳을 보여 줄 때의 확대 수준. 그날 장소에 맞출 때도 이보다 확대하지 않는다(보이는 지도 안에서 찾으므로 너무 좁으면 결과가 적다)
 const PLACE_ZOOM = 15;
-// 결과 핀의 폭(px)과 겹침 순서. 고른 곳은 크게, 위로 올린다
-const PIN = { size: 25, zIndex: 8 };
-const PICKED_PIN = { size: 34, zIndex: 40 };
+// 결과 핀의 폭(px)과 겹침 순서. 고른 곳은 파랗게 채워 크게, 위로 올린다
+const PIN = { size: 27, zIndex: 8, picked: false };
+const PICKED_PIN = { size: 37, zIndex: 40, picked: true };
 // 핀 위에 뜨는 장소 카드가 다 보이게 핀 둘레에 남길 자리(px)
 const CARD_ROOM = { side: 196, top: 330, bottom: 40 };
 // 카드를 핀 머리 위로 올리는 높이(px)
-const CARD_LIFT = 44;
+const CARD_LIFT = 48;
 // 일차 메뉴의 줄 높이와 위아래 여백, 누른 자리에서 띄우는 거리(px)
 const MENU = { row: 34, padding: 14, gap: 20, shift: 50 };
 const NOTICE_MS = 5000;
@@ -210,8 +210,7 @@ export default function MapSearch({
     const pins = places
       .filter(({ id }) => !placed.includes(id))
       .map(({ id, location }) => {
-        const { size, zIndex } = id === selectedId ? PICKED_PIN : PIN;
-        const pin = new google.maps.Marker({ map, position: location, icon: createSearchPinIcon(size), zIndex });
+        const pin = createPin(location!, id === selectedId ? PICKED_PIN : PIN);
         pin.addListener("click", () => void showCard(id, location!));
         return pin;
       });
@@ -254,6 +253,10 @@ export default function MapSearch({
     const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
     return () => window.clearTimeout(timer);
   }, [notice]);
+
+  function createPin(position: google.maps.LatLng, { size, zIndex, picked }: typeof PIN): google.maps.Marker {
+    return new google.maps.Marker({ map, position, icon: createSearchPinIcon(size, picked), zIndex });
+  }
 
   // 앱이 지도를 움직인다. 멈출 때까지는 사용자가 옮긴 것으로 보지 않는다
   function moveMap(move: () => void) {
@@ -347,8 +350,7 @@ export default function MapSearch({
       setNotice(SEARCH_ERROR);
       return;
     }
-    const { size, zIndex } = PICKED_PIN;
-    pickedPin.current = new google.maps.Marker({ map, position: location, icon: createSearchPinIcon(size), zIndex });
+    pickedPin.current = createPin(location, PICKED_PIN);
     moveMap(() => centerVisibleMap(map, location, Math.max(map.getZoom()!, PLACE_ZOOM), getCoveredWidth(map)));
     card.current.setPosition(location);
     content.classList.remove("is-loading");
