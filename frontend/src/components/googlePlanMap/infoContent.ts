@@ -4,6 +4,8 @@ const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
 export interface PlaceGuideAction {
   label: string;
+  // 담을 곳이 하나로 정해져 있으면 메뉴를 펼치지 않고 이 이름의 버튼으로 바로 담는다
+  direct?: boolean;
   onSelect: () => void | Promise<void>;
 }
 
@@ -85,6 +87,39 @@ function setGuideMenuOpen(button: HTMLButtonElement, menu: HTMLDivElement, isOpe
   }
 }
 
+function createGuideButtonLabel(text: string): HTMLSpanElement {
+  const label = document.createElement("span");
+  label.className = "map-poi-guide-button-label";
+  label.appendChild(createButtonIcon("M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"));
+
+  const labelText = document.createElement("span");
+  labelText.textContent = text;
+  label.appendChild(labelText);
+
+  return label;
+}
+
+function runGuideAction(action: PlaceGuideAction): void {
+  void Promise.resolve(action.onSelect()).catch((err: unknown) => {
+    console.error("Failed to run map guide action", err);
+  });
+}
+
+// 담을 곳이 정해져 있을 때의 버튼(예: 3일차에 담기). 누르면 바로 담는다
+function createDirectButton(action: PlaceGuideAction): HTMLDivElement {
+  const root = document.createElement("div");
+  root.className = "map-poi-guide-action";
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "map-poi-guide-button";
+  button.appendChild(createGuideButtonLabel(action.label));
+  button.addEventListener("click", () => runGuideAction(action));
+  root.appendChild(button);
+
+  return root;
+}
+
 function createGuideButton(actions: PlaceGuideAction[]): HTMLDivElement {
   const root = document.createElement("div");
   root.className = "map-poi-guide-action";
@@ -97,19 +132,11 @@ function createGuideButton(actions: PlaceGuideAction[]): HTMLDivElement {
   button.setAttribute("aria-expanded", "false");
   button.disabled = actions.length === 0;
 
-  const label = document.createElement("span");
-  label.className = "map-poi-guide-button-label";
-  label.appendChild(createButtonIcon("M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"));
-
-  const labelText = document.createElement("span");
-  labelText.textContent = "일정에 담기";
-  label.appendChild(labelText);
-
   const menu = document.createElement("span");
   menu.className = "map-poi-guide-button-menu";
   menu.appendChild(createButtonIcon("m6 9 6 6 6-6"));
 
-  button.appendChild(label);
+  button.appendChild(createGuideButtonLabel("일정에 담기"));
   button.appendChild(menu);
 
   const actionMenu = document.createElement("div");
@@ -147,9 +174,7 @@ function createGuideButton(actions: PlaceGuideAction[]): HTMLDivElement {
       event.preventDefault();
       event.stopPropagation();
       setGuideMenuOpen(button, actionMenu, false);
-      void Promise.resolve(action.onSelect()).catch((err: unknown) => {
-        console.error("Failed to run map guide action", err);
-      });
+      runGuideAction(action);
     });
     actionMenu.appendChild(item);
   });
@@ -204,7 +229,9 @@ export function buildPoiInfoContent({
   compactCard.appendChild(placeRequest);
   compactCard.appendChild(document.createElement("gmp-place-standard-content"));
   root.appendChild(compactCard);
-  if (guideActions.length > 0) {
+  if (guideActions[0]?.direct) {
+    root.appendChild(createDirectButton(guideActions[0]));
+  } else if (guideActions.length > 0) {
     root.appendChild(createGuideButton(guideActions));
   }
 

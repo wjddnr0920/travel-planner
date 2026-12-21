@@ -45,7 +45,8 @@ export function getOverlayAwareViewportPadding(map: google.maps.Map): RequiredPa
 
   const isLeftDock = touchesLeft && overlapHeight >= mapRect.height * 0.6;
   if (isLeftDock) {
-    padding.left = Math.max(padding.left, Math.round(overlapWidth + safeGap));
+    // 사이드바 옆에 장소 검색 결과 목록이 열려 있으면 그만큼 더 가린다
+    padding.left = Math.max(padding.left, Math.round(getCoveredWidth(map, ".map-search-results") + safeGap));
     return padding;
   }
 
@@ -83,17 +84,51 @@ export function getOverlayAwareViewportPadding(map: google.maps.Map): RequiredPa
   return padding;
 }
 
-// 지도에서 왼쪽 사이드바에 가리지 않고 보이는 곳의 범위. 사이드바는 지도 왼쪽에 위아래로 붙어 있어 서쪽 끝만 줄어든다
-export function getVisibleBounds(map: google.maps.Map): google.maps.LatLngBoundsLiteral {
+const SIDEBAR = ".page--plan .plan-sidebar-overlay";
+
+// 지도 왼쪽이 가려진 폭(px). 사이드바는 늘 왼쪽을 위아래로 가린다. 그 옆을 더 가리는 것이 있으면 선택자(also)로 준다
+export function getCoveredWidth(map: google.maps.Map, also?: string): number {
+  const covers = [...document.querySelectorAll(also ? `${SIDEBAR}, ${also}` : SIDEBAR)];
+  const right = Math.max(...covers.map((element) => element.getBoundingClientRect().right));
+  return right - map.getDiv().getBoundingClientRect().left;
+}
+
+// 지도에서 왼쪽이 가려진 폭(covered, 따로 주지 않으면 사이드바)을 빼고 보이는 곳의 범위. 서쪽 끝만 줄어든다
+export function getVisibleBounds(map: google.maps.Map, covered = getCoveredWidth(map)): google.maps.LatLngBoundsLiteral {
   const { north, south, east, west } = map.getBounds()!.toJSON();
-  const sidebar = document.querySelector<HTMLElement>(".page--plan .plan-sidebar-overlay")!;
-  const covered = sidebar.getBoundingClientRect().right - map.getDiv().getBoundingClientRect().left;
   const projection = map.getProjection()!;
   const westPoint = projection.fromLatLngToPoint({ lat: north, lng: west })!;
   const visibleWest = projection.fromPointToLatLng(
     new google.maps.Point(westPoint.x + covered / 2 ** map.getZoom()!, westPoint.y)
   )!;
   return { north, south, east, west: visibleWest.lng() };
+}
+
+// 왼쪽이 covered만큼 가려진 지도에서 보이는 곳의 가운데가 point가 되게 옮긴다
+export function centerVisibleMap(map: google.maps.Map, point: google.maps.LatLng, zoom: number, covered: number): void {
+  map.setZoom(zoom);
+  map.setCenter(point);
+  map.panBy(-covered / 2, 0);
+}
+
+// 지도 위 버튼 줄 아래로 남길 높이: 핀이 버튼 줄(범례·종류 칸 포함)에 가리지 않게 핀 높이와 여유
+const CONTROLS_PIN_ROOM = 58;
+
+// 왼쪽이 covered만큼 가려진 지도에서 points가 다 보이게 맞춘다. maxZoom보다 더 확대하지는 않는다
+export function fitVisibleMap(
+  map: google.maps.Map,
+  points: Array<google.maps.LatLng | google.maps.LatLngLiteral>,
+  maxZoom: number,
+  covered: number
+): void {
+  const bounds = new google.maps.LatLngBounds();
+  points.forEach((point) => bounds.extend(point));
+  const controls = document.querySelector<HTMLElement>(".map-top-controls")!.getBoundingClientRect();
+  const top = controls.bottom - map.getDiv().getBoundingClientRect().top + CONTROLS_PIN_ROOM;
+  map.fitBounds(bounds, { left: covered + 20, top, right: 58, bottom: 40 });
+  if (map.getZoom()! > maxZoom) {
+    centerVisibleMap(map, bounds.getCenter(), maxZoom, covered);
+  }
 }
 
 export function fitSinglePointWithPadding(

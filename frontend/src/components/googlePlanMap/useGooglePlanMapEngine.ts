@@ -18,6 +18,7 @@ import type {
   ItineraryFoodBadge,
   MapItineraryDayOption,
   MapPlaceSelection,
+  MapReady,
   MapRestaurantPoint,
   RestaurantCandidateMapPoint,
   RestaurantFocusRequest,
@@ -64,6 +65,7 @@ interface UseGooglePlanMapEngineParams {
   onSelectOverlayRestaurant?: (restaurantId: string) => void;
   itineraryFoodBadges: ItineraryFoodBadge[];
   onViewportChange?: (area: google.maps.LatLngBoundsLiteral) => void;
+  onMapReady?: (ready: MapReady | null) => void;
   setError: Dispatch<SetStateAction<string | null>>;
 }
 
@@ -92,6 +94,7 @@ export function useGooglePlanMapEngine({
   onSelectOverlayRestaurant,
   itineraryFoodBadges,
   onViewportChange,
+  onMapReady,
   setError
 }: UseGooglePlanMapEngineParams): void {
   const pointsRef = useRef<PlanRoutePoint[]>(points);
@@ -121,6 +124,7 @@ export function useGooglePlanMapEngine({
   const onSelectOverlayRestaurantRef = useRef<typeof onSelectOverlayRestaurant>(onSelectOverlayRestaurant);
   const itineraryFoodBadgesRef = useRef<ItineraryFoodBadge[]>(itineraryFoodBadges);
   const onViewportChangeRef = useRef<typeof onViewportChange>(onViewportChange);
+  const onMapReadyRef = useRef<typeof onMapReady>(onMapReady);
   const syncOverlayRestaurantsRef = useRef<SyncOverlayRestaurantsFn | null>(null);
   const selectOverlayRestaurantRef = useRef<SelectOverlayRestaurantFn | null>(null);
   const badgeItineraryFoodsRef = useRef<BadgeItineraryFoodsFn | null>(null);
@@ -236,6 +240,10 @@ export function useGooglePlanMapEngine({
   useEffect(() => {
     onViewportChangeRef.current = onViewportChange;
   }, [onViewportChange]);
+
+  useEffect(() => {
+    onMapReadyRef.current = onMapReady;
+  }, [onMapReady]);
 
   useEffect(() => {
     let disposed = false;
@@ -406,6 +414,7 @@ export function useGooglePlanMapEngine({
         const guideActions = onAddPlaceToDayFromMapRef.current
           ? itineraryDayOptionsRef.current.map((day) => ({
               label: day.label,
+              direct: day.direct,
               onSelect: async () => {
                 const selection = await fetchPlaceById(placeId);
                 if (!selection) {
@@ -482,8 +491,10 @@ export function useGooglePlanMapEngine({
       if (focusedHotelRef.current) {
         focusSelectedHotel(focusedHotelRef.current);
       }
+      onMapReadyRef.current?.({ map, card: infoWindow });
 
       return () => {
+        onMapReadyRef.current?.(null);
         focusAirportDirectoryRef.current = null;
         focusSelectedHotelRef.current = null;
         syncRouteMarkersRef.current = null;

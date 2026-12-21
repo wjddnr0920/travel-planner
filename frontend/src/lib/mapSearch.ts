@@ -1,0 +1,125 @@
+// 일정 지도에서 장소를 찾을 때 구글에 묻는 규칙.
+// 글자를 칠 때는 이름이 맞는 곳을 묻고, Enter로 찾을 때는 친 말이 가리키는 곳(지역 이름, 다른 지역, 보이는 지도 안)을 정한다
+
+// 결과 목록에 한 번에 받는 곳 수(구글 한도)
+export const SEARCH_RESULT_LIMIT = 20;
+
+// 연결이 끊기면 이만큼까지 다시 묻는다
+const ASK_ATTEMPTS = 3;
+// 지역 이름에서 친 글자 뒤에 붙는 말(오타루 → 오타루시, 기온 → 기온마치 미나미가와)
+const REGION_SUFFIX = /^(시|구|군|현|부|도|초|마치|정|촌|무라|섬)?( .*)?$/;
+// 지역 이름으로 찾으면 그 지역의 관광지를 보여 준다
+const REGION_SIGHTS = "관광지";
+export const regionWords = (region: string) => `${region} ${REGION_SIGHTS}`;
+
+export interface PlaceName {
+  placeId: string;
+  name: string;
+  detail: string;
+}
+
+// 친 글자(text)로 이름을 물어본 답
+export interface NameAnswer {
+  text: string;
+  // 이름이 맞는 곳. 지역은 넣지 않는다
+  places: PlaceName[];
+  // 친 글자가 지역 이름이면 그 지역을 찾을 말
+  region: string | null;
+}
+
+// 찾을 범위: 이 범위 안에서만(restriction), 또는 이 범위를 기준으로 밖까지(bias)
+export type SearchArea =
+  | { locationRestriction: google.maps.LatLngBoundsLiteral }
+  | { locationBias: google.maps.LatLngBoundsLiteral };
+
+export interface PlaceSearch {
+  words: string;
+  where: SearchArea;
+  // 지도를 옮겨 [이 지역 검색]을 누르면 찾을 말
+  hereWords: string;
+}
+
+// 연결이 끊기면 다시 묻고, 끝내 답을 받지 못하면 null
+async function askUntilAnswered<T>(ask: () => Promise<T>): Promise<T | null> {
+  for (let attempt = 0; attempt < ASK_ATTEMPTS; attempt += 1) {
+    try {
+      return await ask();
+    } catch {
+      // 다시 묻는다
+    }
+  }
+  return null;
+}
+
+// 이름이 맞는 곳을 보고 있는 지도(area)를 기준으로 묻는다. 부를 때마다 요금이 매겨진다(Autocomplete Requests)
+export async function askNames(text: string, area: google.maps.LatLngBoundsLiteral): Promise<NameAnswer | null> {
+  const { AutocompleteSuggestion } = (await google.maps.importLibrary("places")) as google.maps.PlacesLibrary;
+  const answer = await askUntilAnswered(() =>
+    AutocompleteSuggestion.fetchAutocompleteSuggestions({ input: text, language: "ko", region: "jp", locationBias: area })
+  );
+  if (answer === null) {
+    return null;
+  }
+  const found = answer.suggestions.map(({ placePrediction }) => ({
+    placeId: placePrediction!.placeId,
+    name: placePrediction!.mainText?.text ?? placePrediction!.text.text,
+    detail: placePrediction!.secondaryText?.text ?? "",
+    isRegion: placePrediction!.types.includes("political")
+  }));
+  const isTypedRegion = found.some(
+    ({ isRegion, name }) => isRegion && name.startsWith(text) && REGION_SUFFIX.test(name.slice(text.length))
+  );
+  return {
+    text,
+    places: found.filter(({ isRegion }) => !isRegion),
+    // 표기가 다르거나(노보리베츠 → 노보리베쓰시) 덜 쳤어도 맨 앞이 지역이면 그 지역 이름으로 찾는다
+    region: isTypedRegion ? text : found[0]?.isRegion ? found[0].name : null
+  };
+}
+
+// 찾은 곳의 장소 ID만 받는다. 이 검색은 요금이 없다
+async function findPlaceIds(words: string, where: SearchArea): Promise<string[] | null> {
+  const { Place } = (await google.maps.importLibrary("places")) as google.maps.PlacesLibrary;
+  const answer = await askUntilAnswered(() =>
+    Place.searchByText({
+      textQuery: words,
+      fields: ["id"],
+      language: "ko",
+      region: "jp",
+      maxResultCount: SEARCH_RESULT_LIMIT,
+      ...where
+    })
+  );
+  return answer && answer.places.map(({ id }) => id);
+}
+
+// Enter로 찾을 말과 범위를 정한다. 찾는 곳이 없으면 null. answer는 같은 말로 이미 이름을 물어봤을 때의 답이다.
+// - 지역 이름(오타루): 그 지역의 관광지
+// - 다른 지역을 붙인 말(삿포로를 보며 "오타루 스시"): 그 지역. 지도 안에서 찾은 곳과 밖까지 찾은 곳이 하나도 겹치지 않는 것으로 안다
+// - 그 밖의 말(라멘): 보이는 지도 안
+export async function decideSearch(
+  words: string,
+  area: google.maps.LatLngBoundsLiteral,
+  answer: NameAnswer | null
+): Promise<PlaceSearch | null> {
+  let region = answer?.region ?? null;
+  if (region === null) {
+    const [inside, around] = await Promise.all([
+      findPlaceIds(words, { locationRestriction: area }),
+      findPlaceIds(words, { locationBias: area })
+    ]);
+    // 지역 이름은 밖까지 찾으면 그 지역 한 곳만 나온다. 아직 물어보지 않은 말이면 지역인지 물어본다
+    if (answer === null && around?.length === 1) {
+      region = (await askNames(words, area))?.region ?? null;
+    }
+    if (region === null) {
+      if (inside?.length === 0 && around?.length === 0) {
+        return null;
+      }
+      const elsewhere =
+        inside !== null && around !== null && around.length > 0 && !around.some((id) => inside.includes(id));
+      return { words, where: elsewhere ? { locationBias: area } : { locationRestriction: area }, hereWords: words };
+    }
+  }
+  return { words: regionWords(region), where: { locationBias: area }, hereWords: REGION_SIGHTS };
+}
