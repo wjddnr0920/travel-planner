@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Check, Plane } from "lucide-react";
 import { useLocation } from "react-router-dom";
 
+import { AiSoonBadge } from "../components/AiSoon";
 import DestinationSearch from "../components/main/DestinationSearch";
 import HowItWorks from "../components/main/HowItWorks";
 import MainFooter from "../components/main/MainFooter";
@@ -12,7 +13,11 @@ import SchedulePreview from "../components/main/SchedulePreview";
 import { usePageTitle } from "../lib/pageTitle";
 
 // 지역 찾기 아래에 두는 핵심 기능 세 가지
-const HERO_POINTS = ["관광지 근처 식당 찾기", "AI로 동선 최적화하기", "대중교통 소요 시간·요금 확인하기"];
+const HERO_POINTS = [
+  { text: "관광지 근처 식당 찾기" },
+  { text: "AI로 동선 최적화하기", ai: true },
+  { text: "대중교통 소요 시간·요금 확인하기" }
+];
 
 interface MainPageProps {
   // 고른 도도부현(한국어 이름)으로 여행 정보 입력을 시작한다
@@ -62,10 +67,11 @@ export default function MainPage({ onSelectDestination }: MainPageProps) {
             </div>
             <DestinationSearch onSelect={onSelectDestination} inputRef={searchInputRef} />
             <ul className="main-hero-points">
-              {HERO_POINTS.map((point) => (
-                <li key={point}>
+              {HERO_POINTS.map(({ text, ai }) => (
+                <li key={text}>
                   <Check aria-hidden="true" />
-                  {point}
+                  {text}
+                  {ai ? <AiSoonBadge /> : null}
                 </li>
               ))}
             </ul>

@@ -1,5 +1,8 @@
 import { ArrowRight, Check, PencilLine, Sparkles, type LucideIcon } from "lucide-react";
 
+import { AI_ENABLED } from "../../lib/aiFeatures";
+import { AiSoonBadge } from "../AiSoon";
+
 interface PlanningMode {
   tone: "ai" | "manual";
   title: string;
@@ -26,7 +29,9 @@ const PLANNING_MODES: PlanningMode[] = [
     points: [
       "날짜·숙소·공항은 나중에 정해도 돼요",
       "고른 장소 주변 식당을 지도에서 볼 수 있어요",
-      "동선은 직접 짜거나 AI로 최적화하고, 그 동선으로 시간표를 만들어요"
+      AI_ENABLED
+        ? "동선은 직접 짜거나 AI로 최적화하고, 그 동선으로 시간표를 만들어요"
+        : "동선을 직접 짜고, 그 동선으로 시간표를 만들어요"
     ]
   }
 ];
@@ -53,7 +58,10 @@ export default function PlanningModes({ onStart }: PlanningModesProps) {
                 <ModeIcon aria-hidden="true" />
               </span>
               <div className="main-mode-copy">
-                <h3>{mode.title}</h3>
+                <h3>
+                  {mode.title}
+                  {mode.tone === "ai" ? <AiSoonBadge /> : null}
+                </h3>
                 <p>{mode.description}</p>
               </div>
               <ul className="main-mode-points">
@@ -73,7 +81,9 @@ export default function PlanningModes({ onStart }: PlanningModesProps) {
           지역 고르고 시작하기
           <ArrowRight aria-hidden="true" />
         </button>
-        <p>지역을 고르면 두 방법 중 하나를 고를 수 있어요.</p>
+        <p>
+          {AI_ENABLED ? "지역을 고르면 두 방법 중 하나를 고를 수 있어요." : "지금은 직접 만드는 일정을 시작할 수 있어요."}
+        </p>
       </div>
     </section>
   );

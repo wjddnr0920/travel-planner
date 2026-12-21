@@ -3,6 +3,7 @@ import { ArrowRight, ExternalLink, LayoutGrid, Map as MapIcon, MessageSquareText
 import { Link } from "react-router-dom";
 
 import { getRestaurantRegionCounts, listRestaurantReviewSamples } from "../../api";
+import { AI_ENABLED } from "../../lib/aiFeatures";
 import { PREFECTURE_BY_SLUG } from "../../lib/prefectures";
 import type { RestaurantRegionCounts, RestaurantReviewSample } from "../../types";
 import SentimentBadge from "../restaurants/SentimentBadge";
@@ -95,8 +96,8 @@ export default function RestaurantShowcase() {
           </h2>
           <p className="main-section-lead">
             한국인 여행자의 커뮤니티 게시글에 나온 일본 식당
-            {total === null ? "이에요." : ` ${total.toLocaleString("ko-KR")}곳이에요.`} AI 추천 일정의 식사 장소도 이
-            식당들에서 골라요.
+            {total === null ? "이에요." : ` ${total.toLocaleString("ko-KR")}곳이에요.`}
+            {AI_ENABLED ? " AI 추천 일정의 식사 장소도 이 식당들에서 골라요." : null}
           </p>
         </div>
 
