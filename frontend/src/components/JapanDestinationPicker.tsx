@@ -13,6 +13,7 @@ import {
   type PrefectureOption,
   type RegionId
 } from "../lib/prefectures";
+import { AiSoonBadge } from "./AiSoon";
 import JapanMap from "./JapanMap";
 
 // 만들 방법을 고르면 할 일
@@ -123,6 +124,7 @@ function StartPanel({
             onClick={onStartAiPlan}
           >
             AI 추천 일정 만들기
+            <AiSoonBadge corner />
           </button>
           {aiCreditsEmpty ? (
             <p className="jp-prefecture-start-helper">{AI_CREDITS_EMPTY_NOTICE}</p>
