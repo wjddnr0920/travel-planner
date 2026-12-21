@@ -216,7 +216,9 @@ export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
         hoveredRestaurantId: hoveredId,
         onSelectRestaurantFromMap: setSelectedId,
         itineraryDayOptions: poiOptions,
-        onAddPlaceToDayFromMap: pickFromMap
+        onAddPlaceToDayFromMap: pickFromMap,
+        // 식당을 고르는 동안은 지도에서 숙소·공항을 정하지 않는다
+        anchorPicks: undefined
       }
     : {};
 
