@@ -416,8 +416,11 @@
     display: none;
   }
 
+  /* 지도를 패널의 모서리 반지름만큼 밑으로 넣어, 둥근 모서리 바깥에도 지도가 보이게 한다 */
   .restaurants-map-panel {
+    --map-left-cover: 22px;
     height: 100%;
+    overflow: visible;
     border: 0;
     border-radius: 0;
   }
