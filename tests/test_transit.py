@@ -186,3 +186,11 @@ def test_directions_url_uses_place_ids_transit_mode_and_korean():
     assert "travelmode=transit" in url
     # 작업 지시가 한국어 화면 기준이다
     assert "hl=ko" in url
+
+
+def test_directions_url_opens_driving_route():
+    url = build_directions_url(
+        route_place("pid-a", place_name="A"), route_place("pid-b", place_name="B"), travel_mode="driving",
+    )
+
+    assert "travelmode=driving" in url

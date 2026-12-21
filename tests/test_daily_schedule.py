@@ -423,6 +423,36 @@ def test_check_notices_for_uncertain_information(runtime, services):
     assert notice_texts(dinner_block) == []
 
 
+# 택시 시간을 쓴 구간과, 택시 시간도 몰라 직선거리로 추정한 구간
+@pytest.mark.parametrize("is_estimated", [False, True])
+def test_no_transit_leg_has_notice_and_driving_directions(runtime, services, is_estimated):
+    state = schedule_state()
+    state.update(collect_transit_times_node(state, runtime))
+    first = state["transit_legs"][0]
+    transit = first.transit.model_copy(update={"no_transit": True, "is_estimated": is_estimated})
+    state["transit_legs"][0] = first.model_copy(update={"transit": transit})
+    state.update(build_daily_schedule_node(state))
+
+    move = attach_schedule_notices_node(state)["daily_schedule"][0]
+
+    assert (move.no_transit, move.is_estimated) == (True, is_estimated)
+    # 추정이어도 이동 시간이 추정값이라는 안내 대신 이 안내만 붙인다
+    assert notice_texts(move) == [("no_transit", "notice", "대중교통이 없는 구간이에요")]
+    assert "travelmode=driving" in move.directions_url
+
+
+def test_move_block_tells_that_the_current_timetable_was_used(runtime, services):
+    state = schedule_state()
+    state.update(collect_transit_times_node(state, runtime))
+    first = state["transit_legs"][0]
+    transit = first.transit.model_copy(update={"uses_current_timetable": True})
+    state["transit_legs"][0] = first.model_copy(update={"transit": transit})
+
+    moves = [block for block in build_daily_schedule_node(state)["daily_schedule"] if block.type == "move"]
+
+    assert [move.uses_current_timetable for move in moves] == [True, False, False]
+
+
 def test_airport_deadline_notice_on_departure_day(runtime, services):
     # 06:50에 숙소를 나섰지만 실제로 120분이 걸려 08:50에 공항에 도착한다
     services.transit.minutes = 120
