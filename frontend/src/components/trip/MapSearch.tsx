@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { MapPin, Search, X } from "lucide-react";
+import { ChevronRight, MapPin, Search, X } from "lucide-react";
 
+import { matchRestaurants } from "../../api";
 import {
   centerVisibleMap,
   fitVisibleMap,
@@ -9,13 +10,15 @@ import {
   revealPoint,
   waitForCameraIdle
 } from "../googlePlanMap/geometry";
-import { buildPoiInfoContent } from "../googlePlanMap/infoContent";
-import { createSearchPinIcon } from "../googlePlanMap/markerIcons";
+import { addCardButton, buildPoiInfoContent } from "../googlePlanMap/infoContent";
+import { createSearchPinIcon, SEARCH_PIN_COLOR } from "../googlePlanMap/markerIcons";
 import type { MapItineraryDayOption } from "../googlePlanMap/types";
+import { createCategoryMarkerIcon } from "../restaurants/categoryMarkerIcons";
 import {
   askNames,
   decideSearch,
   regionWords,
+  restaurantMark,
   SEARCH_RESULT_LIMIT,
   type NameAnswer,
   type PlaceName,
@@ -23,6 +26,7 @@ import {
   type SearchArea
 } from "../../lib/mapSearch";
 import { fetchPlaceById, type AutocompletePlace } from "../../lib/selectedPlace";
+import type { MatchedRestaurant } from "../../types";
 
 // 글자를 칠 때 이만큼 더 치지 않으면 구글에 한 번 물어본다(ms)
 const TYPING_PAUSE_MS = 500;
@@ -30,9 +34,11 @@ const TYPING_PAUSE_MS = 500;
 const MIN_TYPED_LENGTH = 2;
 // 한 곳을 보여 줄 때의 확대 수준. 그날 장소에 맞출 때도 이보다 확대하지 않는다(보이는 지도 안에서 찾으므로 너무 좁으면 결과가 적다)
 const PLACE_ZOOM = 15;
-// 결과 핀의 폭(px)과 겹침 순서. 고른 곳은 파랗게 채워 크게, 위로 올린다
-const PIN = { size: 27, zIndex: 8, picked: false };
-const PICKED_PIN = { size: 37, zIndex: 40, picked: true };
+// 결과 핀의 폭(px)과, 우리 식당에 찍는 음식 그림의 지름(px). 고른 곳은 크게 찍는다
+const PIN_SIZE = { plain: 27, picked: 37 };
+const FOOD_SIZE = { plain: 36, picked: 48 };
+// 겹치는 순서: 결과 핀, 우리 식당, 고른 곳
+const Z_INDEX = { pin: 8, food: 12, picked: 40 };
 // 핀 위에 뜨는 장소 카드가 다 보이게 핀 둘레에 남길 자리(px)
 const CARD_ROOM = { side: 196, top: 330, bottom: 40 };
 // 카드를 핀 머리 위로 올리는 높이(px)
@@ -56,6 +62,8 @@ interface PlaceListLibrary {
   ) => HTMLElement;
 }
 type PlaceListEvent = Event & { place: google.maps.places.Place };
+// 목록 안의 가게 칸 하나
+type PlaceItemElement = HTMLElement & { place?: google.maps.places.Place };
 
 // 결과 목록의 가게 하나에 보여 주는 것. 담는 버튼은 우리 것이고, 누르면 gmp-click이 온다
 const listItemHtml = (addLabel: string) =>
@@ -86,6 +94,11 @@ interface MapSearchProps {
   // 이미 여행에 있는 장소면 그 이유, 아니면 null
   placedReason: (placeId: string) => string | null;
   onAdd: (day: number, place: AutocompletePlace) => void;
+  // 찾은 곳이 우리 식당이면 구글에 장소 정보를 묻지 않고 이쪽으로 담는다
+  onAddRestaurant: (day: number, restaurant: MatchedRestaurant) => void;
+  // 우리 식당의 정보와 후기를 왼쪽 사이드바에 연다. 지금 연 식당(음식점 ID)의 핀은 크게 찍는다
+  onOpenRestaurant: (restaurantId: string) => void;
+  openRestaurantId: string | null;
 }
 
 // 일정 지도 왼쪽 위의 장소 검색. 글자를 치면 이름이 맞는 곳을, Enter를 누르면 목록과 핀을 보여 주고 바로 일정에 담는다
@@ -98,7 +111,10 @@ export default function MapSearch({
   locked,
   placedIds,
   placedReason,
-  onAdd
+  onAdd,
+  onAddRestaurant,
+  onOpenRestaurant,
+  openRestaurantId
 }: MapSearchProps) {
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
@@ -114,6 +130,12 @@ export default function MapSearch({
   const [menu, setMenu] = useState<{ placeId: string; left: number; top: number } | null>(null);
   // 결과 핀 중 카드를 띄운 곳
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // 이름으로 고른 곳(결과 목록이 없어 핀을 따로 찍는다)
+  const [picked, setPicked] = useState<{ id: string; location: google.maps.LatLng } | null>(null);
+  // 찾은 곳 중 우리 식당(장소 ID로 찾는다). 서버가 답하기 전이거나 답하지 않으면 비어 있다
+  const [ours, setOurs] = useState<ReadonlyMap<string, MatchedRestaurant>>(new Map());
+  // 목록에 붙이는 후기 버튼과, 그 가게 칸의 아래쪽 자리(목록 맨 위에서 잰 px)
+  const [marks, setMarks] = useState<Array<{ restaurant: MatchedRestaurant; bottom: number }>>([]);
   const [notice, setNotice] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -130,13 +152,13 @@ export default function MapSearch({
   // 결과 목록에서 마지막으로 누른 자리. 목록이 버튼 자리를 알려 주지 않아 여기에 일차 메뉴를 연다
   const pressedAt = useRef({ x: 0, y: 0 });
   const card = useRef<google.maps.InfoWindow | null>(null);
-  // 이름으로 고른 곳의 핀(결과 목록이 없어 따로 찍는다)
-  const pickedPin = useRef<google.maps.Marker | null>(null);
+  // 마지막으로 찾은 곳에서 우리 식당을 묻는 중이거나 물어본 답. 카드를 먼저 띄웠으면 답이 온 뒤에 후기 버튼을 붙인다
+  const oursLookup = useRef<Promise<ReadonlyMap<string, MatchedRestaurant>>>(Promise.resolve(new Map()));
   // 담는 중인 장소. 두 번 연달아 눌러도 한 번만 담는다
   const adding = useRef(new Set<string>());
   // 카드와 목록은 띄운 뒤에도 남아 있으니, 누를 때의 값을 여기서 읽는다
-  const latest = useRef({ dayOptions, locked, placedReason, onAdd });
-  latest.current = { dayOptions, locked, placedReason, onAdd };
+  const latest = useRef({ dayOptions, locked, placedReason, onAdd, onAddRestaurant, onOpenRestaurant, ours, picked });
+  latest.current = { dayOptions, locked, placedReason, onAdd, onAddRestaurant, onOpenRestaurant, ours, picked };
 
   const text = query.trim();
   const region = answer?.text === text ? answer.region : null;
@@ -210,7 +232,7 @@ export default function MapSearch({
     const pins = places
       .filter(({ id }) => !placed.includes(id))
       .map(({ id, location }) => {
-        const pin = createPin(location!, id === selectedId ? PICKED_PIN : PIN);
+        const pin = createPin(id, location!, id === selectedId || ours.get(id)?.restaurant_id === openRestaurantId);
         pin.addListener("click", () => void showCard(id, location!));
         return pin;
       });
@@ -219,7 +241,33 @@ export default function MapSearch({
         google.maps.event.clearInstanceListeners(pin);
         pin.setMap(null);
       });
-  }, [map, places, placedIds, selectedId]);
+  }, [map, places, placedIds, selectedId, ours, openRestaurantId]);
+
+  useEffect(() => {
+    if (picked === null) {
+      return;
+    }
+    const pin = createPin(picked.id, picked.location, true);
+    return () => pin.setMap(null);
+  }, [map, picked, ours]);
+
+  // 결과 목록에서 우리 식당 칸의 자리를 재어 후기 버튼을 붙인다. 칸의 높이가 달라지면(글꼴을 불러온 뒤 등) 다시 잰다
+  useEffect(() => {
+    const host = listHostRef.current!;
+    const measure = () => {
+      const items = [...host.querySelectorAll<PlaceItemElement>("gmp-advanced-place-item")];
+      const { top } = host.getBoundingClientRect();
+      setMarks(
+        items.flatMap((item) => {
+          const restaurant = item.place && ours.get(item.place.id);
+          return restaurant ? [{ restaurant, bottom: item.getBoundingClientRect().bottom - top }] : [];
+        })
+      );
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [places, ours]);
 
   // 일차 메뉴는 다른 곳을 누르거나 목록을 내리거나 Esc를 누르면 닫는다
   useEffect(() => {
@@ -254,8 +302,31 @@ export default function MapSearch({
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  function createPin(position: google.maps.LatLng, { size, zIndex, picked }: typeof PIN): google.maps.Marker {
-    return new google.maps.Marker({ map, position, icon: createSearchPinIcon(size, picked), zIndex });
+  function createPin(placeId: string, position: google.maps.LatLng, big: boolean): google.maps.Marker {
+    const restaurant = ours.get(placeId);
+    const step = big ? "picked" : "plain";
+    return new google.maps.Marker({
+      map,
+      position,
+      icon: restaurant
+        ? createCategoryMarkerIcon(restaurant.category, FOOD_SIZE[step], SEARCH_PIN_COLOR)
+        : createSearchPinIcon(PIN_SIZE[step], big),
+      zIndex: big ? Z_INDEX.picked : restaurant ? Z_INDEX.food : Z_INDEX.pin
+    });
+  }
+
+  // 찾은 곳 중 우리 식당을 서버에 묻는다. 서버가 답하지 않으면 표시만 붙지 않고 검색은 그대로 된다
+  function lookUpOurs(placeIds: string[]) {
+    const lookup = matchRestaurants(placeIds).then(
+      ({ restaurants }) => new Map(restaurants.map((restaurant) => [restaurant.google_place_id, restaurant])),
+      () => new Map<string, MatchedRestaurant>()
+    );
+    oursLookup.current = lookup;
+    void lookup.then((found) => {
+      if (oursLookup.current === lookup) {
+        setOurs(found);
+      }
+    });
   }
 
   // 앱이 지도를 움직인다. 멈출 때까지는 사용자가 옮긴 것으로 보지 않는다
@@ -270,8 +341,7 @@ export default function MapSearch({
   function closeCard() {
     cardSeq.current += 1;
     card.current?.close();
-    pickedPin.current?.setMap(null);
-    pickedPin.current = null;
+    setPicked(null);
     setSelectedId(null);
   }
 
@@ -322,6 +392,13 @@ export default function MapSearch({
       card.current.addListener("closeclick", closeCard);
     }
     card.current.setContent(content);
+    void oursLookup.current.then((found) => {
+      const restaurant = found.get(placeId);
+      if (restaurant) {
+        const { label, className } = restaurantMark(restaurant);
+        addCardButton(content, label, className, () => latest.current.onOpenRestaurant(restaurant.restaurant_id));
+      }
+    });
     if (position) {
       setSelectedId(placeId);
       card.current.setPosition(position);
@@ -350,7 +427,7 @@ export default function MapSearch({
       setNotice(SEARCH_ERROR);
       return;
     }
-    pickedPin.current = createPin(location, PICKED_PIN);
+    setPicked({ id: placeId, location });
     moveMap(() => centerVisibleMap(map, location, Math.max(map.getZoom()!, PLACE_ZOOM), getCoveredWidth(map)));
     card.current.setPosition(location);
     content.classList.remove("is-loading");
@@ -372,6 +449,12 @@ export default function MapSearch({
       setNotice(reason);
       return;
     }
+    const restaurant = latest.current.ours.get(placeId);
+    if (restaurant) {
+      finishAdding();
+      latest.current.onAddRestaurant(day, restaurant);
+      return;
+    }
     adding.current.add(placeId);
     const place = await fetchPlaceById(placeId);
     adding.current.delete(placeId);
@@ -379,12 +462,16 @@ export default function MapSearch({
       setNotice(SEARCH_ERROR);
       return;
     }
-    // 이름으로 골라 담았으면 다음 곳을 바로 칠 수 있게 칸을 비운다. 목록에서 담았으면 이어서 담게 그대로 둔다
-    if (pickedPin.current) {
+    finishAdding();
+    latest.current.onAdd(day, place);
+  }
+
+  // 담았으면 카드를 닫는다. 이름으로 골라 담았으면 다음 곳을 바로 칠 수 있게 칸을 비우고, 목록에서 담았으면 이어서 담게 그대로 둔다
+  function finishAdding() {
+    if (latest.current.picked) {
       setQuery("");
     }
     closeCard();
-    latest.current.onAdd(day, place);
   }
 
   // Enter와 맨 위 줄: 친 말이 가리키는 곳에서 찾아 목록을 열고 지도를 결과에 맞춘다
@@ -437,7 +524,7 @@ export default function MapSearch({
       list.addEventListener("gmp-error", () => resolve(null), { once: true });
     });
     listHostRef.current!.replaceChildren(list);
-    listHostRef.current!.scrollTop = 0;
+    listHostRef.current!.parentElement!.scrollTop = 0;
     return loaded;
   }
 
@@ -465,6 +552,7 @@ export default function MapSearch({
     }
     const found = [...list.places];
     setPlaces(found);
+    lookUpOurs(found.map(({ id }) => id));
     if (!keepView) {
       const covered = getCoveredWidth(map, RESULT_LIST);
       const zoom = map.getZoom()!;
@@ -502,6 +590,7 @@ export default function MapSearch({
     setTyping(false);
     setNotice(null);
     closeList();
+    lookUpOurs([placeId]);
     void showCard(placeId, null);
   }
 
@@ -606,7 +695,6 @@ export default function MapSearch({
           </p>
         ) : null}
         <div
-          ref={listHostRef}
           className={`map-search-results ${listOpen ? "" : "is-closed"}`}
           onPointerDownCapture={(event) => {
             pressedAt.current = { x: event.clientX, y: event.clientY };
@@ -618,7 +706,29 @@ export default function MapSearch({
               pressedAt.current = { x: place.left + 126, y: place.bottom - 27 };
             }
           }}
-        />
+        >
+          <div ref={listHostRef} />
+          {marks.map(({ restaurant, bottom }) => {
+            const { label, className } = restaurantMark(restaurant);
+            return (
+              <button
+                key={restaurant.restaurant_id}
+                type="button"
+                className={className}
+                style={{ top: bottom }}
+                aria-label={`${restaurant.name} ${label}`}
+                // 다른 곳의 카드가 떠 있으면 왼쪽에 연 식당과 어긋나니 닫는다
+                onClick={() => {
+                  closeCard();
+                  onOpenRestaurant(restaurant.restaurant_id);
+                }}
+              >
+                {label}
+                <ChevronRight aria-hidden="true" />
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {listOpen && moved ? (
