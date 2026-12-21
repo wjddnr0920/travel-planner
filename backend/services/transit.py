@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from time import sleep
+from typing import Literal
 from urllib.parse import urlencode
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -93,8 +94,11 @@ def estimate_transit(origin: RoutePlace, destination: RoutePlace, departure_at: 
     )
 
 
-def build_directions_url(origin: RoutePlace, destination: RoutePlace) -> str:
-    # 출발지·도착지 Place ID를 지정한 Google Maps 대중교통 길찾기 URL(시간표의 길찾기 링크, 에이전트 조회)
+def build_directions_url(
+    origin: RoutePlace, destination: RoutePlace, travel_mode: Literal["transit", "driving"] = "transit",
+) -> str:
+    # 출발지·도착지 Place ID를 지정한 Google Maps 길찾기 URL(시간표의 길찾기 링크, 에이전트 조회)
+    # 대중교통 경로가 없는 구간의 링크는 자동차(driving) 경로로 연다
     # 에이전트의 작업 지시가 한국어 화면 기준이므로 한국어 화면으로 연다
     return "https://www.google.com/maps/dir/?" + urlencode({
         "api": 1,
@@ -102,7 +106,7 @@ def build_directions_url(origin: RoutePlace, destination: RoutePlace) -> str:
         "origin_place_id": origin.place_id,
         "destination": destination.place_name,
         "destination_place_id": destination.place_id,
-        "travelmode": "transit",
+        "travelmode": travel_mode,
         "hl": "ko",
     })
 
