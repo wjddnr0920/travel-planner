@@ -6,7 +6,7 @@
 실제로 조회한다. 관광지와 식당이 영업 중이면 도착하자마자 관람·식사를 시작하고, 열기 전이면 여는 시각까지 기다려
 여유 시간 블록으로 보여 준다(식당은 그 끼니의 시작 시간대 안에 열 때만 기다린다).
 출국일에 장소 없이 이동만 하면 공항 도착 마감에서 직선거리 추정과 여유 시간을 빼 출발 시각을 정한다.
-마지막으로 시간표 블록에 여행자가 알아야 할 사실(영업 안 함·영업 종료·공항 마감·이르거나 늦은 식사·확인 필요)을 붙인다.
+마지막으로 시간표 블록에 여행자가 알아야 할 사실(영업 안 함·영업 종료·공항 마감·이르거나 늦은 식사·대중교통이 없는 구간·확인 필요)을 붙인다.
 """
 
 import logging
@@ -244,7 +244,11 @@ def build_daily_schedule_node(
                     description=leg.transit.route_summary,
                     fare_yen=leg.transit.fare_yen,
                     is_estimated=leg.transit.is_estimated,
-                    directions_url=build_directions_url(leg.origin.place, place),
+                    no_transit=leg.transit.no_transit,
+                    uses_current_timetable=leg.transit.uses_current_timetable,
+                    directions_url=build_directions_url(
+                        leg.origin.place, place, travel_mode="driving" if leg.transit.no_transit else "transit",
+                    ),
                 )
             )
 
@@ -332,7 +336,7 @@ def opening_notices(
 # 시간표 블록에 여행자가 알아야 할 사실을 붙인다. 계획을 평가하지 않고 사실만 적는다.
 # 관람: 도착했을 때 영업 안 함, 관람 중 영업 종료.
 # 식사: 추천 식당 없음, 식사 시각에 영업 안 함·식사 중 영업 종료, 시작 시간대보다 MEAL_TIME_NOTICE_MINUTES 넘게 이르거나 늦은 시작.
-# 이동: 추정 이동 시간, 요청 시각에 탈 교통편 없음(한참 늦은 출발).
+# 이동: 대중교통 경로가 없는 구간, 추정 이동 시간, 요청 시각에 탈 교통편 없음(한참 늦은 출발).
 # 출국일: 공항 도착 마감 초과. 그날 마지막 블록(공항으로 가는 이동이나 공항 식사)에 붙인다.
 # 안내는 매번 처음부터 다시 채운다(여유 시간 블록에는 안내가 없다).
 def attach_schedule_notices_node(state: DailyScheduleState) -> dict:
@@ -416,7 +420,9 @@ def attach_schedule_notices_node(state: DailyScheduleState) -> dict:
 
         elif block.type == "move":
             leg = next(moved_legs)
-            if block.is_estimated:
+            if block.no_transit:
+                notices.append(ScheduleNotice(kind="no_transit", level="notice", message="대중교통이 없는 구간이에요"))
+            elif block.is_estimated:
                 notices.append(ScheduleNotice(kind="estimated_move", level="check", message="이동 시간은 추정값이에요"))
 
             # 교통편이 요청 시각보다 한참 늦게 출발하면 그 시각엔 탈 수 있는 교통편이 없다(예: 운행이 끝난 로프웨이)
