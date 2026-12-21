@@ -1,5 +1,5 @@
 """구글맵 주소 만들기, 빌린 브라우저가 읽은 화면 글을 경로로 바꾸기, 브라우저를 빌려 명령을 보내고 닫기,
-로봇 확인 화면을 알아채고 새로 빌리기(가짜 Browser Use와 가짜 크롬 서버 사용)."""
+대중교통 경로가 없는 화면과 로봇 확인 화면을 알아채기, 새로 빌리기(가짜 Browser Use와 가짜 크롬 서버 사용)."""
 
 import json
 import logging
@@ -28,6 +28,7 @@ from backend.services.google_maps import (
     GoogleBlockedError,
     MapsBrowser,
     build_map_url,
+    parse_drive_minutes,
     parse_routes,
 )
 from tests.fakes import route_place
@@ -196,6 +197,19 @@ def test_rejects_screen_opened_with_other_departure():
         parse_routes(screen(departure="12월 15일 (화) 오후 2:36"), DEPARTURE)
 
 
+def test_moves_times_read_on_the_nearest_date_to_the_trip_date():
+    # 47주 뒤 여행의 시간표가 아직 없어 요일이 같은 12월 18일로 연 화면
+    trip_at = DEPARTURE + timedelta(weeks=47)
+    result = screen(["대중교통", "7분", "오전 10:06 ~ 오전 10:13", "기차 나라선"])
+
+    route, = parse_routes(result, trip_at, opened_at=DEPARTURE)
+
+    assert (route.departure_at, route.arrival_at) == (trip_at + timedelta(minutes=6), trip_at + timedelta(minutes=13))
+    # 화면의 출발 일시는 연 일시와 비교한다
+    with pytest.raises(ValueError, match="출발 일시가 요청과 다릅니다"):
+        parse_routes(result, trip_at)
+
+
 @pytest.mark.parametrize("lines", [
     # 걸린 시간은 시각이 없는 도보에서만 쓴다
     ["도보", "약 21분", "1.5 km"],
@@ -205,6 +219,15 @@ def test_rejects_screen_opened_with_other_departure():
 def test_rejects_lines_in_other_format(lines):
     with pytest.raises(ValueError):
         parse_routes(screen(lines), DEPARTURE)
+
+
+# 마지막은 도로가 없어 자동차 시간이 나오지 않은 화면
+@pytest.mark.parametrize(("drive", "minutes"), [("26분", 26), ("1시간 5분", 65), (None, None)])
+def test_reads_drive_time_when_there_is_no_transit_route(drive, minutes):
+    result = {**screen(), "drive": drive}
+
+    assert parse_routes(result, DEPARTURE) == []
+    assert parse_drive_minutes(result) == minutes
 
 
 class FakeBrowserUse:
@@ -244,6 +267,8 @@ class FakeChrome:
         self.asked: Counter[tuple[str, str]] = Counter()
         self.refuses_connection = False
         self.never_shows_list = False
+        # 경로 목록 대신 대중교통 경로가 없다는 글이 뜬다
+        self.has_no_routes = False
         # 구글이 막은 브라우저(연결한 순서, 1부터)
         self.blocked_browsers: set[int] = set()
         self.connected = 0
@@ -302,7 +327,8 @@ class FakeChrome:
         if params["expression"] == PAGE_STATE:
             if browser in self.blocked_browsers:
                 return {"result": {"result": {"value": "blocked"}}}
-            return {"result": {"result": {"value": "list" if ready and not self.never_shows_list else ""}}}
+            state = "no_routes" if self.has_no_routes else "list"
+            return {"result": {"result": {"value": state if ready and not self.never_shows_list else ""}}}
         if params["expression"] == PAGE_TEXT:
             return {"result": {"result": {"value": SORRY_TEXT}}}
         if params["expression"] == ROUTE_ROWS:
@@ -390,6 +416,17 @@ def test_reports_why_the_address_was_not_opened(chrome, answer, reason):
 
     with pytest.raises(BrowserCommandError, match=reason):
         browser.open_window().read("https://maps.test")
+    browser.close()
+
+
+def test_tells_when_there_is_no_transit_route(chrome):
+    browser = MapsBrowser("TEST-KEY")
+    window = browser.open_window()
+    assert not window.read("https://maps.test/1")["no_routes"]
+
+    chrome.has_no_routes = True
+    assert window.read("https://maps.test/2")["no_routes"]
+    window.close()
     browser.close()
 
 
