@@ -44,6 +44,14 @@ export function createDayPinIcon(color: string, size = ROUTE_MARKER_BASE_WIDTH):
   return pinIcon(`data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`, size);
 }
 
+// 지도 검색으로 찾은 곳의 핀: 기본 관광지 핀과 같은 모양을 어둡게 칠하고, 숫자 대신 가운데에 흰 점을 찍는다
+export function createSearchPinIcon(size: number): google.maps.Icon {
+  const svg = markerBaseSvg
+    .replace(/fill="[^"]*"/, 'fill="#243049"')
+    .replace("</svg>", '<circle cx="17" cy="17" r="5.2" fill="#ffffff"/></svg>');
+  return pinIcon(`data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`, size);
+}
+
 export function createAirportDirectoryMarkerIcon(recommended?: boolean, size = ROUTE_MARKER_BASE_WIDTH): google.maps.Icon {
   const width = size;
   const height = size * (ROUTE_MARKER_BASE_HEIGHT / ROUTE_MARKER_BASE_WIDTH);
