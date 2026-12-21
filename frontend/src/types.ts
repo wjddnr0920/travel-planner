@@ -177,6 +177,7 @@ export interface TripScheduleNotice {
     | "airport_deadline"
     | "early_meal"
     | "late_meal"
+    | "no_transit"
     | "estimated_move"
     | "no_restaurant";
   level: "notice" | "check";
@@ -194,7 +195,11 @@ export interface TripMoveBlock {
   // 1인 요금(엔). 요금을 모르면 null이고, 요금을 저장하기 전에 만든 시간표에는 없다
   fare_yen?: number | null;
   is_estimated: boolean;
-  // Google 지도 대중교통 길찾기 주소
+  // 대중교통 경로가 없는 구간인지. 추정이 아니면 택시 기준 시간이다. 이 칸이 생기기 전에 만든 시간표에는 없다
+  no_transit?: boolean;
+  // 여행 날짜의 시간표가 아직 없어 요일이 같은 가장 가까운 날짜의 시간표를 썼는지. 이 칸이 생기기 전에 만든 시간표에는 없다
+  uses_current_timetable?: boolean;
+  // Google 지도 길찾기 주소(대중교통 경로가 없는 구간이면 자동차 경로)
   directions_url: string;
   notices: TripScheduleNotice[];
 }
