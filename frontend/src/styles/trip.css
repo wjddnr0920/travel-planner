@@ -667,11 +667,13 @@ a.plan-sidebar-rail-item {
 /* 전체 일정 보기의 날 색 범례 */
 .map-day-legend {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 999px;
+  gap: 2px 14px;
+  min-height: 34px;
+  padding: 6px 14px;
+  box-sizing: border-box;
+  border-radius: 17px;
   background: #ffffff;
   box-shadow: 0 4px 14px rgba(21, 28, 44, 0.14);
   color: #1b263c;
@@ -2943,14 +2945,6 @@ a.plan-sidebar-rail-item {
 .trip-add-place-button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
-}
-
-.trip-add-place {
-  margin-top: 12px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 8px;
 }
 
 /* 장소 추가나 지도에서 고른 식당을 어느 끼니에 넣을지 묻는 칸(장소 추가 자리) */
