@@ -223,12 +223,17 @@
   font-weight: 600;
 }
 
+/* 구글 목록은 폭이 350px보다 좁으면 사진을 숨긴다. 스크롤바가 자리를 차지해 좁아지지 않게 스크롤바를 숨긴다 */
 .map-search-results {
   position: relative;
   flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.map-search-results::-webkit-scrollbar {
+  display: none;
 }
 
 .map-search-results.is-closed {
