@@ -11,6 +11,28 @@ export interface PlaceGuideAction {
 
 type PoiInfoContentVariant = "default" | "hotel";
 
+// 숙소나 공항으로 정하는 버튼. 할 일이 하나면 바로 하고, 여럿이면 메뉴를 펼친다. 없으면 이미 정한 곳이라 누를 수 없다
+export interface AnchorButton {
+  kind: "hotel" | "airport";
+  label: string;
+  actions: PlaceGuideAction[];
+}
+
+const ADD_LABEL = "일정에 담기";
+// 버튼 그림을 이루는 선. 숙소와 공항은 여행 정보 줄과 같은 그림이고(lucide의 BedDouble, Plane), 검색 결과 목록의 버튼도 쓴다
+const BOOKMARK_ICON = ["M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"];
+export const ANCHOR_ICONS: Record<AnchorButton["kind"], string[]> = {
+  hotel: [
+    "M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8",
+    "M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4",
+    "M12 4v6",
+    "M2 18h20"
+  ],
+  airport: [
+    "M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"
+  ]
+};
+
 // 지도 위 장소 카드는 작게 띄운다(폭 360px, 제목 15px, 글자 13px, 안쪽 여백 줄임).
 // 구글 카드는 폭이 350px보다 좁으면 사진을 빼서 360px로 둔다. 바깥 틀 폭은 map.css의 .map-poi-info와 같다
 function applyCompactPlaceCardStyle(compactCard: HTMLElement): void {
@@ -40,20 +62,22 @@ function applyCompactPlaceCardStyle(compactCard: HTMLElement): void {
   compactCard.style.setProperty("--gmp-mat-spacing-large", "12px");
 }
 
-function createButtonIcon(pathData: string): SVGSVGElement {
+function createButtonIcon(paths: string[]): SVGSVGElement {
   const icon = document.createElementNS(SVG_NAMESPACE, "svg");
   icon.setAttribute("viewBox", "0 0 24 24");
   icon.setAttribute("aria-hidden", "true");
   icon.classList.add("map-poi-guide-button-icon");
 
-  const path = document.createElementNS(SVG_NAMESPACE, "path");
-  path.setAttribute("d", pathData);
-  path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-linecap", "round");
-  path.setAttribute("stroke-linejoin", "round");
-  path.setAttribute("stroke-width", "2.3");
-  icon.appendChild(path);
+  for (const pathData of paths) {
+    const path = document.createElementNS(SVG_NAMESPACE, "path");
+    path.setAttribute("d", pathData);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    path.setAttribute("stroke-width", "2.3");
+    icon.appendChild(path);
+  }
 
   return icon;
 }
@@ -87,10 +111,10 @@ function setGuideMenuOpen(button: HTMLButtonElement, menu: HTMLDivElement, isOpe
   }
 }
 
-function createGuideButtonLabel(text: string): HTMLSpanElement {
+function createGuideButtonLabel(text: string, icon: string[]): HTMLSpanElement {
   const label = document.createElement("span");
   label.className = "map-poi-guide-button-label";
-  label.appendChild(createButtonIcon("M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"));
+  label.appendChild(createButtonIcon(icon));
 
   const labelText = document.createElement("span");
   labelText.textContent = text;
@@ -105,38 +129,34 @@ function runGuideAction(action: PlaceGuideAction): void {
   });
 }
 
-// 담을 곳이 정해져 있을 때의 버튼(예: 3일차에 담기). 누르면 바로 담는다
-function createDirectButton(action: PlaceGuideAction): HTMLDivElement {
-  const root = document.createElement("div");
-  root.className = "map-poi-guide-action";
-
+// 메뉴 없이 누르면 바로 하는 버튼(예: 3일차에 담기, 숙소로 정하기). 할 일이 없으면 누를 수 없다
+function createDirectButton(action: PlaceGuideAction | undefined, label: string, icon: string[]): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "map-poi-guide-button";
-  button.appendChild(createGuideButtonLabel(action.label));
-  button.addEventListener("click", () => runGuideAction(action));
-  root.appendChild(button);
-
-  return root;
+  button.disabled = action === undefined;
+  button.appendChild(createGuideButtonLabel(label, icon));
+  button.addEventListener("click", () => runGuideAction(action!));
+  return button;
 }
 
-function createGuideButton(actions: PlaceGuideAction[]): HTMLDivElement {
-  const root = document.createElement("div");
-  root.className = "map-poi-guide-action";
+// 누르면 메뉴를 펼치는 버튼(예: 일정에 담기, 공항으로 정하기)
+function createGuideButton(actions: PlaceGuideAction[], label: string, icon: string[]): HTMLSpanElement {
+  const root = document.createElement("span");
 
   const button = document.createElement("button");
   button.type = "button";
   button.className = "map-poi-guide-button";
-  button.setAttribute("aria-label", "일정에 담기");
+  button.setAttribute("aria-label", label);
   button.setAttribute("aria-haspopup", "menu");
   button.setAttribute("aria-expanded", "false");
   button.disabled = actions.length === 0;
 
   const menu = document.createElement("span");
   menu.className = "map-poi-guide-button-menu";
-  menu.appendChild(createButtonIcon("m6 9 6 6 6-6"));
+  menu.appendChild(createButtonIcon(["m6 9 6 6 6-6"]));
 
-  button.appendChild(createGuideButtonLabel("일정에 담기"));
+  button.appendChild(createGuideButtonLabel(label, icon));
   button.appendChild(menu);
 
   const actionMenu = document.createElement("div");
@@ -159,7 +179,7 @@ function createGuideButton(actions: PlaceGuideAction[]): HTMLDivElement {
     actionMenu.remove();
   };
   root.dataset.hasFloatingGuideMenu = "true";
-  (root as HTMLDivElement & { cleanupFloatingGuideMenu?: () => void }).cleanupFloatingGuideMenu = removeMenu;
+  (root as HTMLSpanElement & { cleanupFloatingGuideMenu?: () => void }).cleanupFloatingGuideMenu = removeMenu;
   window.addEventListener("resize", updateMenuPosition);
   window.addEventListener("scroll", updateMenuPosition, true);
   document.addEventListener("click", closeMenu);
@@ -196,22 +216,42 @@ function createGuideButton(actions: PlaceGuideAction[]): HTMLDivElement {
   return root;
 }
 
+// 카드 아래의 버튼 줄. 담는 버튼이 없어 아직 줄이 없는 카드에는 새로 만든다
+function buttonRow(card: HTMLElement): HTMLElement {
+  let row = card.querySelector<HTMLElement>(".map-poi-guide-action");
+  if (!row) {
+    row = document.createElement("div");
+    row.className = "map-poi-guide-action";
+    card.appendChild(row);
+  }
+  return row;
+}
+
+// 이미 띄운 장소 카드의 담는 버튼 앞에 숙소나 공항으로 정하는 버튼을 붙인다
+export function addAnchorButton(card: HTMLElement, { kind, label, actions }: AnchorButton): void {
+  const icon = ANCHOR_ICONS[kind];
+  buttonRow(card).prepend(
+    actions.length > 1 ? createGuideButton(actions, label, icon) : createDirectButton(actions[0], label, icon)
+  );
+}
+
 // 이미 띄운 장소 카드의 아래 줄 왼쪽에 버튼을 붙인다(지도 검색으로 찾은 우리 식당의 후기 버튼)
 export function addCardButton(card: HTMLElement, label: string, className: string, onClick: () => void): void {
   const button = document.createElement("button");
   button.type = "button";
   button.className = className;
-  button.append(label, createButtonIcon("m9 18 6-6-6-6"));
+  button.append(label, createButtonIcon(["m9 18 6-6-6-6"]));
   button.addEventListener("click", onClick);
+  buttonRow(card).prepend(button);
+}
 
-  let row = card.querySelector(".map-poi-guide-action");
-  if (!row) {
-    // 담을 수 없어 담는 버튼이 없는 카드
-    row = document.createElement("div");
-    row.className = "map-poi-guide-action";
-    card.appendChild(row);
-  }
-  row.prepend(button);
+// 카드가 다 불러온 뒤 알려 주는 그 장소의 자리. 불러오지 못하면 null
+export function loadedLocation(card: HTMLElement): Promise<google.maps.LatLng | null> {
+  const details = card.querySelector("gmp-place-details-compact") as HTMLElement & { place?: google.maps.places.Place };
+  return new Promise((resolve) => {
+    details.addEventListener("gmp-load", () => resolve(details.place?.location ?? null), { once: true });
+    details.addEventListener("gmp-error", () => resolve(null), { once: true });
+  });
 }
 
 function cleanupFloatingGuideMenus(root: HTMLElement): void {
@@ -247,10 +287,13 @@ export function buildPoiInfoContent({
   compactCard.appendChild(placeRequest);
   compactCard.appendChild(document.createElement("gmp-place-standard-content"));
   root.appendChild(compactCard);
-  if (guideActions[0]?.direct) {
-    root.appendChild(createDirectButton(guideActions[0]));
-  } else if (guideActions.length > 0) {
-    root.appendChild(createGuideButton(guideActions));
+  if (guideActions.length > 0) {
+    const [first] = guideActions;
+    buttonRow(root).append(
+      first.direct
+        ? createDirectButton(first, first.label, BOOKMARK_ICON)
+        : createGuideButton(guideActions, ADD_LABEL, BOOKMARK_ICON)
+    );
   }
 
   return root;

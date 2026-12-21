@@ -11,13 +11,15 @@ import {
   revealPoint,
   waitForCameraIdle
 } from "../googlePlanMap/geometry";
-import { addCardButton, buildPoiInfoContent } from "../googlePlanMap/infoContent";
+import { addCardButton, ANCHOR_ICONS, loadedLocation } from "../googlePlanMap/infoContent";
 import { createSearchPinIcon, SEARCH_PIN_COLOR } from "../googlePlanMap/markerIcons";
-import type { MapItineraryDayOption } from "../googlePlanMap/types";
+import { airportButton, buildPickCard, hotelButton } from "../googlePlanMap/pickCard";
+import type { MapAnchorPicks, MapItineraryDayOption } from "../googlePlanMap/types";
 import { createCategoryMarkerIcon } from "../restaurants/categoryMarkerIcons";
 import {
   askNames,
   decideSearch,
+  findLodgings,
   regionWords,
   restaurantMark,
   SEARCH_RESULT_LIMIT,
@@ -27,7 +29,8 @@ import {
   type SearchArea
 } from "../../lib/mapSearch";
 import { fetchPlaceById, type AutocompletePlace } from "../../lib/selectedPlace";
-import type { MatchedRestaurant } from "../../types";
+import type { MatchedRestaurant, SelectedPlace } from "../../types";
+import type { AirportSelectionTarget } from "../AirportPickerDrawer";
 
 // 글자를 칠 때 이만큼 더 치지 않으면 구글에 한 번 물어본다(ms)
 const TYPING_PAUSE_MS = 500;
@@ -51,6 +54,8 @@ const NOTICE_MS = 5000;
 const SEARCH_ERROR = "장소를 검색하지 못했어요. 잠시 후 다시 시도해 주세요.";
 const LOCKED = "지금은 일정을 고칠 수 없어요.";
 const NO_OPEN_DAY = "장소를 담을 수 있는 날이 없어요.";
+// [지금 숙소]·[지금 공항]을 눌렀을 때
+const ALREADY_SET = { hotel: "이미 숙소로 정한 곳이에요.", airport: "이미 입국·출국 공항으로 정한 곳이에요." };
 
 // Places UI Kit의 고급 결과 목록. 설치된 @types/google.maps에 없어서 쓰는 모양만 적는다
 type PlaceListElement = HTMLElement & { places: google.maps.places.Place[]; attributionPosition: string };
@@ -63,6 +68,11 @@ interface PlaceListLibrary {
 type PlaceListEvent = Event & { place: google.maps.places.Place };
 // 목록 안의 가게 칸 하나
 type PlaceItemElement = HTMLElement & { place?: google.maps.places.Place };
+// 버튼 아래에 펼치는 메뉴의 한 줄
+interface MenuChoice {
+  label: string;
+  onSelect: () => void | Promise<void>;
+}
 
 // 결과 목록의 가게 하나에 보여 주는 것. 담는 버튼은 우리 것이고, 누르면 gmp-click이 온다
 const listItemHtml = (addLabel: string) =>
@@ -92,7 +102,10 @@ interface MapSearchProps {
   placedIds: string;
   // 이미 여행에 있는 장소면 그 이유, 아니면 null
   placedReason: (placeId: string) => string | null;
-  onAdd: (day: number, place: AutocompletePlace) => void;
+  // asVisit: 숙소로 정하는 버튼이 따로 있는 호텔이라, 숙소가 비어 있어도 그날 들를 곳으로 담는다
+  onAdd: (day: number, place: AutocompletePlace, asVisit: boolean) => void;
+  // 호텔을 숙소로, 공항을 입국·출국 공항으로 정하는 데 쓰는 것
+  anchorPicks: MapAnchorPicks;
   // 찾은 곳이 우리 식당이면 구글에 장소 정보를 묻지 않고 이쪽으로 담는다
   onAddRestaurant: (day: number, restaurant: MatchedRestaurant) => void;
   // 우리 식당의 정보와 후기를 왼쪽 사이드바에 연다. 지금 연 식당(음식점 ID)의 핀은 크게 찍는다
@@ -111,6 +124,7 @@ export default function MapSearch({
   placedIds,
   placedReason,
   onAdd,
+  anchorPicks,
   onAddRestaurant,
   onOpenRestaurant,
   openRestaurantId
@@ -128,13 +142,15 @@ export default function MapSearch({
   const [places, setPlaces] = useState<google.maps.places.Place[]>([]);
   // 찾은 뒤 지도를 옮겼는지([이 지역 검색]을 보여 줄지)
   const [moved, setMoved] = useState(false);
-  const [menu, setMenu] = useState<{ placeId: string; left: number; top: number } | null>(null);
+  const [menu, setMenu] = useState<{ choices: MenuChoice[]; left: number; top: number } | null>(null);
   // 결과 핀 중 카드를 띄운 곳
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // 이름으로 고른 곳(결과 목록이 없어 핀을 따로 찍는다)
   const [picked, setPicked] = useState<{ id: string; location: google.maps.LatLng } | null>(null);
   // 찾은 곳 중 우리 식당(장소 ID로 찾는다). 서버가 답하기 전이거나 답하지 않으면 비어 있다
   const [ours, setOurs] = useState<ReadonlyMap<string, MatchedRestaurant>>(new Map());
+  // 찾은 곳 중 숙박하는 곳(호텔·료칸 등)의 장소 ID. 구글이 답할 때마다 더한다(답하지 않으면 그대로 둔다)
+  const [lodgings, setLodgings] = useState<ReadonlySet<string>>(new Set());
   // 목록에 붙이는 후기 버튼과, 그 가게 칸의 아래쪽 자리(목록 맨 위에서 잰 px)
   const [marks, setMarks] = useState<Array<{ restaurant: MatchedRestaurant; bottom: number }>>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -155,11 +171,25 @@ export default function MapSearch({
   const card = useRef<google.maps.InfoWindow | null>(null);
   // 마지막으로 찾은 곳에서 우리 식당을 묻는 중이거나 물어본 답. 카드를 먼저 띄웠으면 답이 온 뒤에 후기 버튼을 붙인다
   const oursLookup = useRef<Promise<ReadonlyMap<string, MatchedRestaurant>>>(Promise.resolve(new Map()));
+  // 숙박하는 곳을 묻는 중이거나 물어본 답. 카드를 먼저 띄웠으면 답이 온 뒤에 숙소로 정하는 버튼을 붙인다
+  const lodgingLookup = useRef<Promise<ReadonlySet<string>>>(Promise.resolve(new Set()));
   // 담는 중인 장소. 두 번 연달아 눌러도 한 번만 담는다
   const adding = useRef(new Set<string>());
   // 카드와 목록은 띄운 뒤에도 남아 있으니, 누를 때의 값을 여기서 읽는다
-  const latest = useRef({ dayOptions, locked, placedReason, onAdd, onAddRestaurant, onOpenRestaurant, ours, picked });
-  latest.current = { dayOptions, locked, placedReason, onAdd, onAddRestaurant, onOpenRestaurant, ours, picked };
+  const values = {
+    dayOptions,
+    locked,
+    placedReason,
+    onAdd,
+    anchorPicks,
+    onAddRestaurant,
+    onOpenRestaurant,
+    ours,
+    lodgings,
+    picked
+  };
+  const latest = useRef(values);
+  latest.current = values;
 
   const text = query.trim();
   const region = answer?.text === text ? answer.region : null;
@@ -270,6 +300,35 @@ export default function MapSearch({
     return () => observer.disconnect();
   }, [places, ours]);
 
+  // 결과 목록에서 호텔에는 숙소로 정하는 버튼을 담는 버튼 앞에 더하고, 공항은 담는 버튼을 공항으로 정하는 버튼으로 바꾼다.
+  // 숙소나 공항을 정하면 버튼의 글도 바뀐다
+  const { airports, hotelId, arrivalId, departureId } = anchorPicks;
+  useEffect(() => {
+    for (const item of listHostRef.current!.querySelectorAll<PlaceItemElement>("gmp-advanced-place-item")) {
+      const anchor = anchorButtonOf(item.place!.id);
+      if (anchor === null) {
+        continue;
+      }
+      // 담는 버튼은 늘 칸의 맨 뒤에 있다
+      const addButton = item.querySelector<HTMLElement>("gmp-place-button:last-of-type")!;
+      let button = item.querySelector<HTMLElement>("[data-anchor]");
+      if (!button) {
+        button = anchor.kind === "hotel" ? (addButton.cloneNode(true) as HTMLElement) : addButton;
+        button.dataset.anchor = anchor.kind;
+        button.querySelector("svg")!.innerHTML = ANCHOR_ICONS[anchor.kind].map((path) => `<path d="${path}"/>`).join("");
+        if (anchor.kind === "hotel") {
+          addButton.before(button);
+        }
+      }
+      button.setAttribute("label", anchor.label);
+      button.setAttribute("action-aria-label", anchor.label);
+      if (anchor.kind === "hotel") {
+        // 지금 숙소는 일정에 또 담을 수 없어 담는 버튼을 숨긴다
+        addButton.style.display = anchor.actions.length === 0 ? "none" : "";
+      }
+    }
+  }, [places, lodgings, airports, hotelId, arrivalId, departureId]);
+
   // 일차 메뉴는 다른 곳을 누르거나 목록을 내리거나 Esc를 누르면 닫는다
   useEffect(() => {
     if (!menu) {
@@ -330,6 +389,21 @@ export default function MapSearch({
     });
   }
 
+  function lookUpLodgings(lookup: Promise<ReadonlySet<string>>) {
+    lodgingLookup.current = lookup;
+    void lookup.then((found) => setLodgings((known) => new Set([...known, ...found])));
+  }
+
+  // 목록의 가게에 두는 숙소나 공항으로 정하는 버튼. 호텔도 공항도 아니면 null
+  function anchorButtonOf(placeId: string) {
+    const { anchorPicks: picks, lodgings: hotels } = latest.current;
+    const airport = picks.airports.get(placeId);
+    if (airport) {
+      return airportButton(placeId, picks, (targets) => pickAirport(airport, targets));
+    }
+    return hotels.has(placeId) ? hotelButton(placeId, picks, () => pickHotel(placeId)) : null;
+  }
+
   // 앱이 지도를 움직인다. 멈출 때까지는 사용자가 옮긴 것으로 보지 않는다
   function moveMap(move: () => void) {
     appMoving.current = true;
@@ -375,13 +449,15 @@ export default function MapSearch({
     closeCard();
     setMenu(null);
     const seq = cardSeq.current;
-    const content = buildPoiInfoContent({
+    const content = buildPickCard({
       placeId,
-      guideActions: (blockedReason() === null ? latest.current.dayOptions : []).map(({ dayIndex, label, direct }) => ({
-        label,
-        direct,
-        onSelect: () => addToDay(dayIndex, placeId)
-      }))
+      dayOptions: blockedReason() === null ? latest.current.dayOptions : [],
+      picks: latest.current.locked ? undefined : latest.current.anchorPicks,
+      isLodging: () =>
+        lodgingLookup.current.then((found) => found.has(placeId) || latest.current.lodgings.has(placeId)),
+      onAdd: (day) => addToDay(day, placeId),
+      onPickHotel: () => pickHotel(placeId),
+      onPickAirport: pickAirport
     });
     if (!card.current) {
       card.current = new google.maps.InfoWindow({
@@ -411,11 +487,7 @@ export default function MapSearch({
     }
 
     content.classList.add("is-loading");
-    const details = content.querySelector("gmp-place-details-compact") as HTMLElement & { place?: google.maps.places.Place };
-    const loaded = new Promise<google.maps.LatLng | null>((resolve) => {
-      details.addEventListener("gmp-load", () => resolve(details.place?.location ?? null), { once: true });
-      details.addEventListener("gmp-error", () => resolve(null), { once: true });
-    });
+    const loaded = loadedLocation(content);
     card.current.setPosition(map.getCenter());
     card.current.open({ map });
     const location = await loaded;
@@ -434,11 +506,46 @@ export default function MapSearch({
     content.classList.remove("is-loading");
   }
 
-  async function addToDay(day: number, placeId: string) {
-    setMenu(null);
+  // 고른 곳의 정보를 구글에 묻는다. 받지 못했거나 이미 묻는 중이면(두 번 연달아 눌렀으면) null
+  async function fetchOnce(placeId: string): Promise<AutocompletePlace | null> {
     if (adding.current.has(placeId)) {
+      return null;
+    }
+    adding.current.add(placeId);
+    const place = await fetchPlaceById(placeId);
+    adding.current.delete(placeId);
+    if (!place) {
+      setNotice(SEARCH_ERROR);
+    }
+    return place;
+  }
+
+  // 호텔을 숙소로 정하거나 바꾼다. 여행에 하나라 날은 묻지 않는다
+  async function pickHotel(placeId: string) {
+    setMenu(null);
+    if (latest.current.locked) {
+      setNotice(LOCKED);
       return;
     }
+    const place = await fetchOnce(placeId);
+    if (place) {
+      finishAdding();
+      latest.current.anchorPicks.onPickHotel(place);
+    }
+  }
+
+  function pickAirport(airport: SelectedPlace, targets: AirportSelectionTarget[]) {
+    setMenu(null);
+    if (latest.current.locked) {
+      setNotice(LOCKED);
+      return;
+    }
+    finishAdding();
+    latest.current.anchorPicks.onPickAirport(airport, targets);
+  }
+
+  async function addToDay(day: number, placeId: string) {
+    setMenu(null);
     const blocked = blockedReason();
     if (blocked !== null) {
       setNotice(blocked);
@@ -456,15 +563,11 @@ export default function MapSearch({
       latest.current.onAddRestaurant(day, restaurant);
       return;
     }
-    adding.current.add(placeId);
-    const place = await fetchPlaceById(placeId);
-    adding.current.delete(placeId);
-    if (!place) {
-      setNotice(SEARCH_ERROR);
-      return;
+    const place = await fetchOnce(placeId);
+    if (place) {
+      finishAdding();
+      latest.current.onAdd(day, place, latest.current.lodgings.has(placeId));
     }
-    finishAdding();
-    latest.current.onAdd(day, place);
   }
 
   // 담았으면 카드를 닫는다. 이름으로 골라 담았으면 다음 곳을 바로 칠 수 있게 칸을 비우고, 목록에서 담았으면 이어서 담게 그대로 둔다
@@ -515,7 +618,14 @@ export default function MapSearch({
       new library.PlaceTextSearchRequestElement({ textQuery: words, maxResultCount: SEARCH_RESULT_LIMIT, ...where }),
       item
     );
-    list.addEventListener("gmp-click", (event) => pressAdd((event as PlaceListEvent).place.id), true);
+    list.addEventListener("gmp-click", (event) => {
+      const { id } = (event as PlaceListEvent).place;
+      if ((event.target as HTMLElement).dataset.anchor) {
+        pressAnchor(id);
+      } else {
+        pressAdd(id);
+      }
+    }, true);
     list.addEventListener("gmp-select", (event) => {
       const { id, location } = (event as PlaceListEvent).place;
       void showCard(id, location!);
@@ -536,6 +646,7 @@ export default function MapSearch({
     setNotice(null);
     setMoved(false);
     setPlaces([]);
+    lookUpLodgings(findLodgings(words, where));
     setListOpen(true);
     if (!keepView) {
       setFolded(false);
@@ -569,7 +680,19 @@ export default function MapSearch({
     }
   }
 
-  // 목록의 담는 버튼: 담을 날이 정해져 있으면 바로 담고, 아니면 버튼 아래(자리가 모자라면 위)에 일차 메뉴를 연다
+  // 목록의 숙소·공항 버튼: 호텔은 바로 숙소로 정하고, 공항은 입국·출국을 고르는 메뉴를 연다
+  function pressAnchor(placeId: string) {
+    const { kind, actions } = anchorButtonOf(placeId)!;
+    if (actions.length === 0) {
+      setNotice(ALREADY_SET[kind]);
+    } else if (actions.length === 1) {
+      void actions[0].onSelect();
+    } else {
+      openMenu(placeId, actions);
+    }
+  }
+
+  // 목록의 담는 버튼: 담을 날이 정해져 있으면 바로 담고, 아니면 일차 메뉴를 연다
   function pressAdd(placeId: string) {
     const { dayOptions: options } = latest.current;
     const reason = blockedReason();
@@ -581,20 +704,26 @@ export default function MapSearch({
       void addToDay(options[0].dayIndex, placeId);
       return;
     }
-    const { x, y } = pressedAt.current;
-    const height = options.length * MENU.row + MENU.padding;
-    const fits = y + MENU.gap + height <= window.innerHeight;
-    setSelectedId(placeId);
-    setMenu({ placeId, left: x - MENU.shift, top: fits ? y + MENU.gap : y - height - MENU.gap });
+    openMenu(placeId, options.map(({ dayIndex, label }) => ({ label, onSelect: () => addToDay(dayIndex, placeId) })));
   }
 
-  function pickName({ placeId, name }: PlaceName) {
+  // 누른 버튼 아래(자리가 모자라면 위)에 메뉴를 연다
+  function openMenu(placeId: string, choices: MenuChoice[]) {
+    const { x, y } = pressedAt.current;
+    const height = choices.length * MENU.row + MENU.padding;
+    const fits = y + MENU.gap + height <= window.innerHeight;
+    setSelectedId(placeId);
+    setMenu({ choices, left: x - MENU.shift, top: fits ? y + MENU.gap : y - height - MENU.gap });
+  }
+
+  function pickName({ placeId, name, isLodging }: PlaceName) {
     searchSeq.current += 1;
     setQuery(name);
     setTyping(false);
     setNotice(null);
     closeList();
     lookUpOurs([placeId]);
+    lookUpLodgings(Promise.resolve(new Set(isLodging ? [placeId] : [])));
     void showCard(placeId, null);
   }
 
@@ -752,14 +881,14 @@ export default function MapSearch({
 
       {menu ? (
         <div className="map-poi-guide-menu map-search-menu" role="menu" style={{ left: menu.left, top: menu.top }}>
-          {dayOptions.map(({ dayIndex, label }, index) => (
+          {menu.choices.map(({ label, onSelect }, index) => (
             <button
-              key={dayIndex}
+              key={label}
               type="button"
               role="menuitem"
               className="map-poi-guide-menu-item"
               autoFocus={index === 0}
-              onClick={() => void addToDay(dayIndex, menu.placeId)}
+              onClick={() => void onSelect()}
             >
               {label}
             </button>

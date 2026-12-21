@@ -3,10 +3,12 @@ import { ArrowRightLeft, BedDouble, Check, Ellipsis, HeartOff, Info, Trash2 } fr
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { saveTrip, startRoutes, startSchedule } from "../../api";
+import type { AirportSelectionTarget } from "../../components/AirportPickerDrawer";
 import { AiSoonBadge, useAiSoonDialog } from "../../components/AiSoon";
 import GooglePlanMap from "../../components/GooglePlanMap";
 import type {
   ItineraryFoodBadge,
+  MapAnchorPicks,
   MapItineraryDayOption,
   MapReady,
   MapRestaurantPoint
@@ -65,6 +67,7 @@ import {
   openMealType,
   removeDay,
   removeStop,
+  removeVisit,
   replaceMealRestaurant,
   resizeDays,
   restoreExcluded,
@@ -111,6 +114,7 @@ import {
   type PlanEdits
 } from "./planView";
 import type { TripStagePageProps } from "./tripStagePage";
+import { useAirportPlaces } from "./useAirportPlaces";
 import { useEditDraft } from "./useEditDraft";
 import { useOpenStops } from "./useOpenStops";
 import { usePlaceAnchorPickers } from "./usePlaceAnchorPickers";
@@ -413,6 +417,7 @@ function PlanEditor({
     // 고르기 창을 열면 전체 일정 보기를 끄고 고른 날 보기로 돌아간다(지도는 창이 맞춘다)
     onOpen: () => onSelectDay(selectedDay, false)
   });
+  const airports = useAirportPlaces();
   const restaurantPicker = useRestaurantPicker(savedIds);
   const openStops = useOpenStops(selectedDay, onSelectDay, allDays);
   // 지도의 식당 보기: 켠 범위와 고른 종류(저장하지 않는다), 지도에서 눌러 사이드바에 정보를 연 식당
@@ -735,9 +740,10 @@ function PlanEditor({
   }
 
   // 검색하거나 지도에서 고른 장소를 넣는다. 이미 여행에 있는 장소(숙소 포함)는 넣지 않는다.
-  // 관광지·카페·바는 그날 맨 뒤에 넣고, 식당은 어느 끼니에 넣을지 묻는다. 호텔(숙박하는 곳)은 숙소가 비어 있으면 숙소로 정하고,
-  // 숙소가 있으면 바꾸지 않고 들를 곳으로 넣어 알린다. 지도는 그날 장소에 맞춘다(fitMap이 false면 그대로 둔다)
-  function addSelectedPlace(day: number, selection: AutocompletePlace, fitMap = true) {
+  // 관광지·카페·바는 그날 맨 뒤에 넣고, 식당은 어느 끼니에 넣을지 묻는다. 호텔은 숙소로 정하는 버튼을 따로 보여 줬으면(asVisit) 들를 곳으로
+  // 넣는다. 호텔인지 몰라 담는 버튼만 보여 줬으면 숙소가 비어 있을 때는 숙소로 정하고, 숙소가 있으면 들를 곳으로 넣어 알린다.
+  // 지도는 그날 장소에 맞춘다(fitMap이 false면 그대로 둔다)
+  function addSelectedPlace(day: number, selection: AutocompletePlace, asVisit: boolean, fitMap = true) {
     const selected = toSelectedPlace(selection);
     if (!selected) {
       setEditError(PLACE_LOAD_ERROR);
@@ -755,7 +761,7 @@ function PlanEditor({
       return;
     }
     const visit = newVisit(selected, foodKind ?? "attraction", requestIds.get(selected.place_id) ?? null);
-    if (foodKind === null && isLodgingPlace(selection.primaryType, selection.types ?? [])) {
+    if (!asVisit && foodKind === null && isLodgingPlace(selection.primaryType, selection.types ?? [])) {
       if (draft.hotel === null) {
         updateItinerary({ ...draft, hotel: selected });
         setNotice({ kind: "hotelSet", text: `호텔이라 숙소로 정했어요: ${selected.place_name}`, place: selected, day });
@@ -792,9 +798,41 @@ function PlanEditor({
     setSearchAddCount((count) => count + 1);
   }
 
-  function addFromSearch(day: number, place: AutocompletePlace) {
+  function addFromSearch(day: number, place: AutocompletePlace, asVisit: boolean) {
     showAddedStop();
-    addSelectedPlace(day, place, false);
+    addSelectedPlace(day, place, asVisit, false);
+  }
+
+  // 지도에서 고른 호텔을 숙소로 정하거나 바꾼다. 들를 곳으로 담아 둔 곳이면 거기서는 뺀다
+  function pickHotel(selection: AutocompletePlace) {
+    const hotel = toSelectedPlace(selection);
+    if (!hotel) {
+      setEditError(PLACE_LOAD_ERROR);
+      return;
+    }
+    pickers.close();
+    setOverlayRestaurantId(null);
+    editWithNotice(
+      { ...removeVisit(draft, hotel.place_id), hotel },
+      "added",
+      `${draft.hotel === null ? "숙소로 정했어요" : "숙소를 바꿨어요"}: ${hotel.place_name}`
+    );
+  }
+
+  // 지도에서 고른 공항을 입국·출국 공항으로 정한다. 들를 곳으로 담아 둔 곳이면 거기서는 뺀다
+  function pickAirport(airport: SelectedPlace, targets: AirportSelectionTarget[]) {
+    const names = targets.map((target) => (target === "arrival" ? "입국" : "출국")).join("·");
+    pickers.close();
+    setOverlayRestaurantId(null);
+    editWithNotice(
+      {
+        ...removeVisit(draft, airport.place_id),
+        ...(targets.includes("arrival") ? { arrival_airport: airport } : {}),
+        ...(targets.includes("departure") ? { departure_airport: airport } : {})
+      },
+      "added",
+      `${names} 공항으로 정했어요: ${airport.place_name}`
+    );
   }
 
   // 지도 검색에서 담은 우리 식당은 DB 정보로 넣는다. 식당은 어느 끼니에 넣을지 묻고, 카페·바는 그날 맨 뒤에 넣는다
@@ -1084,6 +1122,15 @@ function PlanEditor({
           : trip.ai_routed
             ? "순서와 식당을 확인해 주세요."
             : "장소와 방문 순서를 확인해 주세요.";
+
+  const anchorPicks: MapAnchorPicks = {
+    hotelId: draft.hotel?.place_id ?? null,
+    arrivalId: draft.arrival_airport?.place_id ?? null,
+    departureId: draft.departure_airport?.place_id ?? null,
+    airports,
+    onPickHotel: pickHotel,
+    onPickAirport: pickAirport
+  };
 
   const openedNotice = notice && "stopId" in notice ? notice.stopId : undefined;
 
@@ -1567,7 +1614,14 @@ function PlanEditor({
             highlightedPlaceId={openStops.highlightedPlaceId}
             itineraryDayOptions={mapDayOptions}
             // 지도에서 장소를 눌러 담을 수 있다(고칠 수 있을 때만)
-            onAddPlaceToDayFromMap={locked ? undefined : searchDay ? addFromSearch : addSelectedPlace}
+            onAddPlaceToDayFromMap={
+              locked
+                ? undefined
+                : searchDay
+                  ? addFromSearch
+                  : (day, place, asVisit) => addSelectedPlace(day, place, asVisit)
+            }
+            anchorPicks={locked ? undefined : anchorPicks}
             {...pickers.mapProps}
             // 식당 창을 연 동안은 지도에서 누른 장소를 그 창의 방법으로 넣는다
             {...restaurantPicker.mapProps}
@@ -1590,9 +1644,15 @@ function PlanEditor({
                   onEndSearchDay={() => setAddingDay(null)}
                   dayOptions={mapDayOptions}
                   locked={locked}
-                  placedIds={draft.days.flatMap(({ stops }) => stops.flatMap((stop) => stopPlaceId(stop) ?? [])).join()}
+                  placedIds={[
+                    ...draft.days.flatMap(({ stops }) => stops.map(stopPlaceId)),
+                    anchorPicks.hotelId,
+                    anchorPicks.arrivalId,
+                    anchorPicks.departureId
+                  ].join()}
                   placedReason={placedReason}
                   onAdd={addFromSearch}
+                  anchorPicks={anchorPicks}
                   onAddRestaurant={addRestaurantFromSearch}
                   onOpenRestaurant={openOverlayRestaurant}
                   openRestaurantId={overlayRestaurantId}

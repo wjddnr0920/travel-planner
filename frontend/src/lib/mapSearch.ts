@@ -18,6 +18,8 @@ export interface PlaceName {
   placeId: string;
   name: string;
   detail: string;
+  // 숙박하는 곳(호텔·료칸 등)인지
+  isLodging: boolean;
 }
 
 // 친 글자(text)로 이름을 물어본 답
@@ -73,7 +75,8 @@ export async function askNames(text: string, area: google.maps.LatLngBoundsLiter
     placeId: placePrediction!.placeId,
     name: placePrediction!.mainText?.text ?? placePrediction!.text.text,
     detail: placePrediction!.secondaryText?.text ?? "",
-    isRegion: placePrediction!.types.includes("political")
+    isRegion: placePrediction!.types.includes("political"),
+    isLodging: placePrediction!.types.includes("lodging")
   }));
   const isTypedRegion = found.some(
     ({ isRegion, name }) => isRegion && name.startsWith(text) && REGION_SUFFIX.test(name.slice(text.length))
@@ -86,8 +89,18 @@ export async function askNames(text: string, area: google.maps.LatLngBoundsLiter
   };
 }
 
+// 숙박하는 곳만 찾는 조건
+const LODGING_ONLY = { includedType: "lodging", useStrictTypeFiltering: true };
+// 한 곳이 숙박하는 곳인지 물을 때 그 자리에서 보는 거리(m)
+const ONE_PLACE_RADIUS_M = 20;
+const METERS_PER_DEGREE = 111_000;
+
 // 찾은 곳의 장소 ID만 받는다. 이 검색은 요금이 없다
-async function findPlaceIds(words: string, where: SearchArea): Promise<string[] | null> {
+async function findPlaceIds(
+  words: string,
+  where: SearchArea,
+  only: Partial<typeof LODGING_ONLY> = {}
+): Promise<string[] | null> {
   const { Place } = (await google.maps.importLibrary("places")) as google.maps.PlacesLibrary;
   const answer = await askUntilAnswered(() =>
     Place.searchByText({
@@ -96,10 +109,26 @@ async function findPlaceIds(words: string, where: SearchArea): Promise<string[] 
       language: "ko",
       region: "jp",
       maxResultCount: SEARCH_RESULT_LIMIT,
-      ...where
+      ...where,
+      ...only
     })
   );
   return answer && answer.places.map(({ id }) => id);
+}
+
+// 찾은 곳 중 숙박하는 곳의 장소 ID. 같은 말과 범위에서 숙박하는 곳만 걸러 한 번 더 묻는다. 답을 받지 못하면 비어 있다
+export async function findLodgings(words: string, where: SearchArea): Promise<ReadonlySet<string>> {
+  return new Set((await findPlaceIds(words, where, LODGING_ONLY)) ?? []);
+}
+
+// 지도에서 누른 한 곳이 숙박하는 곳인지. 그 자리의 숙박하는 곳을 찾아 같은 곳이 있는지 본다.
+// 찾는 말은 "hotel"이어야 한다("호텔"이나 "숙소"로 물으면 이름이 영어인 호텔을 빠뜨린다)
+export async function isLodging(placeId: string, position: google.maps.LatLng): Promise<boolean> {
+  const { lat, lng } = position.toJSON();
+  const height = ONE_PLACE_RADIUS_M / METERS_PER_DEGREE;
+  const width = height / Math.cos((lat * Math.PI) / 180);
+  const spot = { south: lat - height, north: lat + height, west: lng - width, east: lng + width };
+  return (await findLodgings("hotel", { locationRestriction: spot })).has(placeId);
 }
 
 // Enter로 찾을 말과 범위를 정한다. 찾는 곳이 없으면 null. answer는 같은 말로 이미 이름을 물어봤을 때의 답이다.
