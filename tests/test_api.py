@@ -10,7 +10,13 @@ from fastapi.testclient import TestClient
 from backend.api.app import create_app
 from backend.api.auth import LOGIN_REQUIRED_ERROR, AuthUser, current_user
 from backend.api.runner import INTERRUPTED_RUN_ERROR, RUN_RECORD_ERROR, TripRunner
-from backend.api.trips import ACTIVE_RUN_ERROR, NO_AI_CREDITS_ERROR, NO_ITINERARY_ERROR, STALE_REVISION_ERROR
+from backend.api.trips import (
+    ACTIVE_RUN_ERROR,
+    AI_NOT_OPEN_ERROR,
+    NO_AI_CREDITS_ERROR,
+    NO_ITINERARY_ERROR,
+    STALE_REVISION_ERROR,
+)
 from backend.graphs.route_stage import ROUTE_DAY_FAILURE_REASON
 from backend.repositories.ai_credits import AiCharge, korea_today
 from tests.fakes import (
@@ -45,6 +51,7 @@ def client(services, trips):
     app.state.services = services
     app.state.trips = trips
     app.state.ai_credits = trips.credits
+    app.state.ai_enabled = True
     app.state.unlimited_ai_users = frozenset()
     app.state.ai_max_trip_days = 5
     app.state.show_post_links = False
@@ -2016,6 +2023,43 @@ def test_unlimited_account_does_not_use_credits(client, trips):
 
     # AI 최대 일수는 마스터 계정도 똑같이 지킨다
     assert client.post("/api/v2/trips", json=trip_payload(departure_date="2027-01-20")).status_code == 422
+
+
+def test_server_without_ai_makes_no_ai_runs(client, trips):
+    # AI를 연 동안 동선까지 만든 여행과, 장소 계획만 끝난 뒤 동선 실행이 멈춘 여행
+    routed, stopped = routed_trip(client), create_trip(client)
+    stopped_url = f"/api/v2/trips/{stopped['trip']['id']}/runs"
+    run = trips.create_run(UUID(stopped["trip"]["id"]), "routes", None, 2, None)
+    trips.fail_run_if_active(run.id, INTERRUPTED_RUN_ERROR)
+    client.app.state.ai_enabled = False
+    before = len(trips.trips), len(trips.runs), credits(client)
+
+    # AI 추천 일정 만들기, AI 동선(모든 날·하루), 멈춘 AI 실행 다시 시도를 모두 거절하고 사용권도 쓰지 않는다. 마스터 계정도 같다
+    for unlimited in (frozenset(), frozenset({OWNER.id})):
+        client.app.state.unlimited_ai_users = unlimited
+        for response in (
+            client.post("/api/v2/trips", json=trip_payload()),
+            make_routes(client, routed),
+            make_routes(client, routed, days=[1]),
+            client.post(f"{stopped_url}/{run.id}/retry", json={"revision": 2}),
+        ):
+            assert (response.status_code, response.json()["detail"]) == (403, AI_NOT_OPEN_ERROR)
+    client.app.state.unlimited_ai_users = frozenset()
+    assert (len(trips.trips), len(trips.runs), credits(client)) == before
+
+
+def test_server_without_ai_still_makes_schedules(client, services):
+    ai_trip = routed_trip(client)
+    client.app.state.ai_enabled = False
+
+    # AI로 만든 여행을 고쳐 저장하고 시간표를 만든다. 직접 일정도 처음부터 시간표까지 만든다
+    itinerary = ai_trip["trip"]["itinerary"]
+    itinerary["days"][0]["stops"][0]["stay"] = {"minutes": 90, "source": "user"}
+    edited = save(client, ai_trip, itinerary)
+    assert edited.status_code == 200
+    for trip in (edited.json(), ready_manual_trip(client, services, manual_days())):
+        assert make_schedule(client, trip).status_code == 202
+        assert restore(client, trip["trip"]["id"])["trip"]["stage"] == "schedule"
 
 
 def test_ai_trip_is_limited_to_ai_max_days(client, trips):
