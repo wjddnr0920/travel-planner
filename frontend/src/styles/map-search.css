@@ -304,10 +304,8 @@
 }
 
 .is-folded > .map-search-fold {
-  align-self: flex-start;
-  height: 38px;
   border-bottom: 0;
-  border-radius: 999px;
+  border-radius: 18px;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.06);
 }
 
@@ -398,7 +396,7 @@
   margin-right: auto;
 }
 
-/* [이 지역 검색]: 결과 목록 오른쪽에 남은 지도의 위쪽 가운데. 목록을 접으면 넓어진 지도의 가운데 */
+/* [이 지역 검색]: 결과 목록 오른쪽에 남은 지도의 위쪽 가운데 */
 .map-search-here {
   grid-area: here;
   align-self: start;
@@ -419,10 +417,6 @@
   line-height: 1;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.06);
   cursor: pointer;
-}
-
-.map-search-here.is-wide {
-  grid-column: 1 / -1;
 }
 
 .map-search-here:focus-visible {
