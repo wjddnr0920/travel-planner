@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ChevronRight, MapPin, Search, X } from "lucide-react";
+import { ChevronDown, ChevronRight, MapPin, Search, X } from "lucide-react";
 
 import { matchRestaurants } from "../../api";
 import {
@@ -7,6 +7,7 @@ import {
   fitVisibleMap,
   getCoveredWidth,
   getVisibleBounds,
+  RESULT_LIST,
   revealPoint,
   waitForCameraIdle
 } from "../googlePlanMap/geometry";
@@ -50,8 +51,6 @@ const NOTICE_MS = 5000;
 const SEARCH_ERROR = "장소를 검색하지 못했어요. 잠시 후 다시 시도해 주세요.";
 const LOCKED = "지금은 일정을 고칠 수 없어요.";
 const NO_OPEN_DAY = "장소를 담을 수 있는 날이 없어요.";
-
-const RESULT_LIST = ".map-search-results";
 
 // Places UI Kit의 고급 결과 목록. 설치된 @types/google.maps에 없어서 쓰는 모양만 적는다
 type PlaceListElement = HTMLElement & { places: google.maps.places.Place[]; attributionPosition: string };
@@ -124,6 +123,8 @@ export default function MapSearch({
   // 화살표로 고른 줄. 0은 맨 위 '모두 찾기'
   const [activeRow, setActiveRow] = useState(0);
   const [listOpen, setListOpen] = useState(false);
+  // 결과 목록을 접었는지. 접으면 [펼치기]만 남기고 목록 자리의 지도를 보여 준다
+  const [folded, setFolded] = useState(false);
   const [places, setPlaces] = useState<google.maps.places.Place[]>([]);
   // 찾은 뒤 지도를 옮겼는지([이 지역 검색]을 보여 줄지)
   const [moved, setMoved] = useState(false);
@@ -528,7 +529,7 @@ export default function MapSearch({
     return loaded;
   }
 
-  // 결과 목록을 새로 연다. keepView면 지도를 그대로 두고, 아니면 결과에 맞춘다
+  // 결과 목록을 새로 연다. keepView면 지도와 접은 상태를 그대로 두고, 아니면 목록을 펼치고 지도를 결과에 맞춘다
   async function openList({ words, where }: Pick<PlaceSearch, "words" | "where">, seq: number, keepView: boolean) {
     closeCard();
     setMenu(null);
@@ -536,6 +537,9 @@ export default function MapSearch({
     setMoved(false);
     setPlaces([]);
     setListOpen(true);
+    if (!keepView) {
+      setFolded(false);
+    }
 
     let list = await loadList(words, where);
     // 연결이 끊기면 한 번 더 연다
@@ -694,45 +698,54 @@ export default function MapSearch({
             {notice}
           </p>
         ) : null}
-        <div
-          className={`map-search-results ${listOpen ? "" : "is-closed"}`}
-          onPointerDownCapture={(event) => {
-            pressedAt.current = { x: event.clientX, y: event.clientY };
-          }}
-          // 키보드로 누르면 그 가게 칸의 버튼 자리(왼쪽 아래)에 연다
-          onKeyDownCapture={(event) => {
-            const place = (event.target as Element).closest("gmp-advanced-place-item")?.getBoundingClientRect();
-            if (place) {
-              pressedAt.current = { x: place.left + 126, y: place.bottom - 27 };
-            }
-          }}
-        >
-          <div ref={listHostRef} />
-          {marks.map(({ restaurant, bottom }) => {
-            const { label, className } = restaurantMark(restaurant);
-            return (
-              <button
-                key={restaurant.restaurant_id}
-                type="button"
-                className={className}
-                style={{ top: bottom }}
-                aria-label={`${restaurant.name} ${label}`}
-                // 다른 곳의 카드가 떠 있으면 왼쪽에 연 식당과 어긋나니 닫는다
-                onClick={() => {
-                  closeCard();
-                  onOpenRestaurant(restaurant.restaurant_id);
-                }}
-              >
-                {label}
-                <ChevronRight aria-hidden="true" />
-              </button>
-            );
-          })}
+        <div className={`map-search-results ${listOpen ? "" : "is-closed"} ${folded ? "is-folded" : ""}`}>
+          <button type="button" className="map-search-fold" aria-expanded={!folded} onClick={() => setFolded(!folded)}>
+            {places.length > 0 ? `검색 결과 ${places.length}곳` : "찾고 있어요"}
+            <span>
+              {folded ? "펼치기" : "접기"}
+              <ChevronDown aria-hidden="true" />
+            </span>
+          </button>
+          <div
+            className="map-search-scroll"
+            onPointerDownCapture={(event) => {
+              pressedAt.current = { x: event.clientX, y: event.clientY };
+            }}
+            // 키보드로 누르면 그 가게 칸의 버튼 자리(왼쪽 아래)에 연다
+            onKeyDownCapture={(event) => {
+              const place = (event.target as Element).closest("gmp-advanced-place-item")?.getBoundingClientRect();
+              if (place) {
+                pressedAt.current = { x: place.left + 126, y: place.bottom - 27 };
+              }
+            }}
+          >
+            <div ref={listHostRef} />
+            {marks.map(({ restaurant, bottom }) => {
+              const { label, className } = restaurantMark(restaurant);
+              return (
+                <button
+                  key={restaurant.restaurant_id}
+                  type="button"
+                  className={className}
+                  style={{ top: bottom }}
+                  aria-label={`${restaurant.name} ${label}`}
+                  // 다른 곳의 카드가 떠 있으면 왼쪽에 연 식당과 어긋나니 닫는다
+                  onClick={() => {
+                    closeCard();
+                    onOpenRestaurant(restaurant.restaurant_id);
+                  }}
+                >
+                  {label}
+                  <ChevronRight aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
       {listOpen && moved ? (
-        <button type="button" className="map-search-here" onClick={() => void searchHere()}>
+        <button type="button" className={`map-search-here ${folded ? "is-wide" : ""}`} onClick={() => void searchHere()}>
           <Search aria-hidden="true" />이 지역 검색
         </button>
       ) : null}
