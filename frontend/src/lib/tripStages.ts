@@ -1,6 +1,7 @@
 // 여행의 단계 페이지(일정·시간표)와 실행(장소 계획·동선·시간표)의 화면 문구
 
 import type { RunStage, TripDocument, TripPage } from "../types";
+import { AI_ENABLED } from "./aiFeatures";
 
 // 단계 페이지 순서. 이름은 페이지 주소와 같다
 export const TRIP_PAGES: TripPage[] = ["plan", "schedule"];
@@ -11,8 +12,8 @@ export const PAGE_TEXT: Record<TripPage, { name: string; tab: string; back: stri
   schedule: { name: "시간표", tab: "② 시간표", back: "시간표로 돌아가기" }
 };
 
-// AI 일정이 만들어지는 순서
-export const RUN_STAGES: RunStage[] = ["places", "routes", "schedule"];
+// AI 일정이 만들어지는 순서. AI 기능이 아직 열리지 않았으면 시간표만 만든다
+export const RUN_STAGES: RunStage[] = AI_ENABLED ? ["places", "routes", "schedule"] : ["schedule"];
 
 // doing은 브라우저 탭 제목에 넣는 말이고, done·view는 식당 둘러보기 중에 실행이 끝났을 때 위 줄의 글과 단추다
 export const RUN_TEXT: Record<
