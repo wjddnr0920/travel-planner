@@ -196,6 +196,11 @@ export function usePlaceAnchorPickers({
       setAirportTarget(target);
       setAirportPickerOpen(true);
     },
+    // 창을 연 채 지도에서 숙소나 공항을 정했을 때
+    close() {
+      setHotelPickerOpen(false);
+      closeAirportPicker();
+    },
     drawers: (
       <>
         <AirportPickerDrawer
