@@ -1,6 +1,7 @@
 """빌린 브라우저로 구글맵 대중교통 경로 목록을 읽는다.
 
 출발 일시가 든 주소를 열고, 페이지 안에서 코드를 돌려 경로마다 화면 글과 요금을 읽는다. 에이전트와 LLM은 쓰지 않는다.
+대중교통 경로가 없는 구간이면 같은 화면에 나온 자동차 시간을 읽는다.
 공식 길찾기 주소(api=1)에는 출발 일시 칸이 없어, 구글맵이 화면 주소창에 스스로 쓰는 data= 형식으로 주소를 만든다.
 브라우저는 Browser Use에서 빌린다. 브라우저 하나에 날짜마다 창을 하나씩 열고, 창 하나에서는 주소만 바꿔 가며 읽는다.
 구글이 요청을 자동 요청으로 보고 로봇 확인 화면(google.com/sorry/)으로 보내면, 브라우저를 새로 빌려 IP를 바꾼다.
@@ -56,10 +57,13 @@ LIST_LIMIT_SECONDS = 30
 READ_LIMIT_SECONDS = 30
 POLL_SECONDS = 0.2
 
-# 경로 목록이 떴으면 "list", 구글이 로봇 확인 화면(google.com/sorry/)으로 보냈으면 "blocked"
+# 경로 목록이 떴으면 "list", 대중교통 경로가 없다는 글이 떴으면 "no_routes",
+# 구글이 로봇 확인 화면(google.com/sorry/)으로 보냈으면 "blocked"
 PAGE_STATE = (
     "location.pathname.startsWith('/sorry/') ? 'blocked'"
-    " : document.querySelector('[role][data-trip-index]') ? 'list' : ''"
+    " : document.querySelector('[role][data-trip-index]') ? 'list'"
+    " : [...document.querySelectorAll('[role=\"alert\"]')]"
+    ".some(node => node.innerText.includes('대중교통 경로를 계산할 수 없습니다')) ? 'no_routes' : ''"
 )
 # 로봇 확인 화면의 글(로그용). 막힌 IP와 시각이 들어 있다
 PAGE_TEXT = "document.body.innerText.replace(/\\s+/g, ' ').trim()"
@@ -69,6 +73,8 @@ PAGE_TEXT = "document.body.innerText.replace(/\\s+/g, ' ').trim()"
 #   상세 화면으로 넘어가 목록이 사라지므로, 선택되지 않은 경로(role이 link가 아닌 것)만 누른다
 # - 구글맵이 누르기를 가끔 무시해서, 선택되지 않으면 1초마다 다시 누른다(최대 3초)
 # - 버스·지하철 같은 교통수단 종류는 아이콘에만 있어 아이콘의 설명 글을 읽는다
+# - 경로가 없으면 위쪽 이동 수단 칸(예: "운전" 아래 "26분")에서 자동차 시간을 읽는다. 경로가 없다는 글보다 조금 늦게 나오고
+#   도로가 없으면 나오지 않으므로 최대 3초 기다린다
 READ_ROUTES = r"""(() => {
   window.routeRows = null;
 
@@ -89,15 +95,26 @@ READ_ROUTES = r"""(() => {
     }
   };
 
+  const readDriveTime = async () => {
+    for (let i = 0; i < 60; i++) {
+      const tab = document.querySelector('[data-travel_mode="0"]');
+      const time = tab && linesOf(tab)[1];
+      if (time) return time;
+      await new Promise(done => setTimeout(done, 50));
+    }
+    return null;
+  };
+
   (async () => {
     const rows = [];
     for (const row of document.querySelectorAll('[role][data-trip-index]')) {
       await select(row);
       rows.push(linesOf(row));
     }
+    const drive = rows.length ? null : await readDriveTime();
     const day = [...document.querySelectorAll('button')].map(b => b.innerText.trim()).find(t => /^\d+월 \d+일 \(.\)$/.test(t));
     const time = document.querySelector('input[name="transit-time"]').value;
-    window.routeRows = { departure: `${day} ${time}`, rows };
+    window.routeRows = { departure: `${day} ${time}`, rows, drive };
   })().catch(error => { window.routeRows = { error: String(error) }; });
 })()"""
 ROUTE_ROWS = "window.routeRows"
@@ -203,22 +220,34 @@ def _route(lines: list[str], requested_at: datetime) -> TransitRoute:
     )
 
 
-def parse_routes(result: dict[str, Any], departure_at: datetime) -> list[TransitRoute]:
-    """READ_ROUTES가 읽은 결과를 경로 목록으로 바꾼다. 읽다가 오류가 났거나 화면의 출발 일시가 요청과 다르면 ValueError."""
+def parse_routes(
+    result: dict[str, Any], departure_at: datetime, opened_at: datetime | None = None,
+) -> list[TransitRoute]:
+    """READ_ROUTES가 읽은 결과를 경로 목록으로 바꾼다. 읽다가 오류가 났거나 화면의 출발 일시가 요청과 다르면 ValueError.
+
+    출발 날짜의 시간표가 아직 없어 다른 날짜로 열었으면 opened_at에 연 일시를 준다. 화면에는 시각만 있어 경로의 날짜는
+    departure_at을 따른다.
+    """
     if "error" in result:
         raise ValueError(f"페이지를 읽는 중 오류: {result['error']}")
 
-    requested_at = departure_at.astimezone(JAPAN)
-    half = "오전" if requested_at.hour < 12 else "오후"
+    shown_at = (opened_at or departure_at).astimezone(JAPAN)
+    half = "오전" if shown_at.hour < 12 else "오후"
     expected = (
-        f"{requested_at.month}월 {requested_at.day}일 ({WEEKDAYS[requested_at.weekday()]}) "
-        f"{half} {requested_at.hour % 12 or 12}:{requested_at:%M}"
+        f"{shown_at.month}월 {shown_at.day}일 ({WEEKDAYS[shown_at.weekday()]}) "
+        f"{half} {shown_at.hour % 12 or 12}:{shown_at:%M}"
     )
     # 주소 형식이 바뀌면 구글맵은 오류 없이 오늘 날짜로 연다
     if result["departure"] != expected:
         raise ValueError(f"화면의 출발 일시가 요청과 다릅니다: {result['departure']!r} (요청 {expected!r})")
 
+    requested_at = departure_at.astimezone(JAPAN)
     return [_route(lines, requested_at) for lines in result["rows"]]
+
+
+def parse_drive_minutes(result: dict[str, Any]) -> int | None:
+    """대중교통 경로가 없는 화면에 나온 자동차 시간(분). 도로가 없어 나오지 않았으면 None."""
+    return _minutes(result["drive"]) if result["drive"] else None
 
 
 class BrowserCommandError(Exception):
@@ -341,6 +370,7 @@ class MapsWindow:
     def read(self, url: str) -> dict[str, Any]:
         """주소를 열고 화면의 출발 일시와 경로마다 읽은 글을 돌려준다.
 
+        대중교통 경로가 없는 구간이면 no_routes가 True이고, 읽은 경로 대신 자동차 시간(drive)이 있다.
         제한 시간을 넘기면 TimeoutError, 주소를 열지 못하면 BrowserCommandError, 연결이 끊기면 ConnectionClosed,
         로봇 확인 화면이 뜨면 GoogleBlockedError.
         """
@@ -349,7 +379,8 @@ class MapsWindow:
         if "errorText" in opened:
             raise BrowserCommandError(f"주소를 열지 못했습니다: {opened['errorText']}")
 
-        if self._wait_for(PAGE_STATE, LIST_LIMIT_SECONDS, "경로 목록이 뜨지 않았습니다.") == "blocked":
+        state = self._wait_for(PAGE_STATE, LIST_LIMIT_SECONDS, "경로 목록이 뜨지 않았습니다.")
+        if state == "blocked":
             # 요청이 몰려서 막히는지, 처음부터 막힌 IP인지 가릴 수 있게 남긴다
             rented_seconds = monotonic() - self._browser.rented_at
             raise GoogleBlockedError(
@@ -357,7 +388,8 @@ class MapsWindow:
                 f"빌린 지 {rented_seconds:.0f}초\n화면: {self._evaluate(PAGE_TEXT, REPLY_LIMIT_SECONDS)}"
             )
         self._evaluate(READ_ROUTES, REPLY_LIMIT_SECONDS)
-        return self._wait_for(ROUTE_ROWS, READ_LIMIT_SECONDS, "경로를 모두 읽지 못했습니다.")
+        result = self._wait_for(ROUTE_ROWS, READ_LIMIT_SECONDS, "경로를 모두 읽지 못했습니다.")
+        return {**result, "no_routes": state == "no_routes"}
 
     def _wait_for(self, expression: str, limit_seconds: float, failure: str) -> Any:
         # 페이지 안에서 식을 되풀이해 계산해, 값이 생기면 돌려준다
