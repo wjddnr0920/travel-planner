@@ -6,13 +6,12 @@ import {
   waitForCameraIdle,
   withDayLegendRoom
 } from "./geometry";
-import { buildPoiInfoContent, type PlaceGuideAction } from "./infoContent";
+import { buildPoiInfoContent } from "./infoContent";
 import { attachHoverLabel, hideHoverLabel, pinHoverLabel } from "./markerHoverLabel";
 import { createDayPinIcon, createRouteMarkerIcon } from "./markerIcons";
 import { createCategoryMarkerIcon, ITINERARY_RING_COLOR } from "../restaurants/categoryMarkerIcons";
 import { dayColor, dayInk } from "../../lib/dayColors";
 import type { PlanRoutePoint } from "../../types";
-import type { MapItineraryDayOption, MapPlaceSelection } from "./types";
 
 const ROUTE_MARKER_HOVER_SIZE = 38;
 // 음식 종류를 아는 식당은 핀 대신 주황 테두리 음식 그림으로 찍는다(가운데가 식당 자리).
@@ -27,8 +26,8 @@ const SINGLE_LOCATION_ZOOM = 13;
 interface CreateRouteMarkerServiceParams {
   map: google.maps.Map;
   infoWindow: google.maps.InfoWindow;
-  getItineraryDayOptions: () => MapItineraryDayOption[];
-  getOnAddPlaceToDayFromMap: () => ((dayIndex: number, place: MapPlaceSelection) => void) | undefined;
+  // 관광지 핀을 누르면 뜨는 카드(지도에서 바로 누른 곳과 같다)
+  buildAttractionCard: (point: PlanRoutePoint) => HTMLElement;
   isDisposed: () => boolean;
 }
 
@@ -53,8 +52,7 @@ interface RouteMarkerEntry {
 export function createRouteMarkerService({
   map,
   infoWindow,
-  getItineraryDayOptions,
-  getOnAddPlaceToDayFromMap,
+  buildAttractionCard,
   isDisposed
 }: CreateRouteMarkerServiceParams): RouteMarkerService {
   const routeMarkers: RouteMarkerEntry[] = [];
@@ -164,26 +162,9 @@ export function createRouteMarkerService({
         marker.addListener("mouseout", () => emphasize(entry, entry.placeId === highlightedPlaceId));
         attachHoverLabel(marker, map);
         marker.addListener("click", () => {
-          const onAddPlaceToDay = getOnAddPlaceToDayFromMap();
-          const guideActions: PlaceGuideAction[] = onAddPlaceToDay && point.pointType === "attraction"
-            ? getItineraryDayOptions().map((day) => ({
-                label: day.label,
-                onSelect: () => {
-                  onAddPlaceToDay(day.dayIndex, {
-                    placeName: point.placeName,
-                    placeId: point.placeId,
-                    lat: point.lat,
-                    lng: point.lng
-                  });
-                  infoWindow.close();
-                }
-              }))
-            : [];
-          const content = buildPoiInfoContent({
-            placeId: point.placeId,
-            guideActions
-          });
-          infoWindow.setContent(content);
+          infoWindow.setContent(
+            point.pointType === "attraction" ? buildAttractionCard(point) : buildPoiInfoContent({ placeId: point.placeId })
+          );
           const markerPosition = marker.getPosition();
           if (markerPosition) {
             infoWindow.setPosition(markerPosition);

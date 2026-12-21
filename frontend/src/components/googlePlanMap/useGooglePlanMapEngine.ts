@@ -1,13 +1,15 @@
 import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 
 import { getGoogleMapsLoader, MAP_KEY_MISSING_ERROR, MAP_LOAD_ERROR } from "../../lib/googleMapsLoader";
+import { isLodging } from "../../lib/mapSearch";
 import { fetchPlaceById } from "../../lib/selectedPlace";
 import type { PlanRoutePoint } from "../../types";
 import { createAirportDirectoryService } from "./airportDirectoryService";
 import { fitSinglePointWithPadding, getOverlayAwareViewportPadding, getVisibleBounds } from "./geometry";
-import { buildPoiInfoContent } from "./infoContent";
+import { buildPoiInfoContent, loadedLocation } from "./infoContent";
 import { attachHoverLabel, hideHoverLabel } from "./markerHoverLabel";
 import { createSelectedHotelMarkerIcon } from "./markerIcons";
+import { buildPickCard } from "./pickCard";
 import { createRestaurantCandidateService } from "./restaurantCandidateService";
 import { createRestaurantOverlayService } from "./restaurantOverlayService";
 import { createRouteMarkerService } from "./routeMarkerService";
@@ -16,6 +18,7 @@ import type {
   AirportDirectoryMapPoint,
   FocusedHotelRequest,
   ItineraryFoodBadge,
+  MapAnchorPicks,
   MapItineraryDayOption,
   MapPlaceSelection,
   MapReady,
@@ -38,7 +41,7 @@ type HighlightRouteMarkerFn = (placeId: string | null) => void;
 type SyncOverlayRestaurantsFn = (restaurants: MapRestaurantPoint[]) => void;
 type SelectOverlayRestaurantFn = (restaurantId: string | null) => void;
 type BadgeItineraryFoodsFn = (badges: ItineraryFoodBadge[]) => void;
-type AddPlaceToDayFromMapFn = (dayIndex: number, place: MapPlaceSelection) => void;
+type AddPlaceToDayFromMapFn = (dayIndex: number, place: MapPlaceSelection, asVisit: boolean) => void;
 
 interface UseGooglePlanMapEngineParams {
   mapRef: RefObject<HTMLDivElement | null>;
@@ -54,6 +57,7 @@ interface UseGooglePlanMapEngineParams {
   focusedHotel: FocusedHotelRequest | null;
   itineraryDayOptions: MapItineraryDayOption[];
   onAddPlaceToDayFromMap?: AddPlaceToDayFromMapFn;
+  anchorPicks?: MapAnchorPicks;
   onSelectAirportFromMap?: (airportCode: string) => void;
   restaurantCandidatePoints: RestaurantCandidateMapPoint[];
   restaurantSearchArea: RestaurantSearchArea | null;
@@ -83,6 +87,7 @@ export function useGooglePlanMapEngine({
   focusedHotel,
   itineraryDayOptions,
   onAddPlaceToDayFromMap,
+  anchorPicks,
   onSelectAirportFromMap,
   restaurantCandidatePoints,
   restaurantSearchArea,
@@ -111,6 +116,7 @@ export function useGooglePlanMapEngine({
   const syncAirportDirectoryMarkersRef = useRef<SyncAirportDirectoryMarkersFn | null>(null);
   const syncSelectedHotelMarkersRef = useRef<SyncSelectedHotelMarkersFn | null>(null);
   const onAddPlaceToDayFromMapRef = useRef<typeof onAddPlaceToDayFromMap>(onAddPlaceToDayFromMap);
+  const anchorPicksRef = useRef<typeof anchorPicks>(anchorPicks);
   const onSelectAirportFromMapRef = useRef<typeof onSelectAirportFromMap>(onSelectAirportFromMap);
   const restaurantCandidatePointsRef = useRef<RestaurantCandidateMapPoint[]>(restaurantCandidatePoints);
   const restaurantSearchAreaRef = useRef<RestaurantSearchArea | null>(restaurantSearchArea);
@@ -177,6 +183,10 @@ export function useGooglePlanMapEngine({
   useEffect(() => {
     onAddPlaceToDayFromMapRef.current = onAddPlaceToDayFromMap;
   }, [onAddPlaceToDayFromMap]);
+
+  useEffect(() => {
+    anchorPicksRef.current = anchorPicks;
+  }, [anchorPicks]);
 
   useEffect(() => {
     syncRouteMarkersRef.current?.(points, fallbackQuery, false);
@@ -293,11 +303,42 @@ export function useGooglePlanMapEngine({
         headerDisabled: true
       });
 
+      // 지도에서 누른 곳의 카드. 일정에 담거나 숙소·공항으로 정하면 닫는다. select는 담을 장소의 정보를 준다
+      const buildPlaceCard = (placeId: string, select: () => Promise<MapPlaceSelection | null>) =>
+        buildPickCard({
+          placeId,
+          dayOptions: onAddPlaceToDayFromMapRef.current ? itineraryDayOptionsRef.current : [],
+          picks: anchorPicksRef.current,
+          isLodging: async (card) => {
+            const location = await loadedLocation(card);
+            return location !== null && isLodging(placeId, location);
+          },
+          onAdd: async (day, asVisit) => {
+            const selection = await select();
+            if (selection) {
+              onAddPlaceToDayFromMapRef.current?.(day, selection, asVisit);
+              infoWindow.close();
+            }
+          },
+          onPickHotel: async () => {
+            const selection = await fetchPlaceById(placeId);
+            if (selection) {
+              anchorPicksRef.current?.onPickHotel(selection);
+              infoWindow.close();
+            }
+          },
+          onPickAirport: (airport, targets) => {
+            anchorPicksRef.current?.onPickAirport(airport, targets);
+            infoWindow.close();
+          }
+        });
+
       const routeService = createRouteMarkerService({
         map,
         infoWindow,
-        getItineraryDayOptions: () => itineraryDayOptionsRef.current,
-        getOnAddPlaceToDayFromMap: () => onAddPlaceToDayFromMapRef.current,
+        // 이미 일정에 있는 곳이라 담을 장소의 정보를 구글에 묻지 않는다
+        buildAttractionCard: ({ placeId, placeName, lat, lng }) =>
+          buildPlaceCard(placeId, async () => ({ placeName, placeId, lat, lng })),
         isDisposed: () => disposed
       });
 
@@ -411,23 +452,7 @@ export function useGooglePlanMapEngine({
         }
 
         iconEvent.stop();
-        const guideActions = onAddPlaceToDayFromMapRef.current
-          ? itineraryDayOptionsRef.current.map((day) => ({
-              label: day.label,
-              direct: day.direct,
-              onSelect: async () => {
-                const selection = await fetchPlaceById(placeId);
-                if (!selection) {
-                  return;
-                }
-                onAddPlaceToDayFromMapRef.current?.(day.dayIndex, selection);
-                infoWindow.close();
-              }
-            }))
-          : [];
-        const content = buildPoiInfoContent({ placeId, guideActions });
-
-        infoWindow.setContent(content);
+        infoWindow.setContent(buildPlaceCard(placeId, () => fetchPlaceById(placeId)));
 
         if (iconEvent.latLng) {
           infoWindow.setPosition(iconEvent.latLng);
