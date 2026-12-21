@@ -148,6 +148,32 @@ def test_map_restaurants_are_every_browse_restaurant(engine):
     )
 
 
+def test_restaurants_are_found_by_place_id(engine):
+    repository = RestaurantRepository(engine)
+    osaka = repository.list_region_restaurants("Osaka", photo_url)
+    reviewed = next(item for item in osaka if item.review_count > 1)
+    unreviewed = next(item for item in osaka if item.review_count == 0)
+    details = [repository.get_restaurant_detail(int(item.restaurant_id), photo_url) for item in (reviewed, unreviewed)]
+    with engine.connect() as conn:
+        closed_place_id = conn.execute(
+            text("select google_place_id from public.restaurants where business_status <> 'OPERATIONAL' limit 1")
+        ).scalar_one()
+
+    matches = repository.fetch_restaurants_by_place_ids(
+        [*(detail.google_place_id for detail in details), closed_place_id, "모르는 장소"]
+    )
+
+    # 식당 둘러보기에 나오는 식당만 찾고, 이름·자리·후기 수가 지역 목록과 같다. 게시글만 있는 식당은 후기가 0이다
+    found = {match.google_place_id: match for match in matches}
+    assert found.keys() == {detail.google_place_id for detail in details}
+    for item, detail in zip((reviewed, unreviewed), details, strict=True):
+        match = found[detail.google_place_id]
+        assert (match.restaurant_id, match.name, match.scope, match.category, match.latitude, match.longitude) == (
+            item.restaurant_id, item.name, item.scope, item.category, item.latitude, item.longitude,
+        )
+        assert (match.address, match.review_count) == (detail.address, item.review_count)
+
+
 def test_review_samples_pick_one_review_per_restaurant_at_random(engine):
     repository = RestaurantRepository(engine)
 

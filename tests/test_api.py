@@ -351,6 +351,26 @@ def test_map_restaurants_list_every_prefecture_with_map_fields(client):
     )
 
 
+def test_restaurant_matches_find_our_restaurants_by_place_id(client):
+    body = client.get("/api/v2/restaurant-matches", params={"place_id": ["g-2", "모르는 장소", "g-1"]}).json()
+
+    # DB에 있는 식당만 돌려주고, 일차에 넣는 데 필요한 것과 후기 수를 함께 준다
+    assert {item["google_place_id"]: item["review_count"] for item in body["restaurants"]} == {"g-1": 1, "g-2": 0}
+    assert set(body["restaurants"][0]) == {
+        "restaurant_id", "google_place_id", "name", "address", "scope", "category", "latitude", "longitude", "review_count",
+    }
+    assert client.get("/api/v2/restaurant-matches", params={"place_id": ["모르는 장소"]}).json() == {"restaurants": []}
+
+
+def test_restaurant_matches_accept_one_result_list_at_a_time(client):
+    # 구글 결과 목록이 한 번에 주는 20곳까지만 받고, 장소 ID가 없으면 받지 않는다
+    twenty = client.get("/api/v2/restaurant-matches", params={"place_id": [f"p-{index}" for index in range(20)]})
+    too_many = client.get("/api/v2/restaurant-matches", params={"place_id": [f"p-{index}" for index in range(21)]})
+    nothing = client.get("/api/v2/restaurant-matches")
+
+    assert [response.status_code for response in (twenty, too_many, nothing)] == [200, 422, 422]
+
+
 def test_restaurant_detail_and_unknown_restaurant(client):
     detail = client.get("/api/v2/restaurants/1")
     missing = client.get("/api/v2/restaurants/999")

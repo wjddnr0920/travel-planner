@@ -19,6 +19,7 @@ from backend.models.place_photos import PlacePhoto
 from backend.models.places import AirportCandidate, AirportDirectoryItem
 from backend.models.restaurants import (
     MapRestaurant,
+    MatchedRestaurant,
     RegionRestaurant,
     RestaurantDetail,
     RestaurantOpeningDay,
@@ -410,6 +411,20 @@ class FakeRestaurants:
             ),
             MapRestaurant(restaurant_id="4", name="식당 4", scope="식당", category="우동·소바", latitude=35.0037, longitude=135.7788),
         ]
+
+    def fetch_restaurants_by_place_ids(self, place_ids) -> list[MatchedRestaurant]:
+        # 1번 라멘 식당은 후기가 있고, 2번 카페는 게시글만 있다
+        known = [
+            MatchedRestaurant(
+                restaurant_id="1", google_place_id="g-1", name="식당 1", address="주소 1", scope="식당", category="라멘",
+                latitude=BASE_LAT + 0.001, longitude=BASE_LNG, review_count=1,
+            ),
+            MatchedRestaurant(
+                restaurant_id="2", google_place_id="g-2", name="식당 2", address="주소 2", scope="카페·디저트", category="카페",
+                latitude=BASE_LAT + 0.002, longitude=BASE_LNG, review_count=0,
+            ),
+        ]
+        return [restaurant for restaurant in known if restaurant.google_place_id in place_ids]
 
     def fetch_saved_restaurants(self, restaurant_ids, photo_url) -> list[SavedRestaurant]:
         # 반경 조회와 같은 음식점 1~3번만 있다(받은 순서대로). 1번 라멘 식당만 사진이 있고, 2번은 카페, 3번은 바다
