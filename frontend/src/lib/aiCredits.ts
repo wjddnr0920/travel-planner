@@ -7,6 +7,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { getAiCredits } from "../api";
 import type { AiCredits, TripRun } from "../types";
+import { AI_ENABLED } from "./aiFeatures";
 import { useAuth } from "./auth";
 
 // 칩에 마우스를 올리면 보여 주는 안내
@@ -73,10 +74,10 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-// 로그인한 계정의 남은 횟수. 로그인하지 않았거나 아직 받지 못했으면 null
+// 로그인한 계정의 남은 횟수. 로그인하지 않았거나 아직 받지 못했으면 null. AI 기능이 아직 열리지 않았으면 묻지 않고 늘 null이다
 export function useAiCredits(): AiCredits | null {
   const auth = useAuth();
-  const userId = auth.status === "signedIn" ? auth.user.id : null;
+  const userId = AI_ENABLED && auth.status === "signedIn" ? auth.user.id : null;
   const current = useSyncExternalStore(subscribe, () => store);
   useEffect(() => {
     follow(userId);
