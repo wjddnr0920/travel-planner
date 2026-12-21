@@ -58,6 +58,20 @@ class MapRestaurants(BaseModel):
     restaurants: list[MapRestaurant]
 
 
+class MatchedRestaurant(MapRestaurant):
+    """일정 지도의 장소 검색 결과 중 DB에 있는 식당 하나. 지도에 찍고, 후기가 있는지 알리고, 일차에 넣는 데 쓴다."""
+
+    google_place_id: str = Field(description="Google 장소 ID. 검색 결과와 이 식당을 잇고, 일정 문서의 장소 ID가 된다")
+    address: str = Field(description="Google 지도 주소")
+    review_count: int = Field(description="평가가 있는 게시글(후기) 수. 게시글만 있고 후기가 없으면 0")
+
+
+class RestaurantMatches(BaseModel):
+    """장소 ID로 찾은 DB 식당. DB에 없는 장소는 빠진다."""
+
+    restaurants: list[MatchedRestaurant]
+
+
 class RestaurantOpeningDay(BaseModel):
     """식당 정보의 요일 하나."""
 
