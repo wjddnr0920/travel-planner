@@ -3,6 +3,9 @@
 시간표 단계 하나가 브라우저 하나를 함께 쓰고, 날짜마다 창을 하나 열어 그날 구간을 순서대로 읽는다.
 브라우저는 처음 조회할 때 빌리므로, 모든 구간이 교통 구간 캐시에 있으면 빌리지 않는다. 단계가 끝나면 닫는다.
 구간을 3번 읽지 못하면 직선거리로 이동 시간을 추정한다. 브라우저를 빌리지 못하거나 연결이 끊기면 오류를 그대로 내 그날을 실패로 남긴다.
+구글맵에 대중교통 경로가 없는 구간은 읽지 못한 것이 아니므로, 같은 화면에 나온 자동차 시간을 택시 시간으로 쓴다.
+여행 날짜가 멀어 시간표가 아직 없으면 다니는 구간도 경로가 없다고 나오므로, 요일이 같은 가장 가까운 날짜로 한 번 더 열어
+경로가 있으면 그 시간표를 쓴다.
 구글이 로봇 확인 화면을 띄우거나 첫 조회에서 페이지가 뜨지 않으면 브라우저를 새로 빌려 이어서 읽고, 새 브라우저에서도 읽지 못하면
 남은 구간은 조회하지 않고 추정한다.
 구글맵 조회는 처음 한 번을 혼자 하고, 그 조회가 끝나면 다른 날도 조회를 시작한다. 로봇 확인 화면이 첫 단독 조회부터 뜨는지,
@@ -12,18 +15,20 @@
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from threading import Event, Lock
 from time import sleep
 
 from backend.models.routes import RoutePlace
 from backend.models.schedule import TransitResult, TransitRoute
 from backend.services.google_maps import (
+    JAPAN,
     BrowserCommandError,
     GoogleBlockedError,
     MapsBrowser,
     MapsWindow,
     build_map_url,
+    parse_drive_minutes,
     parse_routes,
 )
 from backend.services.transit import estimate_transit
@@ -34,6 +39,17 @@ logger = logging.getLogger(__name__)
 MAX_LOOKUP_ATTEMPTS = 3
 RETRY_DELAY_SECONDS = 2
 
+ONE_WEEK = timedelta(weeks=1)
+
+
+def japan_now() -> datetime:
+    return datetime.now(JAPAN)
+
+
+def nearest_same_weekday(departure_at: datetime, now: datetime) -> datetime:
+    """요일과 시각이 같은 가장 가까운 앞날(지금부터 일주일 안). 이미 일주일 안이면 그대로다."""
+    return departure_at - (departure_at - now) // ONE_WEEK * ONE_WEEK
+
 
 def pick_route(routes: list[TransitRoute], departure_at: datetime) -> TransitRoute:
     """요청 시각 이후에 출발하는 경로 중 가장 일찍 도착하는 경로를 고른다."""
@@ -41,6 +57,23 @@ def pick_route(routes: list[TransitRoute], departure_at: datetime) -> TransitRou
     if not leaving:
         raise ValueError("요청 시각 이후에 출발하는 경로가 없습니다.")
     return min(leaving, key=lambda route: route.arrival_at)
+
+
+def taxi_transit(
+    origin: RoutePlace, destination: RoutePlace, departure_at: datetime, drive_minutes: int | None,
+) -> TransitResult:
+    """대중교통 경로가 없는 구간의 이동. 자동차 시간을 택시 시간으로 쓰고, 그 시간도 없으면(도로가 없는 섬 등) 직선거리로 추정한다."""
+    logger.info("[대중교통 경로 없음] %s → %s", origin.place_name, destination.place_name)
+    if drive_minutes is None:
+        return estimate_transit(origin, destination, departure_at).model_copy(update={"no_transit": True})
+
+    return TransitResult(
+        success=True,
+        departure_at=departure_at,
+        arrival_at=departure_at + timedelta(minutes=drive_minutes),
+        route_summary="택시 기준",
+        no_transit=True,
+    )
 
 
 class _FirstLookup:
@@ -125,7 +158,10 @@ class MapsTransitDay:
         self._window: MapsWindow | None = None
 
     def lookup(self, origin: RoutePlace, destination: RoutePlace, departure_at: datetime) -> TransitResult:
-        """가장 일찍 도착하는 경로를 고르고, 읽은 경로 전체도 결과에 남긴다. 3번 읽지 못하면 직선거리로 추정한다."""
+        """가장 일찍 도착하는 경로를 고르고, 읽은 경로 전체도 결과에 남긴다.
+
+        대중교통 경로가 없는 구간이면 택시 시간을 쓰고, 3번 읽지 못하면 직선거리로 추정한다.
+        """
         url = build_map_url(origin, destination, departure_at)
         if url is None:
             logger.warning("[장소 번호 없음] %s → %s", origin.place_name, destination.place_name)
@@ -146,8 +182,7 @@ class MapsTransitDay:
 
         for attempt in range(1, MAX_LOOKUP_ATTEMPTS + 1):
             try:
-                routes = parse_routes(self._window.read(url), departure_at)
-                route = pick_route(routes, departure_at)
+                result = self._read_screen(url, origin, destination, departure_at)
 
             # 같은 브라우저로는 다시 열어도 막히므로 새로 빌린 브라우저에 창을 다시 열어 읽는다.
             # 이렇게 추정한 구간은 구글맵이 바뀐 탓이 아니므로 읽은 기록(read_legs)에 넣지 않는다
@@ -177,22 +212,44 @@ class MapsTransitDay:
                 continue
 
             self._read_legs.append(True)
-            # 선택한 경로에는 늘 걷는 시간이 나온다. 없으면 선택하지 못해 요금도 읽지 못한 것이다
-            if route.walk_minutes is None:
-                logger.warning(
-                    "[요금 확인 실패] %s → %s: %s", origin.place_name, destination.place_name, route.route_summary,
-                )
-            return TransitResult(
-                success=True,
-                departure_at=route.departure_at,
-                arrival_at=route.arrival_at,
-                route_summary=route.route_summary,
-                fare_yen=route.fare_yen,
-                routes=routes,
-            )
+            return result
 
         self._read_legs.append(False)
         return estimate_transit(origin, destination, departure_at)
+
+    def _read_screen(
+        self, url: str, origin: RoutePlace, destination: RoutePlace, departure_at: datetime,
+    ) -> TransitResult:
+        """화면을 읽어 가장 일찍 도착하는 경로를 고른다. 대중교통 경로가 없는 구간이면 택시 시간을 쓴다."""
+        screen = self._window.read(url)
+        routes = parse_routes(screen, departure_at)
+
+        # 먼 날짜는 시간표가 아직 없어 다니는 구간도 경로가 없다고 나온다(2026년 12월에 13주 뒤는 있었고 47주 뒤는 없었다).
+        # 요일과 시각이 같은 가장 가까운 날짜에도 경로가 없어야 대중교통이 없는 구간으로 본다
+        nearest = nearest_same_weekday(departure_at, japan_now())
+        uses_current_timetable = screen["no_routes"] and nearest != departure_at
+        if uses_current_timetable:
+            screen = self._window.read(build_map_url(origin, destination, nearest))
+            routes = parse_routes(screen, departure_at, opened_at=nearest)
+
+        if screen["no_routes"]:
+            return taxi_transit(origin, destination, departure_at, parse_drive_minutes(screen))
+
+        route = pick_route(routes, departure_at)
+        # 선택한 경로에는 늘 걷는 시간이 나온다. 없으면 선택하지 못해 요금도 읽지 못한 것이다
+        if route.walk_minutes is None:
+            logger.warning(
+                "[요금 확인 실패] %s → %s: %s", origin.place_name, destination.place_name, route.route_summary,
+            )
+        return TransitResult(
+            success=True,
+            departure_at=route.departure_at,
+            arrival_at=route.arrival_at,
+            route_summary=route.route_summary,
+            fare_yen=route.fare_yen,
+            routes=routes,
+            uses_current_timetable=uses_current_timetable,
+        )
 
     def _move_to_new_browser(self) -> bool:
         """새로 빌린 브라우저에 창을 다시 연다. 더 빌릴 수 없으면 False."""
