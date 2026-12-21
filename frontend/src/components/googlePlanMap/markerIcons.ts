@@ -44,11 +44,19 @@ export function createDayPinIcon(color: string, size = ROUTE_MARKER_BASE_WIDTH):
   return pinIcon(`data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`, size);
 }
 
-// 지도 검색으로 찾은 곳의 핀: 기본 관광지 핀과 같은 모양을 어둡게 칠하고, 숫자 대신 가운데에 흰 점을 찍는다
-export function createSearchPinIcon(size: number): google.maps.Icon {
+// 지도 검색 핀의 파란색(검색창·담는 버튼과 같은 색)
+const SEARCH_PIN_COLOR = "#2760e2";
+
+// 지도 검색으로 찾은 곳의 핀: 기본 관광지 핀과 같은 모양의 흰 바탕에 파란 테두리를 둘러, 속이 찬 일정 핀과 구분한다.
+// 고른 곳(picked)은 파랗게 채운다. 숫자 대신 가운데에 점을 찍고, 굵은 테두리가 잘리지 않게 그림 둘레를 조금 넓힌다
+export function createSearchPinIcon(size: number, picked: boolean): google.maps.Icon {
+  const [fill, line, lineWidth] = picked ? [SEARCH_PIN_COLOR, "#ffffff", 2] : ["#ffffff", SEARCH_PIN_COLOR, 3];
   const svg = markerBaseSvg
-    .replace(/fill="[^"]*"/, 'fill="#243049"')
-    .replace("</svg>", '<circle cx="17" cy="17" r="5.2" fill="#ffffff"/></svg>');
+    .replace(/viewBox="[^"]*"/, 'viewBox="-1 -1.4 36 48.7"')
+    .replace(/fill="[^"]*"/, `fill="${fill}"`)
+    .replace(/stroke="[^"]*"/, `stroke="${line}"`)
+    .replace(/stroke-width="[^"]*"/, `stroke-width="${lineWidth}"`)
+    .replace("</svg>", `<circle cx="17" cy="17" r="5.4" fill="${line}"/></svg>`);
   return pinIcon(`data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`, size);
 }
 
