@@ -4,7 +4,7 @@
 - A(장소 계획)는 결과를 일정 문서로 바꿔 돌려준다.
 - B(동선)는 계획한 날의 순서·식당·머무는 시간을 바꾼 일정 문서를 돌려준다.
 - C(시간표)는 만든 날의 시간표를 문서의 기존 시간표와 합쳐 돌려준다.
-B·C는 AI 일정과 직접 일정을 똑같이 다루고, 새로 조회한 영업시간을 문서에 함께 남기게 돌려준다. 노드는 DB를 모른다.
+B·C는 AI 일정과 직접 일정을 똑같이 다룬다. 노드는 DB를 모른다.
 실행 설정(config)은 그래프에 그대로 넘겨, LangSmith trace에 실행 이름과 메타데이터가 붙게 한다.
 """
 
@@ -119,7 +119,6 @@ def run_route_stage(
         "trip_days": trip_days,
         "pace": settings.pace,
         "days": run_days,
-        "opening_hours": document.opening_hours,
     }
     state = stream_stage(
         route_stage_graph,
@@ -129,10 +128,7 @@ def run_route_stage(
         "run_daily_plan",
         lambda done_days: on_progress(done_days, len(run_days)),
     )
-    return {
-        "itinerary": state["itinerary"].model_dump(mode="json"),
-        "opening_hours": state["opening_hours"],
-    }
+    return {"itinerary": state["itinerary"].model_dump(mode="json")}
 
 
 def run_schedule_stage(
@@ -152,7 +148,6 @@ def run_schedule_stage(
         "itinerary": Itinerary.model_validate(document.itinerary),
         "trip_days": trip_days,
         "days": run_days,
-        "opening_hours": document.opening_hours,
     }
     # 날짜별 작업이 교통 조회 하나(빌린 브라우저 하나)를 함께 쓰고, 단계가 끝나면 닫는다
     with context.services.transit.open_session() as transit:
@@ -178,7 +173,6 @@ def run_schedule_stage(
                 previous["failed_schedule_days"], FAILED_DAYS.dump_python(state["failed_schedule_days"], mode="json"),
             ),
         },
-        "opening_hours": state["opening_hours"],
     }
 
 
@@ -206,7 +200,7 @@ def run_stage(
     on_progress: ProgressCallback,
     config: RunnableConfig,
 ) -> dict[str, Any]:
-    """문서로 단계 하나를 실행하고, 문서에서 바꿀 칸(itinerary·opening_hours·schedule)의 새 값(JSON)을 돌려준다.
+    """문서로 단계 하나를 실행하고, 문서에서 바꿀 칸(itinerary·schedule)의 새 값(JSON)을 돌려준다.
 
     days는 B·C에서 계산할 일차이고 None이면 모든 일차다. A는 일차를 나누지 않아 진행을 알리지 않는다.
     config는 그래프 실행 설정(LangSmith trace 이름·메타데이터)이다.
