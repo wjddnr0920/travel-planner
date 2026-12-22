@@ -1359,7 +1359,8 @@ a.plan-sidebar-rail-item {
 }
 
 /* 펼친 곳의 단추 줄: 왼쪽에 주변 식당·카페나 식당 바꾸기, 오른쪽 끝에 ⋯ */
-.trip-stop-tools {
+.trip-stop-tools,
+.trip-near-tools {
   display: flex;
   align-items: center;
   gap: 8px;
