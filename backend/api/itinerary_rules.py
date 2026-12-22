@@ -30,6 +30,7 @@ from backend.rules import (
     MIN_STAY_MINUTES,
 )
 from backend.services.opening_hours import google_opening_intervals
+from backend.services.place_opening_hours import PlaceOpeningHoursService
 from backend.services.restaurant_candidates import load_restaurant_details
 
 MEAL_LABELS: dict[MealType, str] = {"lunch": "점심", "dinner": "저녁"}
@@ -300,8 +301,8 @@ def plan_problems(
     settings: TripSettings,
     itinerary: Itinerary,
     days: list[int] | None,
-    opening_hours: dict[str, dict],
     restaurants: RestaurantRepository,
+    place_opening_hours: PlaceOpeningHoursService,
     ai_max_trip_days: int,
 ) -> list[TripProblem]:
     """이 일정과 설정으로 AI 동선(routes)이나 시간표(schedule)를 만들 수 없는 이유를 모두 모은다(없으면 빈 목록).
@@ -367,7 +368,7 @@ def plan_problems(
                 message=f"{cause}{day.day}일차는 {state}. {names} 식당을 빼거나 다른 날로 옮겨 주세요.",
             ))
 
-    return problems + unfit_restaurants(settings, itinerary, trip_days, days, opening_hours, restaurants)
+    return problems + unfit_restaurants(settings, itinerary, trip_days, days, restaurants, place_opening_hours)
 
 
 def unfit_restaurants(
@@ -375,10 +376,16 @@ def unfit_restaurants(
     itinerary: Itinerary,
     trip_days: list[TripDay],
     days: list[int] | None,
-    opening_hours: dict[str, dict],
     restaurants: RestaurantRepository,
+    place_opening_hours: PlaceOpeningHoursService,
 ) -> list[TripProblem]:
     """고른 끼니에 열지 않는 식당을 모은다. DB 식당은 DB의 영업시간으로, 지도·검색으로 고른 식당은 조회해 둔 영업시간이 있으면 그것으로 본다."""
+    google_hours = place_opening_hours.stored([
+        meal.restaurant.google_place_id
+        for day in itinerary.days
+        for meal in day.meals()
+        if meal.chosen and meal.restaurant.restaurant_id is None
+    ])
     problems = []
     for trip_day, day in zip(trip_days, itinerary.days, strict=True):
         meals = [meal for meal in day.meals() if meal.chosen and meal.meal_type in trip_day.meals]
@@ -398,7 +405,7 @@ def unfit_restaurants(
                 intervals = found and found.opening_intervals
             else:
                 intervals = google_opening_intervals(
-                    opening_hours.get(restaurant.google_place_id, {}), trip_day.travel_date,
+                    google_hours.get(restaurant.google_place_id, {}), trip_day.travel_date,
                 )
             problem = unfit_restaurant(trip_day, meal, intervals, settings, day.day == len(itinerary.days))
             if problem is not None:
