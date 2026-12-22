@@ -16,6 +16,7 @@ import { createSearchPinIcon, SEARCH_PIN_COLOR } from "../googlePlanMap/markerIc
 import { airportButton, buildPickCard, hotelButton } from "../googlePlanMap/pickCard";
 import type { MapAnchorPicks, MapItineraryDayOption } from "../googlePlanMap/types";
 import { createCategoryMarkerIcon } from "../restaurants/categoryMarkerIcons";
+import { takeFirstGuide } from "../../lib/guides";
 import {
   askNames,
   decideSearch,
@@ -31,6 +32,7 @@ import {
 import { fetchPlaceById, type AutocompletePlace } from "../../lib/selectedPlace";
 import type { MatchedRestaurant, SelectedPlace } from "../../types";
 import type { AirportSelectionTarget } from "../AirportPickerDrawer";
+import GuideBubble from "./GuideBubble";
 
 // 글자를 칠 때 이만큼 더 치지 않으면 구글에 한 번 물어본다(ms)
 const TYPING_PAUSE_MS = 500;
@@ -154,6 +156,8 @@ export default function MapSearch({
   // 목록에 붙이는 후기 버튼과, 그 가게 칸의 아래쪽 자리(목록 맨 위에서 잰 px)
   const [marks, setMarks] = useState<Array<{ restaurant: MatchedRestaurant; bottom: number }>>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  // [+ 장소 추가]를 처음 눌렀을 때 여기서 찾으면 된다고 알리는 말풍선. 글자를 치기 시작하면 닫는다
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const listHostRef = useRef<HTMLDivElement>(null);
@@ -232,6 +236,11 @@ export default function MapSearch({
   useEffect(() => {
     if (searchDay) {
       inputRef.current!.focus({ preventScroll: true });
+      if (takeFirstGuide("addPlace")) {
+        setGuideOpen(true);
+      }
+    } else {
+      setGuideOpen(false);
     }
     return clear;
   }, [searchDay]);
@@ -753,7 +762,12 @@ export default function MapSearch({
   return (
     <>
       <div className="map-search">
-        <form className={`map-search-box ${focused ? "is-focus" : ""}`} role="search" onSubmit={submit}>
+        <form
+          className={`map-search-box ${focused ? "is-focus" : ""}`}
+          role="search"
+          data-tour="search"
+          onSubmit={submit}
+        >
           {searchDay ? <span className="map-search-day">{searchDay.day}일차에 담는 중</span> : null}
           <input
             ref={inputRef}
@@ -767,6 +781,7 @@ export default function MapSearch({
               setQuery(event.target.value);
               setTyping(true);
               setActiveRow(0);
+              setGuideOpen(false);
             }}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
@@ -818,6 +833,16 @@ export default function MapSearch({
               </li>
             ))}
           </ul>
+        ) : null}
+        {searchDay && guideOpen ? (
+          <GuideBubble
+            place="search"
+            text={`여기서 찾으면 ${searchDay.day}일차에 담겨요`}
+            onClose={() => {
+              setGuideOpen(false);
+              inputRef.current!.focus();
+            }}
+          />
         ) : null}
       </div>
 
