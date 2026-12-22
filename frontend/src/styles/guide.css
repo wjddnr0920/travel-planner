@@ -1,4 +1,4 @@
-/* 처음 쓰는 사람을 위한 안내: 일정 화면의 3단계 안내(plan-tour)와 다시 여는 [도움말](rail-help), 한 번만 뜨는 말풍선(guide-bubble) */
+/* 처음 쓰는 사람을 위한 안내: 일정 화면의 단계별 안내(plan-tour)와 다시 여는 [도움말](rail-help), 한 번만 뜨는 말풍선(guide-bubble) */
 
 /* 레일의 [도움말]. 계정 자리 바로 위에 '로그인'과 같은 모양으로 둔다 */
 .rail-help {
@@ -45,25 +45,39 @@
   top: calc(var(--spot-top) - 8px);
   width: calc(var(--spot-width) + 16px);
   height: calc(var(--spot-height) + 16px);
-  border-radius: 30px;
+  border-radius: 18px;
   box-shadow: 0 0 0 200vmax rgba(15, 23, 42, 0.52);
   pointer-events: none;
   transition: left 280ms ease, top 280ms ease, width 280ms ease, height 280ms ease, border-radius 280ms ease;
+}
+
+.plan-tour.is-search .plan-tour-spot {
+  border-radius: 30px;
 }
 
 .plan-tour.is-restaurants .plan-tour-spot {
   border-radius: 27px;
 }
 
-.plan-tour.is-schedule .plan-tour-spot {
-  border-radius: 18px;
+.plan-tour.is-info .plan-tour-spot {
+  border-radius: 26px;
 }
 
-/* 카드. 검색창은 왼쪽 끝을 맞춰 아래에, 식당 버튼은 오른쪽 끝을 맞춰 아래에, 시간표 버튼은 오른쪽에 둔다 */
+.plan-tour.is-place-card .plan-tour-spot,
+.plan-tour.is-meal-card .plan-tour-spot {
+  border-radius: 24px;
+}
+
+.plan-tour-spot.is-pressable {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* 카드. 사이드바 안의 것은 오른쪽에 둔다. 지도 위의 것은 아래에 두고, 검색창은 왼쪽 끝을, 식당 버튼은 오른쪽 끝을 맞춘다 */
 .plan-tour-card {
   position: absolute;
-  top: calc(var(--spot-top) + var(--spot-height) + 27px);
-  left: var(--spot-left);
+  top: calc(var(--spot-top) + var(--spot-height) / 2 - 43px);
+  left: calc(var(--spot-left) + var(--spot-width) + 26px);
   width: 340px;
   padding: 18px 20px 16px 22px;
   border-radius: 18px;
@@ -75,14 +89,18 @@
   word-break: keep-all;
 }
 
+.plan-tour.is-search .plan-tour-card,
+.plan-tour.is-restaurants .plan-tour-card {
+  top: calc(var(--spot-top) + var(--spot-height) + 27px);
+}
+
+.plan-tour.is-search .plan-tour-card {
+  left: var(--spot-left);
+}
+
 .plan-tour.is-restaurants .plan-tour-card {
   left: auto;
   right: calc(100% - var(--spot-left) - var(--spot-width) - 8px);
-}
-
-.plan-tour.is-schedule .plan-tour-card {
-  top: calc(var(--spot-top) + var(--spot-height) / 2 - 43px);
-  left: calc(var(--spot-left) + var(--spot-width) + 26px);
 }
 
 /* 비추는 곳을 가리키는 꼬리 */
@@ -98,18 +116,19 @@
 }
 
 .plan-tour-card::before {
+  top: 35px;
+  left: -7px;
+}
+
+.plan-tour.is-search .plan-tour-card::before {
   top: -7px;
   left: 44px;
 }
 
 .plan-tour.is-restaurants .plan-tour-card::before {
+  top: -7px;
   left: auto;
   right: calc(var(--spot-width) / 2);
-}
-
-.plan-tour.is-schedule .plan-tour-card::before {
-  top: 35px;
-  left: -7px;
 }
 
 .plan-tour-card p,
@@ -190,7 +209,7 @@
   left: 11px;
 }
 
-/* 3단계 안내를 보는 동안에는 숨긴다 */
+/* 단계별 안내를 보는 동안에는 숨긴다 */
 body:has(.plan-tour) .guide-bubble {
   visibility: hidden;
 }

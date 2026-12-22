@@ -17,7 +17,7 @@ interface StayFieldProps {
 function StayField({ name, minutes, disabled, onChange }: StayFieldProps) {
   const choices = STAY_CHOICES.includes(minutes) ? STAY_CHOICES : [...STAY_CHOICES, minutes].sort((a, b) => a - b);
   return (
-    <div className="trip-stay-field">
+    <div className="trip-stay-field" data-tour="stay">
       <span className="trip-stay-label">머무는 시간</span>
       <PopupMenu
         className="trip-stay-button"
@@ -120,7 +120,7 @@ export function VisitControls({
       ) : null}
       <div className="trip-stop-tools">
         {attraction ? (
-          <>
+          <div className="trip-near-tools" data-tour="nearby">
             <button type="button" className="trip-place-move trip-near-button" disabled={disabled} onClick={onShowNearbyRestaurants}>
               <Utensils aria-hidden="true" />
               주변 식당
@@ -129,7 +129,7 @@ export function VisitControls({
               <Coffee aria-hidden="true" />
               주변 카페
             </button>
-          </>
+          </div>
         ) : null}
         <StopMenu name={stop.place_name} disabled={disabled} {...menu} />
       </div>
@@ -162,7 +162,13 @@ export function MealControls({
       <StayField name={name} minutes={minutes} disabled={disabled} onChange={onStayChange} />
       {nearText ? <p className="trip-stop-text">{nearText}</p> : null}
       <div className="trip-stop-tools">
-        <button type="button" className="trip-place-move trip-stop-primary" disabled={disabled} onClick={onPickRestaurant}>
+        <button
+          type="button"
+          className="trip-place-move trip-stop-primary"
+          disabled={disabled}
+          data-tour="change-meal"
+          onClick={onPickRestaurant}
+        >
           {hasRestaurant ? "식당 바꾸기" : "식당 고르기"}
         </button>
         <StopMenu name={name} disabled={disabled} {...menu} />
