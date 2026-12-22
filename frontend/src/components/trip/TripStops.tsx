@@ -64,6 +64,8 @@ export interface StopDragProps {
   gripProps: HTMLAttributes<HTMLButtonElement>;
   // 카드 머리: 마우스·터치만. 누르면 그대로 펼쳐진다
   headProps: HTMLAttributes<HTMLElement>;
+  // 손잡이 아래에 붙이는 말풍선
+  guide?: ReactNode;
 }
 
 interface StopItemProps {
@@ -103,6 +105,7 @@ function StopItem({ kind, food, dot, timed = false, unset = false, fresh = false
             <GripVertical aria-hidden="true" strokeWidth={2.6} />
           </button>
         ) : null}
+        {drag?.guide}
       </div>
       <div className="trip-stop-body">{children}</div>
     </li>
