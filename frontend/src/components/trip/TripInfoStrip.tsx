@@ -91,7 +91,7 @@ export default function TripInfoStrip({ itinerary, period, edit }: TripInfoStrip
   if (edit?.open) {
     const { form, disabled } = edit;
     return (
-      <section aria-label="여행 정보">
+      <section aria-label="여행 정보" data-tour="info">
         <ul className="trip-anchor-list is-open">
           <li className="trip-facts-head">
             여행 정보
@@ -143,7 +143,7 @@ export default function TripInfoStrip({ itinerary, period, edit }: TripInfoStrip
   const airportLine = airportsText(arrival, departure);
   const allSet = dates !== null && hotel !== null && arrival !== null && departure !== null;
   return (
-    <section className="trip-facts" aria-label="여행 정보">
+    <section className="trip-facts" aria-label="여행 정보" data-tour="info">
       <ul>
         <li>
           <CalendarDays aria-hidden="true" />
