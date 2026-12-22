@@ -1,0 +1,236 @@
+/* 처음 쓰는 사람을 위한 안내: 일정 화면의 3단계 안내(plan-tour)와 다시 여는 [도움말](rail-help), 한 번만 뜨는 말풍선(guide-bubble) */
+
+/* 레일의 [도움말]. 계정 자리 바로 위에 '로그인'과 같은 모양으로 둔다 */
+.rail-help {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #687692;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.rail-help:hover {
+  color: var(--ink-strong);
+}
+
+.rail-help svg {
+  width: 20px;
+  height: 20px;
+}
+
+.rail-help + .account-slot--rail {
+  margin-top: 0;
+}
+
+/* 화면 전체를 덮는 자리. 비추는 곳의 자리(--spot-*)는 PlanTour가 재서 넘긴다 */
+.plan-tour {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+
+/* 밝게 두는 칸. 비추는 곳보다 사방 8px 크고, 바깥은 이 칸의 그림자로 어둡게 칠한다 */
+.plan-tour-spot {
+  position: absolute;
+  left: calc(var(--spot-left) - 8px);
+  top: calc(var(--spot-top) - 8px);
+  width: calc(var(--spot-width) + 16px);
+  height: calc(var(--spot-height) + 16px);
+  border-radius: 30px;
+  box-shadow: 0 0 0 200vmax rgba(15, 23, 42, 0.52);
+  pointer-events: none;
+  transition: left 280ms ease, top 280ms ease, width 280ms ease, height 280ms ease, border-radius 280ms ease;
+}
+
+.plan-tour.is-restaurants .plan-tour-spot {
+  border-radius: 27px;
+}
+
+.plan-tour.is-schedule .plan-tour-spot {
+  border-radius: 18px;
+}
+
+/* 카드. 검색창은 왼쪽 끝을 맞춰 아래에, 식당 버튼은 오른쪽 끝을 맞춰 아래에, 시간표 버튼은 오른쪽에 둔다 */
+.plan-tour-card {
+  position: absolute;
+  top: calc(var(--spot-top) + var(--spot-height) + 27px);
+  left: var(--spot-left);
+  width: 340px;
+  padding: 18px 20px 16px 22px;
+  border-radius: 18px;
+  outline: none;
+  background: #ffffff;
+  color: #172131;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  line-height: 1.6;
+  word-break: keep-all;
+}
+
+.plan-tour.is-restaurants .plan-tour-card {
+  left: auto;
+  right: calc(100% - var(--spot-left) - var(--spot-width) - 8px);
+}
+
+.plan-tour.is-schedule .plan-tour-card {
+  top: calc(var(--spot-top) + var(--spot-height) / 2 - 43px);
+  left: calc(var(--spot-left) + var(--spot-width) + 26px);
+}
+
+/* 비추는 곳을 가리키는 꼬리 */
+.plan-tour-card::before,
+.guide-bubble::before {
+  content: "";
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+.plan-tour-card::before {
+  top: -7px;
+  left: 44px;
+}
+
+.plan-tour.is-restaurants .plan-tour-card::before {
+  left: auto;
+  right: calc(var(--spot-width) / 2);
+}
+
+.plan-tour.is-schedule .plan-tour-card::before {
+  top: 35px;
+  left: -7px;
+}
+
+.plan-tour-card p,
+.plan-tour-card h2 {
+  margin: 0;
+}
+
+.plan-tour-count {
+  color: #6b7891;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.plan-tour-card h2 {
+  margin-top: 2px;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.35;
+}
+
+.plan-tour-card .plan-tour-text {
+  margin-top: 5px;
+  color: #4a5a78;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.plan-tour-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+}
+
+.plan-tour-skip {
+  margin-left: -8px;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: #5b6474;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.plan-tour-skip:hover {
+  color: #172131;
+}
+
+.plan-tour-actions .trip-primary-button {
+  margin-left: auto;
+  padding: 10px 18px;
+}
+
+/* 말풍선. 붙이는 자리의 position 안에 띄운다 */
+.guide-bubble {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 15px;
+  border-radius: 12px;
+  background: #2b68eb;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: auto;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.3);
+}
+
+.guide-bubble::before {
+  top: -6px;
+  left: 11px;
+}
+
+/* 3단계 안내를 보는 동안에는 숨긴다 */
+body:has(.plan-tour) .guide-bubble {
+  visibility: hidden;
+}
+
+/* 지도 검색창의 글자 칸 아래 */
+.guide-bubble.is-search {
+  top: 56px;
+  left: 112px;
+}
+
+/* 카드의 손잡이 아래, 다음 카드와의 사이. 꼬리가 손잡이 가운데를 가리킨다 */
+.guide-bubble.is-grip {
+  bottom: -6px;
+  left: 50%;
+  margin-left: -19px;
+}
+
+/* 말풍선이 떠 있는 동안, 사진이 없어 낮은 카드도 다음 카드와의 사이를 벌려 다음 장소 이름을 가리지 않게 한다 */
+.trip-stop-rail:has(.guide-bubble) {
+  min-height: calc(var(--stop-dot-top) + 108px);
+}
+
+.guide-bubble button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.guide-bubble button:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.guide-bubble button svg {
+  width: 17px;
+  height: 17px;
+}
