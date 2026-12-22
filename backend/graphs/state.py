@@ -6,7 +6,7 @@
 
 B·C는 지정한 일차만 계산한다. B는 계산하지 않은 날을 그대로 둔 일정 문서를, C는 계산한 일차의 시간표만 내보낸다.
 
-`operator.add`·`operator.or_`로 누적하는 필드는 병렬 노드·날짜별 작업의 결과를 모은다.
+`operator.add`로 누적하는 필드는 병렬 노드·날짜별 작업의 결과를 모은다.
 매 실행이 새 State로 시작하므로 이전 실행 결과가 남지 않는다.
 """
 
@@ -147,8 +147,6 @@ class RouteStageInput(TypedDict):
     pace: Literal["널널", "빼곡"]
     # 이번 실행에서 계획할 일차. 이동만 하는 날은 들어 있지 않다
     days: list[int]
-    # 이 여행에서 조회해 둔 영업시간(장소 ID별 regularOpeningHours 원본). 날짜별 작업이 새로 조회한 것을 더한다
-    opening_hours: Annotated[dict[str, dict], operator.or_]
 
 
 class RouteStageState(RouteStageInput, total=False):
@@ -168,7 +166,6 @@ class RouteStageState(RouteStageInput, total=False):
 class RouteStageOutput(TypedDict):
     # 계획한 날의 순서·식당·머무는 시간을 바꾼 일정. 실패한 날은 순서를 그대로 두고 이유를 적는다
     itinerary: Itinerary
-    opening_hours: dict[str, dict]
 
 
 class DailyRouteInputsUpdate(TypedDict):
@@ -182,11 +179,12 @@ class ScheduleStageInput(TypedDict):
     trip_days: list[TripDay]
     # 이번 실행에서 시간표를 만들 일차
     days: list[int]
-    # 이 여행에서 조회해 둔 영업시간. 영업시간 조회 노드가 새로 조회한 것을 더한다
-    opening_hours: Annotated[dict[str, dict], operator.or_]
 
 
 class ScheduleStageState(ScheduleStageInput, total=False):
+    # 영업시간 조회 노드가 생성(장소 ID별 regularOpeningHours 원본). 조회하지 못한 곳은 None
+    opening_hours: dict[str, dict | None]
+
     # 하루 입력 구성 노드가 생성
     day_inputs: list[ScheduleDayInput]
 
@@ -200,14 +198,11 @@ class ScheduleStageState(ScheduleStageInput, total=False):
 class ScheduleStageOutput(TypedDict):
     daily_routes: list[DailyRouteResult]
     failed_schedule_days: list[FailedDay]
-    opening_hours: dict[str, dict]
 
 
 # 날짜별 서브그래프. 각 실행의 상태는 독립적이다
 class DailyPlanState(TypedDict, total=False):
     daily_input: DailyRouteInput
-    # 조회해 둔 영업시간. 영업시간 조회 노드가 새로 조회한 것을 더한다
-    opening_hours: Annotated[dict[str, dict], operator.or_]
 
     # 병렬 노드가 각각 작성
     stay_times: dict[str, PlaceStayTime]
@@ -234,7 +229,6 @@ class DailyScheduleState(TypedDict, total=False):
 # 날짜별 작업(Send)의 입력
 class DailyRouteWorkerInput(TypedDict):
     daily_input: DailyRouteInput
-    opening_hours: dict[str, dict]
 
 
 class DailyScheduleWorkerInput(TypedDict):
