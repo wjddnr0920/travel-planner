@@ -195,7 +195,7 @@ function StopCard({
     ) : null;
 
   return (
-    <div className="trip-stop-card">
+    <div className="trip-stop-card" data-tour="card">
       {/* 펼칠 수 있는 카드는 글 부분 버튼이 머리 전체를 덮어 머리 어디를 눌러도 펼친다. 사진 버튼은 그 위에 둔다.
           펼칠 내용이 없어도 지도에 핀을 표시할 수 있는 카드는 같은 버튼으로 누른다 */}
       <div className={`trip-stop-head ${photoCorner && !photoElement ? "has-corner" : ""}`.trim()} {...headProps}>
