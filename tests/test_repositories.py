@@ -1,4 +1,4 @@
-"""Supabase 저장소 통합 테스트(실제 DB 읽기. 사진 표 쓰기 테스트는 넣은 행을 지운다).
+"""Supabase 저장소 통합 테스트(실제 DB 읽기. 사진 표와 영업시간 표 쓰기 테스트는 넣은 행을 지운다).
 
 기본 실행에서는 제외되며 `uv run pytest -m integration`으로 실행한다.
 """
@@ -13,6 +13,7 @@ from backend.config import get_settings
 from backend.models.place_photos import PlacePhotoRecord
 from backend.repositories.airports import AirportRepository
 from backend.repositories.db import create_db_engine
+from backend.repositories.place_opening_hours import PlaceOpeningHoursRepository
 from backend.repositories.place_photos import PlacePhotoRepository
 from backend.repositories.restaurants import RestaurantRepository
 from backend.rules import EXCLUDED_MEAL_BAR_LABELS
@@ -228,6 +229,36 @@ def test_place_photo_repository_finds_and_saves(engine):
     finally:
         with engine.begin() as conn:
             conn.execute(text("delete from public.place_photos where place_id = :place_id"), {"place_id": test_id})
+
+
+def test_place_opening_hours_are_saved_expired_and_overwritten(engine):
+    repository = PlaceOpeningHoursRepository(engine)
+    museum, street = f"test-museum-{uuid4()}", f"test-street-{uuid4()}"
+    closed_monday = {"weekdayDescriptions": ["월요일: 휴무"]}
+    always_open = {"weekdayDescriptions": ["월요일: 24시간 영업"]}
+    try:
+        # 영업시간이 없는 거리도 빈 값으로 남고, 표에 없는 장소는 빠진다
+        repository.save({museum: closed_monday, street: {}})
+        assert repository.find([museum, street, f"test-missing-{uuid4()}"]) == {museum: closed_monday, street: {}}
+
+        # 조회한 지 30일이 지난 곳은 읽지 않고, 다시 조회해 저장하면 덮어쓰고 다시 읽힌다
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "update public.place_opening_hours set fetched_at = now() - interval '31 days' "
+                    "where place_id = :place_id"
+                ),
+                {"place_id": museum},
+            )
+        assert repository.find([museum, street]) == {street: {}}
+        repository.save({museum: always_open})
+        assert repository.find([museum, street]) == {museum: always_open, street: {}}
+    finally:
+        with engine.begin() as conn:
+            conn.execute(
+                text("delete from public.place_opening_hours where place_id = any(:place_ids)"),
+                {"place_ids": [museum, street]},
+            )
 
 
 def test_restaurant_candidate_groups_split_by_category(engine):

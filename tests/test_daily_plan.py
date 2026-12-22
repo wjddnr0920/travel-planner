@@ -16,7 +16,7 @@ from backend.graphs.nodes.daily_plan import (
     optimize_daily_route_node,
     select_opening_hours_for_date,
 )
-from backend.graphs.route_stage import run_daily_plan
+from backend.graphs.route_stage import ROUTE_DAY_FAILURE_REASON, run_daily_plan
 from backend.models.itinerary import ExcludedStop, Itinerary
 from backend.models.places import ArrivalAirportInfo, DepartureAirportInfo, HotelInfo
 from backend.models.routes import FixedMeal, PlaceVisitDetails
@@ -50,29 +50,28 @@ def test_select_opening_hours_for_travel_weekday():
     assert select_opening_hours_for_date(["월요일: 휴무"], FRIDAY) is None
 
 
-def collect_hours(stops: list, runtime, known: dict | None = None) -> dict:
-    return collect_opening_hours_node(
-        {"daily_input": daily_input(stops, travel_date=FRIDAY), "opening_hours": known or {}}, runtime,
-    )
+def collect_hours(stops: list, runtime) -> dict[str, str | None]:
+    return collect_opening_hours_node({"daily_input": daily_input(stops, travel_date=FRIDAY)}, runtime)["opening_texts"]
 
 
-def test_collect_opening_hours_gives_text_for_travel_date_and_keeps_original(runtime, services):
-    result = collect_hours([route_stop("pid-stop")], runtime)
+def test_collect_opening_hours_gives_text_for_travel_date(runtime, services):
+    # 다른 여행에서 조회한 곳은 그 영업시간을 쓰고, 처음 보는 곳만 조회한다
+    services.place_opening_hours.hours["pid-known"] = {"weekdayDescriptions": ["금요일: 휴무"]}
 
-    assert result["opening_texts"] == {"pid-stop": "금요일: 오전 9:00~오후 9:00"}
-    # 조회한 원본은 여행 문서에 남겨 다시 조회하지 않는다
-    assert set(result["opening_hours"]) == {"pid-stop"}
-    assert set(result["opening_hours"]["pid-stop"]) == {"periods", "weekdayDescriptions"}
+    texts = collect_hours([route_stop("pid-known"), route_stop("pid-new")], runtime)
+
+    assert texts == {"pid-known": "금요일: 휴무", "pid-new": "금요일: 오전 9:00~오후 9:00"}
+    assert services.place_opening_hours.lookups == ["pid-new"]
 
 
-def test_collect_opening_hours_does_not_look_up_known_places_again(runtime, services):
-    known = {"pid-known": {"weekdayDescriptions": ["금요일: 휴무"]}}
+def test_day_fails_when_opening_hours_cannot_be_looked_up(runtime, services):
+    services.place_opening_hours.failing_ids = frozenset({"pid-b"})
 
-    result = collect_hours([route_stop("pid-known"), route_stop("pid-new")], runtime, known)
+    result = run_daily_plan({"daily_input": daily_input([route_stop("pid-a"), route_stop("pid-b")])}, runtime, {})
 
-    assert result["opening_texts"] == {"pid-known": "금요일: 휴무", "pid-new": "금요일: 오전 9:00~오후 9:00"}
-    assert services.places.hour_lookups == ["pid-new"]
-    assert set(result["opening_hours"]) == {"pid-new"}
+    # 영업시간을 모른 채 순서를 정하지 않고 그날 동선만 실패로 남긴다
+    assert [failure.reason for failure in result["daily_plan_failures"]] == [ROUTE_DAY_FAILURE_REASON]
+    assert services.llm.prompts["route_optimization"] == []
 
 
 def test_collect_opening_hours_reads_db_cafe_from_db(runtime, services):
@@ -84,10 +83,8 @@ def test_collect_opening_hours_reads_db_cafe_from_db(runtime, services):
         route_stop("g-9", restaurant_id="9"),
     ]
 
-    result = collect_hours(stops, runtime)
-
-    assert result["opening_texts"] == {"g-1": "11:00~22:00", "g-2": None, "g-9": None}
-    assert (services.places.hour_lookups, result["opening_hours"]) == ([], {})
+    assert collect_hours(stops, runtime) == {"g-1": "11:00~22:00", "g-2": None, "g-9": None}
+    assert services.place_opening_hours.lookups == []
 
 
 def test_collect_stay_times_researches_only_undecided_places(runtime, services):
@@ -111,9 +108,7 @@ def test_collect_stay_times_skips_research_when_every_place_is_decided(runtime, 
 def test_collect_restaurant_candidates_dedupes_places_and_builds_intervals(runtime, services):
     stop = route_stop("pid-stop")
 
-    result = collect_restaurant_candidates_node(
-        {"daily_input": daily_input([stop], travel_date=FRIDAY), "opening_hours": {}}, runtime,
-    )
+    result = collect_restaurant_candidates_node({"daily_input": daily_input([stop], travel_date=FRIDAY)}, runtime)
 
     # 출발지와 도착지가 같은 호텔이라 기준 장소는 2곳
     assert set(result["restaurant_candidates"]) == {"pid-hotel", "pid-stop"}
@@ -127,7 +122,7 @@ def test_collect_restaurant_candidates_dedupes_places_and_builds_intervals(runti
 
 def test_day_without_stops_and_meals_skips_planning(runtime, services):
     # 19:30 시작이라 식사가 없고 관광지도 없는 날
-    result = run_daily_plan({"daily_input": daily_input([], start_at=time(19, 30)), "opening_hours": {}}, runtime, {})
+    result = run_daily_plan({"daily_input": daily_input([], start_at=time(19, 30))}, runtime, {})
 
     route = result["daily_plan_results"][0].optimized_route
     assert (route.ordered_place_ids, route.meal_plans, route.reason) == ([], [], "방문할 관광지와 식사가 없는 날")
@@ -144,7 +139,6 @@ def optimize_state(runtime, stops: list) -> dict:
             stop.place_id: PlaceVisitDetails(stay_minutes=60, stay_reason="이유")
             for stop in stops
         },
-        "opening_hours": {},
     }
     state.update(collect_restaurant_candidates_node(state, runtime))
     return state
@@ -336,14 +330,13 @@ def fixed_meal(
     )
 
 
-def fixed_state(runtime, *fixed_meals: FixedMeal, opening_hours: dict | None = None) -> dict:
+def fixed_state(runtime, *fixed_meals: FixedMeal) -> dict:
     # 관광지 둘(기준점의 pid-a, 북쪽으로 약 1.1km 떨어진 pid-b)과 고른 식당이 있는 하루
     stops = [route_stop("pid-a"), route_stop("pid-b", latitude=BASE_LAT + 0.01)]
     plan_input = daily_input(stops, travel_date=FRIDAY).model_copy(update={"fixed_meals": list(fixed_meals)})
     state = {
         "daily_input": plan_input,
         "place_details": {stop.place_id: PlaceVisitDetails(stay_minutes=60, stay_reason="이유") for stop in stops},
-        "opening_hours": opening_hours or {},
     }
     state.update(collect_restaurant_candidates_node(state, runtime))
     return state
@@ -440,8 +433,8 @@ def test_fixed_meal_without_db_restaurant_has_unknown_hours(runtime, services):
 def test_fixed_meal_without_db_restaurant_uses_hours_looked_up_before(runtime, services):
     # 전에 시간표를 만들며 조회해 둔 영업시간(금요일 11:30~14:00)이 있으면 그 시간을 알려 준다. 새로 조회하지는 않는다
     friday = {"open": {"day": 5, "hour": 11, "minute": 30}, "close": {"day": 5, "hour": 14, "minute": 0}}
-    state = fixed_state(runtime, fixed_meal("lunch", "pid-map"), opening_hours={"pid-map": {"periods": [friday]}})
+    services.place_opening_hours.hours["pid-map"] = {"periods": [friday]}
 
-    optimize_daily_route_node(state, runtime)
+    optimize_daily_route_node(fixed_state(runtime, fixed_meal("lunch", "pid-map")), runtime)
     assert "그날 영업시간: 11:30~14:00" in services.llm.prompts["route_optimization"][0]
-    assert services.places.hour_lookups == []
+    assert services.place_opening_hours.lookups == []

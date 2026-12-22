@@ -234,26 +234,44 @@ class FakeStayTime:
 
 
 class FakePlaces:
-    """GooglePlacesClient 대신 쓰는 가짜. 검색어별 결과를 돌려주고 검색어와 영업시간을 조회한 장소 ID를 기록한다."""
+    """GooglePlacesClient 대신 쓰는 가짜. 검색어별 결과를 돌려주고 검색어를 기록한다."""
 
     def __init__(self, places: dict | None = None):
         self.places = dict(PLACES if places is None else places)
         self.searches: list[str] = []
-        self.hour_lookups: list[str] = []
-        self.weekday_descriptions = [f"{day}: 오전 9:00~오후 9:00" for day in WEEKDAYS]
 
     def search_place(self, search_name: str) -> dict | None:
         self.searches.append(search_name)
         return self.places.get(search_name)
 
-    def get_regular_opening_hours(self, place_id: str) -> dict:
-        # 매일 09:00~21:00(설명 문자열과 같은 시간)
-        self.hour_lookups.append(place_id)
-        periods = [
-            {"open": {"day": day, "hour": 9, "minute": 0}, "close": {"day": day, "hour": 21, "minute": 0}}
-            for day in range(7)
-        ]
-        return {"periods": periods, "weekdayDescriptions": list(self.weekday_descriptions)}
+
+class FakePlaceOpeningHours:
+    """PlaceOpeningHoursService 대신 쓰는 가짜. 영업시간 표 대신 메모리(hours)에 남기고, 조회한 장소 ID를 기록한다.
+
+    처음 보는 곳은 매일 09:00~21:00 영업으로, failing_ids에 넣은 곳은 조회하지 못한 것으로 응답한다.
+    """
+
+    def __init__(self):
+        self.hours: dict[str, dict] = {}
+        self.lookups: list[str] = []
+        self.failing_ids: frozenset[str] = frozenset()
+
+    def stored(self, place_ids: list[str]) -> dict[str, dict]:
+        return {place_id: self.hours[place_id] for place_id in place_ids if place_id in self.hours}
+
+    def look_up(self, place_ids: list[str]) -> dict[str, dict | None]:
+        missing = [place_id for place_id in place_ids if place_id not in self.hours]
+        self.lookups.extend(missing)
+        for place_id in missing:
+            if place_id not in self.failing_ids:
+                self.hours[place_id] = {
+                    "periods": [
+                        {"open": {"day": day, "hour": 9, "minute": 0}, "close": {"day": day, "hour": 21, "minute": 0}}
+                        for day in range(7)
+                    ],
+                    "weekdayDescriptions": [f"{day}: 오전 9:00~오후 9:00" for day in WEEKDAYS],
+                }
+        return {place_id: self.hours.get(place_id) for place_id in place_ids}
 
 
 class FakeAirports:
@@ -538,6 +556,7 @@ def build_fake_services(**overrides) -> Services:
         "transit": FakeTransit(),
         "airports": FakeAirports(),
         "restaurants": FakeRestaurants(),
+        "place_opening_hours": FakePlaceOpeningHours(),
         "place_photos": FakePlacePhotos(),
     }
     services.update(overrides)
@@ -549,7 +568,7 @@ def new_trip_document(trip_input: dict, mode: str = "ai") -> TripDocument:
     now = datetime.now(timezone.utc)
     return TripDocument(
         id=uuid4(), mode=mode, revision=1, input=trip_input,
-        itinerary=None, opening_hours={}, schedule=None, created_at=now, updated_at=now,
+        itinerary=None, schedule=None, created_at=now, updated_at=now,
     )
 
 

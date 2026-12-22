@@ -198,8 +198,6 @@ def test_create_trip_runs_place_stage_and_waits_for_review(client, trips):
         (1, False, ["lunch", "dinner"]), (2, False, ["lunch", "dinner"]), (3, False, ["lunch", "dinner"]),
     ]
     assert (trip["ai_routed"], trip["schedule"], restored["changed_days"]) == (False, None, None)
-    # 조회해 둔 영업시간은 서버만 쓴다
-    assert "opening_hours" not in trip
     assert restored["run"]["id"] == run_id
 
     run = client.get(f"/api/v2/trips/{trip_id}/runs/{run_id}").json()
@@ -1449,7 +1447,7 @@ def test_check_lists_every_problem_without_saving(client, services, trips):
         assert check(client, ready, "routes") == check(client, ready, "schedule") == []
 
 
-def test_check_finds_restaurants_closed_at_chosen_meal(client, services, trips):
+def test_check_finds_restaurants_closed_at_chosen_meal(client, services):
     # 모든 DB 식당이 17:00에 열고 2번은 그날 쉰다. 지도에서 고른 식당은 조회해 둔 영업시간이 있을 때만 본다
     services.restaurants.open_time = "17:00:00"
     services.restaurants.closed_ids = frozenset({"2"})
@@ -1477,11 +1475,9 @@ def test_check_finds_restaurants_closed_at_chosen_meal(client, services, trips):
     assert make_routes(client, trip, days=[2]).status_code == 202
 
     # 지도에서 고른 식당도 영업시간을 조회해 두었으면 본다(20:00에 여는 곳은 점심에 갈 수 없다)
-    late = {"periods": [
+    services.place_opening_hours.hours["pid-map"] = {"periods": [
         {"open": {"day": day, "hour": 20, "minute": 0}, "close": {"day": day, "hour": 23, "minute": 0}} for day in range(7)
     ]}
-    stored = trips.trips[UUID(trip["trip"]["id"])]
-    trips.trips[stored.id] = stored.model_copy(update={"opening_hours": {"pid-map": late}})
     assert rejected_detail(make_routes(client, restore(client, trip["trip"]["id"]), days=[2])) == (
         "점심 시간에 영업하지 않는 식당이 있어요: 2일차 점심 식당 pid-map. 다른 식당으로 바꾸거나 다른 날로 옮겨 주세요."
     )

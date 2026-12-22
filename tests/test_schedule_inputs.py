@@ -2,9 +2,6 @@
 
 from datetime import date, datetime, time
 
-import pytest
-import requests
-
 from backend.graphs.nodes.schedule_inputs import (
     build_schedule_inputs_node,
     look_up_opening_hours_node,
@@ -66,35 +63,29 @@ def test_looks_up_only_places_not_in_db_and_not_looked_up_before(runtime, servic
         itinerary_day(3, visit_stop("pid-c")),
     )
 
-    update = look_up_opening_hours_node(stage_state(itinerary, [1, 2], {"pid-known": google_hours(9, 17)}), runtime)
+    services.place_opening_hours.hours["pid-known"] = google_hours(9, 17)
 
-    # 계산하지 않는 3일차와 동선에서 뺀 곳은 조회하지 않고, 같은 장소는 한 번만 조회한다
-    assert sorted(services.places.hour_lookups) == ["pid-a", "pid-b", "pid-bar", "pid-map"]
-    assert set(update["opening_hours"]) == {"pid-a", "pid-b", "pid-bar", "pid-map"}
+    hours = look_up_opening_hours_node(stage_state(itinerary, [1, 2]), runtime)["opening_hours"]
+
+    # 계산하지 않는 3일차와 동선에서 뺀 곳은 보지 않는다. 조회해 둔 곳은 다시 조회하지 않고, 같은 장소는 한 번만 조회한다
+    assert set(hours) == {"pid-a", "pid-b", "pid-bar", "pid-known", "pid-map"}
+    assert sorted(services.place_opening_hours.lookups) == ["pid-a", "pid-b", "pid-bar", "pid-map"]
 
 
-def test_failed_lookup_leaves_place_unknown(runtime, services, monkeypatch):
-    look_up = services.places.get_regular_opening_hours
-
-    def failing(place_id: str) -> dict:
-        if place_id == "pid-a":
-            raise requests.ConnectionError("연결 실패")
-        return look_up(place_id)
-
-    monkeypatch.setattr(services.places, "get_regular_opening_hours", failing)
+def test_failed_lookup_leaves_place_unknown(runtime, services):
+    services.place_opening_hours.failing_ids = frozenset({"pid-a"})
     itinerary = make_itinerary(itinerary_day(1, visit_stop("pid-a"), visit_stop("pid-b")))
 
-    update = look_up_opening_hours_node(stage_state(itinerary, [1]), runtime)
+    hours = look_up_opening_hours_node(stage_state(itinerary, [1]), runtime)["opening_hours"]
 
-    # 조회하지 못한 곳은 남기지 않아 다음에 만들 때 다시 조회하고, 이번에는 영업시간을 모르는 곳으로 둔다
-    assert set(update["opening_hours"]) == {"pid-b"}
-    [day_input] = build_schedule_inputs_node(stage_state(itinerary, [1], update["opening_hours"]), runtime)["day_inputs"]
+    # 조회하지 못해도 영업시간을 모르는 곳으로 두고 하루 입력을 만든다
+    [day_input] = build_schedule_inputs_node(stage_state(itinerary, [1], hours), runtime)["day_inputs"]
     assert [visit.opening_intervals for visit in day_input.visits[1:-1]] == [None, [(540, 1260)]]
 
 
 def test_no_lookup_without_places(runtime, services):
-    assert look_up_opening_hours_node(stage_state(make_itinerary(), [1, 2, 3]), runtime) == {}
-    assert services.places.hour_lookups == []
+    assert look_up_opening_hours_node(stage_state(make_itinerary(), [1, 2, 3]), runtime) == {"opening_hours": {}}
+    assert services.place_opening_hours.lookups == []
 
 
 def test_day_inputs_follow_itinerary_order_and_times(runtime, services):

@@ -1,14 +1,10 @@
 """C(시간표) 단계의 영업시간 조회와 하루 입력 구성 노드.
 
 일정 문서의 순서·머무는 시간·식사를 그대로 시간표 입력으로 옮긴다. 순서를 바꾸거나 식당을 고르지 않는다.
-영업시간은 DB에 있는 식당·카페·바면 DB에서 읽고, 그 밖의 곳은 이 여행에서 처음 쓸 때 한 번만 Google에서 조회한다.
+영업시간은 DB에 있는 식당·카페·바면 DB에서 읽고, 그 밖의 곳은 모든 여행이 함께 쓰는 영업시간 표에서 읽는다(표에 없으면 Google에서 조회한다).
 조회하지 못한 곳은 영업시간을 모르는 곳으로 두고 시간표를 만든다(다음에 만들 때 다시 조회한다).
 """
 
-import logging
-
-import requests
-from langchain_core.runnables.config import ContextThreadPoolExecutor
 from langgraph.runtime import Runtime
 
 from backend.graphs.context import GraphContext
@@ -21,11 +17,6 @@ from backend.models.trip_days import TripDay
 from backend.services.opening_hours import google_opening_intervals
 from backend.services.restaurant_candidates import load_restaurant_details
 from backend.services.transit import straight_distance_km
-
-logger = logging.getLogger(__name__)
-
-# 한꺼번에 조회하는 장소 수
-OPENING_HOURS_WORKERS = 8
 
 # 여행 날짜 0시 기준 분 단위 영업 구간. 모르면 None
 Intervals = list[tuple[int, int]] | None
@@ -41,29 +32,15 @@ def google_place_id(stop: VisitStop | MealStop) -> str | None:
 
 
 def look_up_opening_hours_node(state: ScheduleStageState, runtime: Runtime[GraphContext]) -> dict:
-    """계산하는 날에 들르는 곳 중 이 여행에서 아직 조회하지 않은 곳의 영업시간을 조회한다."""
+    """계산하는 날에 들르는 곳 중 DB에 없는 곳의 영업시간을 모은다. 조회하지 못한 곳은 None이다."""
     place_ids = {
         place_id
         for day in state["itinerary"].days
         if day.day in state["days"]
         for stop in day.stops
-        if (place_id := google_place_id(stop)) is not None and place_id not in state["opening_hours"]
+        if (place_id := google_place_id(stop)) is not None
     }
-    if not place_ids:
-        return {}
-
-    def look_up(place_id: str) -> dict | None:
-        # 영업시간은 안내에만 쓰므로 조회하지 못해도 시간표는 만든다
-        try:
-            return runtime.context.services.places.get_regular_opening_hours(place_id)
-        except requests.RequestException:
-            logger.exception("[영업시간 조회 실패] %s", place_id)
-            return None
-
-    ordered = sorted(place_ids)
-    with ContextThreadPoolExecutor(max_workers=OPENING_HOURS_WORKERS) as pool:
-        found = dict(zip(ordered, pool.map(look_up, ordered), strict=True))
-    return {"opening_hours": {place_id: hours for place_id, hours in found.items() if hours is not None}}
+    return {"opening_hours": runtime.context.services.place_opening_hours.look_up(sorted(place_ids))}
 
 
 def build_schedule_visits(

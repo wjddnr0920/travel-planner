@@ -42,6 +42,7 @@ from backend.rules import (
 )
 from backend.services.llm import invoke_validated
 from backend.services.opening_hours import google_opening_intervals
+from backend.services.place_opening_hours import PlaceOpeningHoursService
 from backend.services.restaurant_candidates import judge_meal_fit, load_restaurant_details
 from backend.services.transit import straight_distance_km
 
@@ -119,14 +120,14 @@ def select_opening_hours_for_date(
     return None
 
 
-# 들를 곳의 영업시간: DB에 있는 카페·바는 DB에서 읽고, 나머지는 Google Places의 regularOpeningHours를 조회한다.
-# 이 여행에서 전에 조회한 곳은 다시 조회하지 않는다. 여행 날짜의 영업시간을 적은 글과 새로 조회한 원본을 저장한다.
+# 들를 곳의 영업시간: DB에 있는 카페·바는 DB에서 읽고, 나머지는 모든 여행이 함께 쓰는 영업시간 표에서 읽는다
+# (표에 없으면 Google에서 조회한다). 여행 날짜의 영업시간을 적은 글을 저장하고,
+# 조회하지 못한 곳이 있으면 오류를 내 그날 동선만 실패로 남긴다.
 def collect_opening_hours_node(
     state: DailyPlanState,
     runtime: Runtime[GraphContext],
 ) -> dict:
     daily_input = state["daily_input"]
-    places = runtime.context.services.places
     restaurants = runtime.context.services.restaurants
 
     db_details = load_restaurant_details(
@@ -134,7 +135,9 @@ def collect_opening_hours_node(
         restaurants.fetch_restaurants([place.restaurant_id for place in daily_input.stops if place.restaurant_id]),
         daily_input.travel_date,
     )
-    fetched_hours: dict[str, dict] = {}
+    google_hours = runtime.context.services.place_opening_hours.look_up(
+        [place.place_id for place in daily_input.stops if place.restaurant_id is None]
+    )
     opening_texts: dict[str, str | None] = {}
 
     for place in daily_input.stops:
@@ -144,16 +147,16 @@ def collect_opening_hours_node(
             opening_texts[place.place_id] = format_opening_intervals(details.opening_intervals) if known else None
             continue
 
-        regular_hours = state["opening_hours"].get(place.place_id)
+        regular_hours = google_hours[place.place_id]
         if regular_hours is None:
-            regular_hours = fetched_hours[place.place_id] = places.get_regular_opening_hours(place.place_id)
+            raise RuntimeError(f"영업시간을 조회하지 못했습니다: {place.place_name}")
 
         opening_texts[place.place_id] = select_opening_hours_for_date(
             regular_hours.get("weekdayDescriptions"),
             daily_input.travel_date,
         )
 
-    return {"opening_texts": opening_texts, "opening_hours": fetched_hours}
+    return {"opening_texts": opening_texts}
 
 
 # 주변 음식점 후보 수집: 출발지·관광지·도착지 좌표로 자동 배정이 넓혀 찾는 가장 큰 반경(3,000m) 안의 식사 후보를
@@ -166,7 +169,8 @@ def collect_restaurant_candidates_node(
     runtime: Runtime[GraphContext],
 ) -> dict:
     daily_input = state["daily_input"]
-    restaurants = runtime.context.services.restaurants
+    services = runtime.context.services
+    restaurants = services.restaurants
 
     search_radius_m = max(MEAL_RESTAURANT_RADII_M)
 
@@ -210,14 +214,14 @@ def collect_restaurant_candidates_node(
             for place_id, rows in rows_by_place.items()
         },
         "restaurant_details": details_by_id,
-        "fixed_restaurants": load_fixed_restaurants(restaurants, daily_input, state["opening_hours"]),
+        "fixed_restaurants": load_fixed_restaurants(restaurants, services.place_opening_hours, daily_input),
     }
 
 
 def load_fixed_restaurants(
     restaurants: RestaurantRepository,
+    place_opening_hours: PlaceOpeningHoursService,
     daily_input: DailyRouteInput,
-    opening_hours: dict[str, dict],
 ) -> dict[str, RestaurantDetails]:
     """고정 식사의 식당 상세(Google Place ID별). DB 음식점은 그날 영업 구간을 채우고, 지도·검색으로 고른 식당은
     시간표를 만들며 조회해 둔 영업시간이 있으면 그것으로 채운다. 그 밖(DB에서 더는 찾을 수 없는 식당 포함)은 영업시간을 모른다."""
@@ -230,6 +234,7 @@ def load_fixed_restaurants(
         restaurants.fetch_restaurants([meal.restaurant_id for meal in fixed_meals if meal.restaurant_id]),
         daily_input.travel_date,
     )
+    google_hours = place_opening_hours.stored([meal.place.place_id for meal in fixed_meals])
     fixed_restaurants: dict[str, RestaurantDetails] = {}
     for meal in fixed_meals:
         found = db_details.get(meal.restaurant_id) if meal.restaurant_id else None
@@ -242,7 +247,7 @@ def load_fixed_restaurants(
             longitude=meal.place.longitude,
             address=meal.place.address,
             opening_intervals=google_opening_intervals(
-                opening_hours.get(meal.place.place_id, {}), daily_input.travel_date,
+                google_hours.get(meal.place.place_id, {}), daily_input.travel_date,
             ),
         )
     return fixed_restaurants
