@@ -116,7 +116,7 @@ def trip_view(trip: TripDocument, run: TripRun | None) -> TripWithRun:
         trip=TripView(
             stage=stage,
             ai_routed=trip.itinerary is not None and any(day["ai_routed"] for day in trip.itinerary["days"]),
-            **trip.model_dump(exclude={"opening_hours"}),
+            **trip.model_dump(),
         ),
         run=run,
         status=status,
@@ -199,7 +199,8 @@ def check_plan(request: Request, trip: TripDocument, goal: PlanGoal, days: list[
         raise HTTPException(status_code=422, detail="여행 페이스를 정해 주세요.")
 
     problems = plan_problems(
-        goal, settings, stored_itinerary(trip), days, trip.opening_hours, state.services.restaurants, state.ai_max_trip_days,
+        goal, settings, stored_itinerary(trip), days,
+        state.services.restaurants, state.services.place_opening_hours, state.ai_max_trip_days,
     )
     if problems:
         raise HTTPException(status_code=422, detail=" ".join(problem.message for problem in problems))
@@ -418,7 +419,8 @@ def check_trip(trip_id: UUID, check: PlanCheck, user: CurrentUser, request: Requ
     stored = TripSettings.model_validate(trip.input)
     settings = check.input.model_copy(update={"entry_date": stored.entry_date, "departure_date": stored.departure_date})
     return plan_problems(
-        check.goal, settings, stored_itinerary(trip), None, trip.opening_hours, state.services.restaurants, state.ai_max_trip_days,
+        check.goal, settings, stored_itinerary(trip), None,
+        state.services.restaurants, state.services.place_opening_hours, state.ai_max_trip_days,
     )
 
 
