@@ -14,7 +14,8 @@ export interface TripStagePageProps {
   // 지도의 전체 일정 보기(여행 전체 장소를 날 색으로 찍기)인지와 켜고 끄기. 일차를 고르면 꺼진다
   allDays: boolean;
   onToggleAllDays: () => void;
-  rail: ReactNode;
+  // 레일을 그린다. 화면의 안내를 여는 함수를 넘기면 [도움말]을 둔다(일정 화면)
+  rail: (onHelp?: () => void) => ReactNode;
   head: ReactNode;
   // 저장·만들기 요청이 처리 중인지
   actionPending: boolean;

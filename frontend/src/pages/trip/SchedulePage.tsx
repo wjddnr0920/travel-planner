@@ -353,7 +353,7 @@ export default function SchedulePage({
 
   return (
     <PlannerLayout
-      rail={rail}
+      rail={rail()}
       sidebar={
         <>
           {head}
