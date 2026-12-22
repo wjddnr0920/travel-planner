@@ -25,7 +25,7 @@ from backend.repositories.ai_credits import (
     use_free_run,
 )
 
-TRIP_COLUMNS = "id, mode, revision, input, itinerary, opening_hours, schedule, created_at, updated_at"
+TRIP_COLUMNS = "id, mode, revision, input, itinerary, schedule, created_at, updated_at"
 RUN_COLUMNS = (
     "id, trip_id, status, stage, days, done_days, total_days, error, base_revision, charged, "
     "created_at, started_at, finished_at"
@@ -355,7 +355,7 @@ class TripRepository:
     def save_run_result(self, run: TripRun, updates: dict[str, Any]) -> bool:
         """단계 결과를 문서에 저장하고 실행을 완료로 끝낸다(한 트랜잭션).
 
-        updates는 바꿀 칸(itinerary·opening_hours·schedule)의 새 값이다. 저장하면 revision을 올린다.
+        updates는 바꿀 칸(itinerary·schedule)의 새 값이다. 저장하면 revision을 올린다.
         실행을 만든 뒤 문서 revision이 바뀌었으면 아무것도 바꾸지 않고 False를 돌려준다.
         """
         with self._engine.begin() as conn:
