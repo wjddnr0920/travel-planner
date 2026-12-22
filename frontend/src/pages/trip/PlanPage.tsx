@@ -19,7 +19,7 @@ import { AllDaysButton, DayLegend } from "../../components/trip/MapAllDaysContro
 import MapRestaurantControls from "../../components/trip/MapRestaurantControls";
 import MapSearch, { showDayPlaces } from "../../components/trip/MapSearch";
 import MealSeatPrompt, { type MealSeat } from "../../components/trip/MealSeatPrompt";
-import PlanTour, { type TourStep } from "../../components/trip/PlanTour";
+import PlanTour, { CARD_TOURS, type TourStep } from "../../components/trip/PlanTour";
 import PopupMenu, { type PopupMenuItem } from "../../components/trip/PopupMenu";
 import SavedRestaurantPool from "../../components/trip/SavedRestaurantPool";
 import StopDragArea, { SortableDay, SortableStop } from "../../components/trip/StopDragArea";
@@ -51,7 +51,7 @@ import {
 } from "../../lib/aiCredits";
 import { AI_ENABLED } from "../../lib/aiFeatures";
 import { dayColor } from "../../lib/dayColors";
-import { takeFirstGuide } from "../../lib/guides";
+import { takeFirstGuide, type CardGuideName } from "../../lib/guides";
 import {
   MAX_TRIP_DAYS,
   MEAL_NEARBY_MAX_M,
@@ -128,9 +128,17 @@ import { useUnsavedEdits } from "./useUnsavedEdits";
 const NOTICE_MS = 6000;
 
 // 사이드바 아래 알림. 일정을 바꾼 것이면 바꾸기 전 편집본(before)으로 되돌릴 수 있다.
-// 넣은 곳(stopId)이 있으면 알림이 떠 있는 동안 그 카드에 "방금 넣음"을 붙인다
+// 넣은 곳(stopId)이 있으면 알림이 떠 있는 동안 그 카드에 "방금 넣음"을 붙인다.
+// 새로 생긴 관광지·식당 카드이면 처음 한 번 보여 줄 카드 안내(guide)도 있다
 type PlanNotice =
-  | { kind: "edit"; icon: "added" | "moved" | "removed"; text: string; before: PlanEdits; stopId?: string }
+  | {
+      kind: "edit";
+      icon: "added" | "moved" | "removed";
+      text: string;
+      before: PlanEdits;
+      stopId?: string;
+      guide?: CardGuideName;
+    }
   | { kind: "info"; text: string }
   | { kind: "unsaved"; text: string; restaurantId: string }
   | { kind: "hotelSet"; text: string; place: SelectedPlace; day: number }
@@ -288,6 +296,10 @@ function PlanEditor({
   const [pendingMeal, setPendingMeal] = useState<PendingMeal | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [notice, setNotice] = useState<PlanNotice | null>(null);
+  // 띄운 단계별 안내와 지금 몇 번째 단계인지: 처음 들어왔을 때의 안내([도움말]을 누르면 다시 연다)나, 처음 넣은 카드(stopId)의 안내
+  const [tour, setTour] = useState<{ name: "tour" | CardGuideName; index: number; stopId?: string } | null>(null);
+  // 끌어서 옮긴다는 말풍선을 붙인 카드의 ID
+  const [dragGuideId, setDragGuideId] = useState<string | null>(null);
   // AI 동선·시간표를 만들기 전의 창. 넣고 있는 값은 창을 닫았다 열어도(날짜·숙소를 고치러 갔다 와도) 남긴다
   const [setupGoal, setSetupGoal] = useState<SetupGoal | null>(null);
   const [setupDraft, setSetupDraft] = useState<SetupDraft>(() => ({ times: timesDraft(period.times), pace: period.pace }));
@@ -309,13 +321,15 @@ function PlanEditor({
     onDraftChange?.(edits);
   }, [edits, onDraftChange]);
 
+  // 단계별 안내를 보는 동안에는 알림을 지우지 않고, 안내를 닫은 뒤부터 센다
+  const touring = tour !== null;
   useEffect(() => {
-    if (!notice) {
+    if (!notice || touring) {
       return;
     }
     const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
     return () => window.clearTimeout(timer);
-  }, [notice]);
+  }, [notice, touring]);
 
   const lastDay = draft.days.length;
   const dirty = !isSameEdits(edits, saved);
@@ -361,9 +375,15 @@ function PlanEditor({
   }
 
   // 일정을 고치고 잠깐 되돌릴 수 있게 알린다
-  function editWithNotice(next: TripItinerary, icon: "added" | "moved" | "removed", text: string, stopId?: string) {
+  function editWithNotice(
+    next: TripItinerary,
+    icon: "added" | "moved" | "removed",
+    text: string,
+    stopId?: string,
+    guide?: CardGuideName
+  ) {
     updateItinerary(next);
-    setNotice({ kind: "edit", icon, text, before: edits, stopId });
+    setNotice({ kind: "edit", icon, text, before: edits, stopId, guide });
   }
 
   // 찜한 식당에서 하트를 누르면 찜을 풀고(줄에서 빠진다), 잠깐 되돌릴 수 있게 알린다.
@@ -436,9 +456,6 @@ function PlanEditor({
   const mapViewRef = useRef<google.maps.LatLngBoundsLiteral | null>(null);
   const [overlayArea, setOverlayArea] = useState<google.maps.LatLngBoundsLiteral | null>(null);
   const mapRestaurants = useMapRestaurants(overlayScopes.length > 0);
-  // 처음 쓰는 사람을 위한 안내: 3단계 안내([도움말]을 누르면 다시 연다)와, 끌어서 옮긴다는 말풍선을 붙인 카드의 ID
-  const [tourOpen, setTourOpen] = useState(false);
-  const [dragGuideId, setDragGuideId] = useState<string | null>(null);
   // 식당 정보를 열기 전 일정을 보던 사이드바 스크롤 위치와, 사이드바를 찾는 자리(일정 묶음이나 식당 정보)
   const itineraryScrollRef = useRef(0);
   const sidebarAnchorRef = useRef<HTMLDivElement>(null);
@@ -509,8 +526,9 @@ function PlanEditor({
     [overlayShown, allDays, draft, mapDay]
   );
 
-  // 처음 한 번 띄우는 안내. 지도가 뜨고, 고칠 수 있는 일정이 창이나 식당 정보에 가리지 않았을 때 3단계 안내를 띄운다.
-  // 그 뒤로 하루에 두 곳 이상 담으면 그날 맨 위 카드에 끌어서 옮긴다는 말풍선을 붙인다
+  // 처음 한 번 띄우는 안내. 지도가 뜨고, 고칠 수 있는 일정이 창이나 식당 정보에 가리지 않았을 때 처음 안내를 띄운다.
+  // 그 뒤로 관광지나 식당을 처음 넣으면 그 카드의 안내를 띄우고, 하루에 두 곳 이상 담으면 그날 맨 위 카드에
+  // 끌어서 옮긴다는 말풍선을 붙인다
   const planShown =
     mapReady !== null &&
     !locked &&
@@ -519,17 +537,20 @@ function PlanEditor({
     overlayRestaurantId === null &&
     !pickers.isOpen &&
     !restaurantPicker.isOpen;
+  const lastEdit = notice?.kind === "edit" ? notice : null;
   const firstMovableId = draft.days.find(({ stops }) => stops.length > 1)?.stops[0].id;
   useEffect(() => {
-    if (!planShown || tourOpen) {
+    if (!planShown || touring) {
       return;
     }
     if (takeFirstGuide("tour")) {
-      setTourOpen(true);
+      setTour({ name: "tour", index: 0 });
+    } else if (lastEdit?.guide && takeFirstGuide(lastEdit.guide)) {
+      setTour({ name: lastEdit.guide, index: 0, stopId: lastEdit.stopId });
     } else if (firstMovableId !== undefined && takeFirstGuide("drag")) {
       setDragGuideId(firstMovableId);
     }
-  }, [planShown, tourOpen, firstMovableId]);
+  }, [planShown, touring, lastEdit, firstMovableId]);
 
   // 식당 정보는 사이드바 맨 위부터 보여 주고, 일정으로 돌아오면 보던 위치로 되돌린다
   useLayoutEffect(() => {
@@ -599,7 +620,13 @@ function PlanEditor({
       );
     } else {
       const meal = newMeal(mealType, restaurant);
-      editWithNotice(addStop(draft, day, meal, afterId), "added", `${label}으로 넣었어요: ${restaurant.name}`, meal.id);
+      editWithNotice(
+        addStop(draft, day, meal, afterId),
+        "added",
+        `${label}으로 넣었어요: ${restaurant.name}`,
+        meal.id,
+        "mealCard"
+      );
     }
     onSelectDay(day, false);
   }
@@ -607,7 +634,13 @@ function PlanEditor({
   // 들를 곳(관광지·카페·바)을 넣는다. afterId가 없으면 그날 맨 뒤다
   function putVisit(day: number, visit: VisitStop, afterId: string | null) {
     const place = afterId === null ? `${day}일차 맨 뒤에` : `${day}일차에`;
-    editWithNotice(addStop(draft, day, visit, afterId), "added", `${place} 넣었어요: ${visit.place_name}`, visit.id);
+    editWithNotice(
+      addStop(draft, day, visit, afterId),
+      "added",
+      `${place} 넣었어요: ${visit.place_name}`,
+      visit.id,
+      visit.kind === "attraction" ? "placeCard" : undefined
+    );
   }
 
   // 찜한 식당을 넣을 자리: 식당은 날마다 끼니를, 카페·바는 날을 고른다
@@ -1025,13 +1058,14 @@ function PlanEditor({
     }
   }
 
-  // 날짜·시각·숙소·공항을 다 정했으면 창 없이 바로 만든다. 입출국 시각과 어긋나는 날은 시간표에서 안내한다
-  const readyForSchedule =
+  // 날짜·숙소·공항을 다 정했는지. 시각은 시간표를 만들 때 창에서도 정한다
+  const infoSet =
     period.dates !== null &&
-    period.times !== null &&
     draft.hotel !== null &&
     draft.arrival_airport !== null &&
     draft.departure_airport !== null;
+  // 시각까지 다 정했으면 창 없이 바로 만든다. 입출국 시각과 어긋나는 날은 시간표에서 안내한다
+  const readyForSchedule = infoSet && period.times !== null;
   // AI 최적화에 필요한 것(시간표에 필요한 것과 페이스)을 다 정했는지. 정하기 전에는 일차별 최적화 버튼을 두지 않는다
   // (위 [AI로 동선 최적화하기]의 창이 무엇을 정해야 하는지 알려 준다)
   const readyForAi = readyForSchedule && period.pace !== null;
@@ -1163,24 +1197,27 @@ function PlanEditor({
     onPickAirport: pickAirport
   };
 
-  // 3단계 안내가 비출 곳. 지금 화면에 없는 것은 뺀다(지도를 불러오지 못함, 만드는 중이거나 다른 탭에서 바뀌어 시간표 버튼이 없음)
+  // 처음 안내가 비출 곳. 지금 화면에 없는 것은 뺀다(지도를 불러오지 못함, 만드는 중이거나 다른 탭에서 바뀌어 시간표 버튼이 없음).
+  // 날짜·숙소·공항은 정할 것이 남았을 때만 비춘다
   const tourSteps: TourStep[] = [
     ...(mapReady ? (["search"] as const) : []),
     "restaurants",
+    ...(canEdit && !infoSet ? (["info"] as const) : []),
     ...(canEdit && !conflict ? (["schedule"] as const) : [])
   ];
 
-  // [도움말]: 열어 둔 식당 정보나 고르기 창을 닫고 3단계 안내를 처음부터 다시 보여 준다.
+  // [도움말]: 열어 둔 식당 정보나 고르기 창을 닫고 처음 안내를 다시 보여 준다.
   // 지도가 뜨기 전에 눌렀어도, 닫은 뒤에 처음 한 번 띄우는 안내가 또 뜨지 않게 본 것으로 남긴다
   function openTour() {
     setOverlayRestaurantId(null);
     pickers.close();
     restaurantPicker.close();
     takeFirstGuide("tour");
-    setTourOpen(true);
+    setTour({ name: "tour", index: 0 });
   }
 
-  const openedNotice = notice && "stopId" in notice ? notice.stopId : undefined;
+  // 방금 넣은 카드. 카드 안내를 보는 동안에는 안내하는 카드다(연달아 담은 다른 곳이 그사이에 들어와 알림이 바뀌어도 그대로 비춘다)
+  const newStopId = tour?.stopId ?? (notice && "stopId" in notice ? notice.stopId : undefined);
 
   // 일정의 카드 하나. 끌어다니는 카드(overlay)는 접은 모습으로 그린다
   function renderStop(
@@ -1193,7 +1230,7 @@ function PlanEditor({
   ) {
     const { day } = info;
     const placeId = stopPlaceId(stop);
-    const fresh = !overlay && openedNotice === stop.id;
+    const fresh = !overlay && newStopId === stop.id;
     const opened = openStops.card(stop.id, day, placeId);
     // 카드를 펼친 동안은 말풍선이 펼친 내용을 가려 숨긴다
     const guide =
@@ -1207,8 +1244,8 @@ function PlanEditor({
       fresh,
       drag: drag && { ...drag, guide },
       ...opened,
-      // 끄는 동안에는 접어서 다른 카드가 크게 밀리지 않게 한다
-      ...(overlay || drag?.dragging ? { open: false } : {})
+      // 끄는 동안에는 접어서 다른 카드가 크게 밀리지 않게 한다. 카드 안내는 둘째 단계부터 카드를 펼쳐 그 안을 비춘다
+      ...(overlay || drag?.dragging ? { open: false } : tour?.stopId === stop.id && tour.index > 0 ? { open: true } : {})
     };
     const name = stopName(stop);
     const common = {
@@ -1727,7 +1764,15 @@ function PlanEditor({
               />
             </div>
           )}
-          {tourOpen && !covered ? <PlanTour steps={tourSteps} onClose={() => setTourOpen(false)} /> : null}
+          {tour && !covered ? (
+            <PlanTour
+              steps={tour.name === "tour" ? tourSteps : CARD_TOURS[tour.name]}
+              index={tour.index}
+              endLabel={tour.name === "tour" ? "시작하기" : "확인"}
+              onMove={(index) => setTour({ ...tour, index })}
+              onClose={() => setTour(null)}
+            />
+          ) : null}
         </>
       }
     />
