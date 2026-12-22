@@ -736,8 +736,14 @@ export default function TripPlannerPage() {
     </>
   );
 
-  const rail = (
-    <TripStageRail trip={trip} viewPage={viewPage} confirmLeave={confirmLeave} confirmSignOut={confirmSignOut} />
+  const rail = (onHelp?: () => void) => (
+    <TripStageRail
+      trip={trip}
+      viewPage={viewPage}
+      confirmLeave={confirmLeave}
+      confirmSignOut={confirmSignOut}
+      onHelp={onHelp}
+    />
   );
 
   // 찜한 식당을 불러오지 못했으면 일정의 찜한 식당 칸과 식당 둘러보기에서 다시 불러온다
@@ -778,6 +784,7 @@ export default function TripPlannerPage() {
     viewPage === "plan" ? (
       <PlanPage
         {...pageProps}
+        covered={browsing}
         onDirtyChange={setHasUnsavedEdits}
         onEditConflict={dropReloadedNotice}
         onScrollToTop={scrollToTop}
@@ -811,7 +818,7 @@ export default function TripPlannerPage() {
     browsePage = (
       <div className="trip-browse-view">
         <RestaurantBrowsePage
-          rail={rail}
+          rail={rail()}
           headTop={headTop}
           strip={<BrowseStrip state={browseState} onBack={closeBrowse} onView={viewResult} />}
           prefecture={trip.input.prefecture}

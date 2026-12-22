@@ -14,10 +14,12 @@ import type {
   MapRestaurantPoint
 } from "../../components/googlePlanMap/types";
 import PlannerLayout from "../../components/planner/PlannerLayout";
+import GuideBubble from "../../components/trip/GuideBubble";
 import { AllDaysButton, DayLegend } from "../../components/trip/MapAllDaysControls";
 import MapRestaurantControls from "../../components/trip/MapRestaurantControls";
 import MapSearch, { showDayPlaces } from "../../components/trip/MapSearch";
 import MealSeatPrompt, { type MealSeat } from "../../components/trip/MealSeatPrompt";
+import PlanTour, { type TourStep } from "../../components/trip/PlanTour";
 import PopupMenu, { type PopupMenuItem } from "../../components/trip/PopupMenu";
 import SavedRestaurantPool from "../../components/trip/SavedRestaurantPool";
 import StopDragArea, { SortableDay, SortableStop } from "../../components/trip/StopDragArea";
@@ -49,6 +51,7 @@ import {
 } from "../../lib/aiCredits";
 import { AI_ENABLED } from "../../lib/aiFeatures";
 import { dayColor } from "../../lib/dayColors";
+import { takeFirstGuide } from "../../lib/guides";
 import {
   MAX_TRIP_DAYS,
   MEAL_NEARBY_MAX_M,
@@ -158,6 +161,8 @@ export interface PlanDraftHandlers {
 }
 
 interface PlanPageProps extends TripStagePageProps {
+  // 식당 둘러보기가 이 화면을 덮고 있는지
+  covered: boolean;
   // 저장하지 않은 편집이 있는지 알린다. 페이지를 떠날 때 확인하는 데 쓴다
   onDirtyChange: (dirty: boolean) => void;
   // 고치는 사이 다른 탭에서 일정이 바뀌어 충돌을 알릴 때 부른다
@@ -214,7 +219,7 @@ export default function PlanPage(props: PlanPageProps) {
     // AI 장소 계획이 끝나기 전에는 진행 상태만 보여 준다
     return (
       <PlannerLayout
-        rail={props.rail}
+        rail={props.rail()}
         sidebar={
           <>
             {props.head}
@@ -254,6 +259,7 @@ function PlanEditor({
   savedIds,
   onToggleSaved,
   onOpenBrowse,
+  covered,
   onDirtyChange,
   onEditConflict,
   onScrollToTop,
@@ -430,6 +436,9 @@ function PlanEditor({
   const mapViewRef = useRef<google.maps.LatLngBoundsLiteral | null>(null);
   const [overlayArea, setOverlayArea] = useState<google.maps.LatLngBoundsLiteral | null>(null);
   const mapRestaurants = useMapRestaurants(overlayScopes.length > 0);
+  // 처음 쓰는 사람을 위한 안내: 3단계 안내([도움말]을 누르면 다시 연다)와, 끌어서 옮긴다는 말풍선을 붙인 카드의 ID
+  const [tourOpen, setTourOpen] = useState(false);
+  const [dragGuideId, setDragGuideId] = useState<string | null>(null);
   // 식당 정보를 열기 전 일정을 보던 사이드바 스크롤 위치와, 사이드바를 찾는 자리(일정 묶음이나 식당 정보)
   const itineraryScrollRef = useRef(0);
   const sidebarAnchorRef = useRef<HTMLDivElement>(null);
@@ -499,6 +508,28 @@ function PlanEditor({
         : [],
     [overlayShown, allDays, draft, mapDay]
   );
+
+  // 처음 한 번 띄우는 안내. 지도가 뜨고, 고칠 수 있는 일정이 창이나 식당 정보에 가리지 않았을 때 3단계 안내를 띄운다.
+  // 그 뒤로 하루에 두 곳 이상 담으면 그날 맨 위 카드에 끌어서 옮긴다는 말풍선을 붙인다
+  const planShown =
+    mapReady !== null &&
+    !locked &&
+    !covered &&
+    setupGoal === null &&
+    overlayRestaurantId === null &&
+    !pickers.isOpen &&
+    !restaurantPicker.isOpen;
+  const firstMovableId = draft.days.find(({ stops }) => stops.length > 1)?.stops[0].id;
+  useEffect(() => {
+    if (!planShown || tourOpen) {
+      return;
+    }
+    if (takeFirstGuide("tour")) {
+      setTourOpen(true);
+    } else if (firstMovableId !== undefined && takeFirstGuide("drag")) {
+      setDragGuideId(firstMovableId);
+    }
+  }, [planShown, tourOpen, firstMovableId]);
 
   // 식당 정보는 사이드바 맨 위부터 보여 주고, 일정으로 돌아오면 보던 위치로 되돌린다
   useLayoutEffect(() => {
@@ -1132,6 +1163,23 @@ function PlanEditor({
     onPickAirport: pickAirport
   };
 
+  // 3단계 안내가 비출 곳. 지금 화면에 없는 것은 뺀다(지도를 불러오지 못함, 만드는 중이거나 다른 탭에서 바뀌어 시간표 버튼이 없음)
+  const tourSteps: TourStep[] = [
+    ...(mapReady ? (["search"] as const) : []),
+    "restaurants",
+    ...(canEdit && !conflict ? (["schedule"] as const) : [])
+  ];
+
+  // [도움말]: 열어 둔 식당 정보나 고르기 창을 닫고 3단계 안내를 처음부터 다시 보여 준다.
+  // 지도가 뜨기 전에 눌렀어도, 닫은 뒤에 처음 한 번 띄우는 안내가 또 뜨지 않게 본 것으로 남긴다
+  function openTour() {
+    setOverlayRestaurantId(null);
+    pickers.close();
+    restaurantPicker.close();
+    takeFirstGuide("tour");
+    setTourOpen(true);
+  }
+
   const openedNotice = notice && "stopId" in notice ? notice.stopId : undefined;
 
   // 일정의 카드 하나. 끌어다니는 카드(overlay)는 접은 모습으로 그린다
@@ -1146,13 +1194,19 @@ function PlanEditor({
     const { day } = info;
     const placeId = stopPlaceId(stop);
     const fresh = !overlay && openedNotice === stop.id;
+    const opened = openStops.card(stop.id, day, placeId);
+    // 카드를 펼친 동안은 말풍선이 펼친 내용을 가려 숨긴다
+    const guide =
+      stop.id === dragGuideId && !opened.open ? (
+        <GuideBubble place="grip" text="끌어서 순서를 바꿀 수 있어요" onClose={() => setDragGuideId(null)} />
+      ) : null;
     const card = {
       title: stopName(stop),
       stay: stop.stay.minutes,
       photo: placeId === null ? undefined : photoFor(placeId),
       fresh,
-      drag,
-      ...openStops.card(stop.id, day, placeId),
+      drag: drag && { ...drag, guide },
+      ...opened,
       // 끄는 동안에는 접어서 다른 카드가 크게 밀리지 않게 한다
       ...(overlay || drag?.dragging ? { open: false } : {})
     };
@@ -1240,7 +1294,7 @@ function PlanEditor({
 
   return (
     <PlannerLayout
-      rail={rail}
+      rail={rail(openTour)}
       sidebar={
         overlayRestaurantId !== null ? (
           <>
@@ -1294,6 +1348,7 @@ function PlanEditor({
                         noPlaces ? "is-locked" : ""
                       }`.trim()}
                       disabled={actionPending || noPlaces}
+                      data-tour="schedule"
                       onClick={() => (scheduleFresh ? navigate(`/trips/${trip.id}/schedule`) : void makeSchedule())}
                     >
                       {scheduleFresh ? "시간표 보기" : "이 동선으로 시간표 만들기"}
@@ -1369,6 +1424,7 @@ function PlanEditor({
               <StopDragArea
                 itinerary={draft}
                 infos={infos}
+                onDragStart={() => setDragGuideId(null)}
                 onDrop={(order, movedMeal) => updateItinerary(applyOrder(draft, order, movedMeal))}
                 onBlocked={(_, day) => setNotice({ kind: "info", text: blockedDayText(infos[day - 1]) })}
                 renderOverlay={(stop, mealType) => {
@@ -1671,6 +1727,7 @@ function PlanEditor({
               />
             </div>
           )}
+          {tourOpen && !covered ? <PlanTour steps={tourSteps} onClose={() => setTourOpen(false)} /> : null}
         </>
       }
     />

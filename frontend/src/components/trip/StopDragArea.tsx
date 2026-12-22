@@ -73,6 +73,8 @@ interface DragView {
 interface StopDragAreaProps {
   itinerary: TripItinerary;
   infos: DayInfo[];
+  // 끌기 시작했을 때
+  onDragStart: () => void;
   // 놓은 뒤의 일차별 순서. 식사를 다른 끼니로 옮겼으면 그 끼니도 함께 준다
   onDrop: (order: string[][], movedMeal: { id: string; mealType: MealType } | null) => void;
   // 놓을 수 없는 날에 놓았을 때(이동만 하는 날, 끼니가 다 찬 날)
@@ -87,6 +89,7 @@ interface StopDragAreaProps {
 export default function StopDragArea({
   itinerary,
   infos,
+  onDragStart,
   onDrop,
   onBlocked,
   renderOverlay,
@@ -227,6 +230,7 @@ export default function StopDragArea({
       overId: stop.id,
       byKeyboard: activatorEvent instanceof KeyboardEvent
     });
+    onDragStart();
   }
 
   function handleDragOver({ active, over }: DragOverEvent) {

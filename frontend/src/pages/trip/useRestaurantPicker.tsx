@@ -261,5 +261,5 @@ export function useRestaurantPicker(savedIds: ReadonlySet<string>) {
   ) : null;
 
   // 창이 열려 있는지(일정 지도의 식당 보기는 창이 열린 동안 숨는다)
-  return { open, isOpen, drawer, mapProps };
+  return { open, close, isOpen, drawer, mapProps };
 }
