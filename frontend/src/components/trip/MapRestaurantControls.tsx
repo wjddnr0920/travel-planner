@@ -50,7 +50,7 @@ export default function MapRestaurantControls({
     <div className="map-top-controls">
       <div className="map-control-row">
         {leading}
-        <div className="map-restaurant-scopes" role="group" aria-label="지도에 식당 보기">
+        <div className="map-restaurant-scopes" role="group" aria-label="지도에 식당 보기" data-tour="restaurants">
           {RESTAURANT_SCOPES.map((scope) => {
             const ScopeIcon = SCOPE_ICONS[scope];
             return (
