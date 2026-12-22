@@ -136,8 +136,8 @@ def test_runs_each_stage_from_document(trip_input, services):
     # 조회한 구간에는 고르지 않은 경로까지 모두 남는다. 이동을 생략한 구간은 조회하지 않아 없다
     legs = [leg for route in results for leg in route.transit_legs]
     assert {(leg.move_skipped, len(leg.transit.routes)) for leg in legs} == {(False, 2), (True, 0)}
-    # B가 조회한 영업시간을 문서에 남겨, C는 같은 곳을 다시 조회하지 않는다
-    assert sorted(services.places.hour_lookups) == sorted(document.opening_hours)
+    # B가 관광지마다 조회한 영업시간이 표에 남아, C는 같은 곳을 다시 조회하지 않는다
+    assert sorted(services.place_opening_hours.lookups) == sorted(stop.place_id for stop in stops)
 
 
 def test_place_stage_returns_only_place_results(trip_input, services):
@@ -238,7 +238,7 @@ def test_route_stage_recalculates_only_selected_days(trip_input, services):
     before = itinerary_of(document)
     services.llm.prompts["route_optimization"].clear()
     services.stay_time.prompts.clear()
-    services.places.hour_lookups.clear()
+    services.place_opening_hours.lookups.clear()
     progress = []
 
     after = itinerary_of(run_stages(document, services, "routes", days=[2], progress=progress))
@@ -248,7 +248,7 @@ def test_route_stage_recalculates_only_selected_days(trip_input, services):
     assert progress == [("routes", 0, 1), ("routes", 1, 1)]
     assert [after.days[index] for index in (0, 2)] == [before.days[index] for index in (0, 2)]
     # 이미 조사한 머무는 시간과 조회한 영업시간은 다시 쓰고, 묻지 않는다
-    assert (services.stay_time.prompts, services.places.hour_lookups) == ([], [])
+    assert (services.stay_time.prompts, services.place_opening_hours.lookups) == ([], [])
 
     # 그대로 둔 날의 식당을 세고 2일차를 배정하므로, 여행 전체에서 세 식당을 두 번씩 쓴다
     usage = Counter(meal.restaurant.google_place_id for day in after.days for meal in day.meals())

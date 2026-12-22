@@ -37,8 +37,6 @@ def test_runs_stage_of_each_run_and_saves_result(trips, runner, trip_input):
         ["attraction", "meal", "meal"],
     ]
     assert [route["day"] for route in saved.schedule["daily_routes"]] == [1, 3]
-    # 조회한 영업시간도 남겨, 동선이 조회한 곳을 시간표가 다시 조회하지 않는다
-    assert set(saved.opening_hours) == {"pid-dotonbori", "pid-castle", "pid-kuromon", "pid-shinsaibashi", "pid-ebisubashi"}
     assert [trips.runs[run.id].status for run in (place_run, route_run, schedule_run)] == ["succeeded"] * 3
     # 날짜를 지정한 실행은 지정한 일차만 계산하고 센다
     assert trips.progress == [
