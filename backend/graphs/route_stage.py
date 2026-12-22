@@ -63,15 +63,12 @@ daily_plan_builder.add_edge("optimize_daily_route", END)
 daily_plan_subgraph = daily_plan_builder.compile()
 
 
-# 하루 입력을 조회해 둔 영업시간과 함께 날짜별 계획 작업으로 보낸다
+# 하루 입력을 날짜별 계획 작업으로 보낸다
 def dispatch_daily_plans(state: RouteStageState) -> list[Send]:
-    return [
-        Send("run_daily_plan", {"daily_input": item, "opening_hours": state["opening_hours"]})
-        for item in state["daily_route_inputs"]
-    ]
+    return [Send("run_daily_plan", {"daily_input": item}) for item in state["daily_route_inputs"]]
 
 
-# 날짜별 계획 서브그래프를 호출해 중간 결과와 새로 조회한 영업시간을 부모에 반환한다.
+# 날짜별 계획 서브그래프를 호출해 중간 결과를 부모에 반환한다.
 # 들를 곳과 식사가 모두 없는 날은 조회·LLM 호출 없이 빈 계획만 남긴다.
 def run_daily_plan(
     state: DailyRouteWorkerInput,
@@ -96,7 +93,7 @@ def run_daily_plan(
     # 외부 조회·LLM이 실패하면 그날만 실패로 남기고 다른 날짜는 계속 진행
     try:
         result = daily_plan_subgraph.invoke(
-            {"daily_input": daily_input, "opening_hours": state["opening_hours"]},
+            {"daily_input": daily_input},
             config=config,
             context=runtime.context,
         )
@@ -112,7 +109,7 @@ def run_daily_plan(
         optimized_route=result["optimized_route"],
         fixed_restaurants=result["fixed_restaurants"],
     )
-    return {"daily_plan_results": [plan], "opening_hours": result["opening_hours"]}
+    return {"daily_plan_results": [plan]}
 
 
 # 날짜별 계획 결과와 실패한 날을 일차순으로 정렬한다. 모든 날이 성공하거나 모두 실패하면 한쪽은 비어 있다
