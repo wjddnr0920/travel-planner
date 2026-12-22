@@ -1,6 +1,6 @@
 """여행 문서와 실행 기록 모델.
 
-- `TripDocument`: trips 한 행. 여행 입력과 일정, 조회한 영업시간, 시간표
+- `TripDocument`: trips 한 행. 여행 입력과 일정, 시간표
 - `TripRun`: trip_runs 한 행. 실행 한 번의 단계·날짜와 상태, 진행 일차
 """
 
@@ -24,9 +24,6 @@ class TripDocument(BaseModel):
     )
     itinerary: dict[str, Any] | None = Field(
         description="일정 문서(Itinerary). AI 일정은 A가 만들기 전까지 None이고, 직접 일정은 초안으로 시작한다",
-    )
-    opening_hours: dict[str, Any] = Field(
-        description="Google에서 조회한 정규 영업시간(장소 ID별 regularOpeningHours 원본). 같은 여행에서 다시 조회하지 않으려고 남긴다",
     )
     schedule: dict[str, Any] | None = Field(description="C(시간표) 결과. 실패한 날 목록 포함")
     created_at: datetime
