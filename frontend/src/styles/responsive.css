@@ -145,9 +145,9 @@
   }
 
   .restaurants-tab {
-    gap: 5px;
-    padding: 0 10px;
-    font-size: 14px;
+    gap: 4px;
+    padding: 0 9px;
+    font-size: 13px;
   }
 
   .main-search-submit {
@@ -425,7 +425,7 @@
     border-radius: 0;
   }
 
-  /* 지역 바: 카드 모양을 벗고 패널 머리에 한 줄씩 쌓는다. 제목은 여행 화면의 제목과 같은 크기로 둔다 */
+  /* 지역 바: 카드 모양을 벗고 패널 머리에 한 줄씩 쌓는다 */
   .restaurants-region-bar {
     gap: 12px;
     padding: 0;
@@ -435,29 +435,14 @@
     animation: none;
   }
 
-  .restaurants-region-top {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    gap: 12px;
-  }
-
-  .restaurants-region-heading {
-    gap: 2px;
-  }
-
-  .restaurants-region-heading h1 {
-    font-size: 26px;
-    font-weight: 900;
-    line-height: 1.2;
-  }
-
-  .restaurants-region-meta {
-    font-size: 14px;
+  .restaurants-area-button,
+  .restaurants-name-search {
+    min-height: 40px;
+    border-radius: 11px;
   }
 
   .restaurants-name-search {
-    flex: none;
+    max-width: none;
   }
 
   /* 패널 바탕이 옅은 회색이라 탭과 칩은 흰 바탕으로 둔다 */
@@ -537,6 +522,45 @@
 
 /* 휴대폰 폭의 식당 목록 사진은 이름·게시글 수 자리를 남기도록 작게 둔다 */
 @media (max-width: 560px) {
+  /* 지역 고르기 팝업은 지역 바의 폭에 맞추고, 도시까지 적은 이름이 한 줄에 들어가게 여백과 글자를 줄인다 */
+  .restaurants-area-popup {
+    left: -18px;
+    grid-template-columns: 112px minmax(0, 1fr);
+    width: calc(100vw - 28px);
+  }
+
+  .restaurants-area-regions,
+  .restaurants-area-list {
+    padding: 6px;
+  }
+
+  .restaurants-area-regions button {
+    padding: 5px 8px;
+    font-size: 14px;
+  }
+
+  .restaurants-area-row,
+  .restaurants-area-more {
+    width: 100%;
+  }
+
+  .restaurants-area-row {
+    gap: 8px;
+    padding: 0 8px;
+  }
+
+  .restaurants-area-row strong {
+    font-size: 15px;
+  }
+
+  .restaurants-area-row em {
+    font-size: 13px;
+  }
+
+  .restaurants-area-count {
+    font-size: 14px;
+  }
+
   .restaurants-card.has-photo {
     grid-template-columns: minmax(0, 1fr) 96px;
     column-gap: 12px;
