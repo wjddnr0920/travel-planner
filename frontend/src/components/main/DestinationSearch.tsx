@@ -16,30 +16,18 @@ const LIST_SETTLE_MS = 250;
 
 // 쓰는 화면에 따라 문구와 빈 검색 처리를 바꾼다.
 // trip: 메인 화면에서 여행을 시작한다. 빈 검색은 지도에서 고르러 가고, 바로 고르기와 지도 링크를 보여 준다
-// restaurants: 식당 둘러보기에서 지역을 고른다. 바로 아래에 지방별 목록이 있어 그 목록으로 안내한다
 // picker: 여행지 선택 화면의 제목 줄에 입력칸만 둔다(모양은 main.css). 지도가 바로 아래에 있어 빈 검색은 그대로 둔다
-type SearchVariant = "trip" | "restaurants" | "picker";
+type SearchVariant = "trip" | "picker";
 
-const VARIANT_TEXT: Record<
-  SearchVariant,
-  { label: string; placeholder: string; submit?: string; missedHint: string }
-> = {
+const VARIANT_TEXT: Record<SearchVariant, { label: string; placeholder: string; submit?: string }> = {
   trip: {
     label: "어디로 떠나세요?",
     placeholder: "예: 오사카, 교토, 삿포로",
-    submit: "시작하기",
-    missedHint: "지도에서 골라 주세요."
-  },
-  restaurants: {
-    label: "어느 지역 식당을 볼까요?",
-    placeholder: "예: 오사카, 교토, 삿포로",
-    submit: "식당 보기",
-    missedHint: "아래 지방별 목록에서 골라 주세요."
+    submit: "시작하기"
   },
   picker: {
     label: "여행지 찾기",
-    placeholder: "도시나 지역 이름 (예: 오사카, 삿포로, 고베)",
-    missedHint: "지도에서 골라 주세요."
+    placeholder: "도시나 지역 이름 (예: 오사카, 삿포로, 고베)"
   }
 };
 
@@ -123,19 +111,17 @@ export default function DestinationSearch({ onSelect, inputRef, variant = "trip"
   }
 
   // 시작하기(Enter 포함): 위아래 키로 고른 후보, 이름이 딱 맞는 곳, 하나뿐인 후보로 시작한다. 그 밖에는 목록에서 고르게 한다.
-  // 비어 있으면 메인 화면에서는 지도에서 고르게 하고, 식당 둘러보기에서는 아래 목록으로 안내한다
+  // 비어 있으면 메인 화면에서는 지도에서 고르게 한다
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!query.trim()) {
-      if (variant === "restaurants") {
-        setNotice("지역 이름을 입력하거나 아래 지방별 목록에서 골라 주세요.");
-      } else if (variant === "trip") {
+      if (variant === "trip") {
         navigate("/trip-info", { state: MAP_PICK_STATE });
       }
       return;
     }
     if (matches.length === 0) {
-      setNotice(`"${query.trim()}"에 맞는 지역을 찾지 못했어요. ${text.missedHint}`);
+      setNotice(`"${query.trim()}"에 맞는 지역을 찾지 못했어요. 지도에서 골라 주세요.`);
       return;
     }
     const only = matches.length === 1 ? matches[0] : undefined;
