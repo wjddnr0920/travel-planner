@@ -3,6 +3,7 @@
 기본 실행에서는 제외되며 `uv run pytest -m integration`으로 실행한다.
 """
 
+from collections import Counter
 from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
@@ -130,6 +131,19 @@ def test_region_restaurants_match_restaurant_detail(engine):
     post_numbers = [int(parse_qs(urlparse(post.post_url).query)["no"][0]) for post in detail.posts]
     assert post_numbers == sorted(post_numbers, reverse=True)
     assert [day.day_of_week for day in detail.opening_hours] == sorted(day.day_of_week for day in detail.opening_hours)
+
+
+def test_nation_restaurants_are_every_region_list(engine):
+    repository = RestaurantRepository(engine)
+
+    restaurants = repository.list_region_restaurants(None, photo_url)
+
+    # 도도부현을 주지 않으면 전국이고, 도도부현별 곳 수와 그 도도부현 목록의 값이 그대로다
+    counts = Counter(item.prefecture for item in restaurants)
+    assert counts == repository.count_by_region().prefecture_counts
+    hyogo = [item for item in restaurants if item.prefecture == "Hyogo"]
+    assert hyogo == repository.list_region_restaurants("Hyogo", photo_url)
+    assert {"Kobe", "Himeji"} <= {item.city for item in hyogo}
 
 
 def test_map_restaurants_are_every_browse_restaurant(engine):
