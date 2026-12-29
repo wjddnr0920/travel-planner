@@ -20,8 +20,8 @@ import TopNav from "./pages/TopNav";
 import TripInfoPage from "./pages/TripInfoPage";
 import TripPlannerPage from "./pages/trip/TripPlannerPage";
 
-// 식당 둘러보기 지역 화면의 주소. 식당 정보는 지역 화면의 목록 자리에 연다
-const RESTAURANT_REGION_PATH = "/restaurants/:prefecture/:restaurantId?";
+// 식당 둘러보기 지역 화면의 주소. 지역은 전국(all), 지방(kansai), 도도부현(osaka)이고, 식당 정보는 지역 화면의 목록 자리에 연다
+const RESTAURANT_REGION_PATH = "/restaurants/:area/:restaurantId?";
 
 function AppShell() {
   const navigate = useNavigate();
@@ -52,7 +52,7 @@ function AppShell() {
         />
         {/* 내 여행: 로그인한 계정의 여행(쪽 번호는 ?page=) */}
         <Route path="/my-trips" element={<MyTripsPage />} />
-        {/* 식당 둘러보기: 지역 고르기, 지역 화면 */}
+        {/* 식당 둘러보기: 첫 화면, 지역 화면 */}
         <Route path="/restaurants" element={<RestaurantRegionsPage />} />
         <Route path={RESTAURANT_REGION_PATH} element={<RestaurantRegionPage />} />
         {/* 여행의 단계별 페이지(일정·시간표). 단계가 없는 주소는 지금 단계로 옮기고, 새로고침해도 복원한다 */}
