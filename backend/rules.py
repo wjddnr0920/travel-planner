@@ -49,7 +49,7 @@ OPENING_HOURS_CACHE_DAYS = 30
 
 # 식사 후보에서 뺄 술 위주의 바 label. 식사 후보는 종류 범위(식당·이자카야·바)로 거르고,
 # 바 종류 중 식사와 거리가 먼 이 label만 따로 뺀다(식당이 아닌 업종은 종류가 없어 후보에 들지 않는다)
-EXCLUDED_MEAL_BAR_LABELS = ["라운지 바", "와인 바", "칵테일바"]
+EXCLUDED_MEAL_BAR_LABELS = ["라운지 바", "물담배 바", "와인 바", "칵테일바"]
 
 # 식사 시작 허용 시간대(양 끝 포함)
 MEAL_START_WINDOWS = {
