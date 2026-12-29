@@ -63,6 +63,8 @@ export default function RestaurantBrowsePage({
   const detail = useRestaurantDetail(detailId);
   // 목록에서 마우스를 올린 식당. 지도에 그 식당 이름을 띄운다
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  // 목록으로 돌아올 때마다 늘려 지도를 목록의 식당에 다시 맞춘다
+  const [fitRound, setFitRound] = useState(0);
   const browseRef = useRef<HTMLDivElement>(null);
   // 식당 정보를 열기 전 목록을 보던 사이드바 스크롤 위치
   const listScrollRef = useRef(0);
@@ -111,6 +113,11 @@ export default function RestaurantBrowsePage({
       listScrollRef.current = browseRef.current!.closest(".plan-sidebar")!.scrollTop;
     }
     setDetailId(restaurantId);
+  }
+
+  function closeDetail() {
+    setDetailId(null);
+    setFitRound((round) => round + 1);
   }
 
   function changeScope(next: string) {
@@ -185,7 +192,7 @@ export default function RestaurantBrowsePage({
                 {detailId !== null ? (
                   <section className="trip-browse-detail" aria-label="식당 정보">
                     <div className="trip-browse-detail-actions">
-                      <button type="button" className="restaurants-back trip-browse-back" onClick={() => setDetailId(null)}>
+                      <button type="button" className="restaurants-back trip-browse-back" onClick={closeDetail}>
                         <ArrowLeft aria-hidden="true" />
                         목록으로
                       </button>
@@ -212,7 +219,15 @@ export default function RestaurantBrowsePage({
       map={
         hasRestaurants ? (
           <div className="trip-browse-map">
-            <RestaurantMap restaurants={visible} selectedId={detailId} hoveredId={hoveredId} onSelect={openDetail} />
+            <RestaurantMap
+              restaurants={visible}
+              fitRestaurants={visible}
+              fitRound={fitRound}
+              fitByPrefecture={false}
+              selectedId={detailId}
+              hoveredId={hoveredId}
+              onSelect={openDetail}
+            />
             <p className="trip-browse-map-chip">
               <Utensils aria-hidden="true" />
               식당 둘러보기 중
