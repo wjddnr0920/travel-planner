@@ -1,8 +1,8 @@
-/* 식당 둘러보기: 지역 고르기(/restaurants: 히어로·큰 범위 소개, 지방별 도도부현 식당 수)와
-   지역 화면(/restaurants/:prefecture: 지역 바, 목록·식당 정보, 지도).
+/* 식당 둘러보기: 첫 화면(/restaurants: 히어로·큰 범위 소개)과
+   지역 화면(/restaurants/:area: 지역 바, 목록·식당 정보, 지도).
    지역 화면은 넓은 화면(1081px 이상)에서 왼쪽 패널과 화면 끝까지 채운 지도로 바뀐다. 그 배치는 responsive.css에 있다 */
 
-/* 메인 화면과 같은 색. 지역 고르기에서 함께 쓰는 지역 검색창(main-search)도 이 변수를 쓴다 */
+/* 메인 화면과 같은 색. 첫 화면에서 함께 쓰는 메인 화면의 버튼(main-search-submit)도 이 변수를 쓴다 */
 .restaurants-page,
 .restaurants-region {
   --main-accent: #2760e2;
@@ -70,6 +70,12 @@
   font-size: 17px;
   line-height: 1.7;
   word-break: keep-all;
+}
+
+/* 전국 식당 지도로 가는 버튼. 모양은 메인 화면의 [시작하기]와 같다 */
+.restaurants-map-link {
+  align-self: flex-start;
+  text-decoration: none;
 }
 
 /* 큰 범위 소개 */
@@ -159,63 +165,6 @@
   word-break: keep-all;
 }
 
-/* 지방별 식당 수 */
-
-.restaurants-regions {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.restaurants-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px 24px;
-  padding: 0 6px;
-}
-
-.restaurants-section-title {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.restaurants-section-title h2 {
-  margin: 0;
-  font-size: clamp(24px, 1vw + 16px, 30px);
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-
-.restaurants-section-lead {
-  margin: 0;
-  color: var(--ink-soft);
-  font-size: 15px;
-  line-height: 1.6;
-  word-break: keep-all;
-}
-
-.restaurants-legend {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink-soft);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.restaurants-legend-swatch {
-  width: 14px;
-  height: 14px;
-  box-sizing: border-box;
-  border: 1px solid var(--main-accent);
-  border-radius: 4px;
-  background: var(--main-accent-soft);
-}
-
 .restaurants-status {
   margin: 0;
   display: flex;
@@ -231,100 +180,6 @@
 
 .restaurants-status p {
   margin: 0;
-}
-
-.restaurants-region-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 16px;
-}
-
-.restaurants-region-card {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 22px 22px 24px;
-  border-radius: 24px;
-  background: var(--surface);
-}
-
-.restaurants-region-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.restaurants-region-head h3 {
-  margin: 0;
-  color: var(--ink-strong);
-  font-size: 19px;
-  font-weight: 800;
-}
-
-.restaurants-region-total {
-  margin: 0;
-  color: var(--main-accent-ink);
-  font-size: 15px;
-  font-weight: 800;
-}
-
-.restaurants-prefecture-chips {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.restaurants-prefecture-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  box-sizing: border-box;
-  padding: 0 14px;
-  border: 1px solid #e3e8f1;
-  border-radius: 999px;
-  background: #f5f7fb;
-  color: #1c2432;
-  font-size: 14px;
-  font-weight: 700;
-  text-decoration: none;
-  transition: border-color 160ms ease;
-}
-
-a.restaurants-prefecture-chip:hover {
-  border-color: var(--main-accent);
-  color: #1c2432;
-}
-
-.restaurants-prefecture-count {
-  color: var(--ink-soft);
-}
-
-/* 식당이 많은 곳 */
-.restaurants-prefecture-chip.is-many {
-  border-color: var(--main-accent);
-  background: var(--main-accent-soft);
-}
-
-.restaurants-prefecture-chip.is-many .restaurants-prefecture-count {
-  color: var(--main-accent-ink);
-}
-
-/* 식당이 없는 곳: 누를 수 없다 */
-.restaurants-prefecture-chip.is-empty {
-  border-style: dashed;
-  border-color: #c3cad6;
-  background: transparent;
-  color: #6b7383;
-  font-weight: 600;
-}
-
-.restaurants-prefecture-chip.is-empty .restaurants-prefecture-count {
-  color: inherit;
 }
 
 /* 지역 화면: 지역 바 */
@@ -364,45 +219,268 @@ a.restaurants-prefecture-chip:hover {
   border-radius: 24px;
   background: var(--surface);
   box-shadow: 0 12px 40px rgba(24, 33, 48, 0.08);
-  animation: fade-up 640ms ease both;
+  /* 나타난 뒤에는 겹침 순서를 새로 만들지 않아야 지역 고르기 팝업이 아래의 지도와 목록 위에 뜬다 */
+  animation: fade-up 640ms ease backwards;
 }
 
+/* 지역 버튼과 식당 찾기 칸을 한 줄에 둔다. 좁으면 찾기 칸이 다음 줄로 내려간다 */
 .restaurants-region-top {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px 24px;
+  align-items: center;
+  gap: 10px;
 }
 
-.restaurants-region-heading {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+/* 지금 보는 지역이 적힌 버튼. 지역 고르기 팝업의 자리 기준이다 */
+.restaurants-area {
+  position: relative;
+  flex: none;
 }
 
-.restaurants-region-heading h1 {
+.restaurants-area h1 {
   margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
+  font-size: inherit;
+}
+
+.restaurants-area-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 48px;
+  padding: 0 9px 0 14px;
+  border: 1px solid #cfd8e8;
+  border-radius: 14px;
+  background: var(--surface);
   color: var(--ink-strong);
-  font-size: clamp(28px, 1vw + 20px, 34px);
+  font: inherit;
+  font-size: 17px;
   font-weight: 800;
   letter-spacing: -0.02em;
+  cursor: pointer;
 }
 
-.restaurants-region-meta {
-  color: var(--ink-soft);
-  font-size: 17px;
+.restaurants-area-button:hover,
+.restaurants-area-button[aria-expanded="true"] {
+  border-color: var(--main-accent);
+}
+
+.restaurants-area-button svg {
+  width: 18px;
+  height: 18px;
+  color: var(--main-accent);
+}
+
+.restaurants-area-button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.restaurants-area-backdrop {
+  position: fixed;
+  z-index: 2;
+  inset: 0;
+}
+
+/* 지역 고르기 팝업: 왼쪽은 지방, 오른쪽은 도도부현.
+   높이는 전국의 10곳과 "나머지 보기"까지 꼭 맞춘 값이다. 지방을 바꿔도 크기가 그대로이고, 펼치면 안에서 내려 본다 */
+.restaurants-area-popup {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 8px);
+  left: 0;
+  display: grid;
+  grid-template-columns: 146px minmax(0, 1fr);
+  width: 440px;
+  height: min(544px, calc(100vh - 140px));
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22), 0 0 0 1px #dfe5ef;
+}
+
+.restaurants-area-regions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  padding: 8px;
+  background: #edf1f7;
+  scrollbar-width: none;
+}
+
+.restaurants-area-regions button {
+  flex: 1 0 auto;
+  min-height: 50px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: #3f4a5e;
+  font: inherit;
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 지방 이름 아래의 도시 */
+.restaurants-area-regions button span {
+  display: block;
+  color: #5f6c84;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.restaurants-area-regions button:hover {
+  background: #e0e7f2;
+}
+
+.restaurants-area-regions button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.14);
+  color: var(--main-accent-ink);
+}
+
+/* 펼치면 오른쪽 여백 자리에 스크롤바가 생긴다. 줄의 폭을 고정해 곳 수가 옆으로 밀리지 않게 한다 */
+.restaurants-area-list {
+  overflow: hidden auto;
+  padding: 8px 10px 8px 8px;
+  scrollbar-width: thin;
+}
+
+.restaurants-area-list ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.restaurants-area-row,
+.restaurants-area-more {
+  display: flex;
+  align-items: center;
+  width: 276px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.restaurants-area-row {
+  gap: 10px;
+  padding: 0 12px;
+  color: #1c2432;
+  text-align: left;
+}
+
+.restaurants-area-row:hover,
+.restaurants-area-more:hover {
+  background: #f1f5fd;
+}
+
+.restaurants-area-row[aria-current="true"] {
+  background: var(--main-accent-soft);
+  color: var(--main-accent-ink);
+}
+
+.restaurants-area-row strong {
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* 도도부현 이름 옆의 도시 */
+.restaurants-area-row em {
+  margin-left: 5px;
+  color: #66738a;
+  font-size: 14.5px;
+  font-style: normal;
+  font-weight: 500;
+}
+
+/* 식당이 많은 순서. 1~3위는 색을 넣는다 */
+.restaurants-area-rank {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #7a869b;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.restaurants-area-rank[data-rank="1"] {
+  background: #e9a21b;
+  color: #ffffff;
+}
+
+.restaurants-area-rank[data-rank="2"] {
+  background: #8593aa;
+  color: #ffffff;
+}
+
+.restaurants-area-rank[data-rank="3"] {
+  background: #bd7b4c;
+  color: #ffffff;
+}
+
+.restaurants-area-count {
+  flex: none;
+  margin-left: auto;
+  color: #3f4a5e;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.restaurants-area-more {
+  justify-content: center;
+  gap: 5px;
+  color: var(--main-accent-ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.restaurants-area-more svg {
+  width: 17px;
+  height: 17px;
+}
+
+.restaurants-area-more[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* 지도에 보이는 식당만 보는 동안 지역 버튼 옆에 둔다. 누르면 고른 지역 전체로 돌아간다 */
+.restaurants-map-only {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 10px 0 14px;
+  border: 1px solid var(--main-accent);
+  border-radius: 999px;
+  background: var(--main-accent-soft);
+  color: var(--main-accent-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.restaurants-map-only svg {
+  width: 16px;
+  height: 16px;
 }
 
 .restaurants-name-search {
-  flex: 0 1 320px;
-  min-width: 220px;
+  flex: 1 1 180px;
+  min-width: 0;
+  max-width: 420px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -589,8 +667,10 @@ a.restaurants-prefecture-chip:hover {
   gap: 12px;
 }
 
-/* 긴 목록을 다 내리지 않아도 보이게 지도를 목록 위에 낮게 둔다 */
+/* 긴 목록을 다 내리지 않아도 보이게 지도를 목록 위에 낮게 둔다. 지도 위 버튼이 지역 고르기 팝업 위로 올라오지 않게 겹침 순서를 가둔다 */
 .restaurants-map-panel {
+  position: relative;
+  z-index: 0;
   order: 1;
   height: 320px;
   overflow: hidden;
@@ -610,6 +690,41 @@ a.restaurants-prefecture-chip:hover {
   width: calc(100% + var(--map-left-cover, 0px));
   height: 100%;
   margin-left: calc(-1 * var(--map-left-cover, 0px));
+}
+
+/* [지도에 보이는 식당만 보기]. 모양은 일정 지도의 [이 지역 검색]과 같다 */
+.restaurants-map-here {
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 17px 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: #2349c4;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  cursor: pointer;
+}
+
+.restaurants-map-here:focus-visible {
+  outline: 2px solid var(--main-accent);
+  outline-offset: 2px;
+}
+
+.restaurants-map-here svg {
+  width: 17px;
+  height: 17px;
 }
 
 .restaurants-map-error {
@@ -681,6 +796,7 @@ a.restaurants-prefecture-chip:hover {
 }
 
 .restaurants-cards {
+  position: relative;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -692,6 +808,15 @@ a.restaurants-prefecture-chip:hover {
 /* 찜 하트를 카드 위에 겹쳐 두려고 기준을 잡는다 */
 .restaurants-cards > li {
   position: relative;
+}
+
+/* 이어서 그릴 때를 알아보는 표시. 그린 카드의 끝에서 위로 800px까지이고, 이 자리가 보이면 카드를 더 그린다 */
+.restaurants-cards > .restaurants-cards-more {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 800px;
+  pointer-events: none;
 }
 
 .restaurants-card {
