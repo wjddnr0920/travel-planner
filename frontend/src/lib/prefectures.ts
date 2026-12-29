@@ -181,7 +181,7 @@ export function toPrefectureSlug(prefecture: PrefectureOption): string {
   return PREFECTURE_ENGLISH_BY_CODE[prefecture.code].toLowerCase();
 }
 
-// 식당 둘러보기 주소의 도도부현 이름(영문 소문자)으로 찾는다
+// 도도부현 영문 이름 소문자로 찾는다
 export const PREFECTURE_BY_SLUG = new Map(PREFECTURES.map((prefecture) => [toPrefectureSlug(prefecture), prefecture]));
 
 // 당분간 사진 목록의 첫 장만 쓴다.
