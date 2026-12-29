@@ -405,20 +405,25 @@ class FakeRestaurants:
         )
 
     def list_region_restaurants(self, prefecture, photo_url) -> list[RegionRestaurant]:
-        if prefecture != "Osaka":
-            return []
-        return [
+        # 오사카의 1·2번과 고베의 5번. 도도부현을 주지 않으면(None) 모두 준다
+        restaurants = [
             RegionRestaurant(
-                restaurant_id="1", name="식당 1", scope="식당", category="라멘",
+                restaurant_id="1", name="식당 1", prefecture="Osaka", city="Osaka", scope="식당", category="라멘",
                 latitude=BASE_LAT + 0.001, longitude=BASE_LNG, post_count=2, review_count=1,
                 sentiment_counts={"만족": 1, "보통": 0, "불만족": 0}, photo_url=photo_url("g-1/small.jpg"),
             ),
             RegionRestaurant(
-                restaurant_id="2", name="식당 2", scope="카페·디저트", category="카페",
+                restaurant_id="2", name="식당 2", prefecture="Osaka", city=None, scope="카페·디저트", category="카페",
                 latitude=BASE_LAT + 0.002, longitude=BASE_LNG, post_count=1, review_count=0,
                 sentiment_counts={"만족": 0, "보통": 0, "불만족": 0}, photo_url=None,
             ),
+            RegionRestaurant(
+                restaurant_id="5", name="식당 5", prefecture="Hyogo", city="Kobe", scope="식당", category="스테이크·철판구이",
+                latitude=34.6913, longitude=135.183, post_count=1, review_count=1,
+                sentiment_counts={"만족": 1, "보통": 0, "불만족": 0}, photo_url=None,
+            ),
         ]
+        return [item for item in restaurants if prefecture in (None, item.prefecture)]
 
     def list_map_restaurants(self) -> list[MapRestaurant]:
         # 오사카의 1·2번(지역 목록과 같음)과 교토의 4번
