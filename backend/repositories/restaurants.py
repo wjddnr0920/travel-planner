@@ -237,21 +237,22 @@ class RestaurantRepository:
             category_counts=category_counts,
         )
 
-    def list_region_restaurants(self, prefecture: str, photo_url: Callable[[str], str]) -> list[RegionRestaurant]:
-        """식당 둘러보기 지역 화면의 식당 목록. 도도부현은 DB의 영어 이름이다.
+    def list_region_restaurants(self, prefecture: str | None, photo_url: Callable[[str], str]) -> list[RegionRestaurant]:
+        """식당 둘러보기의 식당 목록. 도도부현(DB의 영어 이름)을 주면 그곳만, None이면 전국이다.
 
         게시글 수에는 평가가 없는 글도 넣고, 후기 수와 평가별 수에는 평가가 있는 글만 넣는다.
         사진은 작은 사진의 공개 주소(photo_url로 만든다)이고, 사진이 없는 식당은 None이다.
         """
         query = text(
             f"""
-            select r.restaurant_id::text as restaurant_id, r.display_name as name, c.scope, c.name as category,
+            select r.restaurant_id::text as restaurant_id, r.display_name as name, r.prefecture, r.city,
+                   c.scope, c.name as category,
                    ST_Y(r.location::geometry) as latitude, ST_X(r.location::geometry) as longitude,
                    {VISIT_STAT_COLUMNS}
             from {BROWSE_TABLES}
             {VISIT_STAT_JOINS}
             where r.business_status = 'OPERATIONAL'
-              and r.prefecture = :prefecture
+              {"" if prefecture is None else "and r.prefecture = :prefecture"}
             group by r.restaurant_id, c.scope, c.name, pp.small_path
             order by r.restaurant_id
             """
@@ -263,6 +264,8 @@ class RestaurantRepository:
             RegionRestaurant(
                 restaurant_id=row["restaurant_id"],
                 name=row["name"],
+                prefecture=row["prefecture"],
+                city=row["city"],
                 scope=row["scope"],
                 category=row["category"],
                 latitude=row["latitude"],
