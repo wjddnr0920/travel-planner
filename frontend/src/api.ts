@@ -292,7 +292,7 @@ export function listAirportDirectory(signal?: AbortSignal): Promise<AirportDirec
   );
 }
 
-// 식당 둘러보기 첫 화면의 큰 범위별·도도부현별 곳 수
+// 식당 둘러보기 첫 화면과 메인 화면의 곳 수(큰 범위별·도도부현별·종류별)
 export function getRestaurantRegionCounts(signal?: AbortSignal): Promise<RestaurantRegionCounts> {
   return requestJson<RestaurantRegionCounts>(
     "/api/v2/restaurant-regions",
@@ -301,7 +301,16 @@ export function getRestaurantRegionCounts(signal?: AbortSignal): Promise<Restaur
   );
 }
 
-// 식당 둘러보기 지역 화면의 식당 목록. 도도부현은 영어 이름(DB 값)이다
+// 식당 둘러보기 지도 화면의 전국 식당 목록
+export function listBrowseRestaurants(signal?: AbortSignal): Promise<RegionRestaurants> {
+  return requestJson<RegionRestaurants>(
+    "/api/v2/browse-restaurants",
+    { method: "GET", signal },
+    "식당 목록을 불러오지 못했어요."
+  );
+}
+
+// 여행의 식당 둘러보기: 도도부현 하나의 식당 목록. 도도부현은 영어 이름(DB 값)이다
 export function listRegionRestaurants(prefecture: string, signal?: AbortSignal): Promise<RegionRestaurants> {
   return requestJson<RegionRestaurants>(
     `/api/v2/restaurant-regions/${encodeURIComponent(prefecture)}`,

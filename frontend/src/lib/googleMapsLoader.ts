@@ -13,7 +13,9 @@ export function getGoogleMapsLoader(apiKey: string): Loader {
     cachedLoader = new Loader({
       apiKey,
       version: "weekly",
-      libraries: ["places"]
+      libraries: ["places"],
+      // 한국 기준 지도: 지도를 넓게 볼 때 바다 이름이 "동해"로 나온다
+      region: "KR"
     });
   }
 

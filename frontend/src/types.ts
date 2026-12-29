@@ -403,7 +403,7 @@ export type AiCredits = (
   | { unlimited: false; balance: number; free_left: number }
 ) & { max_trip_days: number };
 
-// 식당 둘러보기 첫 화면(지역 고르기)의 곳 수. 영업 중이고 종류가 정해진 식당만 센다
+// 식당 둘러보기 첫 화면과 메인 화면의 곳 수. 영업 중이고 종류가 정해진 식당만 센다
 export interface RestaurantRegionCounts {
   // 큰 범위(식당, 이자카야·바, 카페·디저트)별 곳 수
   scope_counts: Record<string, number>;
@@ -434,10 +434,14 @@ export interface TripPhotos {
 // 후기 평가
 export type RestaurantSentiment = "만족" | "보통" | "불만족";
 
-// 식당 둘러보기 지역 화면 목록의 식당 하나
+// 식당 둘러보기 목록의 식당 하나
 export interface RegionRestaurant {
   restaurant_id: string;
   name: string;
+  // 도도부현(DB의 영어 이름)
+  prefecture: string;
+  // 도시(DB의 영어 이름). 도시를 모르는 곳은 null
+  city: string | null;
   // 큰 범위(식당, 이자카야·바, 카페·디저트)
   scope: string;
   category: string;
@@ -452,7 +456,7 @@ export interface RegionRestaurant {
   photo_url: string | null;
 }
 
-// 식당 둘러보기 지역 화면의 식당 목록. 식당이 없는 지역이면 비어 있다
+// 식당 둘러보기의 식당 목록(전국 또는 도도부현 하나). 식당이 없는 지역이면 비어 있다
 export interface RegionRestaurants {
   restaurants: RegionRestaurant[];
 }

@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { MarkerClusterer, SuperClusterAlgorithm } from "@googlemaps/markerclusterer";
+import {
+  MarkerClusterer,
+  SuperClusterViewportAlgorithm,
+  type AlgorithmInput,
+  type AlgorithmOutput
+} from "@googlemaps/markerclusterer";
+import { ListFilter } from "lucide-react";
 
 import { getGoogleMapsLoader, MAP_KEY_MISSING_ERROR, MAP_LOAD_ERROR } from "../../lib/googleMapsLoader";
+import { getVisibleBounds } from "../googlePlanMap/geometry";
 import { attachHoverLabel, hideHoverLabel, showHoverLabel, showPointLabel } from "../googlePlanMap/markerHoverLabel";
 import { createCategoryMarkerIcon } from "./categoryMarkerIcons";
 import {
@@ -32,57 +39,104 @@ const INITIAL_CENTER = { lat: 36.2, lng: 138.25 };
 // 숫자 원은 곳 수가 많을수록 위에 둔다
 const clusterRenderer = createClusterRenderer((count) => CLUSTER_Z_INDEX + count);
 
-// 식당 대부분이 보이게 지도를 맞춘다. 멀리 떨어진 몇 곳 때문에 지도가 너무 넓어지지 않게(도쿄의 섬 식당 등)
-// 식당이 많으면 위도·경도마다 양 끝 일부는 빼고 맞춘다. 한 곳뿐이면 그 식당을 가운데 두고 확대한다
-function fitToRestaurants(map: google.maps.Map, restaurants: RegionRestaurant[]) {
+// 지도에 보이는 곳과 그 둘레의 식당만 묶어 그린다. 전국 식당 수천 곳을 모두 그리면 느리다.
+// 라이브러리의 방식은 묶음이 지도에 붙기 전이거나 식당이 한 곳도 없으면 오류를 내서, 그때는 그릴 것이 없다고 답한다
+class VisibleClusterAlgorithm extends SuperClusterViewportAlgorithm {
+  calculate(input: AlgorithmInput): AlgorithmOutput {
+    const isEmpty = input.markers.length === 0 && this.markers.length === 0;
+    if (!input.mapCanvasProjection || isEmpty) {
+      return { clusters: [], changed: false };
+    }
+    return super.calculate(input);
+  }
+}
+
+// 식당 대부분이 드는 범위. 멀리 떨어진 몇 곳 때문에 지도가 너무 넓어지지 않게(도쿄의 섬 식당 등)
+// 식당이 많으면 위도·경도마다 양 끝 일부는 뺀다
+function mostRestaurantsBounds(restaurants: RegionRestaurant[]): google.maps.LatLngBounds {
+  const trim = restaurants.length >= FIT_TRIM_MIN_COUNT ? Math.floor(restaurants.length * FIT_TRIM_RATIO) : 0;
+  const latitudes = restaurants.map((restaurant) => restaurant.latitude).sort((a, b) => a - b);
+  const longitudes = restaurants.map((restaurant) => restaurant.longitude).sort((a, b) => a - b);
+  const last = restaurants.length - 1 - trim;
+  return new google.maps.LatLngBounds(
+    { lat: latitudes[trim], lng: longitudes[trim] },
+    { lat: latitudes[last], lng: longitudes[last] }
+  );
+}
+
+// 식당 대부분이 보이게 지도를 맞춘다. 한 곳뿐이면 그 식당을 가운데 두고 확대한다
+function fitToRestaurants(map: google.maps.Map, restaurants: RegionRestaurant[], byPrefecture: boolean) {
   if (restaurants.length === 1) {
     map.setCenter({ lat: restaurants[0].latitude, lng: restaurants[0].longitude });
     map.setZoom(SINGLE_RESTAURANT_ZOOM);
     return;
   }
-  if (restaurants.length > 1) {
-    const trim = restaurants.length >= FIT_TRIM_MIN_COUNT ? Math.floor(restaurants.length * FIT_TRIM_RATIO) : 0;
-    const latitudes = restaurants.map((restaurant) => restaurant.latitude).sort((a, b) => a - b);
-    const longitudes = restaurants.map((restaurant) => restaurant.longitude).sort((a, b) => a - b);
-    const last = restaurants.length - 1 - trim;
-    map.fitBounds(
-      new google.maps.LatLngBounds(
-        { lat: latitudes[trim], lng: longitudes[trim] },
-        { lat: latitudes[last], lng: longitudes[last] }
-      ),
-      FIT_PADDING
-    );
+  if (!byPrefecture) {
+    map.fitBounds(mostRestaurantsBounds(restaurants), FIT_PADDING);
+    return;
   }
+  const bounds = new google.maps.LatLngBounds();
+  for (const prefecture of new Set(restaurants.map((restaurant) => restaurant.prefecture))) {
+    bounds.union(mostRestaurantsBounds(restaurants.filter((restaurant) => restaurant.prefecture === prefecture)));
+  }
+  map.fitBounds(bounds, FIT_PADDING);
+}
+
+// 지도가 있는 자리(확대 정도와 가운데)
+function placeOf(map: google.maps.Map): string {
+  return `${map.getZoom()} ${map.getCenter()!.toUrlValue()}`;
 }
 
 interface RestaurantMapProps {
-  // 지금 목록에 보이는 식당(고른 탭·종류, 또는 이름으로 찾은 곳)
+  // 지도에 찍는 식당(고른 탭·종류, 또는 이름으로 찾은 곳)
   restaurants: RegionRestaurant[];
+  // 지도를 맞출 식당들. 이 목록이나 fitRound가 바뀌면 대부분이 보이게 맞추고, 그 밖에는 보던 자리에 둔다
+  fitRestaurants: RegionRestaurant[];
+  // 목록이 그대로여도 다시 맞추려면 늘린다
+  fitRound: number;
+  // 도도부현마다 범위를 잡아 합쳐 맞출지. 지방을 한꺼번에 잡으면 간토에서 도쿄만 보이는 것처럼 식당이 적은 곳이 빠진다
+  fitByPrefecture: boolean;
   selectedId: string | null;
   // 목록에서 마우스를 올린 식당. 지도에 그 식당 이름을 띄운다
   hoveredId: string | null;
   onSelect: (restaurantId: string) => void;
+  // 맞춘 자리에서 지도가 움직이면 알린다(사용자가 옮기거나 확대할 때, 고른 식당으로 옮겨 갈 때)
+  onMove?: () => void;
+  // 주는 동안 지도 위에 [지도에 보이는 식당만 보기]를 띄우고, 누르면 그때 지도에 보이는 범위를 알린다
+  onShowVisible?: (area: google.maps.LatLngBoundsLiteral) => void;
 }
 
 // 식당 둘러보기 지도: 가까운 식당은 숫자 원으로 묶고, 확대하거나 숫자 원을 누르면 식당 마커로 풀린다.
-// 식당 마커를 누르면 그 식당을 고른다. 보여 줄 식당이 바뀌거나 목록으로 돌아오면 식당 대부분이 보이게 맞추고,
-// 식당을 고르면 그 식당을 크게 찍어 가운데 두고 동네가 보이게 확대한다. 목록에서 마우스를 올린 식당은 지도를 움직이지 않고 이름을 띄운다
-export default function RestaurantMap({ restaurants, selectedId, hoveredId, onSelect }: RestaurantMapProps) {
+// 식당 마커를 누르면 그 식당을 고른다. 식당을 고르면 그 식당을 크게 찍어 가운데 두고 동네가 보이게 확대한다.
+// 목록에서 마우스를 올린 식당은 지도를 움직이지 않고 이름을 띄운다
+export default function RestaurantMap({
+  restaurants,
+  fitRestaurants,
+  fitRound,
+  fitByPrefecture,
+  selectedId,
+  hoveredId,
+  onSelect,
+  onMove,
+  onShowVisible
+}: RestaurantMapProps) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<google.maps.Map | null>(null);
   const [error, setError] = useState<string | null>(null);
   const markersRef = useRef(new Map<string, google.maps.Marker>());
   const clustererRef = useRef<MarkerClusterer | null>(null);
-  // 마커를 다시 찍지 않아도 늘 최신 선택 함수를 부르게 한다
-  const onSelectRef = useRef(onSelect);
-  // 목록으로 돌아온 때(고른 식당이 없어진 때)를 알아보려고 직전에 고른 식당을 둔다
-  const previousSelectedRef = useRef(selectedId);
+  // 마커와 지도 리스너를 다시 달지 않아도 늘 최신 함수를 부르게 한다
+  const handlersRef = useRef({ onSelect, onMove });
   // 확대 정도가 바뀌어 그림 크기를 다시 정할 때 고른 식당은 건너뛰려고 지금 고른 식당을 둔다
   const selectedIdRef = useRef(selectedId);
+  // 식당들에 맞추느라 지도를 옮기는 중인지. 그 움직임은 알리지 않는다
+  const fittingRef = useRef(false);
+  // 지도를 처음 그려 한 번이라도 멈췄는지. 그 전에는 맞춘 자리를 바로 읽을 수 없다
+  const settledRef = useRef(false);
 
   useEffect(() => {
-    onSelectRef.current = onSelect;
-  }, [onSelect]);
+    handlersRef.current = { onSelect, onMove };
+  });
 
   useEffect(() => {
     selectedIdRef.current = selectedId;
@@ -123,7 +177,42 @@ export default function RestaurantMap({ restaurants, selectedId, hoveredId, onSe
     };
   }, []);
 
-  // 보여 줄 식당이 바뀌면 마커를 다시 묶고 지도를 그 식당들에 맞춘다
+  useEffect(() => {
+    if (!map) {
+      return;
+    }
+    const move = () => {
+      if (!fittingRef.current) {
+        handlersRef.current.onMove?.();
+      }
+    };
+    const listeners = [
+      map.addListener("center_changed", move),
+      map.addListener("zoom_changed", move),
+      map.addListener("idle", () => {
+        fittingRef.current = false;
+        settledRef.current = true;
+      })
+    ];
+    return () => listeners.forEach((listener) => listener.remove());
+  }, [map]);
+
+  useEffect(() => {
+    // 식당 정보를 열었으면 맞추지 않는다. 막 만든 지도는 맞추기를 늦게 적용해, 고른 식당으로 확대한 것을 되돌린다
+    const opened = fitRestaurants.some((restaurant) => restaurant.restaurant_id === selectedIdRef.current);
+    if (!map || fitRestaurants.length === 0 || opened) {
+      return;
+    }
+    const before = placeOf(map);
+    fittingRef.current = true;
+    fitToRestaurants(map, fitRestaurants, fitByPrefecture);
+    // 이미 그 자리면 지도가 움직이지 않아 멈췄다는 알림(idle)도 오지 않는다
+    if (settledRef.current && placeOf(map) === before) {
+      fittingRef.current = false;
+    }
+  }, [map, fitRestaurants, fitRound, fitByPrefecture]);
+
+  // 보여 줄 식당이 바뀌면 마커를 다시 묶는다
   useEffect(() => {
     if (!map) {
       return;
@@ -137,14 +226,14 @@ export default function RestaurantMap({ restaurants, selectedId, hoveredId, onSe
         icon: createCategoryMarkerIcon(restaurant.category, size),
         zIndex: MARKER_Z_INDEX
       });
-      marker.addListener("click", () => onSelectRef.current(restaurant.restaurant_id));
+      marker.addListener("click", () => handlersRef.current.onSelect(restaurant.restaurant_id));
       attachHoverLabel(marker, map);
       markers.set(restaurant.restaurant_id, marker);
     }
     const clusterer = new MarkerClusterer({
       map,
       markers: [...markers.values()],
-      algorithm: new SuperClusterAlgorithm({ maxZoom: CLUSTER_MAX_ZOOM }),
+      algorithm: new VisibleClusterAlgorithm({ maxZoom: CLUSTER_MAX_ZOOM }),
       renderer: clusterRenderer
     });
     clustererRef.current = clusterer;
@@ -161,7 +250,6 @@ export default function RestaurantMap({ restaurants, selectedId, hoveredId, onSe
         }
       }
     });
-    fitToRestaurants(map, restaurants);
 
     return () => {
       zoomListener.remove();
@@ -188,6 +276,8 @@ export default function RestaurantMap({ restaurants, selectedId, hoveredId, onSe
     marker.setMap(map);
     marker.setIcon(createCategoryMarkerIcon(restaurant.category, SELECTED_MARKER_SIZE));
     marker.setZIndex(MARKER_SELECTED_Z_INDEX);
+    // 아직 맞추는 중에 골랐어도, 여기서부터는 맞춘 자리를 떠난다
+    fittingRef.current = false;
     map.panTo(marker.getPosition()!);
     if (map.getZoom()! < SELECTED_ZOOM) {
       map.setZoom(SELECTED_ZOOM);
@@ -224,18 +314,20 @@ export default function RestaurantMap({ restaurants, selectedId, hoveredId, onSe
     return () => hideHoverLabel(map);
   }, [map, restaurants, hoveredId]);
 
-  // 목록으로 돌아오면 보여 줄 식당 대부분이 보이게 다시 맞춘다
-  useEffect(() => {
-    const previous = previousSelectedRef.current;
-    previousSelectedRef.current = selectedId;
-    if (map && previous !== null && selectedId === null) {
-      fitToRestaurants(map, restaurants);
-    }
-  }, [map, restaurants, selectedId]);
-
   return (
     <div className="restaurants-map">
       <div ref={canvasRef} className="restaurants-map-canvas" />
+      {onShowVisible ? (
+        <button
+          type="button"
+          className="restaurants-map-here"
+          // 왼쪽 패널 밑으로 들어간 폭은 보이지 않는다
+          onClick={() => onShowVisible(getVisibleBounds(map!, -canvasRef.current!.offsetLeft))}
+        >
+          <ListFilter aria-hidden="true" />
+          지도에 보이는 식당만 보기
+        </button>
+      ) : null}
       {error ? (
         <p className="restaurants-map-error" role="alert">
           {error}

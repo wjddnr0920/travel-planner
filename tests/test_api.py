@@ -346,6 +346,18 @@ def test_region_restaurants_lists_only_that_prefecture(client):
     assert tochigi == {"restaurants": []}
 
 
+def test_browse_restaurants_list_every_prefecture(client):
+    body = client.get("/api/v2/browse-restaurants").json()
+
+    # 도도부현 목록과 같은 값을 전국에서 한 번에 준다. 도시를 모르는 곳은 null이다
+    assert [(item["restaurant_id"], item["prefecture"], item["city"]) for item in body["restaurants"]] == [
+        ("1", "Osaka", "Osaka"),
+        ("2", "Osaka", None),
+        ("5", "Hyogo", "Kobe"),
+    ]
+    assert body["restaurants"][:2] == client.get("/api/v2/restaurant-regions/Osaka").json()["restaurants"]
+
+
 def test_map_restaurants_list_every_prefecture_with_map_fields(client):
     body = client.get("/api/v2/restaurants").json()
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Clock, ExternalLink, MapPin } from "lucide-react";
-import { Link, Navigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 import { getRestaurantDetail } from "../../api";
 import { OPENING_WEEKDAYS, SENTIMENTS, describeOpeningDay } from "../../lib/restaurantBrowse";
@@ -227,30 +227,22 @@ export function RestaurantDetailContent({ load, onReload, compact = false }: Res
 
 interface RestaurantDetailPanelProps {
   restaurantId: string;
-  // 지금 지역 화면의 도도부현 이름(영문 소문자)
-  prefectureSlug: string;
-  // 지금 지역 화면의 도도부현 이름(예: 오사카)
-  prefectureLabel: string;
+  // 돌아갈 목록의 주소와 지역 이름(예: 오사카)
+  listPath: string;
+  areaLabel: string;
 }
 
-// 지역 화면에서 목록 자리에 여는 식당 정보. 다른 지역 식당이면 그 지역 화면으로 옮긴다
-export default function RestaurantDetailPanel({ restaurantId, prefectureSlug, prefectureLabel }: RestaurantDetailPanelProps) {
+// 지역 화면에서 목록 자리에 여는 식당 정보
+export default function RestaurantDetailPanel({ restaurantId, listPath, areaLabel }: RestaurantDetailPanelProps) {
   const { load, reload } = useRestaurantDetail(restaurantId);
-
-  if (load.status === "loaded") {
-    const slug = load.data.prefecture.toLowerCase();
-    if (slug !== prefectureSlug) {
-      return <Navigate to={`/restaurants/${slug}/${restaurantId}`} replace />;
-    }
-  }
 
   return (
     <section className="restaurants-detail-panel" aria-label="식당 정보">
       {/* 넓은 화면의 패널에서는 정보를 내려도 이 줄이 위에 붙어 있다 */}
       <div className="restaurants-detail-back">
-        <Link className="restaurants-back" to={`/restaurants/${prefectureSlug}`}>
+        <Link className="restaurants-back" to={listPath}>
           <ArrowLeft aria-hidden="true" />
-          {prefectureLabel} 식당 목록으로
+          {areaLabel} 식당 목록으로
         </Link>
       </div>
       <PhotoViewerProvider>

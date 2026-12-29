@@ -65,7 +65,9 @@ export default function CategoryChips({ categories, total, selected, onChange }:
           onClick={() => onChange([])}
         >
           전체
-          {total === undefined ? null : <span className="restaurants-category-count">{total}</span>}
+          {total === undefined ? null : (
+            <span className="restaurants-category-count">{total.toLocaleString("ko-KR")}</span>
+          )}
         </button>
         {categories.map((item) => (
           <button
@@ -78,7 +80,9 @@ export default function CategoryChips({ categories, total, selected, onChange }:
             {/* 지도에 찍는 것과 같은 음식 그림. 칩 글자가 종류를 알려 주니 그림은 읽지 않게 둔다 */}
             <img className="restaurants-category-icon" src={CATEGORY_ICON_URLS[item.category]} alt="" />
             {item.category}
-            {item.count === undefined ? null : <span className="restaurants-category-count">{item.count}</span>}
+            {item.count === undefined ? null : (
+              <span className="restaurants-category-count">{item.count.toLocaleString("ko-KR")}</span>
+            )}
           </button>
         ))}
       </div>
