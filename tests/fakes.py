@@ -401,7 +401,6 @@ class FakeRestaurants:
         return RestaurantRegionCounts(
             scope_counts={"식당": 3, "카페·디저트": 1},
             prefecture_counts={"Osaka": 3, "Kyoto": 1},
-            category_counts={"라멘": 2, "돈카츠·튀김": 1, "카페": 1},
         )
 
     def list_region_restaurants(self, prefecture, photo_url) -> list[RegionRestaurant]:
