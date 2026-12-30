@@ -48,13 +48,16 @@
   gap: 28px;
 }
 
-.main-hero-intro {
+/* 소개 글. 식당 칸도 같은 모양으로 쓴다 */
+.main-hero-intro,
+.main-restaurants-intro {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.main-hero h1 {
+.main-hero h1,
+.main-restaurants h2 {
   margin: 0;
   color: var(--ink-strong);
   font-size: clamp(28px, 1.4vw + 18px, 38px);
@@ -64,7 +67,8 @@
   word-break: keep-all;
 }
 
-.main-hero-lead {
+.main-hero-lead,
+.main-restaurants-lead {
   margin: 0;
   max-width: 34em;
   color: #4d5768;
@@ -1228,20 +1232,16 @@
   word-break: keep-all;
 }
 
-/* 식당 둘러보기: 왼쪽 소개·곳 수·버튼, 오른쪽 후기 예시 */
+/* 식당 둘러보기: 왼쪽 소개와 지도 버튼, 오른쪽 흐르는 후기, 아래 한 줄에 큰 범위별 곳 수 */
 
 .main-restaurants {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 40px;
+  gap: 32px 40px;
   padding: clamp(24px, 3.4vw, 48px);
   border-radius: 30px;
   background: var(--surface);
-}
-
-.main-restaurants .main-section-head {
-  padding: 0;
 }
 
 .main-restaurants-copy {
@@ -1249,109 +1249,12 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 24px;
 }
 
-.main-restaurants-features {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.main-restaurants-features li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: #26385c;
-  font-size: 15px;
-  font-weight: 600;
-  word-break: keep-all;
-}
-
-.main-restaurants-feature-icon {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 10px;
-  background: var(--main-accent-soft);
-  color: var(--main-accent);
-}
-
-.main-restaurants-feature-icon svg {
-  width: 18px;
-  height: 18px;
-}
-
-.main-restaurants-categories {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.main-restaurants-categories p {
-  margin: 0;
-  color: var(--ink-soft);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.main-restaurants-categories ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-/* 누를 수 없는 숫자라 버튼보다 낮게 둔다 */
-.main-restaurants-categories li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 0 14px;
-  border: 1px solid #e3e8f1;
-  border-radius: 999px;
-  background: #f5f7fb;
-  color: #1c2432;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.main-restaurants-categories li span {
-  color: var(--ink-soft);
-  font-weight: 600;
-}
-
-.main-restaurants-button {
+/* 전국 식당 지도로 가는 버튼. 모양은 히어로의 [시작하기]와 같다 */
+.main-restaurants-map-link {
   align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 52px;
-  padding: 0 22px;
-  border-radius: 14px;
-  background: var(--ink-strong);
-  color: #ffffff;
-  font-size: 16px;
-  font-weight: 800;
-  transition: background-color 160ms ease;
-}
-
-.main-restaurants-button:hover {
-  background: #2a3242;
-}
-
-.main-restaurants-button svg {
-  width: 18px;
-  height: 18px;
 }
 
 .main-restaurants-samples {
@@ -1461,6 +1364,78 @@
   color: var(--ink-soft);
   font-size: 13px;
   line-height: 1.6;
+  word-break: keep-all;
+}
+
+/* 큰 범위별 곳 수: 카드 세 장을 같은 폭으로 한 줄에 둔다 */
+.main-restaurants-scopes {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 16px;
+}
+
+.main-restaurants-scope {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  border: 1px solid #e3e8f1;
+  border-radius: 20px;
+  background: var(--surface-soft);
+}
+
+.main-restaurants-scope-icon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--main-accent-soft);
+  color: var(--main-accent);
+}
+
+.main-restaurants-scope-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.main-restaurants-scope-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.main-restaurants-scope-name {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  color: var(--ink-strong);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+/* 0부터 셀 때 숫자 폭이 흔들리지 않게 숫자 너비를 고정한다 */
+.main-restaurants-scope-count {
+  color: var(--main-accent-ink);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.main-restaurants-scope-description {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.5;
   word-break: keep-all;
 }
 
