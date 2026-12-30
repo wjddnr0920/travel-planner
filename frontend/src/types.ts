@@ -403,14 +403,12 @@ export type AiCredits = (
   | { unlimited: false; balance: number; free_left: number }
 ) & { max_trip_days: number };
 
-// 식당 둘러보기 첫 화면과 메인 화면의 곳 수. 영업 중이고 종류가 정해진 식당만 센다
+// 식당 곳 수. 메인 화면의 식당 칸과, 여행할 지역에 식당이 있는지 볼 때 쓴다. 영업 중이고 종류가 정해진 식당만 센다
 export interface RestaurantRegionCounts {
   // 큰 범위(식당, 이자카야·바, 카페·디저트)별 곳 수
   scope_counts: Record<string, number>;
   // 도도부현(영어 이름)별 곳 수. 식당이 없는 도도부현은 빠진다
   prefecture_counts: Record<string, number>;
-  // 음식 종류별 곳 수. 식당이 없는 종류는 빠진다
-  category_counts: Record<string, number>;
 }
 
 // 장소 사진: 서버가 Supabase Storage에 저장한 사진의 공개 주소와 출처

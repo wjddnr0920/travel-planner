@@ -292,7 +292,7 @@ export function listAirportDirectory(signal?: AbortSignal): Promise<AirportDirec
   );
 }
 
-// 식당 둘러보기 첫 화면과 메인 화면의 곳 수(큰 범위별·도도부현별·종류별)
+// 식당 곳 수(큰 범위별·도도부현별)
 export function getRestaurantRegionCounts(signal?: AbortSignal): Promise<RestaurantRegionCounts> {
   return requestJson<RestaurantRegionCounts>(
     "/api/v2/restaurant-regions",
