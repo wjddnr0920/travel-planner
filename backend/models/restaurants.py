@@ -11,13 +11,12 @@ Sentiment = Literal["만족", "보통", "불만족"]
 
 
 class RestaurantRegionCounts(BaseModel):
-    """식당 둘러보기 첫 화면과 메인 화면 식당 섹션의 곳 수."""
+    """식당 곳 수. 메인 화면의 식당 칸과, 여행할 지역에 식당이 있는지 볼 때 쓴다."""
 
     scope_counts: dict[str, int] = Field(description="큰 범위(식당, 이자카야·바, 카페·디저트)별 곳 수")
     prefecture_counts: dict[str, int] = Field(
         description="도도부현(DB의 영어 이름)별 곳 수. 식당이 없는 도도부현은 빠진다"
     )
-    category_counts: dict[str, int] = Field(description="음식 종류별 곳 수. 식당이 없는 종류는 빠진다")
 
 
 class RegionRestaurant(BaseModel):
