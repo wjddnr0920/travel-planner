@@ -1,168 +1,14 @@
-/* 식당 둘러보기: 첫 화면(/restaurants: 히어로·큰 범위 소개)과
-   지역 화면(/restaurants/:area: 지역 바, 목록·식당 정보, 지도).
-   지역 화면은 넓은 화면(1081px 이상)에서 왼쪽 패널과 화면 끝까지 채운 지도로 바뀐다. 그 배치는 responsive.css에 있다 */
+/* 식당 둘러보기 지역 화면(/restaurants/:area): 지역 바, 목록·식당 정보, 지도.
+   넓은 화면(1081px 이상)에서는 왼쪽 패널과 화면 끝까지 채운 지도로 바뀐다. 그 배치는 responsive.css에 있다 */
 
-/* 메인 화면과 같은 색. 첫 화면에서 함께 쓰는 메인 화면의 버튼(main-search-submit)도 이 변수를 쓴다 */
-.restaurants-page,
+/* 색은 메인 화면과 같다 */
 .restaurants-region {
   --main-accent: #2760e2;
   --main-accent-ink: #1e4bb0;
   --main-accent-soft: rgba(39, 96, 226, 0.09);
-}
-
-.restaurants-page {
   display: flex;
   flex-direction: column;
-  gap: 72px;
-}
-
-.restaurants-eyebrow {
-  margin: 0;
-  color: var(--main-accent);
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-/* 히어로 */
-
-.restaurants-hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 40px;
-  padding: clamp(20px, 3.4vw, 48px);
-  border-radius: 30px;
-  background: var(--surface);
-  box-shadow: var(--shadow-soft);
-  animation: fade-up 640ms ease both;
-}
-
-.restaurants-hero-copy {
-  flex: 1 1 520px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 28px;
-}
-
-.restaurants-hero-intro {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.restaurants-hero h1 {
-  margin: 0;
-  color: var(--ink-strong);
-  font-size: clamp(28px, 1.4vw + 18px, 38px);
-  font-weight: 800;
-  line-height: 1.3;
-  letter-spacing: -0.02em;
-  word-break: keep-all;
-}
-
-.restaurants-hero-lead {
-  margin: 0;
-  max-width: 34em;
-  color: #4d5768;
-  font-size: 17px;
-  line-height: 1.7;
-  word-break: keep-all;
-}
-
-/* 전국 식당 지도로 가는 버튼. 모양은 메인 화면의 [시작하기]와 같다 */
-.restaurants-map-link {
-  align-self: flex-start;
-  text-decoration: none;
-}
-
-/* 큰 범위 소개 */
-
-.restaurants-scopes {
-  flex: 1 1 360px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 12px;
-}
-
-.restaurants-scopes-title {
-  margin: 0;
-  color: var(--ink-soft);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.restaurants-scope-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.restaurants-scope {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 18px 20px;
-  border: 1px solid #e3e8f1;
-  border-radius: 20px;
-  background: var(--surface-soft);
-}
-
-.restaurants-scope-icon {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 12px;
-  background: var(--main-accent-soft);
-  color: var(--main-accent);
-}
-
-.restaurants-scope-icon svg {
-  width: 22px;
-  height: 22px;
-}
-
-.restaurants-scope-body {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.restaurants-scope-name {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 8px;
-  color: var(--ink-strong);
-  font-size: 17px;
-  font-weight: 800;
-}
-
-/* 0부터 셀 때 숫자 폭이 흔들리지 않게 숫자 너비를 고정한다 */
-.restaurants-scope-count {
-  color: var(--main-accent-ink);
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-}
-
-.restaurants-scope-description {
-  margin: 0;
-  color: var(--ink-soft);
-  font-size: 14px;
-  line-height: 1.5;
-  word-break: keep-all;
+  gap: 20px;
 }
 
 .restaurants-status {
@@ -182,13 +28,7 @@
   margin: 0;
 }
 
-/* 지역 화면: 지역 바 */
-
-.restaurants-region {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
+/* 지역 바 */
 
 .restaurants-back {
   align-self: flex-start;
@@ -640,7 +480,7 @@
   visibility: hidden;
 }
 
-/* 지역 화면의 틀. 여기는 좁은 화면의 배치다: 패널 상자 없이 지역 바 · 지도 · 목록(식당 정보) 순으로 쌓는다 */
+/* 화면의 틀. 여기는 좁은 화면의 배치다: 패널 상자 없이 지역 바 · 지도 · 목록(식당 정보) 순으로 쌓는다 */
 
 .restaurants-panel,
 .restaurants-panel-head {
