@@ -24,7 +24,7 @@ interface MainPageProps {
   onSelectDestination: (prefecture: string) => void;
 }
 
-// 메인 화면(/): 서비스 소개와 지역 찾기, 최근 여행(로그인했을 때), 만드는 과정과 두 가지 방법, 식당 둘러보기
+// 메인 화면(/): 서비스 소개와 지역 찾기, 최근 여행(로그인했을 때), 식당 둘러보기, 만드는 과정과 두 가지 방법
 export default function MainPage({ onSelectDestination }: MainPageProps) {
   const location = useLocation();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -80,9 +80,9 @@ export default function MainPage({ onSelectDestination }: MainPageProps) {
         </section>
 
         <RecentTrips />
+        <RestaurantShowcase />
         <HowItWorks />
         <PlanningModes onStart={focusDestinationSearch} />
-        <RestaurantShowcase />
       </main>
       <MainFooter />
     </>
