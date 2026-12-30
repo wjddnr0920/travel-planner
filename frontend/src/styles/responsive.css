@@ -65,7 +65,7 @@
     padding: 0 14px;
   }
 
-  /* 내 여행까지 있으면 메뉴가 두 줄로 넘쳐 뺀다. 메인 화면을 내리면 바로 보인다 */
+  /* 내 여행까지 있으면 메뉴가 두 줄로 넘쳐 뺀다. 메인 화면을 내리면 보인다 */
   .top-links .top-links-how {
     display: none;
   }
@@ -106,13 +106,8 @@
     display: none;
   }
 
-  /* 식당 둘러보기도 메인 화면과 같은 섹션 간격과 줄바꿈 */
-  .restaurants-page {
-    gap: 48px;
-  }
-
-  .restaurants-hero-break {
-    display: none;
+  .main-restaurants-scopes {
+    flex-direction: column;
   }
 
   /* 식당 둘러보기 지역 화면: 탭과 종류 칩을 한 줄로 두고 옆으로 밀어 본다. 지역 바가 짧아져 지도와 목록이 첫 화면에 보인다.

@@ -4,6 +4,7 @@ import AiCreditChip from "../components/AiCreditChip";
 import BrandLogo from "../components/BrandLogo";
 import AccountSlot from "../components/auth/AccountSlot";
 import { useAuth } from "../lib/auth";
+import { NATION_AREA } from "../lib/restaurantAreas";
 
 export default function TopNav() {
   const auth = useAuth();
@@ -17,7 +18,7 @@ export default function TopNav() {
         {/* 내 여행은 계정의 여행이라 로그인했을 때만 보인다 */}
         {auth.status === "signedIn" ? <Link to="/my-trips">내 여행</Link> : null}
         {/* 좁은 화면에서는 메뉴가 한 줄에 들어가도록 "식당"으로 줄여 보여 준다 */}
-        <Link to="/restaurants" aria-label="식당 둘러보기">
+        <Link to={`/restaurants/${NATION_AREA.slug}`} aria-label="식당 둘러보기">
           <span className="top-links-full">식당 둘러보기</span>
           <span className="top-links-short">식당</span>
         </Link>

@@ -70,7 +70,7 @@ def list_restaurant_candidates(
 
 @router.get("/restaurant-regions")
 def get_restaurant_region_counts(request: Request) -> RestaurantRegionCounts:
-    """식당 둘러보기 첫 화면과 메인 화면의 곳 수(큰 범위별·도도부현별·종류별). 영업 중이고 종류가 정해진 식당만 센다."""
+    """식당 곳 수(큰 범위별·도도부현별). 영업 중이고 종류가 정해진 식당만 센다."""
     return request.app.state.services.restaurants.count_by_region()
 
 

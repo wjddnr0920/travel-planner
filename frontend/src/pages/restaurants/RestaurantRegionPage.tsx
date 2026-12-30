@@ -345,12 +345,12 @@ function AreaView({ area, restaurantId }: AreaViewProps) {
 }
 
 // 식당 둘러보기 지역 화면(/restaurants/:area/:restaurantId?): 전국, 지방, 도도부현의 식당을 지도와 목록으로 본다.
-// 식당 정보는 목록 자리에 연다
+// 식당 정보는 목록 자리에 연다. 모르는 지역의 주소는 전국으로 옮긴다
 export default function RestaurantRegionPage() {
   const { area: slug = "", restaurantId } = useParams();
   const area = AREA_BY_SLUG.get(slug);
   if (!area) {
-    return <Navigate to="/restaurants" replace />;
+    return <Navigate to={`/restaurants/${NATION_AREA.slug}`} replace />;
   }
   return <AreaView area={area} restaurantId={restaurantId ?? null} />;
 }

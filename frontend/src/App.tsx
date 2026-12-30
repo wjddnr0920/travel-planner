@@ -12,10 +12,10 @@ import {
 
 import { keptBeforeSignIn } from "./lib/auth";
 import { TRIP_INFO_KEPT } from "./lib/googleSignIn";
+import { NATION_AREA } from "./lib/restaurantAreas";
 import MainPage from "./pages/MainPage";
 import MyTripsPage from "./pages/MyTripsPage";
 import RestaurantRegionPage from "./pages/restaurants/RestaurantRegionPage";
-import RestaurantRegionsPage from "./pages/restaurants/RestaurantRegionsPage";
 import TopNav from "./pages/TopNav";
 import TripInfoPage from "./pages/TripInfoPage";
 import TripPlannerPage from "./pages/trip/TripPlannerPage";
@@ -52,8 +52,8 @@ function AppShell() {
         />
         {/* 내 여행: 로그인한 계정의 여행(쪽 번호는 ?page=) */}
         <Route path="/my-trips" element={<MyTripsPage />} />
-        {/* 식당 둘러보기: 첫 화면, 지역 화면 */}
-        <Route path="/restaurants" element={<RestaurantRegionsPage />} />
+        {/* 식당 둘러보기. 지역이 없는 주소는 전국 지도로 옮긴다 */}
+        <Route path="/restaurants" element={<Navigate to={`/restaurants/${NATION_AREA.slug}`} replace />} />
         <Route path={RESTAURANT_REGION_PATH} element={<RestaurantRegionPage />} />
         {/* 여행의 단계별 페이지(일정·시간표). 단계가 없는 주소는 지금 단계로 옮기고, 새로고침해도 복원한다 */}
         <Route path="/trips/:tripId/:stage?" element={<TripPlannerPage />} />
